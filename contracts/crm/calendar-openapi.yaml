@@ -42,6 +42,7 @@ paths:
             - calendar
             - tasks
             - projects
+            - reminders
       - name: projectId
         in: query
         required: false
@@ -339,6 +340,13 @@ paths:
     post:
       operationId: createCalendarEvent
       summary: Create CalendarEvent
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
       requestBody:
         required: true
         content:
@@ -366,10 +374,24 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 75
+                utc_offset_minutes:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: -840
+                  maximum: 840
                 duration_seconds:
-                  type: integer
+                  type:
+                  - integer
+                  - 'null'
                   minimum: 1
                   maximum: 31622400
+                all_day_days:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 366
                 rrule:
                   type:
                   - string
@@ -395,6 +417,23 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 120
+                attendees:
+                  type: array
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+                resource_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                subject_ref:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*:[0-9a-fA-F-]{36}$
                 reminders:
                   type: array
                   items:
@@ -430,14 +469,15 @@ paths:
                   - this_and_following
                   - all
                 recurrence_id:
-                  type: string
+                  type:
+                  - string
+                  - 'null'
                   format: date-time
               required:
               - calendar_id
               - title
               - dtstart_local
               - timezone
-              - duration_seconds
       responses:
         '201':
           description: Resource created.
@@ -487,6 +527,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
       requestBody:
         required: true
         content:
@@ -514,10 +560,24 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 75
+                utc_offset_minutes:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: -840
+                  maximum: 840
                 duration_seconds:
-                  type: integer
+                  type:
+                  - integer
+                  - 'null'
                   minimum: 1
                   maximum: 31622400
+                all_day_days:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 366
                 rrule:
                   type:
                   - string
@@ -543,6 +603,26 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 120
+                attendees:
+                  type: array
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+                resource_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                subject_ref:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*:[0-9a-fA-F-]{36}$
+                version:
+                  type: integer
+                  minimum: 1
                 reminders:
                   type: array
                   items:
@@ -578,7 +658,9 @@ paths:
                   - this_and_following
                   - all
                 recurrence_id:
-                  type: string
+                  type:
+                  - string
+                  - 'null'
                   format: date-time
               required: []
       responses:
@@ -608,6 +690,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
       requestBody:
         required: true
         content:
@@ -635,10 +723,24 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 75
+                utc_offset_minutes:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: -840
+                  maximum: 840
                 duration_seconds:
-                  type: integer
+                  type:
+                  - integer
+                  - 'null'
                   minimum: 1
                   maximum: 31622400
+                all_day_days:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 1
+                  maximum: 366
                 rrule:
                   type:
                   - string
@@ -664,6 +766,26 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 120
+                attendees:
+                  type: array
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+                resource_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                subject_ref:
+                  type:
+                  - string
+                  - 'null'
+                  pattern: ^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*:[0-9a-fA-F-]{36}$
+                version:
+                  type: integer
+                  minimum: 1
                 reminders:
                   type: array
                   items:
@@ -699,7 +821,9 @@ paths:
                   - this_and_following
                   - all
                 recurrence_id:
-                  type: string
+                  type:
+                  - string
+                  - 'null'
                   format: date-time
               required: []
       responses:
@@ -729,6 +853,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
       - name: scope
         in: query
         required: false
@@ -744,6 +874,12 @@ paths:
         schema:
           type: string
           format: date-time
+      - name: version
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
       responses:
         '204':
           description: Operation completed.
@@ -1430,6 +1566,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
       requestBody:
         required: true
         content:
@@ -1444,11 +1586,210 @@ paths:
                   - accepted
                   - declined
                   - tentative
+                version:
+                  type: integer
+                  minimum: 1
               required:
               - partstat
       responses:
         '204':
           description: Operation completed.
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/personal-reminders:
+    get:
+      operationId: calendar.reminders.list
+      summary: List own personal reminders in a time window
+      parameters:
+      - name: start
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: end
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 1024
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      responses:
+        '200':
+          description: Page of personal reminders ordered by fireAt, id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalReminderPage'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    post:
+      operationId: calendar.reminders.create
+      summary: Create a personal reminder atomically with its wakeup
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                source:
+                  $ref: '#/components/schemas/PersonalReminderSource'
+                tzid:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                remindAt:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                offsetMinutes:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 43200
+              required:
+              - tzid
+      responses:
+        '201':
+          description: Personal reminder created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalReminder'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+  /api/v1/calendar/personal-reminders/{id}:
+    patch:
+      operationId: calendar.reminders.update
+      summary: Update a personal reminder schedule and wakeup atomically
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedVersion:
+                  type: integer
+                  minimum: 1
+                tzid:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                remindAt:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                offsetMinutes:
+                  type:
+                  - integer
+                  - 'null'
+                  minimum: 0
+                  maximum: 43200
+              required:
+              - expectedVersion
+              - tzid
+      responses:
+        '200':
+          description: Personal reminder updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalReminder'
+        '401':
+          $ref: '#/components/responses/Wave15Error401'
+        '403':
+          $ref: '#/components/responses/Wave15Error403'
+        '404':
+          $ref: '#/components/responses/Wave15Error404'
+        '409':
+          $ref: '#/components/responses/Wave15Error409'
+        '422':
+          $ref: '#/components/responses/Wave15Error422'
+    delete:
+      operationId: calendar.reminders.cancel
+      summary: Cancel a personal reminder and its wakeup without modifying source bookings
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[!-~]{1,128}$
+      - name: expectedVersion
+        in: query
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+      responses:
+        '204':
+          description: Personal reminder cancelled.
         '401':
           $ref: '#/components/responses/Wave15Error401'
         '403':
@@ -1950,6 +2291,52 @@ components:
           - public
           - private
           - confidential
+        all_day_days:
+          type:
+          - integer
+          - 'null'
+          minimum: 1
+          maximum: 366
+        utc_offset_minutes:
+          type:
+          - integer
+          - 'null'
+          minimum: -840
+          maximum: 840
+        dst_adjusted:
+          type: boolean
+        normalized_dtstart_local:
+          type:
+          - string
+          - 'null'
+        attendees:
+          type: array
+          items:
+            type: string
+            format: uuid
+        resource_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        subject_ref:
+          type:
+          - string
+          - 'null'
+        version:
+          type: integer
+          minimum: 1
+        discussion_status:
+          type: string
+          enum:
+          - ready
+          - pending
+          - failed
+        discussion_channel_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
       description: Fields depend on effective calendar ACL, event visibility and field policy.
     Wave15CalendarResource:
       type: object
@@ -2188,3 +2575,74 @@ components:
             $ref: '#/components/schemas/ScheduleWindowSource'
         partial:
           type: boolean
+    PersonalReminderSource:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - id
+      properties:
+        type:
+          type: string
+          enum:
+          - task
+          - event
+          - deal
+        id:
+          type: string
+          format: uuid
+        occurrenceKey:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PersonalReminder:
+      type: object
+      required:
+      - id
+      - fireAt
+      - tzid
+      - state
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          $ref: '#/components/schemas/PersonalReminderSource'
+        sourceTitle:
+          type: string
+        fireAt:
+          type: string
+          format: date-time
+        tzid:
+          type: string
+          minLength: 1
+          maxLength: 64
+        offsetMinutes:
+          type: integer
+          minimum: 0
+          maximum: 43200
+        state:
+          type: string
+          enum:
+          - scheduled
+          - fired
+          - cancelled
+        version:
+          type: integer
+          minimum: 1
+    PersonalReminderPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalReminder'
+        nextCursor:
+          type:
+          - string
+          - 'null'

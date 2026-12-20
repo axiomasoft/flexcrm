@@ -449,6 +449,7 @@
                 "event_instances",
                 "attendees",
                 "reminders",
+                "personal_reminders",
                 "resources",
                 "resource_bookings",
                 "sync_connections",

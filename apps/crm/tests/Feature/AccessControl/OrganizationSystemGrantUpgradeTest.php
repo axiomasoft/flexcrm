@@ -131,7 +131,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
     public function test_already_upgraded_release_catalogs_advance_only_the_policy_epoch(): void
     {
         $this->seedAccount();
-        self::assertSame('ce8a6dde48f7b3abfc78b0db32681f881c44cb2cf0a949b4fa95a9ce748e426d', $this->catalog->catalogSha256);
+        self::assertSame('0092628bcb15cad5d56d5752083a58660f4895909801a7df264337a2d6544559', $this->catalog->catalogSha256);
         $owner = $this->roleId('company_owner');
         $admin = $this->roleId('company_admin');
         // Construct a historical fixture through the existing guarded seed context.
@@ -159,6 +159,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
             'ab098e0a575d2369', // F3.2.
             'faf96ebf2e733aad', // F3.3.
             'c91884292802faa5', // F3.4.
+            'ce8a6dde48f7b3ab', // F4.1.
         ] as $source) {
             $epoch->update(['catalog_hash' => $source]);
             $before = $this->snapshot();

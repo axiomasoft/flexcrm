@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Modules\Calendar\Application\Actions\ManagePersonalReminderAction;
 use FlexCrm\Modules\Calendar\Application\Actions\ReadScheduleWindowAction;
+use FlexCrm\Modules\Calendar\Application\Queries\ListPersonalRemindersQuery;
 use FlexCrm\Modules\Calendar\Presentation\Http\Controllers\CalendarDirectoryController;
 use FlexCrm\Modules\Calendar\Presentation\Http\Controllers\CalendarEventController;
 use FlexCrm\Modules\Calendar\Presentation\Http\Controllers\CaldavController;
@@ -38,6 +40,10 @@ Route::middleware(['api', CalendarHttpBoundary::class])->group(static function (
             Route::delete($path.'/{id}', [$controller, 'delete'])->whereUuid('id');
         }
         Route::post('calendar/events/{id}/rsvp', [CalendarEventController::class, 'respond'])->whereUuid('id');
+        Route::get('calendar/personal-reminders', ListPersonalRemindersQuery::class);
+        Route::post('calendar/personal-reminders', [ManagePersonalReminderAction::class, 'create']);
+        Route::patch('calendar/personal-reminders/{id}', [ManagePersonalReminderAction::class, 'update'])->whereUuid('id');
+        Route::delete('calendar/personal-reminders/{id}', [ManagePersonalReminderAction::class, 'cancel'])->whereUuid('id');
         Route::post('calendar/bookings', [ResourceBookingController::class, 'book']);
         Route::delete('calendar/bookings/{id}', [ResourceBookingController::class, 'release'])->whereUuid('id');
         Route::post('calendar/sync-connections/{id}/sync', [SyncConnectionController::class, 'sync'])->whereUuid('id');

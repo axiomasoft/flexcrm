@@ -6,6 +6,8 @@ namespace FlexCrm\Modules\Calendar\Application\Services;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Calendar\Contracts\CalendarDirectoryStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
@@ -17,6 +19,7 @@ use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\ResourceBookingConflictMapper;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
+use LogicException;
 
 final readonly class BookResourceHandler
 {
@@ -29,6 +32,7 @@ final readonly class BookResourceHandler
         private ResourceBooking $bookings,
         private CalendarWakeupScheduler $wakeups,
         private ResourceBookingConflictMapper $errors,
+        private ?StateMachineSqlGuard $stateGuard = null,
     ) {}
 
     public function book(array $input, string $key): array
@@ -79,6 +83,91 @@ final readonly class BookResourceHandler
                 throw CalendarProblems::missing();
             }
         });
+    }
+
+    /**
+     * Reserve a non-recurring resource inside an existing Calendar write transaction.
+     * Any 409 overlap conflict or 404 visibility failure aborts the caller's transaction
+     * so no orphan event is left behind.
+     *
+     * @return array<string, mixed>
+     */
+    public function bookInTransaction(
+        Connection $db,
+        ScopeContext $scope,
+        string $resourceId,
+        string $eventId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $until,
+        string $key,
+        ?string $rrule = null,
+    ): array {
+        if ($db->transactionLevel() < 1) {
+            throw new LogicException('bookInTransaction requires an active Calendar transaction.');
+        }
+        $this->assertSingle(['rrule' => $rrule]);
+
+        $company = $scope->scopeId ?? throw CalendarProblems::denied();
+        $actor = $scope->actorId ?? throw CalendarProblems::denied();
+        $resource = $this->directory->resource($db, $resourceId);
+        if ($resource->company_id !== $company) {
+            throw CalendarProblems::missing();
+        }
+        $this->calendars->calendar($db, $scope, $resource->calendar_id, CalendarAclResolver::BUSY);
+
+        $now = new DateTimeImmutable();
+        if ($from >= $until || $until > $now->modify('+'.$resource->booking_window_days.' days')) {
+            throw CalendarProblems::invalid('Invalid resource booking window.');
+        }
+
+        try {
+            return $this->bookings->book($db, $company, $actor, $resource->id, $eventId, $from, $until, $key, null);
+        } catch (QueryException $error) {
+            $this->errors->map($error);
+        }
+    }
+
+    /**
+     * Atomically release any active bookings for an event and optionally book a replacement
+     * resource/slot inside the same Calendar write transaction. On conflict, the entire
+     * transaction rolls back, preserving the old event and its old booking.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function replaceBookingInTransaction(
+        Connection $db,
+        ScopeContext $scope,
+        ?string $resourceId,
+        string $eventId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $until,
+        string $key,
+        ?string $rrule = null,
+    ): ?array {
+        if ($db->transactionLevel() < 1) {
+            throw new LogicException('replaceBookingInTransaction requires an active Calendar transaction.');
+        }
+        $company = $scope->scopeId ?? throw CalendarProblems::denied();
+
+        $bookingsTable = (bool) $db->scalar("SELECT pg_catalog.to_regclass('calendar.resource_bookings') IS NOT NULL", [], false)
+            ? 'calendar.resource_bookings'
+            : 'office_ops.cal_resource_bookings';
+
+        $release = static fn (): int => $db->table($bookingsTable)
+            ->where(['company_id' => $company, 'event_id' => $eventId])
+            ->whereIn('status', ['held', 'confirmed'])
+            ->update(['status' => 'released']);
+        if ($this->stateGuard !== null) {
+            $this->stateGuard->runGuarded('calendar.resource_booking', [$bookingsTable], $release, $db);
+        } else {
+            $release();
+        }
+
+        if ($resourceId === null) {
+            return null;
+        }
+
+        return $this->bookInTransaction($db, $scope, $resourceId, $eventId, $from, $until, $key, $rrule);
     }
 
     public function assertSingle(array $input): void

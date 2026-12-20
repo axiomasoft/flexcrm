@@ -14,6 +14,7 @@ use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarWakeupStore;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingStore;
 use FlexCrm\Modules\Calendar\Contracts\ResourceBooking;
+use FlexCrm\Modules\Calendar\Infrastructure\Repositories\PgCalendarWakeupRepository;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
@@ -100,11 +101,65 @@ final readonly class CalendarWakeupHandlers implements WakeupHandler
 
     private function remind(Connection $db, ScopeContext $scope, WakeupContext $lease): WakeupOutcome
     {
+        if ($lease->wakeup->entityType === 'cal.personal_reminder') {
+            return $this->firePersonalReminder($db, $scope, $lease);
+        }
+
         $reminder = $this->reminders->reminder($db, $lease->companyId, $lease->wakeup->entityId, $lease->wakeup->dueAt);
         if ($reminder === null) {
             return WakeupOutcome::Obsolete;
         }
         $this->publish($db, $scope, $lease, 'cal.reminder.fired', 'notifications', ['event_id' => $reminder->event_id, 'user_id' => $reminder->user_id]);
+
+        return WakeupOutcome::Done;
+    }
+
+    private function firePersonalReminder(Connection $db, ScopeContext $scope, WakeupContext $lease): WakeupOutcome
+    {
+        $payload = (array) $lease->wakeup->payload;
+        $ownerId = $payload['owner_id'] ?? null;
+        $version = $payload['version'] ?? null;
+        if (!is_string($ownerId)
+            || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $ownerId) !== 1
+            || !is_int($version)
+            || $version < 1
+            || !ctype_digit($lease->leaseToken)
+            || (int) $lease->leaseToken < 1) {
+            return WakeupOutcome::Obsolete;
+        }
+
+        $ownerId = strtolower($ownerId);
+        $leaseToken = (int) $lease->leaseToken;
+        if ($this->reminders instanceof PgCalendarWakeupRepository) {
+            $fired = $this->reminders->firePersonalReminder(
+                $db,
+                $lease->companyId,
+                $lease->wakeup->entityId,
+                $ownerId,
+                $version,
+                $lease->id,
+                $lease->workerId,
+                $leaseToken,
+            );
+        } else {
+            $raw = $db->scalar(
+                'SELECT calendar.fire_personal_reminder_v1(?::uuid, ?::uuid, ?::uuid, ?::bigint, ?::uuid, ?, ?::bigint)',
+                [$lease->companyId, $lease->wakeup->entityId, $ownerId, $version, $lease->id, $lease->workerId, $leaseToken],
+                false,
+            );
+            $fired = $raw === true || $raw === 1 || $raw === 't' || $raw === '1';
+        }
+
+        if (!$fired) {
+            return WakeupOutcome::Obsolete;
+        }
+
+        $this->publish($db, $scope, $lease, 'cal.reminder.fired', 'notifications', [
+            'reminder_id' => $lease->wakeup->entityId,
+            'user_id' => $ownerId,
+            'entity_type' => 'cal.personal_reminder',
+            'version' => $version,
+        ]);
 
         return WakeupOutcome::Done;
     }

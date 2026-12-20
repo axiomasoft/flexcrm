@@ -5,6 +5,7 @@ import { useWorkspace } from '~/composables/useWorkspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
 import { loadTaskForm, messageTaskAction, taskFromMessage } from '~/features/tasks'
+import { loadEventEditor, messageCalendarAction, taskCalendarAction } from '~/features/calendar'
 import * as v from 'valibot'
 import { ProjectSchema, unavailable } from '~/core/api/cellTransport'
 import { getApiClient } from '~/core/api/clientSingleton'
@@ -69,6 +70,7 @@ function workspaceAccess(view: 'task'): PanelAccess {
 function taskDiscussions(): DiscussionExtension {
   const messageActions = shallowReactive<DiscussionExtension['messageActions'][number][]>([])
   const TaskForm = defineAsyncComponent(loadTaskForm)
+  const EventEditor = defineAsyncComponent(loadEventEditor)
   const passport = defineComponent({
     props: {
       subject: { type: Object as PropType<DiscussionSubject>, required: true },
@@ -81,6 +83,11 @@ function taskDiscussions(): DiscussionExtension {
       const form = shallowRef<InstanceType<typeof TaskForm>>()
       const show = ref(false)
       let trigger: HTMLElement | null = null
+
+      const meetingSource = shallowRef<DiscussionMessageRef>()
+      const showMeeting = ref(false)
+      let meetingTrigger: HTMLElement | null = null
+
       const action = messageTaskAction(() => can('tasks.task.create'), async (source) => {
         if (command.value || source.channelId !== props.channelId) return
         trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -92,24 +99,66 @@ function taskDiscussions(): DiscussionExtension {
         allows: (source: DiscussionMessageRef) => source.subject === props.subject &&
           source.channelId === props.channelId && action.allows(source),
       }
-      onMounted(() => messageActions.push(entry))
+
+      const meetingAction = messageCalendarAction(() => can('calendar.event.create'), async (source) => {
+        if (meetingSource.value || source.channelId !== props.channelId) return
+        meetingTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        meetingSource.value = source
+        showMeeting.value = true
+      })
+      const meetingEntry = {
+        ...meetingAction,
+        allows: (source: DiscussionMessageRef) => source.subject === props.subject &&
+          source.channelId === props.channelId && meetingAction.allows(source),
+      }
+
+      onMounted(() => {
+        messageActions.push(entry)
+        messageActions.push(meetingEntry)
+      })
       onScopeDispose(() => {
         const index = messageActions.indexOf(entry)
         if (index >= 0) messageActions.splice(index, 1)
+        const mIndex = messageActions.indexOf(meetingEntry)
+        if (mIndex >= 0) messageActions.splice(mIndex, 1)
       })
       const close = () => { show.value = false }
-      return () => command.value && h(FxSheet, {
-        show: show.value, title: 'Создать задачу', width: 660, busy: form.value?.busy,
-        onClose: close,
-        onAfterLeave: () => {
-          command.value = undefined
-          if (trigger?.isConnected) trigger.focus({ preventScroll: true })
-          trigger = null
-        },
-      }, () => h(TaskForm, {
-        ref: form, projectId: command.value?.projectId ?? '', fromMessage: command.value,
-        onClose: close, onCreated: close,
-      }))
+      const closeMeeting = () => { showMeeting.value = false }
+      const subjectRefForMeeting = (src: DiscussionMessageRef) =>
+        src.subject.type === 'task'
+          ? `tasks.task:${src.subject.id}`
+          : src.subject.type === 'project'
+            ? `projects.project:${src.subject.id}`
+            : `messenger.message:${src.messageId}`
+
+      return () => [
+        command.value && h(FxSheet, {
+          show: show.value, title: 'Создать задачу', width: 660, busy: form.value?.busy,
+          onClose: close,
+          onAfterLeave: () => {
+            command.value = undefined
+            if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+            trigger = null
+          },
+        }, () => h(TaskForm, {
+          ref: form, projectId: command.value?.projectId ?? '', fromMessage: command.value,
+          onClose: close, onCreated: close,
+        })),
+        meetingSource.value && h(EventEditor, {
+          show: showMeeting.value,
+          mode: 'create',
+          subjectRef: subjectRefForMeeting(meetingSource.value),
+          initialDraft: {
+            subject_ref: subjectRefForMeeting(meetingSource.value),
+          },
+          onClose: closeMeeting,
+          onAfterLeave: () => {
+            meetingSource.value = undefined
+            if (meetingTrigger?.isConnected) meetingTrigger.focus({ preventScroll: true })
+            meetingTrigger = null
+          },
+        }),
+      ]
     },
   })
   return { messageActions, passport }
@@ -147,12 +196,30 @@ export default defineNuxtPlugin({
         if (payload.mode) query.mode = payload.mode
         void navigateTo({ path: '/work/calendar', query })
       },
-      taskExtensions: documentPanels ? [{
-        id: 'project-documents',
-        slot: 'section',
-        permission: 'files.objects.read',
-        view: defineAsyncComponent(() => drive().then((m) => m.TaskProjectDocuments)),
-      }] : [],
+      openEventEditor(payload: CalendarEventLaunch) {
+        const query: Record<string, string> = { mode: payload.mode ?? 'create' }
+        if (payload.start) {
+          const day = payload.start.slice(0, 10)
+          if (/^\d{4}-\d{2}-\d{2}$/.test(day)) query.date = day
+        }
+        if (payload.tzid) query.tzid = payload.tzid
+        if (payload.projectId) query.project = payload.projectId
+        if (payload.source) {
+          query.source = payload.source.kind
+          query.sourceId = payload.source.id
+        }
+        if (payload.eventId) query.eventId = payload.eventId
+        void navigateTo({ path: '/work/calendar', query })
+      },
+      taskExtensions: [
+        ...(documentPanels ? [{
+          id: 'project-documents',
+          slot: 'section' as const,
+          permission: 'files.objects.read',
+          view: defineAsyncComponent(() => drive().then((m) => m.TaskProjectDocuments)),
+        }] : []),
+        taskCalendarAction(),
+      ],
       panels: {
         task: {
           view: defineAsyncComponent(() => import('~/features/tasks').then((m) => m.loadTaskPanel())),

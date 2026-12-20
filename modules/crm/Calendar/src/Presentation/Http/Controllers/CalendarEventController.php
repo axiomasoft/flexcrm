@@ -28,23 +28,38 @@ final readonly class CalendarEventController
 
     public function save(Request $request, ?string $id = null): JsonResponse
     {
-        return new JsonResponse($this->events->save($id, Input::validated($request, Input::event($id === null))),
-            $id === null ? 201 : 200);
+        $key = Input::optionalIdempotencyKey($request);
+        $payload = Input::validated($request, Input::event($id === null));
+
+        return new JsonResponse($this->events->save($id, $payload, $key), $id === null ? 201 : 200);
     }
 
     public function delete(Request $request, string $id): Response
     {
-        $options = Input::validated($request, ['scope' => ['in:this_only,this_and_following,all'],
-            'recurrence_id' => Input::INSTANT], true);
-        $this->events->save($id, ['status' => 'cancelled'] + $options);
+        $key = Input::optionalIdempotencyKey($request);
+        $options = Input::validated($request, [
+            'scope' => ['in:this_only,this_and_following,all'],
+            'recurrence_id' => ['nullable', ...Input::INSTANT],
+            'version' => ['integer', 'min:1'],
+        ], true);
+        $this->events->delete($id, $options, $key);
 
         return new Response(status: 204);
     }
 
     public function respond(Request $request, string $id): Response
     {
-        $input = Input::validated($request, ['partstat' => ['required', 'in:accepted,declined,tentative']]);
-        $this->events->respond($id, $input['partstat']);
+        $key = Input::optionalIdempotencyKey($request);
+        $input = Input::validated($request, [
+            'partstat' => ['required', 'in:accepted,declined,tentative'],
+            'version' => ['integer', 'min:1'],
+        ]);
+        $this->events->respond(
+            $id,
+            $input['partstat'],
+            isset($input['version']) ? (int) $input['version'] : null,
+            $key,
+        );
 
         return new Response(status: 204);
     }

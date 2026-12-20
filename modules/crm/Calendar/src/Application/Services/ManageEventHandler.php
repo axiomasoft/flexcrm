@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Application\Services;
 
+use App\Operations\OperationReceiptStore;
+use Closure;
 use DateTimeImmutable;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Json\JcsDigest;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Runtime\Operations\OperationResultEnvelope;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
@@ -16,23 +22,31 @@ use FlexCrm\Modules\Calendar\Application\Actions\RecordCalendarChangeAction;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
-use FlexCrm\Modules\Sales\Contracts\MeetingActivitySync;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver;
-use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
+use FlexCrm\Modules\Calendar\Infrastructure\Repositories\ManagePersonalReminderRepository;
+use FlexCrm\Modules\Sales\Contracts\MeetingActivitySync;
+use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
+use Throwable;
 
 final readonly class ManageEventHandler
 {
     private const array EVENT_FIELDS = [
         'id', 'calendar_id', 'title', 'description', 'status', 'visibility', 'transparency', 'timezone',
-        'dtstart_local', 'dtstart_utc', 'duration_seconds', 'rrule', 'dst_adjusted', 'series_root_id',
-        'split_from_event_id', 'paired_crm_activity_id', 'buffer_before_minutes', 'buffer_after_minutes',
+        'dtstart_local', 'normalized_dtstart_local', 'dtstart_utc', 'duration_seconds', 'all_day_days',
+        'utc_offset_minutes', 'rrule', 'dst_adjusted', 'series_root_id', 'split_from_event_id',
+        'paired_crm_activity_id', 'buffer_before_minutes', 'buffer_after_minutes',
+        'version', 'attendees', 'resource_id', 'subject_ref', 'discussion_status', 'discussion_channel_id',
     ];
 
-    private const array INSTANCE_FIELDS = ['id', 'title', 'visibility', 'starts_at', 'ends_at', 'status', 'transparency'];
+    private const array INSTANCE_FIELDS = [
+        'id', 'title', 'visibility', 'starts_at', 'ends_at', 'status', 'transparency',
+        'all_day_days', 'utc_offset_minutes', 'dst_adjusted',
+    ];
 
     public function __construct(
         private ScopedDatabasePort $database,
@@ -48,18 +62,72 @@ final readonly class ManageEventHandler
         private RecordCalendarChangeAction $changes,
         private CaldavObjectStore $objects,
         private MeetingActivitySync $activities,
+        private BookResourceHandler $resourceBooking,
+        private ManagePersonalReminderRepository $personalReminders,
+        private ?OperationReceiptStore $receipts = null,
+        private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+        private ?Container $container = null,
+        private ?Closure $discussionEnsurer = null,
     ) {}
 
-    public function save(?string $id, array $input): object
+    public function save(?string $id, array $input, ?string $idempotencyKey = null): object
     {
-        $grant = $this->access->prepare($id === null ? 'cal.event.create' : 'cal.event.edit',
-            [...array_keys($input), 'crm_entity.id', 'crm_entity.type'], input: $input);
+        if (isset($input['duration_seconds']) && isset($input['all_day_days'])) {
+            throw CalendarProblems::invalid('duration_seconds and all_day_days are mutually exclusive.');
+        }
+        if ($id === null && !isset($input['duration_seconds']) && !isset($input['all_day_days'])) {
+            throw CalendarProblems::invalid('Either duration_seconds or all_day_days is required.');
+        }
+
+        $grant = $this->access->prepare(
+            $id === null ? 'cal.event.create' : 'cal.event.edit',
+            [...array_keys($input), 'crm_entity.id', 'crm_entity.type'],
+            input: $input,
+        );
         $read = $this->readForMutation($grant);
+
+        if (isset($input['resource_id']) && $input['resource_id'] !== null) {
+            $resourceGrant = $this->prepareResourceBookingGrant($grant);
+            $this->assertSameAuthority($grant, $resourceGrant);
+        }
+
+        $subjectRef = array_key_exists('subject_ref', $input) ? $input['subject_ref'] : null;
+        $subjectSpec = $subjectRef !== null ? $this->parseAndAuthorizeSubjectRef($subjectRef, $grant) : null;
+
         [$deal, $facts] = $this->dealProof($id, $input['crm_entity']['id'] ?? null, $grant);
 
-        return $this->access->execute($grant, function (Connection $db) use ($id, $input, $deal, $facts, $read): object {
+        $opName = $id === null ? 'calendar.events.create' : 'calendar.events.update';
+        $digestPayload = ['id' => $id, 'input' => $input];
+        $postCommitContext = null;
+
+        $projection = $this->access->execute($grant, function (Connection $db) use (
+            $id, $input, $deal, $facts, $read, $grant, $idempotencyKey, $opName, $digestPayload, $subjectSpec, &$postCommitContext
+        ): object {
+            if ($idempotencyKey !== null) {
+                $replay = $this->fenceReceipt($db, $opName, $idempotencyKey, $digestPayload, $grant->principalId);
+                if ($replay !== null) {
+                    if ($id === null && isset($replay['id']) && is_string($replay['id'])) {
+                        $postCommitContext = [
+                            'account_id' => $grant->accountId,
+                            'company_id' => $grant->companyId,
+                            'actor_id' => $grant->actorId,
+                            'event_id' => $replay['id'],
+                            'status' => (string) ($replay['status'] ?? 'confirmed'),
+                        ];
+                    }
+
+                    return (object) $replay;
+                }
+            }
+
             $scope = $this->database->scope();
             $company = $scope->scopeId ?? throw CalendarProblems::denied();
+            $actor = $scope->actorId ?? throw CalendarProblems::denied();
+
+            if ($subjectSpec !== null) {
+                $this->verifySubjectExistsInCompany($db, $company, $actor, $subjectSpec);
+            }
+
             $event = $id !== null ? $this->events->event($db, $id) : null;
             $calendarId = $input['calendar_id'] ?? $event?->calendar_id ?? throw CalendarProblems::invalid();
             $this->calendars->calendar($db, $scope, $calendarId, CalendarAclResolver::EDIT);
@@ -69,15 +137,34 @@ final readonly class ManageEventHandler
                 }
                 $event = $this->pairs->lockEvent($db, $event->id);
                 $this->calendars->calendar($db, $scope, $event->calendar_id, CalendarAclResolver::EDIT);
+                if (isset($input['version']) && (int) ($event->version ?? 1) !== (int) $input['version']) {
+                    throw CalendarProblems::fromCode('version_conflict', 409, 'Event version conflict.');
+                }
             }
+
+            if (array_key_exists('attendees', $input)) {
+                $this->assertInternalCompanyMembers($db, $company, $input['attendees']);
+            }
+
             $mode = $input['scope'] ?? 'all';
             $at = $input['recurrence_id'] ?? null;
-            $fields = array_diff_key($input, array_flip(['scope', 'recurrence_id', 'crm_entity', 'calendar_id', 'reminders']));
+            $fields = array_diff_key($input, array_flip([
+                'scope', 'recurrence_id', 'crm_entity', 'calendar_id', 'reminders',
+                'version', 'attendees', 'resource_id',
+            ]));
+
             if ($mode !== 'all') {
                 if ($event === null || $at === null || $deal !== null || isset($input['reminders']) || $calendarId !== $event->calendar_id) {
                     throw CalendarProblems::invalid();
                 }
-                $updated = $this->series->execute($db, $event, $mode, new DateTimeImmutable($at), $fields);
+                if (isset($input['resource_id']) && $input['resource_id'] !== null && $mode === 'this_and_following') {
+                    throw CalendarProblems::fromCode('cal.resource.recurring_not_supported_v1', 422, 'Recurring resource bookings are unavailable.');
+                }
+                $occurrenceUtc = new DateTimeImmutable($at);
+                $updated = $this->series->execute($db, $event, $mode, $occurrenceUtc, $fields);
+                if (array_key_exists('attendees', $input)) {
+                    $this->events->syncAttendees($db, $company, $updated->id, $input['attendees']);
+                }
                 $this->schedule($db, $updated);
                 if ($updated->id !== $event->id) {
                     $this->changes->execute($db, $this->events->event($db, $event->id), 'modified');
@@ -86,8 +173,16 @@ final readonly class ManageEventHandler
                     $this->changes->execute($db, $updated, 'modified');
                 }
 
-                return $this->eventProjection($updated, $read);
+                $this->recalculatePersonalRemindersForSeries($db, $company, $actor, $event, $updated, $mode, $occurrenceUtc, $fields);
+
+                $result = $this->buildEventProjection($db, $company, $updated, $read);
+                if ($idempotencyKey !== null) {
+                    $this->storeReceipt($db, $opName, $idempotencyKey, $digestPayload, $grant->principalId, 200, (array) $result);
+                }
+
+                return $result;
             }
+
             if ($deal !== null && $this->activities->dealFacts($db, $deal, true) !== $facts) {
                 throw CalendarProblems::contention();
             }
@@ -95,29 +190,219 @@ final readonly class ManageEventHandler
                 && $this->activities->linkedDeal($db, $event->paired_crm_activity_id) !== $deal) {
                 throw CalendarProblems::contention();
             }
+
             $rule = array_key_exists('rrule', $fields) ? $fields['rrule'] : $event?->rrule;
             if ($rule !== null && $event !== null && $this->objects->hasActiveResourceBookings($db, $event)) {
                 throw CalendarProblems::fromCode('cal.resource.recurring_not_supported_v1', 422, 'Recurring resource bookings are unavailable.');
             }
-            $local = $fields['dtstart_local'] ?? $event?->dtstart_local ?? throw CalendarProblems::invalid();
-            $zone = $fields['timezone'] ?? $event?->timezone ?? throw CalendarProblems::invalid();
-            $start = $this->recurrence->start($local, $zone);
-            $id ??= (string) Str::uuid7();
-            $saved = $this->events->save($db, $company, $id, [
-                'calendar_id' => $calendarId, 'dtstart_local' => $start['local'], 'timezone' => $zone,
-                'dtstart_utc' => $start['utc']->format(DATE_ATOM), 'dst_adjusted' => $start['dst_adjusted'],
-                'tzdata_version' => $this->recurrence->tzdataVersion($zone),
-            ] + $fields + ($event === null ? ['ical_uid' => $id] : []));
-            $this->materialize->execute($db, $saved, new DateTimeImmutable(), false);
-            $this->schedule($db, $saved);
-            $this->changes->execute($db, $saved, $saved->status === 'cancelled' ? 'deleted' : ($event === null ? 'added' : 'modified'),
-                reminderUser: $scope->actorId, reminderOffsets: $input['reminders'] ?? null);
-            if ($deal !== null) {
-                $this->pairs->sync($db, $scope, $saved->id, $deal);
-                $saved = $this->events->event($db, $id);
+            if ($rule !== null && isset($input['resource_id']) && $input['resource_id'] !== null) {
+                throw CalendarProblems::fromCode('cal.resource.recurring_not_supported_v1', 422, 'Recurring resource bookings are unavailable.');
             }
 
-            return $this->eventProjection($saved, $read);
+            $local = (string) ($fields['dtstart_local'] ?? $event?->dtstart_local ?? throw CalendarProblems::invalid());
+            $zone = (string) ($fields['timezone'] ?? $event?->timezone ?? throw CalendarProblems::invalid());
+            $utcOffsetInput = array_key_exists('utc_offset_minutes', $fields)
+                ? ($fields['utc_offset_minutes'] !== null ? (int) $fields['utc_offset_minutes'] : null)
+                : null;
+            unset($fields['utc_offset_minutes']);
+
+            $allDayDays = array_key_exists('all_day_days', $fields)
+                ? ($fields['all_day_days'] !== null ? (int) $fields['all_day_days'] : null)
+                : (array_key_exists('duration_seconds', $fields) && $fields['duration_seconds'] !== null
+                    ? null
+                    : (isset($event->all_day_days) ? (int) $event->all_day_days : null));
+
+            $normalizedLocal = null;
+            if ($allDayDays !== null) {
+                $range = $this->recurrence->allDayRange($local, $zone, $allDayDays);
+                $startUtc = $range['start_utc'];
+                $endUtc = $range['end_utc'];
+                $durationSeconds = $range['duration_seconds'];
+                $dtstartLocalToStore = $range['local_start'];
+                $dstAdjusted = $range['dst_adjusted'];
+                $utcOffsetResolved = $range['utc_offset_minutes'];
+            } else {
+                $start = $this->recurrence->start($local, $zone, $utcOffsetInput);
+                $startUtc = $start['utc'];
+                $durationSeconds = (int) ($fields['duration_seconds'] ?? $event?->duration_seconds ?? throw CalendarProblems::invalid());
+                $endUtc = $startUtc->modify('+'.$durationSeconds.' seconds');
+                $dtstartLocalToStore = $start['local'];
+                $dstAdjusted = $start['dst_adjusted'];
+                $utcOffsetResolved = $start['utc_offset_minutes'];
+                if ($dstAdjusted) {
+                    $normalizedLocal = $start['normalized_local'];
+                }
+            }
+
+            $eventId = $id ?? (string) Str::uuid7();
+            $saveFields = [
+                'calendar_id' => $calendarId,
+                'dtstart_local' => $dtstartLocalToStore,
+                'timezone' => $zone,
+                'dtstart_utc' => $startUtc->format(DATE_ATOM),
+                'duration_seconds' => $durationSeconds,
+                'all_day_days' => $allDayDays,
+                'dst_adjusted' => $dstAdjusted,
+                'tzdata_version' => $this->recurrence->tzdataVersion($zone),
+            ] + $fields + ($event === null ? ['ical_uid' => $eventId] : []);
+
+            $saved = $this->events->save($db, $company, $eventId, $saveFields);
+
+            if (array_key_exists('attendees', $input)) {
+                $this->events->syncAttendees($db, $company, $saved->id, $input['attendees']);
+            }
+
+            // Atomic resource booking inside the same Calendar DB transaction (409 rolls back event + attendees).
+            $timeChanged = $event !== null && (
+                (new DateTimeImmutable($event->dtstart_utc)) != $startUtc
+                || (int) $event->duration_seconds !== $durationSeconds
+            );
+            $hasResourceKey = array_key_exists('resource_id', $input);
+            if ($event === null && $hasResourceKey && $input['resource_id'] !== null) {
+                $bookingHandler = $this->resourceBooking ?? throw CalendarProblems::invalid('Resource booking service is unavailable.');
+                $bookingKey = ($idempotencyKey ?? $saved->id).':res:'.$input['resource_id'];
+                $bookingHandler->bookInTransaction($db, $scope, $input['resource_id'], $saved->id, $startUtc, $endUtc, $bookingKey, $rule);
+            } elseif ($event !== null && ($hasResourceKey || $timeChanged)) {
+                $currentResource = $this->events->activeBookingResourceId($db, $company, $saved->id);
+                $targetResource = $hasResourceKey ? $input['resource_id'] : $currentResource;
+                if ($hasResourceKey || $currentResource !== null) {
+                    $bookingHandler = $this->resourceBooking ?? throw CalendarProblems::invalid('Resource booking service is unavailable.');
+                    $bookingKey = ($idempotencyKey ?? (string) Str::uuid7()).':res:'.($targetResource ?? 'release');
+                    $bookingHandler->replaceBookingInTransaction($db, $scope, $targetResource, $saved->id, $startUtc, $endUtc, $bookingKey, $rule);
+                }
+            }
+
+            $this->materialize->execute($db, $saved, new DateTimeImmutable(), false);
+            $this->schedule($db, $saved);
+            $this->changes->execute(
+                $db,
+                $saved,
+                $saved->status === 'cancelled' ? 'deleted' : ($event === null ? 'added' : 'modified'),
+                reminderUser: $scope->actorId,
+                reminderOffsets: $input['reminders'] ?? null,
+            );
+            if ($deal !== null) {
+                $this->pairs->sync($db, $scope, $saved->id, $deal);
+                $saved = $this->events->event($db, $eventId);
+            }
+
+            if ($event !== null && $this->personalReminders !== null) {
+                if ($saved->status === 'cancelled') {
+                    $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $saved->id, null, null, cancelled: true);
+                } elseif ($timeChanged) {
+                    $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $saved->id, null, $startUtc, cancelled: false);
+                }
+            }
+
+            $result = $this->buildEventProjection($db, $company, $saved, $read, $utcOffsetResolved, $normalizedLocal);
+
+            if ($idempotencyKey !== null) {
+                $this->storeReceipt($db, $opName, $idempotencyKey, $digestPayload, $grant->principalId, $id === null ? 201 : 200, (array) $result);
+            }
+
+            if ($id === null && $saved->status !== 'cancelled') {
+                $postCommitContext = [
+                    'account_id' => $grant->accountId,
+                    'company_id' => $company,
+                    'actor_id' => $actor,
+                    'event_id' => $saved->id,
+                    'status' => (string) $saved->status,
+                ];
+            }
+
+            return $result;
+        });
+
+        // S04: Prepare Chatom entity discussion channel strictly AFTER DB commit with deterministic key.
+        if ($postCommitContext !== null && $postCommitContext['status'] !== 'cancelled') {
+            [$discussionStatus, $channelId] = $this->prepareDiscussionAfterCommit(
+                $postCommitContext['account_id'],
+                $postCommitContext['company_id'],
+                $postCommitContext['actor_id'],
+                $postCommitContext['event_id'],
+            );
+            if ($read !== null) {
+                $projection->discussion_status = $discussionStatus;
+                $projection->discussion_channel_id = $channelId;
+            }
+        }
+
+        return $projection;
+    }
+
+    public function delete(string $id, array $options = [], ?string $idempotencyKey = null): void
+    {
+        $scopeMode = (string) ($options['scope'] ?? 'all');
+        $recurrenceId = $options['recurrence_id'] ?? null;
+        if ($scopeMode !== 'all' && (!is_string($recurrenceId) || $recurrenceId === '')) {
+            throw CalendarProblems::invalid('recurrence_id is required when scope is this_only or this_and_following.');
+        }
+        $expectedVersion = isset($options['version']) ? (int) $options['version'] : null;
+
+        $grant = $this->prepareCancelGrant();
+        $digestPayload = [
+            'id' => $id,
+            'scope' => $scopeMode,
+            'recurrence_id' => $recurrenceId,
+            'version' => $expectedVersion,
+        ];
+
+        $this->access->execute($grant, function (Connection $db) use (
+            $id, $scopeMode, $recurrenceId, $expectedVersion, $idempotencyKey, $grant, $digestPayload
+        ): void {
+            if ($idempotencyKey !== null) {
+                $replay = $this->fenceReceipt($db, 'calendar.events.delete', $idempotencyKey, $digestPayload, $grant->principalId);
+                if ($replay !== null) {
+                    return;
+                }
+            }
+
+            $scope = $this->database->scope();
+            $company = $scope->scopeId ?? throw CalendarProblems::denied();
+            $actor = $scope->actorId ?? throw CalendarProblems::denied();
+
+            $event = $this->pairs->lockEvent($db, $id);
+            $this->calendars->calendar($db, $scope, $event->calendar_id, CalendarAclResolver::EDIT);
+
+            if ($expectedVersion !== null && (int) ($event->version ?? 1) !== $expectedVersion) {
+                throw CalendarProblems::fromCode('version_conflict', 409, 'Event version conflict.');
+            }
+
+            if ($scopeMode !== 'all') {
+                $occurrenceUtc = new DateTimeImmutable((string) $recurrenceId);
+                $updated = $this->series->execute($db, $event, $scopeMode, $occurrenceUtc, ['status' => 'cancelled']);
+                $this->schedule($db, $updated);
+                if ($updated->id !== $event->id) {
+                    $this->changes->execute($db, $this->events->event($db, $event->id), 'modified');
+                    $this->changes->execute($db, $updated, 'deleted');
+                } else {
+                    $this->changes->execute($db, $updated, 'modified');
+                }
+                if ($this->personalReminders !== null) {
+                    $this->personalReminders->recalculateRelativeForSource(
+                        $db,
+                        $company,
+                        $actor,
+                        'event',
+                        $event->id,
+                        $occurrenceUtc,
+                        null,
+                        cancelled: true,
+                        includeFromOccurrence: $scopeMode === 'this_and_following',
+                    );
+                }
+            } else {
+                $saved = $this->events->save($db, $company, $event->id, ['status' => 'cancelled']);
+                $this->materialize->execute($db, $saved, new DateTimeImmutable(), false);
+                $this->changes->execute($db, $saved, 'deleted');
+                if ($this->personalReminders !== null) {
+                    $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $saved->id, null, null, cancelled: true);
+                }
+            }
+
+            if ($idempotencyKey !== null) {
+                $this->storeReceipt($db, 'calendar.events.delete', $idempotencyKey, $digestPayload, $grant->principalId, 204, []);
+            }
         });
     }
 
@@ -142,6 +427,9 @@ final readonly class ManageEventHandler
                         'id' => $event->id, 'title' => $instance['title'], 'visibility' => $instance['visibility'],
                         'starts_at' => $instance['start']->format(DATE_ATOM), 'ends_at' => $instance['end']->format(DATE_ATOM),
                         'status' => $instance['status'], 'transparency' => $instance['transparency'],
+                        'all_day_days' => $instance['all_day_days'] ?? null,
+                        'utc_offset_minutes' => $instance['utc_offset_minutes'] ?? null,
+                        'dst_adjusted' => $instance['dst_adjusted'] ?? false,
                     ];
                 }
             }
@@ -162,26 +450,323 @@ final readonly class ManageEventHandler
         $grant = $this->access->prepare('cal.event.view', self::EVENT_FIELDS);
 
         return $this->access->execute($grant, function (Connection $db) use ($id, $grant): object {
+            $scope = $this->database->scope();
+            $company = $scope->scopeId ?? throw CalendarProblems::denied();
             $event = $this->events->event($db, $id);
-            $calendar = $this->calendars->calendar($db, $this->database->scope(), $event->calendar_id, CalendarAclResolver::VIEW);
+            $calendar = $this->calendars->calendar($db, $scope, $event->calendar_id, CalendarAclResolver::VIEW);
             if ($calendar->access_rank < CalendarAclResolver::EDIT && in_array($event->visibility, ['private', 'confidential'], true)) {
-                unset($event->title, $event->description, $event->paired_crm_activity_id);
+                unset($event->title, $event->description, $event->paired_crm_activity_id, $event->subject_ref);
             }
 
-            return $this->eventProjection($event, $grant);
+            return $this->buildEventProjection($db, $company, $event, $grant);
         });
     }
 
-    public function respond(string $id, string $status): void
+    public function respond(string $id, string $status, ?int $expectedVersion = null, ?string $idempotencyKey = null): void
     {
-        $grant = $this->access->prepare('cal.event.respond', ['partstat'], input: ['partstat' => $status]);
-        $this->access->execute($grant, function (Connection $db) use ($id, $status): void {
+        $grant = $this->access->prepare('cal.event.respond', ['partstat', 'version'], input: ['partstat' => $status]);
+        $digestPayload = ['id' => $id, 'partstat' => $status, 'version' => $expectedVersion];
+
+        $this->access->execute($grant, function (Connection $db) use (
+            $id, $status, $expectedVersion, $idempotencyKey, $grant, $digestPayload
+        ): void {
+            if ($idempotencyKey !== null) {
+                $replay = $this->fenceReceipt($db, 'calendar.events.rsvp', $idempotencyKey, $digestPayload, $grant->principalId);
+                if ($replay !== null) {
+                    return;
+                }
+            }
+
             $scope = $this->database->scope();
-            if (!$this->events->respond($db, $scope->scopeId ?? throw CalendarProblems::denied(), $id,
-                $scope->actorId ?? throw CalendarProblems::denied(), $status)) {
+            $company = $scope->scopeId ?? throw CalendarProblems::denied();
+            $actor = $scope->actorId ?? throw CalendarProblems::denied();
+
+            $event = $this->events->event($db, $id, true);
+            if ($event->company_id !== $company) {
                 throw CalendarProblems::missing();
             }
+
+            $isInvitee = $this->events->isAttendee($db, $company, $id, $actor);
+            if (!$isInvitee) {
+                // If caller can see the event in their company but is not an invitee -> 403 (zero writes).
+                // If calendar is not visible at all -> 404 (do not reveal existence).
+                $this->calendars->calendar($db, $scope, $event->calendar_id, CalendarAclResolver::BUSY);
+                throw CalendarProblems::permissionDenied('Only invited attendees may respond to this event.');
+            }
+
+            if ($event->status === 'cancelled') {
+                throw CalendarProblems::fromCode('version_conflict', 409, 'Cannot respond to a cancelled event.');
+            }
+            if ($expectedVersion !== null && (int) ($event->version ?? 1) !== $expectedVersion) {
+                throw CalendarProblems::fromCode('version_conflict', 409, 'Invitation version has changed.');
+            }
+
+            if (!$this->events->respond($db, $company, $id, $actor, $status)) {
+                throw CalendarProblems::permissionDenied('Only invited attendees may respond to this event.');
+            }
+
+            if ($idempotencyKey !== null) {
+                $this->storeReceipt($db, 'calendar.events.rsvp', $idempotencyKey, $digestPayload, $grant->principalId, 204, []);
+            }
         });
+    }
+
+    /** @return array{0: string, 1: ?string} */
+    private function prepareDiscussionAfterCommit(string $accountId, string $companyId, string $actorId, string $eventId): array
+    {
+        $ensurer = $this->discussionEnsurer;
+        if ($ensurer === null && $this->container !== null && $this->container->bound('calendar.discussion_ensurer')) {
+            $candidate = $this->container->make('calendar.discussion_ensurer');
+            if ($candidate instanceof Closure) {
+                $ensurer = $candidate;
+            }
+        }
+        if ($ensurer === null) {
+            return ['pending', null];
+        }
+
+        $deterministicKey = 'cal:event:discussion:'.$eventId;
+        try {
+            $channelId = $ensurer($accountId, $companyId, $actorId, $eventId, $deterministicKey);
+            if (is_string($channelId) && $channelId !== '') {
+                return ['ready', $channelId];
+            }
+
+            return ['failed', null];
+        } catch (Throwable) {
+            return ['failed', null];
+        }
+    }
+
+    /** @return array{entity: string, id: string, permission: string, grant: PreparedAuthorization} */
+    private function parseAndAuthorizeSubjectRef(string $subjectRef, PreparedAuthorization $calendar): array
+    {
+        $parts = explode(':', $subjectRef, 2);
+        if (count($parts) !== 2) {
+            throw CalendarProblems::invalid('Invalid subject_ref format.');
+        }
+        [$entity, $targetId] = $parts;
+        $targetId = strtolower($targetId);
+
+        $permission = match ($entity) {
+            'tasks.task' => 'tasks.task.view',
+            'sales.deal', 'crm.deal' => 'crm.deal.view',
+            'projects.project' => 'projects.project.view',
+            'calendar.event' => 'cal.event.view',
+            default => throw CalendarProblems::invalid('Unsupported subject_ref entity type.'),
+        };
+
+        $subjectGrant = $this->access->prepare($permission, ['id'], collection: true);
+        $this->assertSameAuthority($calendar, $subjectGrant);
+
+        return ['entity' => $entity, 'id' => $targetId, 'permission' => $permission, 'grant' => $subjectGrant];
+    }
+
+    /** @param array{entity: string, id: string, permission: string, grant: PreparedAuthorization} $spec */
+    private function verifySubjectExistsInCompany(Connection $db, string $company, string $actor, array $spec): void
+    {
+        $exists = match ($spec['entity']) {
+            'tasks.task' => (bool) $db->scalar(
+                sprintf('SELECT EXISTS (SELECT 1 FROM %s WHERE company_id = ?::uuid AND id = ?::uuid AND deleted_at IS NULL)', TaskTable::Tasks->qualified($db)),
+                [$company, $spec['id']],
+                false,
+            ),
+            'sales.deal', 'crm.deal' => (bool) $db->scalar(
+                sprintf(
+                    'SELECT EXISTS (SELECT 1 FROM %s WHERE company_id = ?::uuid AND id = ?::uuid AND deleted_at IS NULL)',
+                    (bool) $db->scalar("SELECT pg_catalog.to_regclass('sales.deals') IS NOT NULL", [], false) ? 'sales.deals' : 'crm.crm_deals',
+                ),
+                [$company, $spec['id']],
+                false,
+            ),
+            'projects.project' => (bool) $db->scalar(
+                'SELECT EXISTS (SELECT 1 FROM projects.projects WHERE company_id = ?::uuid AND id = ?::uuid AND deleted_at IS NULL)',
+                [$company, $spec['id']],
+                false,
+            ),
+            'calendar.event' => (bool) $db->scalar(
+                sprintf(
+                    'SELECT EXISTS (SELECT 1 FROM %s WHERE company_id = ?::uuid AND id = ?::uuid AND status <> \'cancelled\')',
+                    (bool) $db->scalar("SELECT pg_catalog.to_regclass('calendar.events') IS NOT NULL", [], false) ? 'calendar.events' : 'office_ops.cal_events',
+                ),
+                [$company, $spec['id']],
+                false,
+            ),
+            default => false,
+        };
+
+        if (!$exists) {
+            throw CalendarProblems::missing('Referenced subject_ref was not found in the active company.');
+        }
+    }
+
+    /** @param list<string> $attendees */
+    private function assertInternalCompanyMembers(Connection $db, string $company, array $attendees): void
+    {
+        if ($attendees === []) {
+            return;
+        }
+        $unique = array_values(array_unique(array_map(static fn (string $u): string => strtolower(trim($u)), $attendees)));
+        $membersTable = (bool) $db->scalar("SELECT pg_catalog.to_regclass('org.company_members') IS NOT NULL", [], false)
+            ? 'org.company_members'
+            : 'org.org_company_members';
+        $placeholders = implode(', ', array_fill(0, count($unique), '?::uuid'));
+        $count = (int) $db->scalar(
+            "SELECT COUNT(DISTINCT user_id) FROM {$membersTable} WHERE company_id = ?::uuid AND deleted_at IS NULL AND user_id IN ({$placeholders})",
+            [$company, ...$unique],
+            false,
+        );
+        if ($count !== count($unique)) {
+            throw CalendarProblems::invalid('External or non-company attendees are not supported.');
+        }
+    }
+
+    private function recalculatePersonalRemindersForSeries(
+        Connection $db,
+        string $company,
+        string $actor,
+        object $event,
+        object $updated,
+        string $mode,
+        DateTimeImmutable $occurrenceUtc,
+        array $fields,
+    ): void {
+        if ($this->personalReminders === null) {
+            return;
+        }
+        $isCancelled = ($fields['status'] ?? null) === 'cancelled';
+        if ($mode === 'this_only') {
+            if ($isCancelled) {
+                $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $event->id, $occurrenceUtc, null, cancelled: true);
+
+                return;
+            }
+            if (isset($fields['dtstart_local']) || isset($fields['timezone']) || isset($fields['utc_offset_minutes'])) {
+                $zone = (string) ($fields['timezone'] ?? $event->timezone);
+                $local = (string) ($fields['dtstart_local'] ?? $occurrenceUtc->setTimezone(new \DateTimeZone($zone))->format('Y-m-d H:i:s'));
+                $resolved = $this->recurrence->start($local, $zone, isset($fields['utc_offset_minutes']) ? (int) $fields['utc_offset_minutes'] : null);
+                $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $event->id, $occurrenceUtc, $resolved['utc'], cancelled: false);
+            }
+
+            return;
+        }
+
+        if ($isCancelled) {
+            $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $event->id, $occurrenceUtc, null, cancelled: true, includeFromOccurrence: true);
+        }
+    }
+
+    private function prepareResourceBookingGrant(PreparedAuthorization $calendar): PreparedAuthorization
+    {
+        try {
+            return $this->access->prepare('calendar.resource.book', ['resource_id']);
+        } catch (DomainProblem|WireError $error) {
+            $status = $error instanceof DomainProblem ? $error->httpStatus() : $error->status;
+            if ($status !== 403) {
+                throw $error;
+            }
+
+            return $this->access->prepare('cal.resource.manage', ['resource_id']);
+        }
+    }
+
+    private function prepareCancelGrant(): PreparedAuthorization
+    {
+        try {
+            return $this->access->prepare('cal.event.edit', ['status', 'scope', 'recurrence_id', 'version']);
+        } catch (DomainProblem|WireError $error) {
+            $status = $error instanceof DomainProblem ? $error->httpStatus() : $error->status;
+            if ($status !== 403) {
+                throw $error;
+            }
+
+            return $this->access->prepare('calendar.event.cancel', ['status', 'scope', 'recurrence_id', 'version']);
+        }
+    }
+
+    /** @return array<string, mixed>|null */
+    private function fenceReceipt(Connection $db, string $operation, string $key, array $payload, string $principalId): ?array
+    {
+        $digest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue($payload))->value;
+        try {
+            if ($this->receipts !== null) {
+                return $this->receipts->fence($db, $operation, $key, $digest, $principalId)?->payload;
+            }
+            $row = $db->selectOne(
+                "SELECT * FROM integration.fence_operation_v1(?, ?, decode(?, 'hex'), ?::uuid)",
+                [$operation, $key, substr($digest, strlen(JcsDigest::PREFIX)), $principalId],
+                false,
+            );
+
+            return match ($row?->outcome) {
+                'fresh' => null,
+                'busy' => throw CalendarProblems::fromCode('command_in_progress', 409, 'Retry the calendar operation.'),
+                'mismatch' => throw CalendarProblems::fromCode('idempotency_conflict', 409, 'This idempotency key belongs to a different request.'),
+                'replay' => json_decode((string) $row->body, true, flags: JSON_THROW_ON_ERROR),
+                default => null,
+            };
+        } catch (DomainProblem $error) {
+            throw match ($error->errorCode) {
+                'protocol.idempotency_payload_mismatch' => CalendarProblems::fromCode('idempotency_conflict', 409, 'This idempotency key belongs to a different request.'),
+                'protocol.command_in_progress' => CalendarProblems::fromCode('command_in_progress', 409, 'Retry the calendar operation.'),
+                default => $error,
+            };
+        }
+    }
+
+    /** @param array<string, mixed> $body */
+    private function storeReceipt(Connection $db, string $operation, string $key, array $payload, string $principalId, int $status, array $body): void
+    {
+        $digest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue($payload))->value;
+        if ($this->receipts !== null) {
+            $this->receipts->store($db, $operation, $key, $digest, $principalId, new OperationResultEnvelope($status, $body));
+
+            return;
+        }
+        $db->selectOne(
+            "SELECT integration.store_operation_v1(?, ?, decode(?, 'hex'), ?::uuid, ?::smallint, ?::jsonb)",
+            [
+                $operation,
+                $key,
+                substr($digest, strlen(JcsDigest::PREFIX)),
+                $principalId,
+                $status,
+                json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            ],
+            false,
+        );
+    }
+
+    private function buildEventProjection(
+        Connection $db,
+        string $company,
+        object $event,
+        ?PreparedAuthorization $grant,
+        ?int $utcOffsetMinutes = null,
+        ?string $normalizedLocal = null,
+    ): object {
+        $record = array_intersect_key((array) $event, array_flip(self::EVENT_FIELDS));
+        $record['version'] = (int) ($event->version ?? 1);
+        $record['all_day_days'] = isset($event->all_day_days) ? (int) $event->all_day_days : null;
+        if ($utcOffsetMinutes !== null) {
+            $record['utc_offset_minutes'] = $utcOffsetMinutes;
+        } elseif (isset($event->dtstart_utc, $event->timezone)) {
+            $record['utc_offset_minutes'] = $this->recurrence->utcOffsetMinutes(
+                new DateTimeImmutable((string) $event->dtstart_utc),
+                (string) $event->timezone,
+            );
+        }
+        if ($normalizedLocal !== null) {
+            $record['normalized_dtstart_local'] = $normalizedLocal;
+        }
+        $attendees = $this->events->attendees($db, $company, $event->id);
+        $record['attendees'] = array_map(static fn (object $row): string => (string) $row->user_id, $attendees);
+        $resourceId = $this->events->activeBookingResourceId($db, $company, $event->id);
+        if ($resourceId !== null) {
+            $record['resource_id'] = $resourceId;
+        }
+
+        return (object) ($grant === null ? [] : $this->fields->projectRead($grant->fields, $record));
     }
 
     private function dealProof(?string $eventId, ?string $requested, PreparedAuthorization $calendar): array
@@ -215,8 +800,9 @@ final readonly class ManageEventHandler
     {
         try {
             $read = $this->access->prepare('cal.event.view', self::EVENT_FIELDS);
-        } catch (WireError $error) {
-            if ($error->status !== 403) {
+        } catch (WireError|DomainProblem $error) {
+            $status = $error instanceof DomainProblem ? $error->httpStatus() : $error->status;
+            if ($status !== 403) {
                 throw $error;
             }
 
@@ -225,13 +811,6 @@ final readonly class ManageEventHandler
         $this->assertSameAuthority($write, $read);
 
         return $read;
-    }
-
-    private function eventProjection(object $event, ?PreparedAuthorization $grant): object
-    {
-        $record = array_intersect_key((array) $event, array_flip(self::EVENT_FIELDS));
-
-        return (object) ($grant === null ? [] : $this->fields->projectRead($grant->fields, $record));
     }
 
     private function assertSameAuthority(PreparedAuthorization $first, PreparedAuthorization $second): void

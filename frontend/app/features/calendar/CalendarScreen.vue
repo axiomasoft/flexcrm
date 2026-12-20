@@ -19,14 +19,18 @@ import {
   isCalendarDenied,
   isValidIanaTimezone,
   mergeScheduleItems,
+  reminderHasAccessibleSource,
   resolveDefaultTimezone,
   scheduleItemKey,
   type CalendarResource,
   type CalendarViewMode,
+  type PersonalReminder,
+  type ScheduleLayerState,
   type ScheduleSourceKey,
   type ScheduleSourceSlice,
   type ScheduleWindowItem,
 } from './sourceAdapter'
+import EventEditor, { type EventEditorDraft } from './EventEditor.vue'
 
 const VIEW_OPTIONS: readonly { id: CalendarViewMode; label: string; icon: string }[] = [
   { id: 'month', label: 'Месяц', icon: 'grid' },
@@ -255,6 +259,11 @@ const visibleSources = reactive<Record<ScheduleSourceKey, boolean>>({
   tasks: true,
   projects: true,
 })
+const showRemindersLayer = ref(true)
+const remindersState = ref<ScheduleLayerState>('ready')
+const remindersError = ref<string | null>(null)
+const remindersItems = ref<PersonalReminder[]>([])
+const retryingReminders = ref(false)
 const hiddenCalendarIds = ref<Set<string>>(new Set())
 
 const emptySlice = (): ScheduleSourceSlice => ({
@@ -294,7 +303,18 @@ const overflowDay = ref<string | null>(null)
 const overflowOpen = ref(false)
 let overflowTrigger: HTMLElement | null = null
 
+// Unified EventEditor sheet state with focus restoration
+const editorOpen = ref(false)
+const editorMode = ref<'create' | 'edit'>('create')
+const editorEventId = ref<string | null>(null)
+const editorRecurrenceId = ref<string | null>(null)
+const editorDefaultTab = ref<'event' | 'reminder'>('event')
+const editorInitialDraft = ref<Partial<EventEditorDraft> | null>(null)
+const editorSubjectRef = ref<string | null>(null)
+let editorTrigger: HTMLElement | null = null
+
 let activeController: AbortController | null = null
+let remindersController: AbortController | null = null
 const retryControllers = new Map<ScheduleSourceKey, AbortController>()
 
 const activeWindowRange = computed(() => {
@@ -447,24 +467,42 @@ function itemsForDay(dayYmd: string): PositionedItem[] {
   return result
 }
 
+function remindersForDay(dayYmd: string): PersonalReminder[] {
+  if (!showRemindersLayer.value) return []
+  const dayStartMs = localMidnightUtcMs(dayYmd, tzid.value)
+  const dayEndMs = localMidnightUtcMs(addDaysYmd(dayYmd, 1), tzid.value)
+  return remindersItems.value.filter((rem) => {
+    const ms = Date.parse(rem.fireAt)
+    return Number.isFinite(ms) && ms >= dayStartMs && ms < dayEndMs
+  })
+}
+
+function reminderDisplayLabel(rem: PersonalReminder): string {
+  if (!rem.source) return 'Личное напоминание'
+  if (!reminderHasAccessibleSource(rem)) return 'Напоминание (источник недоступен)'
+  return `Напоминание: ${rem.sourceTitle}`
+}
+
 const dayHasItemsSet = computed(() => {
   const days = new Set<string>()
   for (const day of miniGridDays.value) {
-    if (itemsForDay(day).length > 0) days.add(day)
+    if (itemsForDay(day).length > 0 || remindersForDay(day).length > 0) days.add(day)
   }
   return days
 })
 
 const agendaGroups = computed(() => {
-  const map = new Map<string, PositionedItem[]>()
+  const map = new Map<string, { entries: PositionedItem[]; reminders: PersonalReminder[] }>()
   for (const day of activeWindowRange.value.days) {
     const entries = itemsForDay(day)
-    if (entries.length) map.set(day, entries)
+    const reminders = remindersForDay(day)
+    if (entries.length || reminders.length) map.set(day, { entries, reminders })
   }
-  return [...map.entries()].map(([day, entries]) => ({
+  return [...map.entries()].map(([day, group]) => ({
     day,
     label: dayHeadingRu(day, tzid.value),
-    entries,
+    entries: group.entries,
+    reminders: group.reminders,
   }))
 })
 
@@ -596,6 +634,8 @@ function toggleCalendarVisibility(id: string, checked: boolean) {
 function abortAllRequests() {
   activeController?.abort()
   activeController = null
+  remindersController?.abort()
+  remindersController = null
   for (const ctrl of retryControllers.values()) ctrl.abort()
   retryControllers.clear()
 }
@@ -606,6 +646,10 @@ function resetStateForContext() {
     slices[source] = emptySlice()
     lastCursors[source] = null
   }
+  remindersState.value = 'ready'
+  remindersError.value = null
+  remindersItems.value = []
+  retryingReminders.value = false
   calendars.value = []
   hiddenCalendarIds.value = new Set()
   retryingSources.value = new Set()
@@ -618,6 +662,42 @@ function resetStateForContext() {
   selectedItem.value = null
   overflowOpen.value = false
   overflowDay.value = null
+  editorOpen.value = false
+  editorEventId.value = null
+  editorInitialDraft.value = null
+}
+
+async function loadRemindersLayer(isRetry = false) {
+  if (!session.activeCompanyId || !session.activeRoleId) return
+  remindersController?.abort()
+  const controller = new AbortController()
+  remindersController = controller
+  if (isRetry) retryingReminders.value = true
+  const range = activeWindowRange.value
+  try {
+    const adapter = createCalendarSourceAdapter({ signal: controller.signal })
+    const page = await adapter.listPersonalReminders(
+      { start: range.start, end: range.end },
+      controller.signal,
+    )
+    if (controller.signal.aborted) return
+    remindersItems.value = page.items
+    remindersState.value = 'ready'
+    remindersError.value = null
+  } catch (err) {
+    if (controller.signal.aborted) return
+    if (isCalendarDenied(err)) {
+      remindersItems.value = []
+      remindersState.value = 'forbidden'
+      remindersError.value = null
+    } else {
+      remindersState.value = 'error'
+      remindersError.value = err instanceof Error ? err.message : 'Не удалось загрузить напоминания.'
+    }
+  } finally {
+    if (remindersController === controller) remindersController = null
+    if (isRetry) retryingReminders.value = false
+  }
 }
 
 async function loadCalendars(signal: AbortSignal) {
@@ -667,6 +747,7 @@ async function loadWindow(force = false) {
         controller.signal,
       ),
       calendars.value.length ? Promise.resolve() : loadCalendars(controller.signal),
+      loadRemindersLayer(false),
     ])
     if (controller.signal.aborted) return
     lastWindowKey.value = windowKey
@@ -817,10 +898,101 @@ function openItem(item: ScheduleWindowItem, event: Event) {
       void panels.open({ kind: 'project', id: item.ownerId }, trigger)
       return
     }
+    if (item.source === 'calendar') {
+      editorTrigger = trigger ?? null
+      editorMode.value = 'edit'
+      editorEventId.value = item.entityId || item.id
+      editorRecurrenceId.value = item.instanceKey || null
+      editorDefaultTab.value = 'event'
+      editorSubjectRef.value = item.subjectRef ?? null
+      editorInitialDraft.value = {
+        calendar_id: item.calendarId ?? calendars.value[0]?.id ?? '',
+        title: item.title ?? '',
+        startDate: ymdInTz(item.start, item.eventTimezone || item.tzid || tzid.value),
+        startTime: hmInTz(item.start, item.eventTimezone || item.tzid || tzid.value) || '10:00',
+        allDay: Boolean(item.allDay),
+        timezone: item.eventTimezone || item.tzid || tzid.value,
+        subject_ref: item.subjectRef ?? null,
+        recurrence_id: item.instanceKey ?? null,
+        version: item.version ?? null,
+      }
+      editorOpen.value = true
+      return
+    }
   }
   detailTrigger = trigger ?? null
   selectedItem.value = item
   detailOpen.value = true
+}
+
+function openCreateEditor(dateYmd?: string, timeHm?: string, event?: Event) {
+  editorTrigger = event?.currentTarget instanceof HTMLElement
+    ? event.currentTarget
+    : (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  editorMode.value = 'create'
+  editorEventId.value = null
+  editorRecurrenceId.value = null
+  editorDefaultTab.value = 'event'
+  editorSubjectRef.value = null
+  editorInitialDraft.value = {
+    calendar_id: (calendars.value.find((c) => c.is_default) ?? calendars.value[0])?.id ?? '',
+    startDate: dateYmd || anchorDate.value,
+    startTime: timeHm || '10:00',
+    timezone: tzid.value,
+    allDay: false,
+    all_day_days: 1,
+    durationMinutes: 60,
+  }
+  editorOpen.value = true
+}
+
+function openReminderEditor(rem?: PersonalReminder, event?: Event) {
+  editorTrigger = event?.currentTarget instanceof HTMLElement
+    ? event.currentTarget
+    : (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  editorMode.value = 'create'
+  editorEventId.value = null
+  editorRecurrenceId.value = null
+  editorDefaultTab.value = 'reminder'
+  editorSubjectRef.value = rem?.source ? `${rem.source.type}:${rem.source.id}` : null
+  editorInitialDraft.value = {
+    calendar_id: (calendars.value.find((c) => c.is_default) ?? calendars.value[0])?.id ?? '',
+    startDate: rem ? ymdInTz(rem.fireAt, rem.tzid || tzid.value) : anchorDate.value,
+    startTime: rem ? hmInTz(rem.fireAt, rem.tzid || tzid.value) : '10:00',
+    timezone: rem?.tzid || tzid.value,
+  }
+  editorOpen.value = true
+}
+
+function closeEditor() {
+  editorOpen.value = false
+}
+
+async function onEditorAfterLeave() {
+  editorEventId.value = null
+  editorRecurrenceId.value = null
+  editorInitialDraft.value = null
+  editorSubjectRef.value = null
+  await nextTick()
+  if (editorTrigger?.isConnected) {
+    editorTrigger.focus({ preventScroll: true })
+  }
+  editorTrigger = null
+}
+
+function onEditorMutated() {
+  void loadWindow(true)
+}
+
+function remindersStatusText(): string {
+  if (retryingReminders.value) return 'Повтор…'
+  switch (remindersState.value) {
+    case 'ready': return `${remindersItems.value.length}`
+    case 'timeout': return 'Таймаут'
+    case 'error': return 'Ошибка'
+    case 'forbidden': return 'Нет доступа'
+    case 'unavailable': return 'Недоступно'
+  }
 }
 
 function closeDetail() {
@@ -877,6 +1049,22 @@ onMounted(() => {
   if (!isValidView(route.query.view) && window.innerWidth <= 768 && view.value !== 'agenda') {
     view.value = 'agenda'
   }
+  if (route.query.mode === 'create') {
+    const src = typeof route.query.source === 'string' && typeof route.query.sourceId === 'string'
+      ? `${route.query.source}:${route.query.sourceId}`
+      : null
+    editorMode.value = 'create'
+    editorEventId.value = null
+    editorDefaultTab.value = 'event'
+    editorSubjectRef.value = src
+    editorInitialDraft.value = {
+      startDate: isValidYmd(route.query.date) ? route.query.date : anchorDate.value,
+      startTime: '10:00',
+      timezone: tzid.value,
+      subject_ref: src,
+    }
+    editorOpen.value = true
+  }
 })
 
 onScopeDispose(() => {
@@ -914,6 +1102,15 @@ onScopeDispose(() => {
         </FxButton>
         <FxButton size="small" secondary :loading="loading" @click="loadWindow(true)">
           Обновить
+        </FxButton>
+        <FxButton
+          size="small"
+          type="primary"
+          data-create-event
+          @click="openCreateEditor(anchorDate, '10:00', $event)"
+        >
+          <template #icon><FxIcon name="plus" :size="16" /></template>
+          Создать
         </FxButton>
       </template>
 
@@ -1064,6 +1261,43 @@ onScopeDispose(() => {
                 </FxButton>
               </div>
             </li>
+            <li class="fx-cal-layer" data-layer-reminders>
+              <div class="fx-cal-layer__row">
+                <FxCheckbox
+                  :checked="showRemindersLayer"
+                  :disabled="remindersState === 'forbidden'"
+                  aria-label="Показать слой Напоминания"
+                  @update:checked="(val: boolean) => { showRemindersLayer = val }"
+                >
+                  <span class="fx-cal-layer__name">Напоминания</span>
+                </FxCheckbox>
+                <div class="fx-cal-layer__meta">
+                  <FxStatusDot
+                    :status="layerStatusTone(remindersState)"
+                    :label="remindersStatusText()"
+                  />
+                  <span class="fx-cal-layer__count">{{ remindersStatusText() }}</span>
+                </div>
+              </div>
+              <p class="fx-cal-layer__hint">Личные абсолютные и относительные напоминания (не занятость)</p>
+              <div v-if="remindersState === 'error' || remindersState === 'timeout'" class="fx-cal-layer__retry">
+                <FxButton
+                  size="tiny"
+                  secondary
+                  type="warning"
+                  :loading="retryingReminders"
+                  data-retry-source="reminders"
+                  @click="loadRemindersLayer(true)"
+                >
+                  Повторить слой
+                </FxButton>
+              </div>
+              <div class="fx-cal-layer__retry">
+                <FxButton size="tiny" quaternary data-open-reminders @click="openReminderEditor(undefined, $event)">
+                  + Личное напоминание
+                </FxButton>
+              </div>
+            </li>
           </ul>
           <p class="fx-cal-panel__note">
             Скрытие слоя меняет только отображение и не удаляет записи и права доступа.
@@ -1093,6 +1327,7 @@ onScopeDispose(() => {
             <li><span class="fx-cal-swatch --due" aria-hidden="true" />Срок задачи (не занятость)</li>
             <li><span class="fx-cal-swatch --overdue" aria-hidden="true" />Просрочено</li>
             <li><span class="fx-cal-swatch --project" aria-hidden="true" />Границы проекта</li>
+            <li><span class="fx-cal-swatch --reminders" aria-hidden="true" />Личные напоминания</li>
           </ul>
         </section>
       </aside>
@@ -1126,14 +1361,25 @@ onScopeDispose(() => {
               :data-date="day"
               role="gridcell"
             >
-              <button
-                type="button"
-                class="fx-cal-cell__date"
-                :aria-current="day === todayYmd ? 'date' : undefined"
-                @click="pickDate(day)"
-              >
-                {{ Number(day.slice(8, 10)) }}
-              </button>
+              <div class="fx-cal-cell__head">
+                <button
+                  type="button"
+                  class="fx-cal-cell__date"
+                  :aria-current="day === todayYmd ? 'date' : undefined"
+                  @click="pickDate(day)"
+                >
+                  {{ Number(day.slice(8, 10)) }}
+                </button>
+                <button
+                  type="button"
+                  class="fx-cal-cell__add"
+                  :aria-label="`Создать встречу на ${dayHeadingRu(day, tzid)}`"
+                  :data-slot-create="day"
+                  @click="openCreateEditor(day, '10:00', $event)"
+                >
+                  +
+                </button>
+              </div>
 
               <div class="fx-cal-cell__items">
                 <button
@@ -1159,12 +1405,26 @@ onScopeDispose(() => {
                 </button>
 
                 <button
-                  v-if="itemsForDay(day).length > MONTH_CELL_MAX"
+                  v-for="rem in remindersForDay(day).slice(0, Math.max(0, MONTH_CELL_MAX - Math.min(itemsForDay(day).length, MONTH_CELL_MAX)))"
+                  :key="`${day}:rem:${rem.id}`"
+                  type="button"
+                  class="fx-cal-item --source-reminders"
+                  :data-reminder-item-id="rem.id"
+                  :data-reminder-source-lost="rem.source && !reminderHasAccessibleSource(rem) ? 'true' : undefined"
+                  @click="openReminderEditor(rem, $event)"
+                >
+                  <FxIcon name="bell" :size="12" />
+                  <span class="fx-cal-item__time">{{ hmInTz(rem.fireAt, rem.tzid || tzid) }}</span>
+                  <span class="fx-cal-item__title">{{ reminderDisplayLabel(rem) }}</span>
+                </button>
+
+                <button
+                  v-if="itemsForDay(day).length + remindersForDay(day).length > MONTH_CELL_MAX"
                   type="button"
                   class="fx-cal-cell__more"
                   @click="openDayOverflow(day, $event)"
                 >
-                  +{{ itemsForDay(day).length - MONTH_CELL_MAX }} ещё
+                  +{{ itemsForDay(day).length + remindersForDay(day).length - MONTH_CELL_MAX }} ещё
                 </button>
               </div>
             </div>
@@ -1210,7 +1470,19 @@ onScopeDispose(() => {
                   </span>
                   <span v-if="entry.continuesToNext" class="fx-cal-item__cont">→</span>
                 </button>
-                <p v-if="!itemsForDay(day).length" class="fx-cal-week__empty">Нет записей</p>
+                <button
+                  v-for="rem in remindersForDay(day)"
+                  :key="`${day}:wrem:${rem.id}`"
+                  type="button"
+                  class="fx-cal-item --source-reminders"
+                  :data-reminder-item-id="rem.id"
+                  @click="openReminderEditor(rem, $event)"
+                >
+                  <FxIcon name="bell" :size="12" />
+                  <span class="fx-cal-item__time">{{ hmInTz(rem.fireAt, rem.tzid || tzid) }}</span>
+                  <span class="fx-cal-item__title">{{ reminderDisplayLabel(rem) }}</span>
+                </button>
+                <p v-if="!itemsForDay(day).length && !remindersForDay(day).length" class="fx-cal-week__empty">Нет записей</p>
               </div>
             </div>
           </div>
@@ -1253,23 +1525,32 @@ onScopeDispose(() => {
             <div class="fx-cal-day__timeline">
               <div v-for="hour in HOURS" :key="hour" class="fx-cal-hour">
                 <span class="fx-cal-hour__label">{{ pad2(hour) }}:00</span>
-                <div class="fx-cal-hour__slot">
-                  <template v-for="entry in dayOccupancyItems" :key="`${hour}:${entry.key}`">
-                    <button
-                      v-if="Number(hmInTz(entry.item.start, tzid).slice(0, 2)) === hour || (hour === 0 && entry.continuesFromPrev)"
-                      type="button"
-                      :class="itemClasses(entry.item, entry)"
-                      :data-item-id="entry.item.id"
-                      :data-item-busy-only="isBusyOnlyItem(entry.item) ? 'true' : undefined"
-                      @click="openItem(entry.item, $event)"
-                    >
-                      <span v-if="entry.continuesFromPrev" class="fx-cal-item__cont">←</span>
-                      <span class="fx-cal-item__time">{{ itemTimeLabel(entry.item) }}</span>
-                      <span class="fx-cal-item__title">{{ itemLabel(entry.item) }}</span>
-                      <span v-if="entry.continuesToNext" class="fx-cal-item__cont">→</span>
-                    </button>
-                  </template>
-                </div>
+              <div class="fx-cal-hour__slot">
+                <template v-for="entry in dayOccupancyItems" :key="`${hour}:${entry.key}`">
+                  <button
+                    v-if="Number(hmInTz(entry.item.start, tzid).slice(0, 2)) === hour || (hour === 0 && entry.continuesFromPrev)"
+                    type="button"
+                    :class="itemClasses(entry.item, entry)"
+                    :data-item-id="entry.item.id"
+                    :data-item-busy-only="isBusyOnlyItem(entry.item) ? 'true' : undefined"
+                    @click="openItem(entry.item, $event)"
+                  >
+                    <span v-if="entry.continuesFromPrev" class="fx-cal-item__cont">←</span>
+                    <span class="fx-cal-item__time">{{ itemTimeLabel(entry.item) }}</span>
+                    <span class="fx-cal-item__title">{{ itemLabel(entry.item) }}</span>
+                    <span v-if="entry.continuesToNext" class="fx-cal-item__cont">→</span>
+                  </button>
+                </template>
+                <button
+                  type="button"
+                  class="fx-cal-hour__add"
+                  :aria-label="`Создать встречу на ${anchorDate} в ${pad2(hour)}:00`"
+                  :data-slot-create="`${anchorDate}T${pad2(hour)}:00`"
+                  @click="openCreateEditor(anchorDate, `${pad2(hour)}:00`, $event)"
+                >
+                  +
+                </button>
+              </div>
               </div>
             </div>
           </div>
@@ -1333,6 +1614,20 @@ onScopeDispose(() => {
                   <FxTag v-if="isBusyOnlyItem(entry.item)" size="tiny">Занятость</FxTag>
                   <FxTag v-else size="tiny">{{ SOURCE_META[entry.item.source].shortLabel }}</FxTag>
                   <span v-if="entry.continuesToNext" class="fx-cal-item__cont">→</span>
+                </button>
+                <button
+                  v-for="rem in group.reminders"
+                  :key="`${group.day}:arem:${rem.id}`"
+                  type="button"
+                  class="fx-cal-item --source-reminders"
+                  :data-reminder-item-id="rem.id"
+                  :data-reminder-source-lost="rem.source && !reminderHasAccessibleSource(rem) ? 'true' : undefined"
+                  @click="openReminderEditor(rem, $event)"
+                >
+                  <FxIcon name="bell" :size="12" />
+                  <span class="fx-cal-item__time">{{ hmInTz(rem.fireAt, rem.tzid || tzid) }}</span>
+                  <span class="fx-cal-item__title">{{ reminderDisplayLabel(rem) }}</span>
+                  <FxTag size="tiny" type="info">Напоминание</FxTag>
                 </button>
               </div>
             </div>
@@ -1445,8 +1740,39 @@ onScopeDispose(() => {
             Просрочено
           </FxTag>
         </button>
+        <button
+          v-for="rem in remindersForDay(overflowDay)"
+          :key="`overflow:rem:${rem.id}`"
+          type="button"
+          class="fx-cal-item --source-reminders"
+          :data-reminder-item-id="rem.id"
+          @click="closeOverflow(); openReminderEditor(rem, $event)"
+        >
+          <FxIcon name="bell" :size="12" />
+          <span class="fx-cal-item__time">{{ hmInTz(rem.fireAt, rem.tzid || tzid) }}</span>
+          <span class="fx-cal-item__title">{{ reminderDisplayLabel(rem) }}</span>
+        </button>
       </div>
     </FxSheet>
+
+    <!-- Unified Event & Personal Reminder Editor -->
+    <EventEditor
+      :show="editorOpen"
+      :mode="editorMode"
+      :event-id="editorEventId"
+      :recurrence-id="editorRecurrenceId"
+      :initial-draft="editorInitialDraft"
+      :subject-ref="editorSubjectRef"
+      :default-tab="editorDefaultTab"
+      :tzid="tzid"
+      :calendars="calendars"
+      @close="closeEditor"
+      @after-leave="onEditorAfterLeave"
+      @saved="onEditorMutated"
+      @deleted="onEditorMutated"
+      @rsvp-changed="onEditorMutated"
+      @reminder-changed="loadRemindersLayer(false)"
+    />
   </div>
 </template>
 
@@ -1709,6 +2035,11 @@ onScopeDispose(() => {
     background: color-mix(in srgb, var(--color-status-success) 14%, var(--color-bg-elevated));
     border: 1px dashed var(--color-status-success);
   }
+
+  &.--reminders {
+    background: color-mix(in srgb, var(--color-action-primary) 8%, var(--color-bg-elevated));
+    border: 1px dotted var(--color-action-primary);
+  }
 }
 
 .fx-cal-main {
@@ -1776,6 +2107,13 @@ onScopeDispose(() => {
   }
 }
 
+.fx-cal-cell__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
 .fx-cal-cell__date {
   align-self: flex-start;
   border: 0;
@@ -1796,6 +2134,36 @@ onScopeDispose(() => {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 1px;
   }
+}
+
+.fx-cal-cell__add,
+.fx-cal-hour__add {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0.45;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    background: var(--color-bg-subtle);
+    color: var(--color-action-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 1px;
+  }
+}
+
+.fx-cal-cell:hover .fx-cal-cell__add {
+  opacity: 1;
 }
 
 .fx-cal-cell__items {
@@ -1887,6 +2255,12 @@ onScopeDispose(() => {
     background: color-mix(in srgb, var(--color-status-error) 14%, var(--color-bg-elevated));
     border-color: var(--color-status-error);
     border-left: 3px solid var(--color-status-error);
+  }
+
+  &.--source-reminders {
+    background: var(--color-bg-elevated);
+    border: 1px dotted var(--color-action-primary);
+    border-left: 3px solid var(--color-action-primary);
   }
 }
 

@@ -9,7 +9,9 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Calendar\Application\Dtos\ManagePersonalReminderInput;
 use FlexCrm\Modules\Calendar\Application\Dtos\ReadScheduleWindowInput;
+use FlexCrm\Modules\Calendar\Application\Queries\ListPersonalRemindersQuery;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Infrastructure\Repositories\ReadScheduleWindowRepository;
 use FlexCrm\Modules\Projects\Application\Queries\ReadProjectCalendarWindowQuery;
@@ -58,13 +60,21 @@ final readonly class ReadScheduleWindowAction
         private ReadScheduleWindowRepository $calendar,
         private ReadTaskCalendarWindowQuery $tasks,
         private ReadProjectCalendarWindowQuery $projects,
+        private ListPersonalRemindersQuery $reminders,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
     {
-        $input = ReadScheduleWindowInput::fromQuery($request->query());
+        $query = $request->query();
+        [$includeReminders, $onlyReminders, $remindersCursor, $sanitizedQuery] = $this->extractRemindersLayer($query);
+        $input = ReadScheduleWindowInput::fromQuery($sanitizedQuery);
 
-        return new JsonResponse($this->execute($input));
+        return new JsonResponse($this->execute(
+            $input,
+            includeReminders: $includeReminders,
+            onlyReminders: $onlyReminders,
+            remindersCursor: $remindersCursor,
+        ));
     }
 
     /**
@@ -75,12 +85,25 @@ final readonly class ReadScheduleWindowAction
      * }
      */
     #[\NoDiscard]
-    public function execute(ReadScheduleWindowInput $input, ?OperationContext $ctx = null): array
-    {
+    public function execute(
+        ReadScheduleWindowInput $input,
+        ?OperationContext $ctx = null,
+        bool $includeReminders = false,
+        bool $onlyReminders = false,
+        ?string $remindersCursor = null,
+    ): array {
         // Decode and verify all cursors up front before querying any source or expanding recurrences.
+        $activeSources = $onlyReminders ? [] : $input->sources;
         $decodedCursors = [];
-        foreach ($input->sources as $source) {
+        foreach ($activeSources as $source) {
             $decodedCursors[$source] = $input->decodeCursor($source);
+        }
+        $decodedReminderCursor = null;
+        if ($includeReminders) {
+            $activeSources[] = 'reminders';
+            if ($remindersCursor !== null) {
+                $decodedReminderCursor = $this->decodeRemindersCursor($input, $remindersCursor);
+            }
         }
 
         $startUtc = $input->startUtc();
@@ -91,13 +114,14 @@ final readonly class ReadScheduleWindowAction
         $partial = false;
         $forbiddenCount = 0;
 
-        foreach ($input->sources as $source) {
-            $cursor = $decodedCursors[$source];
+        foreach ($activeSources as $source) {
+            $cursor = $source === 'reminders' ? $decodedReminderCursor : ($decodedCursors[$source] ?? null);
             try {
                 $raw = match ($source) {
                     'calendar' => $this->readCalendar($startUtc, $endUtc, $input->tzid, $input->limit, $cursor),
                     'tasks' => $this->tasks->readWindow($startUtc, $endUtc, $input->tzid, $input->projectId, $input->limit, $cursor),
                     'projects' => $this->projects->readWindow($startUtc, $endUtc, $input->tzid, $input->projectId, $input->limit, $cursor),
+                    'reminders' => $this->readReminders($startUtc, $endUtc, $input->tzid, $input->limit, $cursor),
                     default => throw CalendarProblems::invalid('Unsupported schedule source.'),
                 };
 
@@ -127,7 +151,7 @@ final readonly class ReadScheduleWindowAction
             }
         }
 
-        if ($forbiddenCount === count($input->sources)) {
+        if ($forbiddenCount === count($activeSources)) {
             throw CalendarProblems::permissionDenied('Access to the requested schedule sources is denied.');
         }
 
@@ -139,6 +163,135 @@ final readonly class ReadScheduleWindowAction
             ],
             'sources' => $sources,
             'partial' => $partial,
+        ];
+    }
+
+    /**
+     * @param array{start: string, id: string, tieBreaker: string}|null $cursor
+     * @return array{state: string, items: list<array<string, mixed>>, nextCursor: array{start: string, id: string, tieBreaker: string}|null}
+     */
+    private function readReminders(
+        \DateTimeImmutable $startUtc,
+        \DateTimeImmutable $endUtc,
+        string $tzid,
+        int $limit,
+        ?array $cursor,
+    ): array {
+        if ($this->reminders === null) {
+            throw CalendarProblems::permissionDenied('Personal reminders layer is unavailable.');
+        }
+        $result = $this->reminders->readWindow($startUtc, $endUtc, $tzid, $limit, $cursor);
+
+        return [
+            'state' => 'ready',
+            'items' => $result['items'],
+            'nextCursor' => $result['nextCursor'],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $query
+     * @return array{0: bool, 1: bool, 2: ?string, 3: array<string, mixed>}
+     */
+    private function extractRemindersLayer(array $query): array
+    {
+        $rawSources = $query['sources'] ?? null;
+        $list = null;
+        if (is_string($rawSources)) {
+            $list = array_values(array_filter(array_map(trim(...), explode(',', $rawSources)), static fn (string $s): bool => $s !== ''));
+        } elseif (is_array($rawSources) && array_is_list($rawSources)) {
+            $list = [];
+            foreach ($rawSources as $item) {
+                if (!is_string($item) || trim($item) === '') {
+                    return [false, false, null, $query];
+                }
+                $list[] = trim($item);
+            }
+        }
+
+        $remindersCursor = null;
+        if (isset($query['cursors'])) {
+            $rawCursors = $query['cursors'];
+            if (is_string($rawCursors)) {
+                try {
+                    $decoded = json_decode($rawCursors, true, 4, JSON_THROW_ON_ERROR);
+                    if (is_array($decoded) && !array_is_list($decoded)) {
+                        $rawCursors = $decoded;
+                    }
+                } catch (Throwable) {
+                    // Let ReadScheduleWindowInput reject malformed JSON.
+                }
+            }
+            if (is_array($rawCursors) && !array_is_list($rawCursors) && array_key_exists('reminders', $rawCursors)) {
+                $val = $rawCursors['reminders'];
+                if ($val !== null && $val !== '') {
+                    if (!is_string($val)) {
+                        throw CalendarProblems::invalid('Invalid cursor value for source reminders.');
+                    }
+                    $remindersCursor = $val;
+                }
+                unset($rawCursors['reminders']);
+                $query['cursors'] = $rawCursors;
+            }
+        }
+
+        if ($list === null) {
+            return [false, false, $remindersCursor, $query];
+        }
+
+        $reminderOccurrences = array_keys($list, 'reminders', true);
+        if (count($reminderOccurrences) > 1) {
+            throw CalendarProblems::invalid('Duplicate schedule source: reminders.');
+        }
+        if ($reminderOccurrences === []) {
+            return [false, false, $remindersCursor, $query];
+        }
+
+        $remaining = array_values(array_filter($list, static fn (string $s): bool => $s !== 'reminders'));
+        $onlyReminders = $remaining === [];
+        $query['sources'] = $onlyReminders ? ['calendar'] : $remaining;
+
+        return [true, $onlyReminders, $remindersCursor, $query];
+    }
+
+    /** @return array{start: string, id: string, tieBreaker: string} */
+    private function decodeRemindersCursor(ReadScheduleWindowInput $input, string $token): array
+    {
+        if ($token === '' || strlen($token) > 1024 || preg_match('/\A[A-Za-z0-9_-]+\z/', $token) !== 1) {
+            throw CalendarProblems::invalid('Invalid cursor format for source reminders.');
+        }
+        $padded = strtr($token, '-_', '+/');
+        $mod = strlen($padded) % 4;
+        if ($mod !== 0) {
+            $padded .= str_repeat('=', 4 - $mod);
+        }
+        $raw = base64_decode($padded, true);
+        if (!is_string($raw)) {
+            throw CalendarProblems::invalid('Invalid cursor encoding for source reminders.');
+        }
+        try {
+            $data = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            throw CalendarProblems::invalid('Malformed cursor payload for source reminders.');
+        }
+        if (!is_array($data)
+            || ($data['v'] ?? null) !== 1
+            || ($data['s'] ?? null) !== 'reminders'
+            || ($data['ws'] ?? null) !== $input->startUtc()->format(DATE_ATOM)
+            || ($data['we'] ?? null) !== $input->endUtc()->format(DATE_ATOM)
+            || ($data['tz'] ?? null) !== $input->tzid
+            || ($data['p'] ?? null) !== $input->projectId
+            || !is_string($data['at'] ?? null)
+            || !is_string($data['id'] ?? null)
+            || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $data['id']) !== 1) {
+            throw CalendarProblems::invalid('Cursor does not match the requested schedule window.');
+        }
+        ManagePersonalReminderInput::parseInstant($data['at'], 'cursor.at');
+
+        return [
+            'start' => $data['at'],
+            'id' => strtolower($data['id']),
+            'tieBreaker' => (string) ($data['k'] ?? ''),
         ];
     }
 

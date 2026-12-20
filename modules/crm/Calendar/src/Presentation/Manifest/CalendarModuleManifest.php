@@ -10,6 +10,7 @@ use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Calendar\Application\Actions\BookResourceAction;
 use FlexCrm\Modules\Calendar\Application\Actions\CancelCalendarEventAction;
+use FlexCrm\Modules\Calendar\Application\Actions\ManagePersonalReminderAction;
 use FlexCrm\Modules\Calendar\Application\Actions\ReadScheduleWindowAction;
 use FlexCrm\Modules\Calendar\Application\Actions\ReleaseResourceBookingAction;
 use FlexCrm\Modules\Calendar\Application\Actions\RescheduleCalendarEventAction;
@@ -23,6 +24,7 @@ use FlexCrm\Modules\Calendar\Application\Queries\ListBookableResourcesQuery;
 use FlexCrm\Modules\Calendar\Application\Queries\ListBookingSlotsQuery;
 use FlexCrm\Modules\Calendar\Application\Queries\ListCalendarEventsQuery;
 use FlexCrm\Modules\Calendar\Application\Queries\ListCalendarsQuery;
+use FlexCrm\Modules\Calendar\Application\Queries\ListPersonalRemindersQuery;
 use FlexCrm\Modules\Calendar\Application\Queries\ResolveProductionCalendarRangeQuery;
 use FlexCrm\Modules\Calendar\Application\Services\EchoLoopSuppressionService;
 use FlexCrm\Modules\Calendar\Application\Services\ValarmWakeupBridgeService;
@@ -313,7 +315,9 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
             ListBookableResourcesQuery::class,
             ListBookingSlotsQuery::class,
             ResolveProductionCalendarRangeQuery::class,
+            ListPersonalRemindersQuery::class,
             ReadScheduleWindowAction::class,
+            ManagePersonalReminderAction::class,
             ScheduleCalendarEventAction::class,
             RescheduleCalendarEventAction::class,
             RespondRsvpAction::class,
@@ -370,6 +374,8 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
             new PermissionDefinition('calendar.resource.book', 'calendar', 'Book resources', 'Allows reserving meeting rooms and equipment protected by GiST EXCLUDE.'),
             new PermissionDefinition('calendar.resource.manage', 'calendar', 'Manage resource bookings', 'Allows releasing or managing confirmed resource bookings via HITL ConfirmationGate.', sensitive: true),
             new PermissionDefinition('calendar.booking.view', 'calendar', 'View booking slots', 'Allows inspecting active booking slots for resources.'),
+            new PermissionDefinition('calendar.reminder.view', 'calendar', 'View personal reminders', 'Allows listing own personal reminders in the calendar workspace.'),
+            new PermissionDefinition('calendar.reminder.manage', 'calendar', 'Manage personal reminders', 'Allows creating, rescheduling, and cancelling own personal reminders.'),
             new PermissionDefinition('calendar.work_calendar.manage', 'calendar', 'Manage production calendar exceptions', 'Allows maintaining regional holiday exceptions on Calendar-owned work calendars.', sensitive: true),
         ];
     }

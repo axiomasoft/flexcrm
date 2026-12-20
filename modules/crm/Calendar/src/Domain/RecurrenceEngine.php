@@ -15,15 +15,21 @@ final readonly class RecurrenceEngine
 {
     public function __construct(private RruleFirewall $firewall) {}
 
-    /** @return list<array{local:string, utc:DateTimeImmutable, fold:int, dst_adjusted:bool}> */
-    public function expand(string $local, string $timezone, ?string $rule, DateTimeImmutable $from, DateTimeImmutable $until): array
-    {
+    /** @return list<array{local:string, normalized_local:string, utc:DateTimeImmutable, fold:int, dst_adjusted:bool, utc_offset_minutes:int}> */
+    public function expand(
+        string $local,
+        string $timezone,
+        ?string $rule,
+        DateTimeImmutable $from,
+        DateTimeImmutable $until,
+        ?int $utcOffsetMinutes = null,
+    ): array {
         if ($from >= $until) {
             return [];
         }
         $zone = self::timezone($timezone);
         $start = $this->wallTime($local);
-        $first = $this->resolve($start, $zone, true);
+        $first = $this->resolve($start, $zone, true, $utcOffsetMinutes);
         if ($rule === null) {
             return $first['utc'] >= $from && $first['utc'] < $until ? [$first] : [];
         }
@@ -92,9 +98,47 @@ final readonly class RecurrenceEngine
             'following_local' => $current['local']];
     }
 
-    public function start(string $local, string $timezone): array
+    /** @return array{local:string, normalized_local:string, utc:DateTimeImmutable, fold:int, dst_adjusted:bool, utc_offset_minutes:int} */
+    public function start(string $local, string $timezone, ?int $utcOffsetMinutes = null): array
     {
-        return $this->resolve($this->wallTime($local), self::timezone($timezone), true);
+        return $this->resolve($this->wallTime($local), self::timezone($timezone), true, $utcOffsetMinutes);
+    }
+
+    /**
+     * Materialize an all-day interval strictly between local midnights in the event timezone
+     * (e.g. 23h on spring-forward day, 25h on fall-back day, never a fixed multiple of 86400s).
+     *
+     * @return array{local_start:string, start_utc:DateTimeImmutable, end_utc:DateTimeImmutable, duration_seconds:int, dst_adjusted:bool, utc_offset_minutes:int}
+     */
+    public function allDayRange(string $local, string $timezone, int $allDayDays): array
+    {
+        if ($allDayDays < 1 || $allDayDays > 366) {
+            throw CalendarProblems::invalid('all_day_days must be between 1 and 366.');
+        }
+        $zone = self::timezone($timezone);
+        $wall = $this->wallTime($local);
+        $startMidnight = $wall->setTime(0, 0, 0);
+        $endMidnight = $startMidnight->modify('+'.$allDayDays.' days');
+        $start = $this->resolve($startMidnight, $zone, true);
+        $end = $this->resolve($endMidnight, $zone, true);
+        $duration = $end['utc']->getTimestamp() - $start['utc']->getTimestamp();
+        if ($duration < 1) {
+            throw CalendarProblems::invalid('All-day interval produced a non-positive duration.');
+        }
+
+        return [
+            'local_start' => $start['local'],
+            'start_utc' => $start['utc'],
+            'end_utc' => $end['utc'],
+            'duration_seconds' => $duration,
+            'dst_adjusted' => $start['dst_adjusted'] || $end['dst_adjusted'],
+            'utc_offset_minutes' => $start['utc_offset_minutes'],
+        ];
+    }
+
+    public function utcOffsetMinutes(DateTimeImmutable $utc, string $timezone): int
+    {
+        return intdiv($utc->setTimezone(self::timezone($timezone))->getOffset(), 60);
     }
 
     public function tzdataVersion(string $timezone): string
@@ -132,7 +176,8 @@ final readonly class RecurrenceEngine
         return new DateTimeZone($name);
     }
 
-    private function resolve(DateTimeImmutable $wall, DateTimeZone $zone, bool $explicit): ?array
+    /** @return array{local:string, normalized_local:string, utc:DateTimeImmutable, fold:int, dst_adjusted:bool, utc_offset_minutes:int}|null */
+    private function resolve(DateTimeImmutable $wall, DateTimeZone $zone, bool $explicit, ?int $utcOffsetMinutes = null): ?array
     {
         $timestamp = $wall->getTimestamp();
         $local = $wall->format('Y-m-d H:i:s');
@@ -140,20 +185,56 @@ final readonly class RecurrenceEngine
         foreach ($zone->getTransitions($timestamp - 93600, $timestamp + 93600) ?: [] as $transition) {
             $utc = $wall->setTimestamp($timestamp - $transition['offset']);
             if ($utc->setTimezone($zone)->format('Y-m-d H:i:s') === $local) {
-                $candidates[] = $utc;
+                $candidates[$utc->getTimestamp()] = [
+                    'utc' => $utc,
+                    'utc_offset_minutes' => intdiv((int) $transition['offset'], 60),
+                ];
             }
         }
         if ($candidates !== []) {
-            return ['local' => $local, 'utc' => min($candidates), 'fold' => 0, 'dst_adjusted' => false];
+            ksort($candidates);
+            $ordered = array_values($candidates);
+            if ($utcOffsetMinutes !== null) {
+                foreach ($ordered as $fold => $candidate) {
+                    if ($candidate['utc_offset_minutes'] === $utcOffsetMinutes) {
+                        return [
+                            'local' => $local,
+                            'normalized_local' => $local,
+                            'utc' => $candidate['utc'],
+                            'fold' => $fold,
+                            'dst_adjusted' => false,
+                            'utc_offset_minutes' => $candidate['utc_offset_minutes'],
+                        ];
+                    }
+                }
+                throw CalendarProblems::invalid('utc_offset_minutes does not match the local time in the selected timezone.');
+            }
+
+            return [
+                'local' => $local,
+                'normalized_local' => $local,
+                'utc' => $ordered[0]['utc'],
+                'fold' => 0,
+                'dst_adjusted' => false,
+                'utc_offset_minutes' => $ordered[0]['utc_offset_minutes'],
+            ];
         }
         if (!$explicit) {
             return null;
         }
 
         $adjusted = new DateTimeImmutable($local, $zone);
+        $adjustedUtc = $adjusted->setTimezone(new DateTimeZone('UTC'));
+        $normalizedLocal = $adjustedUtc->setTimezone($zone)->format('Y-m-d H:i:s');
 
-        return ['local' => $local, 'utc' => $adjusted->setTimezone(new DateTimeZone('UTC')),
-            'fold' => 0, 'dst_adjusted' => true];
+        return [
+            'local' => $local,
+            'normalized_local' => $normalizedLocal,
+            'utc' => $adjustedUtc,
+            'fold' => 0,
+            'dst_adjusted' => true,
+            'utc_offset_minutes' => intdiv($adjusted->getOffset(), 60),
+        ];
     }
 
     private function append(array $entry, DateTimeImmutable $wall, DateTimeImmutable $from, DateTimeImmutable $until,

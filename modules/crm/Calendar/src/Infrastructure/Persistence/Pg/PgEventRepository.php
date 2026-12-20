@@ -243,6 +243,20 @@ final readonly class PgEventRepository implements EventRepository
         );
     }
 
+    public function setAllDayDays(string $companyId, string $eventId, ?int $allDayDays): void
+    {
+        if ($allDayDays !== null && ($allDayDays < 1 || $allDayDays > 366)) {
+            throw CalendarProblems::invalid('all_day_days must be between 1 and 366.');
+        }
+
+        $this->conn()->statement(
+            'UPDATE calendar.events
+             SET all_day_days = ?, updated_at = pg_catalog.clock_timestamp()
+             WHERE company_id = ?::uuid AND id = ?::uuid',
+            [$allDayDays, $companyId, $eventId],
+        );
+    }
+
     private function conn(): ConnectionInterface
     {
         return $this->db instanceof Closure ? ($this->db)() : $this->db;

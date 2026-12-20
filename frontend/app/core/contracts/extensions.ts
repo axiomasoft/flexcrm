@@ -47,6 +47,7 @@ export type CalendarLaunchSource =
   | { kind: 'calendar'; id: string; calendarId?: string | null; instanceKey?: string | null }
   | { kind: 'task'; id: string; projectId?: string | null }
   | { kind: 'project'; id: string }
+  | { kind: 'message'; id: string; channelId: string; space: DiscussionMessageRef['space']; subject?: DiscussionSubject }
 
 export interface CalendarEventLaunch {
   start?: string
@@ -57,12 +58,16 @@ export interface CalendarEventLaunch {
   title?: string
   source?: CalendarLaunchSource
   mode?: 'view' | 'create'
+  eventId?: string | null
+  defaultTab?: 'event' | 'reminder'
+  expanded?: boolean
 }
 
 export interface WorkspaceExtensions {
   locateDrive: (node: string) => Promise<string>
   DrivePicker: Component<{ purpose: 'message_attachment' | 'task_result'; onSelect?: (choice: DriveChoice) => void; onClose?: () => void }>
   calendarLaunch?: (payload: CalendarEventLaunch, trigger?: HTMLElement) => void
+  openEventEditor?: (payload: CalendarEventLaunch, trigger?: HTMLElement) => void
   taskExtensions: TaskExtension[]
   EmbeddedRail: Component
   Conversation: Component<ConversationProps>

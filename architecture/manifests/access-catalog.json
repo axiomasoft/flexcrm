@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "ce8a6dde48f7b3abfc78b0db32681f881c44cb2cf0a949b4fa95a9ce748e426d",
-    "epoch_tag": "ce8a6dde48f7b3ab",
+    "catalog_sha256": "0092628bcb15cad5d56d5752083a58660f4895909801a7df264337a2d6544559",
+    "epoch_tag": "0092628bcb15cad5",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -733,6 +733,48 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View free/busy availability"
+        },
+        "calendar.reminder.manage": {
+            "description": "Allows creating, rescheduling, and cancelling own personal reminders.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.reminder.manage",
+            "legacy_aliases": [],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage personal reminders"
+        },
+        "calendar.reminder.view": {
+            "description": "Allows listing own personal reminders in the calendar workspace.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.reminder.view",
+            "legacy_aliases": [],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View personal reminders"
         },
         "calendar.resource.book": {
             "description": "Allows reserving meeting rooms and equipment protected by GiST EXCLUDE.",

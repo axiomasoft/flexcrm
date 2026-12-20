@@ -28,4 +28,18 @@ interface CalendarEventStore
     public function moveOverrides(Connection $db, object $event, string $newId, DateTimeImmutable $from): void;
 
     public function respond(Connection $db, string $company, string $id, string $actor, string $status): bool;
+
+    /** @param list<string> $userIds
+     *  @return list<string>
+     */
+    public function syncAttendees(Connection $db, string $company, string $eventId, array $userIds): array;
+
+    /** @return list<object{user_id: string, partstat: string}> */
+    public function attendees(Connection $db, string $company, string $eventId): array;
+
+    public function isAttendee(Connection $db, string $company, string $eventId, string $actorId): bool;
+
+    public function bumpVersion(Connection $db, string $company, string $id): object;
+
+    public function activeBookingResourceId(Connection $db, string $company, string $eventId): ?string;
 }

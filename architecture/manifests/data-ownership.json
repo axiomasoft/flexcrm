@@ -1335,7 +1335,8 @@
                     "key_tables": [
                         "calendars",
                         "events",
-                        "resources"
+                        "resources",
+                        "personal_reminders"
                     ]
                 },
                 {

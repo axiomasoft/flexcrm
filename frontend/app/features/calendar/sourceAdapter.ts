@@ -4,7 +4,16 @@ import { useSessionStore } from '~/stores/session.store'
 
 export type CalendarViewMode = 'month' | 'week' | 'day' | 'agenda'
 export type ScheduleSourceKey = 'calendar' | 'tasks' | 'projects'
+export type CalendarLayerKey = ScheduleSourceKey | 'reminders'
 export type ScheduleLayerState = 'ready' | 'timeout' | 'error' | 'forbidden' | 'unavailable'
+export type EventScope = 'this_only' | 'this_and_following' | 'all'
+export type EventPartStat = 'accepted' | 'declined' | 'tentative'
+export type EventVisibility = 'default' | 'public' | 'private' | 'confidential'
+export type EventTransparency = 'opaque' | 'transparent'
+export type EventStatus = 'tentative' | 'confirmed' | 'cancelled'
+export type DiscussionStatus = 'ready' | 'pending' | 'creating' | 'failed' | 'unavailable' | 'skipped'
+export type ReminderSourceType = 'task' | 'event' | 'deal'
+export type ReminderState = 'scheduled' | 'sent' | 'fired' | 'cancelled' | 'failed' | 'expired'
 export type ScheduleItemKind =
   | 'event'
   | 'busy'
@@ -136,6 +145,205 @@ const CalendarEventsEnvelopeSchema = v.union([
   v.object({ data: v.array(CalendarEventOccurrenceSchema) }),
 ])
 
+export const CalendarEventDetailSchema = v.object({
+  id: v.pipe(v.string(), v.minLength(1)),
+  calendar_id: v.pipe(v.string(), v.minLength(1)),
+  title: v.optional(v.nullable(v.string()), null),
+  description: v.optional(v.nullable(v.string()), null),
+  starts_at: v.optional(v.nullable(v.string()), null),
+  ends_at: v.optional(v.nullable(v.string()), null),
+  dtstart_local: v.optional(v.nullable(v.string()), null),
+  timezone: v.optional(v.nullable(v.string()), null),
+  utc_offset_minutes: v.optional(v.nullable(v.number()), null),
+  duration_seconds: v.optional(v.nullable(v.number()), null),
+  all_day_days: v.optional(v.nullable(v.number()), null),
+  rrule: v.optional(v.nullable(v.string()), null),
+  status: v.optional(v.picklist(['tentative', 'confirmed', 'cancelled']), 'confirmed'),
+  visibility: v.optional(v.picklist(['default', 'public', 'private', 'confidential']), 'default'),
+  transparency: v.optional(v.picklist(['opaque', 'transparent']), 'opaque'),
+  buffer_before_minutes: v.optional(v.nullable(v.number()), null),
+  buffer_after_minutes: v.optional(v.nullable(v.number()), null),
+  reminders: v.optional(v.nullable(v.array(v.number())), null),
+  crm_entity: v.optional(v.nullable(v.object({ id: v.string(), type: v.string() })), null),
+  attendees: v.optional(v.nullable(v.array(v.string())), null),
+  resource_id: v.optional(v.nullable(v.string()), null),
+  booking_id: v.optional(v.nullable(v.string()), null),
+  subject_ref: v.optional(v.nullable(v.string()), null),
+  version: v.optional(v.nullable(v.number()), null),
+  recurrence_id: v.optional(v.nullable(v.string()), null),
+  instance_key: v.optional(v.nullable(v.string()), null),
+  discussion_status: v.optional(v.nullable(v.string()), null),
+  discussion_channel_id: v.optional(v.nullable(v.string()), null),
+  my_partstat: v.optional(v.nullable(v.picklist(['accepted', 'declined', 'tentative'])), null),
+  normalized_dst: v.optional(v.nullable(v.boolean()), null),
+  normalized_from: v.optional(v.nullable(v.string()), null),
+  dst_warning: v.optional(v.nullable(v.string()), null),
+})
+
+export type CalendarEventDetail = v.InferOutput<typeof CalendarEventDetailSchema>
+
+const CalendarEventDetailEnvelopeSchema = v.union([
+  CalendarEventDetailSchema,
+  v.object({ data: CalendarEventDetailSchema }),
+])
+
+export const FreeBusySlotSchema = v.object({
+  slot: v.pipe(v.string(), v.minLength(1)),
+  transparency: v.optional(v.string(), 'opaque'),
+  status: v.optional(v.string(), 'confirmed'),
+})
+
+export type FreeBusySlot = v.InferOutput<typeof FreeBusySlotSchema>
+
+export const FreeBusyResponseSchema = v.union([
+  v.record(v.string(), v.array(FreeBusySlotSchema)),
+  v.array(v.never()),
+])
+
+export type FreeBusyMap = Record<string, FreeBusySlot[]>
+
+export const CalendarBookingResourceSchema = v.object({
+  id: v.pipe(v.string(), v.minLength(1)),
+  calendar_id: v.pipe(v.string(), v.minLength(1)),
+  kind: v.optional(v.string(), 'meeting_room'),
+  code: v.optional(v.nullable(v.string()), null),
+  name: v.optional(v.nullable(v.string()), null),
+  capacity: v.optional(v.nullable(v.number()), null),
+  booking_window_days: v.optional(v.nullable(v.number()), null),
+})
+
+export type CalendarBookingResource = v.InferOutput<typeof CalendarBookingResourceSchema>
+
+const CalendarBookingResourcesEnvelopeSchema = v.union([
+  v.array(CalendarBookingResourceSchema),
+  v.object({ data: v.array(CalendarBookingResourceSchema) }),
+])
+
+export const PersonalReminderSourceSchema = v.object({
+  type: v.pipe(v.string(), v.minLength(1)),
+  id: v.pipe(v.string(), v.minLength(1)),
+  occurrenceKey: v.optional(v.nullable(v.string()), null),
+})
+
+export type PersonalReminderSource = v.InferOutput<typeof PersonalReminderSourceSchema>
+
+export const PersonalReminderSchema = v.object({
+  id: v.pipe(v.string(), v.minLength(1)),
+  source: v.optional(v.nullable(PersonalReminderSourceSchema), null),
+  sourceTitle: v.optional(v.nullable(v.string()), null),
+  sourceAccessible: v.optional(v.nullable(v.boolean()), null),
+  tzid: v.optional(v.string(), 'UTC'),
+  fireAt: v.pipe(v.string(), v.minLength(1)),
+  remindAt: v.optional(v.nullable(v.string()), null),
+  offsetMinutes: v.optional(v.nullable(v.number()), null),
+  state: v.optional(v.string(), 'scheduled'),
+  version: v.pipe(v.number(), v.integer(), v.minValue(1)),
+})
+
+export type PersonalReminder = v.InferOutput<typeof PersonalReminderSchema>
+
+const PersonalReminderEnvelopeSchema = v.union([
+  PersonalReminderSchema,
+  v.object({ data: PersonalReminderSchema }),
+])
+
+export const PersonalReminderPageSchema = v.object({
+  items: v.optional(v.array(PersonalReminderSchema), []),
+  nextCursor: v.optional(v.nullable(v.string()), null),
+})
+
+export type PersonalReminderPage = v.InferOutput<typeof PersonalReminderPageSchema>
+
+export interface CreateCalendarEventInput {
+  calendar_id: string
+  title: string
+  description?: string | null
+  dtstart_local: string
+  timezone: string
+  utc_offset_minutes?: number | null
+  duration_seconds?: number | null
+  all_day_days?: number | null
+  rrule?: string | null
+  visibility?: EventVisibility
+  transparency?: EventTransparency
+  buffer_before_minutes?: number
+  buffer_after_minutes?: number
+  attendees?: string[]
+  resource_id?: string | null
+  subject_ref?: string | null
+  reminders?: number[]
+  crm_entity?: { id: string; type: 'deal' } | null
+  status?: EventStatus
+}
+
+export interface UpdateCalendarEventInput {
+  calendar_id?: string
+  title?: string
+  description?: string | null
+  dtstart_local?: string
+  timezone?: string
+  utc_offset_minutes?: number | null
+  duration_seconds?: number | null
+  all_day_days?: number | null
+  rrule?: string | null
+  visibility?: EventVisibility
+  transparency?: EventTransparency
+  buffer_before_minutes?: number
+  buffer_after_minutes?: number
+  attendees?: string[]
+  resource_id?: string | null
+  subject_ref?: string | null
+  reminders?: number[]
+  status?: EventStatus
+  scope?: EventScope
+  recurrence_id?: string | null
+  version: number
+}
+
+export interface DeleteCalendarEventInput {
+  scope?: EventScope
+  recurrence_id?: string | null
+  version?: number | null
+}
+
+export interface RespondRsvpInput {
+  partstat: EventPartStat
+  version: number
+}
+
+export interface FreeBusyRequest {
+  from: string
+  until: string
+  calendar_ids: string[]
+}
+
+export interface ListPersonalRemindersRequest {
+  start: string
+  end: string
+  cursor?: string | null
+  limit?: number
+}
+
+export interface CreatePersonalReminderInput {
+  source?: PersonalReminderSource | null
+  tzid: string
+  remindAt?: string | null
+  offsetMinutes?: number | null
+}
+
+export interface UpdatePersonalReminderInput {
+  expectedVersion: number
+  tzid: string
+  remindAt?: string | null
+  offsetMinutes?: number | null
+}
+
+export interface CalendarApiError extends Error {
+  status?: number
+  errorCode?: string | null
+  problem?: Record<string, unknown> | null
+}
+
 export interface ScheduleWindowRequest {
   start: string
   end: string
@@ -174,6 +382,182 @@ export function isValidIanaTimezone(tzid: string): boolean {
   } catch {
     return false
   }
+}
+
+export function formatOffsetMinutes(offsetMinutes: number): string {
+  const sign = offsetMinutes >= 0 ? '+' : '-'
+  const abs = Math.abs(Math.round(offsetMinutes))
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0')
+  const mm = String(abs % 60).padStart(2, '0')
+  return `${sign}${hh}:${mm}`
+}
+
+function localPartsInTz(utcMs: number, tzid: string): {
+  year: number
+  month: number
+  day: number
+  hour: number
+  minute: number
+  second: number
+} {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone: tzid,
+    hour12: false,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+  const parts = Object.fromEntries(dtf.formatToParts(new Date(utcMs)).map((p) => [p.type, p.value]))
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    hour: Number(parts.hour) % 24,
+    minute: Number(parts.minute),
+    second: Number(parts.second),
+  }
+}
+
+export function tzOffsetMinutesAt(utcMs: number, tzid: string): number {
+  try {
+    const p = localPartsInTz(utcMs, tzid)
+    const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second)
+    return Math.round((asUtc - utcMs) / 60_000)
+  } catch {
+    return 0
+  }
+}
+
+export interface DstOffsetOption {
+  minutes: number
+  label: string
+  iso: string
+}
+
+export type DstInspection =
+  | { kind: 'normal'; offsetMinutes: number; iso: string }
+  | { kind: 'ambiguous'; offsets: DstOffsetOption[] }
+  | { kind: 'gap'; offsetMinutes: number; normalizedLocal: string; normalizedIso: string }
+
+/**
+ * Inspects a naive local wall-clock timestamp `YYYY-MM-DDTHH:mm[:ss]` in an IANA timezone
+ * to detect DST repeated hours (ambiguous) and spring-forward gaps (normalized).
+ */
+export function inspectLocalDateTimeDst(dtstartLocal: string, tzid: string): DstInspection | null {
+  const m = dtstartLocal.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?$/)
+  if (!m || !isValidIanaTimezone(tzid)) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  const day = Number(m[3])
+  const hour = Number(m[4])
+  const minute = Number(m[5])
+  const second = Number(m[6] ?? '0')
+  const naiveMs = Date.UTC(year, month - 1, day, hour, minute, second)
+  const localText = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${String(second).padStart(2, '0')}`
+
+  const probeOffsets = new Set<number>()
+  for (const deltaHours of [-18, -6, -2, 0, 2, 6, 18]) {
+    probeOffsets.add(tzOffsetMinutesAt(naiveMs + deltaHours * 3_600_000, tzid))
+  }
+
+  const valid: Array<{ minutes: number; utcMs: number }> = []
+  for (const off of probeOffsets) {
+    const candidateUtc = naiveMs - off * 60_000
+    const p = localPartsInTz(candidateUtc, tzid)
+    if (
+      p.year === year &&
+      p.month === month &&
+      p.day === day &&
+      p.hour === hour &&
+      p.minute === minute &&
+      p.second === second &&
+      tzOffsetMinutesAt(candidateUtc, tzid) === off
+    ) {
+      valid.push({ minutes: off, utcMs: candidateUtc })
+    }
+  }
+
+  if (valid.length >= 2) {
+    valid.sort((a, b) => a.utcMs - b.utcMs)
+    return {
+      kind: 'ambiguous',
+      offsets: valid.map((item) => ({
+        minutes: item.minutes,
+        label: `UTC${formatOffsetMinutes(item.minutes)}`,
+        iso: `${localText}${formatOffsetMinutes(item.minutes)}`,
+      })),
+    }
+  }
+
+  if (valid.length === 1) {
+    const only = valid[0]!
+    return {
+      kind: 'normal',
+      offsetMinutes: only.minutes,
+      iso: `${localText}${formatOffsetMinutes(only.minutes)}`,
+    }
+  }
+
+  // Spring-forward gap: normalize forward using pre-transition offset.
+  const preOffset = tzOffsetMinutesAt(naiveMs - 6 * 3_600_000, tzid)
+  const normalizedUtc = naiveMs - preOffset * 60_000
+  const postOffset = tzOffsetMinutesAt(normalizedUtc, tzid)
+  const p = localPartsInTz(normalizedUtc, tzid)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const normalizedLocal = `${String(p.year).padStart(4, '0')}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`
+  return {
+    kind: 'gap',
+    offsetMinutes: postOffset,
+    normalizedLocal,
+    normalizedIso: `${normalizedLocal}${formatOffsetMinutes(postOffset)}`,
+  }
+}
+
+export function parsePgRangeSlot(slot: string): { start: string; end: string } | null {
+  const m = slot.trim().match(/^[[(]\s*"?([^",]+)"?\s*,\s*"?([^",]+)"?\s*[\])]/)
+  if (!m || !m[1] || !m[2]) return null
+  return { start: m[1].trim(), end: m[2].trim() }
+}
+
+/**
+ * Generates and holds a stable Idempotency-Key for retries of the exact same payload.
+ * Call `settled()` only after a definitive server response (2xx or non-transport 4xx).
+ */
+export function createIdempotencyGuard() {
+  let pending: { fingerprint: string; key: string } | null = null
+  return {
+    keyFor(payload: unknown): string {
+      const fingerprint = JSON.stringify(payload)
+      if (!pending || pending.fingerprint !== fingerprint) {
+        pending = { fingerprint, key: crypto.randomUUID() }
+      }
+      return pending.key
+    },
+    currentKey(): string | null {
+      return pending?.key ?? null
+    },
+    settled(): void {
+      pending = null
+    },
+  }
+}
+
+export function reminderHasAccessibleSource(reminder: PersonalReminder): boolean {
+  if (!reminder.source) return true
+  if (reminder.sourceAccessible === false) return false
+  if (typeof reminder.sourceTitle === 'string' && reminder.sourceTitle.trim().length > 0) return true
+  return reminder.sourceAccessible === true
+}
+
+function assertIdempotencyKey(key: string): string {
+  const trimmed = key.trim()
+  if (!/^[!-~]{1,128}$/.test(trimmed)) {
+    throw new Error('Некорректный Idempotency-Key')
+  }
+  return trimmed
 }
 
 export function assertValidWindowRange(start: string, end: string, tzid: string): void {
@@ -331,10 +715,12 @@ export function createCalendarSourceAdapter(options?: { signal?: AbortSignal; on
     }
   }
 
+  const CALENDAR_PATH_RE = /^\/api\/v1\/(?:calendars|calendar\/(?:workspace-window|events(?:\/[0-9a-f-]{36}(?:\/rsvp)?)?|free-busy|resources|personal-reminders(?:\/[0-9a-f-]{36})?))$/i
+
   const authenticatedFetch: typeof fetch = async (input, init = {}) => {
     assertCurrent()
     const target = new URL(input instanceof Request ? input.url : String(input), window.location.origin)
-    if (target.origin !== origin || !/^\/api\/v1\/(?:calendar\/(?:workspace-window|events)|calendars)$/.test(target.pathname)) {
+    if (target.origin !== origin || !CALENDAR_PATH_RE.test(target.pathname)) {
       throw new Error('Некорректный адрес календаря')
     }
     const headers = new Headers(input instanceof Request ? input.headers : undefined)
@@ -367,19 +753,70 @@ export function createCalendarSourceAdapter(options?: { signal?: AbortSignal; on
     return response
   }
 
+  async function throwCalendarError(response: Response, fallbackPrefix: string): Promise<never> {
+    const problem = await response.json().catch(() => null) as Record<string, unknown> | null
+    assertCurrent()
+    const title = typeof problem?.title === 'string' && problem.title.trim()
+      ? problem.title
+      : typeof problem?.detail === 'string' && problem.detail.trim()
+        ? problem.detail
+        : `${fallbackPrefix} (${response.status})`
+    const message = !isCalendarDenied(response)
+      ? title
+      : `Доступ запрещён или запись недоступна (${response.status})`
+    const errorCode = typeof problem?.error_code === 'string'
+      ? problem.error_code
+      : typeof problem?.code === 'string'
+        ? problem.code
+        : null
+    const err: CalendarApiError = Object.assign(new Error(message), {
+      status: response.status,
+      errorCode,
+      problem,
+    })
+    throw err
+  }
+
   async function requestJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     const response = await authenticatedFetch(apiUrl(path), { method: 'GET', signal })
-    if (!response.ok) {
-      const problem = await response.json().catch(() => null)
-      assertCurrent()
-      const message = !isCalendarDenied(response) && typeof problem?.title === 'string'
-        ? problem.title
-        : `Не удалось загрузить календарь (${response.status})`
-      throw Object.assign(new Error(message), { status: response.status })
-    }
+    if (!response.ok) await throwCalendarError(response, 'Не удалось загрузить календарь')
     const payload = await response.json() as T
     assertCurrent()
     return payload
+  }
+
+  async function mutateJson<T>(
+    method: 'POST' | 'PATCH' | 'DELETE',
+    path: string,
+    idempotencyKey: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    expectNoContent = false,
+  ): Promise<T> {
+    const key = assertIdempotencyKey(idempotencyKey)
+    const headers: Record<string, string> = {
+      'Idempotency-Key': key,
+    }
+    let serialized: string | undefined
+    if (body !== undefined) {
+      headers['Content-Type'] = 'application/json'
+      serialized = JSON.stringify(body)
+    }
+    const response = await authenticatedFetch(apiUrl(path), {
+      method,
+      headers,
+      body: serialized,
+      signal,
+    })
+    if (!response.ok) await throwCalendarError(response, 'Не удалось выполнить операцию календаря')
+    if (expectNoContent || response.status === 204) {
+      assertCurrent()
+      return undefined as T
+    }
+    const text = await response.text()
+    assertCurrent()
+    if (!text) return undefined as T
+    return JSON.parse(text) as T
   }
 
   async function readWorkspaceWindow(
@@ -443,6 +880,187 @@ export function createCalendarSourceAdapter(options?: { signal?: AbortSignal; on
     return Array.isArray(parsed) ? parsed : parsed.data
   }
 
+  async function getEvent(id: string, signal?: AbortSignal): Promise<CalendarEventDetail> {
+    const raw = await requestJson<unknown>(`/api/v1/calendar/events/${encodeURIComponent(id)}`, signal)
+    const parsed = v.parse(CalendarEventDetailEnvelopeSchema, raw)
+    return 'data' in parsed ? parsed.data : parsed
+  }
+
+  async function createEvent(
+    input: CreateCalendarEventInput,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<CalendarEventDetail> {
+    const raw = await mutateJson<unknown>('POST', '/api/v1/calendar/events', idempotencyKey, input, signal)
+    const parsed = v.parse(CalendarEventDetailEnvelopeSchema, raw)
+    return 'data' in parsed ? parsed.data : parsed
+  }
+
+  async function updateEvent(
+    id: string,
+    input: UpdateCalendarEventInput,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<CalendarEventDetail> {
+    const raw = await mutateJson<unknown>(
+      'PATCH',
+      `/api/v1/calendar/events/${encodeURIComponent(id)}`,
+      idempotencyKey,
+      input,
+      signal,
+    )
+    const parsed = v.parse(CalendarEventDetailEnvelopeSchema, raw)
+    return 'data' in parsed ? parsed.data : parsed
+  }
+
+  async function deleteEvent(
+    id: string,
+    input: DeleteCalendarEventInput,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const query = new URLSearchParams()
+    if (input.scope) query.set('scope', input.scope)
+    if (input.recurrence_id) query.set('recurrence_id', input.recurrence_id)
+    if (typeof input.version === 'number') query.set('version', String(input.version))
+    const suffix = query.toString() ? `?${query.toString()}` : ''
+    await mutateJson<void>(
+      'DELETE',
+      `/api/v1/calendar/events/${encodeURIComponent(id)}${suffix}`,
+      idempotencyKey,
+      undefined,
+      signal,
+      true,
+    )
+  }
+
+  async function respondRsvp(
+    id: string,
+    input: RespondRsvpInput,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await mutateJson<void>(
+      'POST',
+      `/api/v1/calendar/events/${encodeURIComponent(id)}/rsvp`,
+      idempotencyKey,
+      input,
+      signal,
+      true,
+    )
+  }
+
+  async function getFreeBusy(input: FreeBusyRequest, signal?: AbortSignal): Promise<FreeBusyMap> {
+    if (!input.calendar_ids.length) return {}
+    const query = new URLSearchParams()
+    query.set('from', input.from)
+    query.set('until', input.until)
+    for (const calId of input.calendar_ids.slice(0, 20)) {
+      query.append('calendar_ids[]', calId)
+    }
+    const raw = await requestJson<unknown>(`/api/v1/calendar/free-busy?${query.toString()}`, signal)
+    const parsed = v.parse(FreeBusyResponseSchema, raw)
+    return Array.isArray(parsed) ? {} : parsed
+  }
+
+  async function listResources(signal?: AbortSignal): Promise<CalendarBookingResource[]> {
+    const raw = await requestJson<unknown>('/api/v1/calendar/resources', signal)
+    const parsed = v.parse(CalendarBookingResourcesEnvelopeSchema, raw)
+    return Array.isArray(parsed) ? parsed : parsed.data
+  }
+
+  async function listPersonalReminders(
+    input: ListPersonalRemindersRequest,
+    signal?: AbortSignal,
+  ): Promise<PersonalReminderPage> {
+    const query = new URLSearchParams()
+    query.set('start', input.start)
+    query.set('end', input.end)
+    if (input.cursor) query.set('cursor', input.cursor)
+    if (typeof input.limit === 'number' && Number.isInteger(input.limit) && input.limit > 0) {
+      query.set('limit', String(input.limit))
+    }
+    const raw = await requestJson<unknown>(`/api/v1/calendar/personal-reminders?${query.toString()}`, signal)
+    const parsed = v.parse(PersonalReminderPageSchema, raw)
+    const items = (parsed.items ?? [])
+      .map((item) => {
+        // Never leak or preserve sourceTitle if access has been explicitly revoked.
+        if (item.sourceAccessible === false) {
+          return { ...item, sourceTitle: null }
+        }
+        return item
+      })
+      .sort((a, b) => {
+        const diff = Date.parse(a.fireAt) - Date.parse(b.fireAt)
+        if (diff !== 0 && Number.isFinite(diff)) return diff
+        return a.id.localeCompare(b.id)
+      })
+    return { items, nextCursor: parsed.nextCursor ?? null }
+  }
+
+  async function createPersonalReminder(
+    input: CreatePersonalReminderInput,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<PersonalReminder> {
+    const hasRemindAt = Boolean(input.remindAt)
+    const hasOffset = typeof input.offsetMinutes === 'number'
+    if (hasRemindAt === hasOffset) {
+      throw new Error('Укажите либо абсолютное время, либо относительное смещение')
+    }
+    if (hasOffset && !input.source) {
+      throw new Error('Для относительного напоминания необходимо указать источник')
+    }
+    const raw = await mutateJson<unknown>(
+      'POST',
+      '/api/v1/calendar/personal-reminders',
+      idempotencyKey,
+      input,
+      signal,
+    )
+    const parsed = v.parse(PersonalReminderEnvelopeSchema, raw)
+    return 'data' in parsed ? parsed.data : parsed
+  }
+
+  async function updatePersonalReminder(
+    id: string,
+    input: UpdatePersonalReminderInput,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<PersonalReminder> {
+    const hasRemindAt = Boolean(input.remindAt)
+    const hasOffset = typeof input.offsetMinutes === 'number'
+    if (hasRemindAt === hasOffset) {
+      throw new Error('Укажите либо абсолютное время, либо относительное смещение')
+    }
+    const raw = await mutateJson<unknown>(
+      'PATCH',
+      `/api/v1/calendar/personal-reminders/${encodeURIComponent(id)}`,
+      idempotencyKey,
+      input,
+      signal,
+    )
+    const parsed = v.parse(PersonalReminderEnvelopeSchema, raw)
+    return 'data' in parsed ? parsed.data : parsed
+  }
+
+  async function cancelPersonalReminder(
+    id: string,
+    expectedVersion: number,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const query = new URLSearchParams({ expectedVersion: String(expectedVersion) })
+    await mutateJson<void>(
+      'DELETE',
+      `/api/v1/calendar/personal-reminders/${encodeURIComponent(id)}?${query.toString()}`,
+      idempotencyKey,
+      undefined,
+      signal,
+      true,
+    )
+  }
+
   return {
     signal: retired,
     assertCurrent,
@@ -450,5 +1068,16 @@ export function createCalendarSourceAdapter(options?: { signal?: AbortSignal; on
     retrySource,
     listCalendars,
     listCalendarEvents,
+    getEvent,
+    createEvent,
+    updateEvent,
+    deleteEvent,
+    respondRsvp,
+    getFreeBusy,
+    listResources,
+    listPersonalReminders,
+    createPersonalReminder,
+    updatePersonalReminder,
+    cancelPersonalReminder,
   }
 }
