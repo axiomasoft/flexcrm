@@ -12,6 +12,7 @@ use Commerz\Sales\Checkout\Exceptions\QuoteCompositionChanged;
 use Commerz\Sales\Errors\Enums\SalesErrorCode;
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Testing\PostgresAdmin;
@@ -159,7 +160,7 @@ final class CommerzUpgradeTest extends TestCase
             $catalogVersionId = $this->seedPublishedCatalogVersion($fixture->db);
 
             $db = $fixture->db;
-            $quoteRepo = new PgPricingQuoteRepository($db);
+            $quoteRepo = new PgPricingQuoteRepository($db, $fixture->app->make(StateMachineSqlGuard::class));
             $billiumAdapter = new BilliumArAndDocumentAdapter($db);
             $outboxPublisher = new SubledgerToAiFinaOutboxPublisher($db);
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));

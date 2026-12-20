@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Billing\Infrastructure\Persistence;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Billing\Domain\Contracts\PricingQuoteRepository;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
@@ -27,6 +28,7 @@ final readonly class PgPricingQuoteRepository implements PricingQuoteRepository
      */
     public function __construct(
         private ConnectionInterface|Closure $connection,
+        private ?StateMachineSqlGuard $stateGuard = null,
     ) {}
 
     public function lockQuote(array $quote): array
@@ -153,31 +155,35 @@ final readonly class PgPricingQuoteRepository implements PricingQuoteRepository
         ?string $consumedInvoiceId = null,
     ): ?array {
         $nowSql = $now->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
+        $db = $this->db();
 
-        $row = $this->db()->selectOne(
-            <<<'SQL'
-            UPDATE entitlements.cp_pricing_quotes
-               SET status = 'consumed',
-                   consumed_at = CAST(? AS timestamptz),
-                   consumed_invoice_id = COALESCE(CAST(? AS uuid), consumed_invoice_id)
-             WHERE id = CAST(? AS uuid)
-               AND account_id = CAST(? AS uuid)
-               AND status = 'locked'
-               AND expires_at > CAST(? AS timestamptz)
-               AND quote_jcs_hash = ?
-               AND base_revision_id IS NOT DISTINCT FROM CAST(? AS uuid)
-            RETURNING *
-            SQL,
-            [
-                $nowSql,
-                $consumedInvoiceId,
-                $quoteId,
-                $accountId,
-                $nowSql,
-                $expectedJcsHash,
-                $currentBaseRevisionId,
-            ],
-            false,
+        $row = $this->runStatusTransition(
+            $db,
+            static fn () => $db->selectOne(
+                <<<'SQL'
+                UPDATE entitlements.cp_pricing_quotes
+                   SET status = 'consumed',
+                       consumed_at = CAST(? AS timestamptz),
+                       consumed_invoice_id = COALESCE(CAST(? AS uuid), consumed_invoice_id)
+                 WHERE id = CAST(? AS uuid)
+                   AND account_id = CAST(? AS uuid)
+                   AND status = 'locked'
+                   AND expires_at > CAST(? AS timestamptz)
+                   AND quote_jcs_hash = ?
+                   AND base_revision_id IS NOT DISTINCT FROM CAST(? AS uuid)
+                RETURNING *
+                SQL,
+                [
+                    $nowSql,
+                    $consumedInvoiceId,
+                    $quoteId,
+                    $accountId,
+                    $nowSql,
+                    $expectedJcsHash,
+                    $currentBaseRevisionId,
+                ],
+                false,
+            ),
         );
 
         return $row === null ? null : $this->hydrateRow($row);
@@ -185,15 +191,40 @@ final readonly class PgPricingQuoteRepository implements PricingQuoteRepository
 
     public function voidQuote(string $accountId, string $quoteId): void
     {
-        $this->db()->update(
-            <<<'SQL'
-            UPDATE entitlements.cp_pricing_quotes
-               SET status = 'voided'
-             WHERE id = CAST(? AS uuid)
-               AND account_id = CAST(? AS uuid)
-               AND status = 'locked'
-            SQL,
-            [$quoteId, $accountId],
+        $db = $this->db();
+
+        $this->runStatusTransition(
+            $db,
+            static fn (): int => $db->update(
+                <<<'SQL'
+                UPDATE entitlements.cp_pricing_quotes
+                   SET status = 'voided'
+                 WHERE id = CAST(? AS uuid)
+                   AND account_id = CAST(? AS uuid)
+                   AND status = 'locked'
+                SQL,
+                [$quoteId, $accountId],
+            ),
+        );
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param callable(): TReturn $callback
+     * @return TReturn
+     */
+    private function runStatusTransition(ConnectionInterface $db, callable $callback): mixed
+    {
+        if ($this->stateGuard === null) {
+            return $callback();
+        }
+
+        return $this->stateGuard->runGuarded(
+            'billing.pricing_quote',
+            ['entitlements.cp_pricing_quotes'],
+            $callback,
+            $db,
         );
     }
 

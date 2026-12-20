@@ -6,6 +6,7 @@ namespace FlexCrm\Central\Providers;
 
 use Closure;
 use DateTimeImmutable;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Billing\Application\Actions\CreateAmendmentDraftAction;
 use FlexCrm\Modules\Billing\Application\Contracts\CheckoutOrderRepository;
 use FlexCrm\Modules\Billing\Application\Contracts\CheckoutPaymentProvider;
@@ -55,7 +56,10 @@ final class BillingEntitlementsServiceProvider extends ServiceProvider
         $this->app->bind(CheckoutOrderRepository::class, PgCheckoutOrders::class);
         $this->app->bindIf(CheckoutPaymentProvider::class, UnconfiguredCheckoutProvider::class);
         $this->app->bind(PublishedTariffQuotes::class, static fn (Application $app) => new PublishedTariffQuotes(
-            new HamiltonTariffPriceCalculator(quotes: new PgPricingQuoteRepository($connection($app))),
+            new HamiltonTariffPriceCalculator(quotes: new PgPricingQuoteRepository(
+                $connection($app),
+                $app->make(StateMachineSqlGuard::class),
+            )),
             $app->make(CatalogRepository::class),
         ));
         $this->app->bind(CreateAmendmentDraftAction::class, static fn (Application $app) => new CreateAmendmentDraftAction(
