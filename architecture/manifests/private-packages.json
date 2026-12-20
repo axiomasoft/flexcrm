@@ -405,7 +405,7 @@
       "local_path": "~/projects/packages/commerz",
       "url": "https://github.com/axiomasoft/commerz.git",
       "base_sha": "0113fa6b307cde9fb79cdc6142d4dfe2bff552a9",
-      "commit": "ac7044d4cdcc866d4e66193e8e21aa86983a30df",
+      "commit": "fbe526cb5eb46fcc42f6db0af2f42aa4c5253f20",
       "token_env": "COMMERZ_TOKEN",
       "consumers": [
         "central",
@@ -529,8 +529,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "c5bdac85e32950d730ff30f5aff791353569a57f",
-      "branch": "main",
+      "tree_sha256": "6317bd3a0610b252539b013878004440890f2b5d",
+      "branch": "crm-func/F7.8",
       "worktree_clean": true
     },
     {
