@@ -6027,6 +6027,10 @@
       {
         "mode": "EDIT",
         "path": "modules/files/DocumentVault/src/Infrastructure/Wire/ReadProjectWriteScopeClient.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Collab/src/Infrastructure/EditorPro/Repositories/PgDocxExchangeJobs.php"
       }
     ],
     "repo": "flexcrm",
