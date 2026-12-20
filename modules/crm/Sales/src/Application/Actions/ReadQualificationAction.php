@@ -99,13 +99,20 @@ final readonly class ReadQualificationAction
                 static fn (mixed $v): bool => is_string($v) && $v !== '',
             ));
 
-            [$fresh, $visibleConversations] = $this->access->execute(
-                $auth,
-                fn (): array => [
-                    $this->repository->findVisibleByIds($ids),
-                    $this->repository->visibleConversationsByIds($conversationIds),
-                ],
-            );
+            $fresh = $this->access->execute($auth, fn (): array => $this->repository->findVisibleByIds($ids));
+            $visibleConversations = [];
+            foreach ($this->repository->conversationFactsByIds($conversationIds) as $conversationId => $facts) {
+                try {
+                    // A source reference is projected only after the same resource
+                    // admission used by conversation operations succeeds.
+                    $this->access->prepare('crm.conversation.edit', [], resource: $facts);
+                    $visibleConversations[$conversationId] = true;
+                } catch (WireError|DomainProblem $error) {
+                    if (!self::hidden($error)) {
+                        throw $error;
+                    }
+                }
+            }
 
             foreach ($pending as [$snapshot, $facts, $rowAuth, $canConvert, $conversionTarget]) {
                 try {

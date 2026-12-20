@@ -1289,10 +1289,6 @@ paths:
                   anyOf:
                   - {$ref: '#/components/schemas/RequestSourceRef'}
                   - {type: 'null'}
-                source_ref:
-                  anyOf:
-                  - {$ref: '#/components/schemas/RequestSourceRef'}
-                  - {type: 'null'}
               additionalProperties: false
               required: [subject, intake_channel]
       responses:
@@ -3999,8 +3995,8 @@ components:
       properties:
         type:
           type: string
-          enum: [conversation, website, form, call, email, manual, external]
-        id: {type: string, minLength: 1, maxLength: 255}
+          enum: [conversation]
+        id: {type: string, format: uuid}
     RequestRecord:
       type: object
       properties:
@@ -4050,10 +4046,6 @@ components:
           - {type: string, format: uuid}
           - {type: 'null'}
         sourceRef:
-          anyOf:
-          - {$ref: '#/components/schemas/RequestSourceRef'}
-          - {type: 'null'}
-        source_ref:
           anyOf:
           - {$ref: '#/components/schemas/RequestSourceRef'}
           - {type: 'null'}

@@ -346,7 +346,15 @@ final class SavedViewsModuleManifest extends ServiceProvider implements ModuleMa
 
         $this->app->singleton(ViewAstFlsSanitizer::class);
         $this->app->singleton(FilterAstCompiler::class, PgFilterAstCompiler::class);
-        $this->app->singleton(SavedViewExecutionService::class);
+        $this->app->singleton(SavedViewExecutionService::class, static fn (Application $c): SavedViewExecutionService => new SavedViewExecutionService(
+            views: $c->make(SavedViewRepository::class),
+            shares: $c->make(SavedViewShareRepository::class),
+            fieldPolicies: $c->make(FieldPolicyResolver::class),
+            sanitizer: $c->make(ViewAstFlsSanitizer::class),
+            compiler: $c->make(FilterAstCompiler::class),
+            executors: $c->make(SavedViewExecutorRegistry::class),
+            access: $c->make(AccessPipeline::class),
+        ));
 
         $this->app->singleton(TransactionBoundaryGuard::class, static fn (Application $c): TransactionBoundaryGuard => new ExternalIoTransactionBoundaryGuard(
             static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class)

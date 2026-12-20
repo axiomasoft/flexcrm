@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Sales\Application\Stage\Actions;
 use Closure;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
@@ -37,6 +38,7 @@ final readonly class CreateSalesRecordAction
     public function execute(SalesEntity $entity, array $input, string $key, string $hash, ?Closure $beforeCreate = null): array
     {
         $sourceRef = null;
+        $sourceFacts = null;
         if ($entity === SalesEntity::Request && array_key_exists('sourceRef', $input)) {
             $rawRef = $input['sourceRef'];
             unset($input['sourceRef']);
@@ -45,6 +47,24 @@ final readonly class CreateSalesRecordAction
                     throw SalesProblems::invalidInput('Invalid sourceRef payload.');
                 }
                 $sourceRef = ['type' => 'conversation', 'id' => strtolower($rawRef['id'])];
+                $source = $this->database->run(fn (): ?object => $this->database->connection()
+                    ->table('crm.crm_conversations')->useWritePdo()
+                    ->where('company_id', $this->database->scope()->scopeId)
+                    ->where('id', $sourceRef['id'])
+                    ->first(['company_id', 'assigned_user_id', 'queue_department_id']));
+                if ($source === null) {
+                    throw SalesProblems::fromCode('resource_not_found', 404, 'The source conversation is unavailable.');
+                }
+                $sourceFacts = [
+                    'company_id' => (string) $source->company_id,
+                    'owner_id' => $source->assigned_user_id !== null ? (string) $source->assigned_user_id : null,
+                    'department_id' => $source->queue_department_id !== null ? (string) $source->queue_department_id : null,
+                ];
+                try {
+                    $this->access->prepare('crm.conversation.edit', [], input: [], resource: $sourceFacts);
+                } catch (WireError|DomainProblem $error) {
+                    throw SalesProblems::fromCode('resource_not_found', 404, 'The source conversation is unavailable.');
+                }
             }
         }
 
@@ -63,7 +83,7 @@ final readonly class CreateSalesRecordAction
         $auth = $this->access->prepare($command, SalesRecordFields::readable($entity), input: $input, resource: $facts);
         $cap = $entity === SalesEntity::Deal ? $this->quotas->prepare($auth->accountId, $command, 'crm.deals.max', $auth->policyEpoch) : null;
 
-        $result = $this->access->execute($auth, function () use ($auth, $entity, $input, $cap, $key, $hash, $command, $stage, $pipeline, $beforeCreate, $sourceRef): array {
+        $result = $this->access->execute($auth, function () use ($auth, $entity, $input, $cap, $key, $hash, $command, $stage, $pipeline, $beforeCreate, $sourceRef, $sourceFacts): array {
             $this->locks->acquireLock('crm_idempotency', $auth->companyId.':'.$command.':'.$key);
             $replay = $this->idempotency->begin($auth->companyId, $command, $key, $hash);
             if ($replay !== null) {
@@ -82,8 +102,11 @@ final readonly class CreateSalesRecordAction
                 $visible = $this->database->connection()->table('crm.crm_conversations')->useWritePdo()
                     ->where('company_id', $auth->companyId)
                     ->where('id', $sourceRef['id'])
-                    ->exists();
-                if (!$visible) {
+                    ->first(['company_id', 'assigned_user_id', 'queue_department_id']);
+                if ($visible === null || $sourceFacts === null
+                    || (string) $visible->company_id !== $sourceFacts['company_id']
+                    || ($visible->assigned_user_id !== null ? (string) $visible->assigned_user_id : null) !== $sourceFacts['owner_id']
+                    || ($visible->queue_department_id !== null ? (string) $visible->queue_department_id : null) !== $sourceFacts['department_id']) {
                     throw SalesProblems::fromCode('resource_not_found', 404, 'The source conversation is unavailable.');
                 }
                 $input['conversation_id'] = $sourceRef['id'];

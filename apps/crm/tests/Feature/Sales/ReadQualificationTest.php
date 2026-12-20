@@ -119,9 +119,14 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
 
     public function test_source_ref_projects_visible_conversation_and_rejects_foreign_or_missing(): void
     {
-        $this->setGrants(['crm.request.view', 'crm.request.create']);
+        $this->setGrants([
+            'crm.request.view',
+            'crm.request.create',
+            'crm.conversation.edit' => ['data_scope' => 'own'],
+        ]);
 
-        $ownConversationId = $this->insertConversation(self::COMPANY);
+        $ownConversationId = $this->insertConversation(self::COMPANY, self::ACTOR);
+        $sameTenantForeignConversationId = $this->insertConversation(self::COMPANY, UuidV7::generate());
         $foreignConversationId = $this->insertConversation($this->foreignCompany);
 
         $created = self::json($this->accessRequest('POST', '/api/v1/crm/requests', [
@@ -149,6 +154,14 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
             'sourceRef' => ['type' => 'conversation', 'id' => $foreignConversationId],
         ]);
         self::assertSame(404, $foreignResp->getStatusCode());
+
+        $sameTenantForeignResp = $this->accessRequest('POST', '/api/v1/crm/requests', [
+            'subject' => 'Same tenant conversation probe',
+            'intake_channel' => 'messenger',
+            'pipeline_id' => $this->requestPipelineId,
+            'sourceRef' => ['type' => 'conversation', 'id' => $sameTenantForeignConversationId],
+        ]);
+        self::assertSame(404, $sameTenantForeignResp->getStatusCode());
 
         $missingResp = $this->accessRequest('POST', '/api/v1/crm/requests', [
             'subject' => 'Missing conversation probe',
@@ -457,13 +470,14 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
         return [$pipelineId, $firstStageId];
     }
 
-    private function insertConversation(string $companyId): string
+    private function insertConversation(string $companyId, ?string $assignedUserId = null): string
     {
         return (string) $this->admin->table('crm.crm_conversations')->insertGetId([
             'company_id' => $companyId,
             'channel_type' => 'messenger',
             'external_thread_key' => 'thread-'.UuidV7::generate(),
             'status' => 'unassigned',
+            'assigned_user_id' => $assignedUserId,
         ]);
     }
 }

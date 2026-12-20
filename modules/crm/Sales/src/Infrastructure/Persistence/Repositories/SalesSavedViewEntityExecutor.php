@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use Closure;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CompiledFilterQuery;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
@@ -133,8 +134,13 @@ final readonly class SalesSavedViewEntityExecutor implements SavedViewEntityExec
         CursorPage $page,
         OperationContext $ctx,
     ): array {
+        $authorization = $compiledQuery->authorization;
+        if (!$authorization instanceof PreparedAuthorization) {
+            return ['rows' => [], 'next_cursor' => null];
+        }
         $conn = $this->db instanceof Closure ? ($this->db)() : $this->db;
-        [$pdoSql, $pdoBindings] = self::toPositionalBindings($compiledQuery->sql, $compiledQuery->bindings);
+        [$sql, $bindings] = self::appendAuthorizationPredicate($compiledQuery, $entityType, $authorization, $ctx);
+        [$pdoSql, $pdoBindings] = self::toPositionalBindings($sql, $bindings);
         $rows = $conn->select($pdoSql, $pdoBindings, false);
 
         $normalized = [];
@@ -151,6 +157,110 @@ final readonly class SalesSavedViewEntityExecutor implements SavedViewEntityExec
             'rows' => $normalized,
             'next_cursor' => $nextCursor,
         ];
+    }
+
+    /** @return array{0: string, 1: list<string|int|bool|null>} */
+    private static function appendAuthorizationPredicate(
+        CompiledFilterQuery $compiled,
+        EntityTypeKey $entityType,
+        PreparedAuthorization $authorization,
+        OperationContext $ctx,
+    ): array {
+        $bindings = $compiled->bindings;
+        $next = static function (string|int|bool|null $value) use (&$bindings): string {
+            $bindings[] = $value;
+
+            return '$'.count($bindings);
+        };
+
+        $companies = array_values(array_intersect($authorization->companyScopeIds, $ctx->visibleCompanyIds));
+        if ($ctx->activeCompanyId !== null) {
+            $companies = array_values(array_intersect($companies, [$ctx->activeCompanyId->value]));
+        }
+        $predicate = self::companyPredicate($companies, $next);
+        $scope = $authorization->dataScope;
+        if ($scope === 'none') {
+            $predicate = 'FALSE';
+        } elseif ($scope === 'own') {
+            $predicate = '('.$predicate.' AND r."owner_id" = '.$next($authorization->actorId).'::uuid)';
+        } elseif (in_array($scope, ['department', 'department_tree'], true)) {
+            $ids = $authorization->departmentPlan['ids'] ?? [];
+            if (!is_array($ids) || $ids === []) {
+                $predicate = 'FALSE';
+            } else {
+                $predicate = '('.$predicate.' AND r."owner_department_id" = ANY('
+                    .$next('{'.implode(',', array_map('strval', $ids)).'}').'::uuid[]))';
+            }
+        } elseif ($scope === 'coassignee') {
+            $predicate = '('.$predicate.' AND r."owner_id" = '.$next($authorization->actorId).'::uuid)';
+        } elseif ($scope === 'assigned_object') {
+            $predicate = 'FALSE';
+        }
+
+        $condition = $authorization->condition;
+        $knownConditions = ['dept_membership_filter', 'tree_from_all_memberships', 'task_assignee_only', 'task_accept_author_only'];
+        if (array_diff(array_keys($condition), $knownConditions) !== []) {
+            $predicate = 'FALSE';
+        }
+        if (($condition['task_assignee_only'] ?? false) === true || ($condition['task_accept_author_only'] ?? false) === true) {
+            $predicate = '('.$predicate.' AND r."owner_id" = '.$next($authorization->actorId).'::uuid)';
+        }
+
+        $stage = $authorization->stageScope === []
+            ? 'TRUE'
+            : (in_array($entityType->value, ['sales.request', 'sales.lead', 'sales.deal'], true)
+                ? self::stagePredicate($authorization->stageScope, $next)
+                : 'FALSE');
+        if ($stage !== 'TRUE') {
+            $predicate = '('.$predicate.' AND '.$stage.')';
+        }
+
+        $sql = preg_replace('/\s+ORDER BY\s+/i', ' AND '.$predicate.' ORDER BY ', $compiled->sql, 1);
+        if (!is_string($sql)) {
+            throw new InvalidArgumentException('Unable to append the authorization predicate.');
+        }
+
+        return [$sql, $bindings];
+    }
+
+    private static function companyPredicate(array $companies, Closure $next): string
+    {
+        if ($companies === []) {
+            return 'FALSE';
+        }
+        if (count($companies) === 1) {
+            return 'r."company_id" = '.$next($companies[0]).'::uuid';
+        }
+
+        return 'r."company_id" = ANY('.$next('{'.implode(',', $companies).'}').'::uuid[])';
+    }
+
+    private static function stagePredicate(array $scope, Closure $next): string
+    {
+        if ($scope === []) {
+            return 'TRUE';
+        }
+        $parts = [];
+        foreach (($scope['pipelines'] ?? []) as $pipeline => $rule) {
+            $stages = is_array($rule) && is_array($rule['visible_stages'] ?? null) ? $rule['visible_stages'] : [];
+            if ($stages !== []) {
+                $parts[] = '(r."pipeline_id"::text = '.$next((string) $pipeline)
+                    .' AND r."stage_id"::text = ANY('.$next('{'.implode(',', array_map('strval', $stages)).'}').'::text[]))';
+            }
+        }
+        $defaults = $scope['default']['visible_stages'] ?? [];
+        if (is_array($defaults) && $defaults !== []) {
+            $pipelineKeys = array_keys($scope['pipelines'] ?? []);
+            $default = 'r."stage_id"::text = ANY('.$next('{'.implode(',', array_map('strval', $defaults)).'}').'::text[])';
+            if ($pipelineKeys !== []) {
+                $default = '(r."pipeline_id"::text NOT IN ('
+                    .implode(',', array_map(static fn (mixed $pipeline): string => $next((string) $pipeline), $pipelineKeys))
+                    .') AND '.$default.')';
+            }
+            $parts[] = $default;
+        }
+
+        return $parts === [] ? 'FALSE' : '('.implode(' OR ', $parts).')';
     }
 
     /**

@@ -110,6 +110,39 @@ final readonly class ReadQualificationRepository
         return $visible;
     }
 
+    /**
+     * Resolves the resource facts used by conversation admission.  Company is
+     * constrained before the caller evaluates the resource ACL, so a foreign
+     * conversation is indistinguishable from a missing one.
+     *
+     * @param list<string> $ids
+     * @return array<string, array<string, mixed>>
+     */
+    public function conversationFactsByIds(array $ids): array
+    {
+        $unique = array_values(array_unique(array_filter(
+            $ids,
+            static fn (mixed $v): bool => is_string($v) && $v !== '',
+        )));
+        if ($unique === []) {
+            return [];
+        }
+
+        $facts = [];
+        foreach ($this->database->connection()->table('crm.crm_conversations')->useWritePdo()
+            ->where('company_id', $this->company())
+            ->whereIn('id', $unique)
+            ->get() as $row) {
+            $facts[(string) $row->id] = [
+                'company_id' => (string) $row->company_id,
+                'owner_id' => $row->assigned_user_id !== null ? (string) $row->assigned_user_id : null,
+                'department_id' => $row->queue_department_id !== null ? (string) $row->queue_department_id : null,
+            ];
+        }
+
+        return $facts;
+    }
+
     public function conversationIsVisible(string $conversationId): bool
     {
         return $this->database->connection()->table('crm.crm_conversations')->useWritePdo()

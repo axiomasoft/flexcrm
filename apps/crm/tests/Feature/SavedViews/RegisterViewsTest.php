@@ -435,6 +435,41 @@ final class RegisterViewsTest extends CanonicalTaskHttpTestCase
         self::assertSame(404, $foreignExec->getStatusCode(), (string) $foreignExec->getContent());
     }
 
+    public function test_sales_executor_applies_prepared_owner_condition_and_stage_scope(): void
+    {
+        $this->grantViewPermissions([
+            'views.view.create' => ['default_mode' => 'read_write'],
+            'views.view.read' => ['default_mode' => 'read_only'],
+            'views.view.execute' => ['default_mode' => 'read_only'],
+            'crm.deal.view' => ['default_mode' => 'read_only'],
+        ]);
+        $this->scopeGrant('crm.deal.view', 'company', ['task_assignee_only' => true], [
+            'default' => ['visible_stages' => [$this->stageId]],
+        ]);
+
+        $ownVisible = $this->insertDeal($this->activeCompany, 'Allowed owner and stage', 100, self::ACTOR, $this->stageId);
+        $this->insertDeal($this->activeCompany, 'Foreign owner same stage', 200, $this->otherActor, $this->stageId);
+        $otherStage = UuidV7::generate();
+        $this->admin->table($this->stagesTable)->insert([
+            'id' => $otherStage, 'company_id' => $this->activeCompany, 'pipeline_id' => $this->pipelineId,
+            'code' => 'other_'.substr($otherStage, -6), 'name' => 'Other', 'semantics' => 'open',
+            'win_probability' => 20, 'default_forecast_category' => 'pipeline', 'sort_order' => 2,
+        ]);
+        $this->insertDeal($this->activeCompany, 'Allowed owner hidden stage', 300, self::ACTOR, $otherStage);
+
+        $created = self::json($this->accessRequest('POST', self::SAVED_VIEWS_ENDPOINT, [
+            'entityType' => 'sales.deal', 'title' => 'Scoped deals', 'visibility' => 'private',
+            'filterAstJson' => '{}', 'sortSpecJson' => '[]', 'displayFields' => ['title'],
+        ], ['Idempotency-Key' => UuidV7::generate()]), 201);
+        $executed = self::json($this->accessRequestWithoutIdempotencyKey(
+            'POST', self::SAVED_VIEWS_ENDPOINT.'/'.$created['viewId'].'/execute', ['limit' => 25],
+        ), 200);
+
+        self::assertSame([$ownVisible], array_column($executed['rows'], 'id'));
+        self::assertStringNotContainsString('Foreign owner same stage', json_encode($executed, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('Allowed owner hidden stage', json_encode($executed, JSON_THROW_ON_ERROR));
+    }
+
     /**
      * @param array<string, array<string, mixed>> $permissionsWithPolicies
      */
@@ -452,19 +487,28 @@ final class RegisterViewsTest extends CanonicalTaskHttpTestCase
         ]);
     }
 
-    private function insertDeal(string $companyId, string $title, int $amountMinor): string
+    private function scopeGrant(string $permission, string $dataScope, array $condition, array $stageScope): void
+    {
+        $this->admin->table('access.role_permissions')->where('permission_key', $permission)->where('role_id', self::ROLE)->update([
+            'data_scope' => $dataScope,
+            'condition_json' => json_encode((object) $condition, JSON_THROW_ON_ERROR),
+            'stage_scope_json' => json_encode((object) $stageScope, JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    private function insertDeal(string $companyId, string $title, int $amountMinor, ?string $ownerId = null, ?string $stageId = null): string
     {
         $id = UuidV7::generate();
         $this->admin->table($this->dealsTable)->insert([
             'id' => $id,
             'company_id' => $companyId,
             'pipeline_id' => $this->pipelineId,
-            'stage_id' => $this->stageId,
+            'stage_id' => $stageId ?? $this->stageId,
             'status' => 'open',
             'title' => $title,
             'currency' => 'RUB',
             'amount_minor' => $amountMinor,
-            'owner_id' => self::ACTOR,
+            'owner_id' => $ownerId ?? self::ACTOR,
             'version' => 1,
         ]);
 
