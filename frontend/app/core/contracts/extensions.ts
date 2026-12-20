@@ -43,9 +43,26 @@ export interface PanelAccess {
 
 export type DriveChoice = { nodeId: string; revisionId: string; revisionKind: 'file' | 'document'; mode: 'live' | 'pin' }
 
+export type CalendarLaunchSource =
+  | { kind: 'calendar'; id: string; calendarId?: string | null; instanceKey?: string | null }
+  | { kind: 'task'; id: string; projectId?: string | null }
+  | { kind: 'project'; id: string }
+
+export interface CalendarEventLaunch {
+  start?: string
+  end?: string
+  tzid?: string
+  allDay?: boolean
+  projectId?: string | null
+  title?: string
+  source?: CalendarLaunchSource
+  mode?: 'view' | 'create'
+}
+
 export interface WorkspaceExtensions {
   locateDrive: (node: string) => Promise<string>
   DrivePicker: Component<{ purpose: 'message_attachment' | 'task_result'; onSelect?: (choice: DriveChoice) => void; onClose?: () => void }>
+  calendarLaunch?: (payload: CalendarEventLaunch, trigger?: HTMLElement) => void
   taskExtensions: TaskExtension[]
   EmbeddedRail: Component
   Conversation: Component<ConversationProps>

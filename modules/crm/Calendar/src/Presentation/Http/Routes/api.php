@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Modules\Calendar\Application\Actions\ReadScheduleWindowAction;
 use FlexCrm\Modules\Calendar\Presentation\Http\Controllers\CalendarDirectoryController;
 use FlexCrm\Modules\Calendar\Presentation\Http\Controllers\CalendarEventController;
 use FlexCrm\Modules\Calendar\Presentation\Http\Controllers\CaldavController;
@@ -19,6 +20,7 @@ Route::middleware(['api', CalendarHttpBoundary::class])->group(static function (
         Route::match(['PUT', 'PATCH'], 'calendars/{id}', [CalendarDirectoryController::class, 'save'])->whereUuid('id');
         Route::delete('calendars/{id}', [CalendarDirectoryController::class, 'delete'])->whereUuid('id');
         Route::put('calendars/{id}/shares', [CalendarDirectoryController::class, 'share'])->whereUuid('id');
+        Route::get('calendar/workspace-window', ReadScheduleWindowAction::class);
         Route::get('calendar/free-busy', [CalendarDirectoryController::class, 'freeBusy']);
         Route::post('calendar/booking-types', [CalendarDirectoryController::class, 'bookingType']);
         Route::post('calendar/caldav-password', [CalendarDirectoryController::class, 'password']);

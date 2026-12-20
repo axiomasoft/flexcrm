@@ -1,13 +1,14 @@
-import { defineNuxtPlugin } from '#app'
+import { defineNuxtPlugin, navigateTo } from '#app'
 import { defineAsyncComponent, defineComponent, h, onMounted, onScopeDispose, ref, shallowReactive, shallowRef, type PropType } from 'vue'
 import FxSheet from '~/components/ui/FxSheet.vue'
 import { useWorkspace } from '~/composables/useWorkspace'
+import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
 import { loadTaskForm, messageTaskAction, taskFromMessage } from '~/features/tasks'
 import * as v from 'valibot'
 import { ProjectSchema, unavailable } from '~/core/api/cellTransport'
 import { getApiClient } from '~/core/api/clientSingleton'
-import { workspaceExtensions, type DiscussionExtension, type DiscussionMessageRef, type DiscussionSubject, type PanelAccess } from '~/core/contracts/extensions'
+import { workspaceExtensions, type CalendarEventLaunch, type DiscussionExtension, type DiscussionMessageRef, type DiscussionSubject, type PanelAccess } from '~/core/contracts/extensions'
 import { WorkspaceSchema } from '~/core/contracts/workspace'
 
 const drive = () => import('~/features/drive')
@@ -123,6 +124,29 @@ export default defineNuxtPlugin({
     vueApp.provide(workspaceExtensions, {
       locateDrive: async node => (await drive()).locateDrive(node),
       DrivePicker: defineAsyncComponent(() => drive().then(m => m.DrivePicker)),
+      calendarLaunch(payload: CalendarEventLaunch, trigger?: HTMLElement) {
+        if (payload.source?.kind === 'task' && payload.mode !== 'create') {
+          void usePanelStackStore().open({ kind: 'task', id: payload.source.id }, trigger)
+          return
+        }
+        if (payload.source?.kind === 'project' && payload.mode !== 'create') {
+          void usePanelStackStore().open({ kind: 'project', id: payload.source.id }, trigger)
+          return
+        }
+        const query: Record<string, string> = {}
+        if (payload.start) {
+          const day = payload.start.slice(0, 10)
+          if (/^\d{4}-\d{2}-\d{2}$/.test(day)) query.date = day
+        }
+        if (payload.tzid) query.tzid = payload.tzid
+        if (payload.projectId) query.project = payload.projectId
+        if (payload.source) {
+          query.source = payload.source.kind
+          query.sourceId = payload.source.id
+        }
+        if (payload.mode) query.mode = payload.mode
+        void navigateTo({ path: '/work/calendar', query })
+      },
       taskExtensions: documentPanels ? [{
         id: 'project-documents',
         slot: 'section',

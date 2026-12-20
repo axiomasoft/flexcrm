@@ -119,6 +119,10 @@ final class CompileAccessCatalogCommand extends Command
                 $manifestFiles[] = $file;
             }
         }
+        $calendarManifest = $root.'/modules/crm/Calendar/src/Presentation/Manifest/CalendarModuleManifest.php';
+        if (is_file($calendarManifest)) {
+            $manifestFiles[] = $calendarManifest;
+        }
         $manifestFiles = array_values(array_unique($manifestFiles));
         sort($manifestFiles, SORT_STRING);
 

@@ -10,6 +10,7 @@ use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Calendar\Application\Actions\BookResourceAction;
 use FlexCrm\Modules\Calendar\Application\Actions\CancelCalendarEventAction;
+use FlexCrm\Modules\Calendar\Application\Actions\ReadScheduleWindowAction;
 use FlexCrm\Modules\Calendar\Application\Actions\ReleaseResourceBookingAction;
 use FlexCrm\Modules\Calendar\Application\Actions\RescheduleCalendarEventAction;
 use FlexCrm\Modules\Calendar\Application\Actions\RespondRsvpAction;
@@ -312,6 +313,7 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
             ListBookableResourcesQuery::class,
             ListBookingSlotsQuery::class,
             ResolveProductionCalendarRangeQuery::class,
+            ReadScheduleWindowAction::class,
             ScheduleCalendarEventAction::class,
             RescheduleCalendarEventAction::class,
             RespondRsvpAction::class,
@@ -369,6 +371,38 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
             new PermissionDefinition('calendar.resource.manage', 'calendar', 'Manage resource bookings', 'Allows releasing or managing confirmed resource bookings via HITL ConfirmationGate.', sensitive: true),
             new PermissionDefinition('calendar.booking.view', 'calendar', 'View booking slots', 'Allows inspecting active booking slots for resources.'),
             new PermissionDefinition('calendar.work_calendar.manage', 'calendar', 'Manage production calendar exceptions', 'Allows maintaining regional holiday exceptions on Calendar-owned work calendars.', sensitive: true),
+        ];
+    }
+
+    public function permissionMetadata(): array
+    {
+        return [
+            'calendar.calendar.view' => [
+                'legacy_aliases' => ['cal.calendar.view'],
+            ],
+            'calendar.event.view' => [
+                'legacy_aliases' => ['cal.event.view'],
+                'fls_fields' => ['id', 'calendar_id', 'title', 'visibility', 'starts_at', 'ends_at', 'status', 'transparency', 'subject_ref', 'version'],
+            ],
+            'calendar.event.view_busy' => [
+                'legacy_aliases' => ['cal.event.view_busy'],
+                'fls_fields' => ['id', 'calendar_id', 'starts_at', 'ends_at', 'status', 'transparency'],
+            ],
+            'calendar.event.create' => [
+                'legacy_aliases' => ['cal.event.create'],
+            ],
+            'calendar.event.edit' => [
+                'legacy_aliases' => ['cal.event.edit'],
+            ],
+            'calendar.event.respond' => [
+                'legacy_aliases' => ['cal.event.respond'],
+            ],
+            'calendar.resource.view' => [
+                'legacy_aliases' => ['cal.resource.view'],
+            ],
+            'calendar.resource.manage' => [
+                'legacy_aliases' => ['cal.resource.manage'],
+            ],
         ];
     }
 

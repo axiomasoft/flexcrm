@@ -47,6 +47,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
     private const string DRIVE_INSPECTOR = 'ab098e0a575d2369aaddc07b566f664bc4352d09731347d7530f4ff7443287c3';
     private const string DOCUMENT_WORKSPACE = 'faf96ebf2e733aad72f34a3004e38cbcbead9afe21459bcfa8086773a0520d85';
     private const string REVISION_ATTACHMENTS = 'c91884292802faa536b4563428b34f841bd343b12e278d81d5b1cd504c5311bc';
+    private const string CALENDAR_WINDOW = 'ce8a6dde48f7b3abfc78b0db32681f881c44cb2cf0a949b4fa95a9ce748e426d';
 
     private const array ROLES = [
         'system.account_owner' => 'company_owner',
@@ -144,7 +145,8 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
             [substr(self::SOURCE, 0, 16), self::DRIVE_CATALOG],
             [substr(self::SOURCE, 0, 16), self::DRIVE_INSPECTOR],
             [substr(self::SOURCE, 0, 16), self::DOCUMENT_WORKSPACE],
-            [substr(self::SOURCE, 0, 16), self::REVISION_ATTACHMENTS] => [...self::DEPARTMENT_KEYS, ...self::MEMBER_KEYS],
+            [substr(self::SOURCE, 0, 16), self::REVISION_ATTACHMENTS],
+            [substr(self::SOURCE, 0, 16), self::CALENDAR_WINDOW] => [...self::DEPARTMENT_KEYS, ...self::MEMBER_KEYS],
             [substr(self::DEPARTMENT, 0, 16), self::TARGET],
             [substr(self::ROLE_VIEW, 0, 16), self::TARGET],
             [substr(self::DEPARTMENT, 0, 16), self::TASK_RESULTS],
@@ -156,7 +158,9 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
             [substr(self::DEPARTMENT, 0, 16), self::DOCUMENT_WORKSPACE],
             [substr(self::ROLE_VIEW, 0, 16), self::DOCUMENT_WORKSPACE],
             [substr(self::DEPARTMENT, 0, 16), self::REVISION_ATTACHMENTS],
-            [substr(self::ROLE_VIEW, 0, 16), self::REVISION_ATTACHMENTS] => self::MEMBER_KEYS,
+            [substr(self::ROLE_VIEW, 0, 16), self::REVISION_ATTACHMENTS],
+            [substr(self::DEPARTMENT, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::ROLE_VIEW, 0, 16), self::CALENDAR_WINDOW] => self::MEMBER_KEYS,
             [substr(self::TARGET, 0, 16), self::TASK_RESULTS],
             [substr(self::PROJECT_WORKSPACE, 0, 16), self::TASK_RESULTS],
             [substr(self::CHANNEL_ACTIONS, 0, 16), self::TASK_RESULTS],
@@ -186,7 +190,16 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
             [substr(self::TASK_RESULTS, 0, 16), self::REVISION_ATTACHMENTS],
             [substr(self::DRIVE_CATALOG, 0, 16), self::REVISION_ATTACHMENTS],
             [substr(self::DRIVE_INSPECTOR, 0, 16), self::REVISION_ATTACHMENTS],
-            [substr(self::DOCUMENT_WORKSPACE, 0, 16), self::REVISION_ATTACHMENTS] => [],
+            [substr(self::DOCUMENT_WORKSPACE, 0, 16), self::REVISION_ATTACHMENTS],
+            [substr(self::TARGET, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::PROJECT_WORKSPACE, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::CHANNEL_ACTIONS, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::TASK_ORIGINS, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::TASK_RESULTS, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::DRIVE_CATALOG, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::DRIVE_INSPECTOR, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::DOCUMENT_WORKSPACE, 0, 16), self::CALENDAR_WINDOW],
+            [substr(self::REVISION_ATTACHMENTS, 0, 16), self::CALENDAR_WINDOW] => [],
             default => throw new RuntimeException('Unapproved Department upgrade source catalog.'),
         };
     }
@@ -225,7 +238,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         $payload = json_decode($jcs->canonicalize((string) $raw, zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
         $catalog = CompiledPermissionCatalog::fromArray($payload);
         unset($payload['$schema'], $payload['catalog_sha256'], $payload['epoch_tag']);
-        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET, self::TASK_RESULTS, self::DRIVE_CATALOG, self::DRIVE_INSPECTOR, self::DOCUMENT_WORKSPACE, self::REVISION_ATTACHMENTS], true)
+        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET, self::TASK_RESULTS, self::DRIVE_CATALOG, self::DRIVE_INSPECTOR, self::DOCUMENT_WORKSPACE, self::REVISION_ATTACHMENTS, self::CALENDAR_WINDOW], true)
             || $catalog->epochTag !== substr($catalog->catalogSha256, 0, 16)
             || hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true)) !== $catalog->catalogSha256) {
             throw new RuntimeException('Unverified Department upgrade target catalog.');

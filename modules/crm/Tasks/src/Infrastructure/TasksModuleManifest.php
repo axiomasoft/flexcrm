@@ -16,7 +16,7 @@ use Illuminate\Database\DatabaseManager;
 use FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\ProjectProjectionRepository;
 use FlexCrm\Modules\Tasks\Application\Actions\{ConfigureTaskRecurrenceAction, CreateTaskAction, CreateTaskTemplateAction, DeleteTaskAction, InstantiateTaskTemplateAction, LinkTaskDependencyAction, LogTaskTimeEntryAction, ScheduleWakeupAction, SpawnTasksFromEventAction, TransitionTaskStatusAction, UpdateTaskAction, UpdateTaskChecklistAction};
-use FlexCrm\Modules\Tasks\Application\Queries\{GetMemberKpiQuery, GetTaskCardQuery, GetTaskDependencyGraphQuery, SearchTasksQuery};
+use FlexCrm\Modules\Tasks\Application\Queries\{GetMemberKpiQuery, GetTaskCardQuery, GetTaskDependencyGraphQuery, ReadTaskCalendarWindowQuery, SearchTasksQuery};
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition, RolePresetGrant};
@@ -54,6 +54,7 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
             $app->make(ProjectProjectionRepository::class),
             $app->bound(ProjectProjectionAction::WRITE_GUARD) ? $app->make(ProjectProjectionAction::WRITE_GUARD) : null,
         ));
+        $this->app->singleton(ReadTaskCalendarWindowQuery::class);
     }
     public function boot(): void
     {
@@ -125,7 +126,7 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
             $metadata['tasks.task.'.$action] = ['legacy_aliases' => ['tsk.task.'.$action]];
         }
 
-        $metadata['tasks.task.view']['fls_fields'] = ['id', 'project_id', 'stage_id', 'sprint_id', 'task_type_id', 'parent_task_id', 'title', 'description', 'assignee_id', 'author_id', 'department_id', 'due_at', 'requires_acceptance', 'custom_data', 'status', 'version', 'rework_count', 'started_at', 'submitted_at', 'completed_at', 'actions', 'resultFormats', 'attemptsSummary', 'attemptsSummary.count', 'activeTimer', 'activeTimer.task_id', 'activeTimer.started_at', 'checklistCount', 'coassigneeCount', 'watcherCount', 'dependencyCount', 'attemptNo', 'reviewState', 'submittedAt', 'decidedAt', 'result', 'result.text', 'result.url', 'result.files', 'result.files.nodeId', 'result.files.revisionId', 'result.files.revisionKind', 'reason'];
+        $metadata['tasks.task.view']['fls_fields'] = ['id', 'project_id', 'stage_id', 'sprint_id', 'task_type_id', 'parent_task_id', 'title', 'description', 'assignee_id', 'author_id', 'department_id', 'planned_start_at', 'due_at', 'estimated_seconds', 'requires_acceptance', 'custom_data', 'status', 'version', 'rework_count', 'started_at', 'submitted_at', 'completed_at', 'actions', 'resultFormats', 'attemptsSummary', 'attemptsSummary.count', 'activeTimer', 'activeTimer.task_id', 'activeTimer.started_at', 'checklistCount', 'coassigneeCount', 'watcherCount', 'dependencyCount', 'attemptNo', 'reviewState', 'submittedAt', 'decidedAt', 'result', 'result.text', 'result.url', 'result.files', 'result.files.nodeId', 'result.files.revisionId', 'result.files.revisionKind', 'reason'];
         $metadata['tasks.task.submit']['fls_fields'] = ['result', 'result.text', 'result.url', 'result.files', 'result.files.nodeId', 'result.files.revisionId'];
         $metadata['tasks.task.accept']['fls_fields'] = ['reason'];
         $metadata['tasks.task.edit']['fls_fields'] = ['reason', 'title', 'description', 'assignee_id', 'project_id', 'stage_id', 'sprint_id', 'task_type_id', 'parent_task_id', 'department_id', 'due_at', 'requires_acceptance', 'custom_data'];

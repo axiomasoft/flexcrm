@@ -1,12 +1,20 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "c91884292802faa536b4563428b34f841bd343b12e278d81d5b1cd504c5311bc",
-    "epoch_tag": "c91884292802faa5",
+    "catalog_sha256": "ce8a6dde48f7b3abfc78b0db32681f881c44cb2cf0a949b4fa95a9ce748e426d",
+    "epoch_tag": "ce8a6dde48f7b3ab",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
         "access.role.manage": "access.roles.manage",
         "access.role.view": "access.roles.view",
+        "cal.calendar.view": "calendar.calendar.view",
+        "cal.event.create": "calendar.event.create",
+        "cal.event.edit": "calendar.event.edit",
+        "cal.event.respond": "calendar.event.respond",
+        "cal.event.view": "calendar.event.view",
+        "cal.event.view_busy": "calendar.event.view_busy",
+        "cal.resource.manage": "calendar.resource.manage",
+        "cal.resource.view": "calendar.resource.view",
         "tsk.project.manage": "tasks.project.manage",
         "tsk.task.accept": "tasks.task.accept",
         "tsk.task.complete": "tasks.task.complete",
@@ -506,6 +514,313 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Plan Scrum sprints"
+        },
+        "calendar.booking.view": {
+            "description": "Allows inspecting active booking slots for resources.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.booking.view",
+            "legacy_aliases": [],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View booking slots"
+        },
+        "calendar.calendar.share": {
+            "description": "Allows sharing calendars with users, departments, or groups via HITL ConfirmationGate.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.calendar.share",
+            "legacy_aliases": [],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Share calendars"
+        },
+        "calendar.calendar.view": {
+            "description": "Allows listing visible calendars and reading RF production calendar ranges.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.calendar.view",
+            "legacy_aliases": [
+                "cal.calendar.view"
+            ],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View calendars"
+        },
+        "calendar.event.cancel": {
+            "description": "Allows cancelling events via HITL ConfirmationGate.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.event.cancel",
+            "legacy_aliases": [],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Cancel events"
+        },
+        "calendar.event.create": {
+            "description": "Allows scheduling new calendar events.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.event.create",
+            "legacy_aliases": [
+                "cal.event.create"
+            ],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create events"
+        },
+        "calendar.event.edit": {
+            "description": "Allows rescheduling or modifying calendar events.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.event.edit",
+            "legacy_aliases": [
+                "cal.event.edit"
+            ],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit events"
+        },
+        "calendar.event.respond": {
+            "description": "Allows accepting, declining, or tentatively responding to invitations.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.event.respond",
+            "legacy_aliases": [
+                "cal.event.respond"
+            ],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Respond to event RSVP"
+        },
+        "calendar.event.view": {
+            "description": "Allows reading calendar events and attendees.",
+            "domain": "calendar",
+            "fls_fields": [
+                "id",
+                "calendar_id",
+                "title",
+                "visibility",
+                "starts_at",
+                "ends_at",
+                "status",
+                "transparency",
+                "subject_ref",
+                "version"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.event.view",
+            "legacy_aliases": [
+                "cal.event.view"
+            ],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View events"
+        },
+        "calendar.event.view_busy": {
+            "description": "Allows querying opaque free/busy slots without reading private event titles.",
+            "domain": "calendar",
+            "fls_fields": [
+                "id",
+                "calendar_id",
+                "starts_at",
+                "ends_at",
+                "status",
+                "transparency"
+            ],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.event.view_busy",
+            "legacy_aliases": [
+                "cal.event.view_busy"
+            ],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View free/busy availability"
+        },
+        "calendar.resource.book": {
+            "description": "Allows reserving meeting rooms and equipment protected by GiST EXCLUDE.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.resource.book",
+            "legacy_aliases": [],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Book resources"
+        },
+        "calendar.resource.manage": {
+            "description": "Allows releasing or managing confirmed resource bookings via HITL ConfirmationGate.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.resource.manage",
+            "legacy_aliases": [
+                "cal.resource.manage"
+            ],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage resource bookings"
+        },
+        "calendar.resource.view": {
+            "description": "Allows listing meeting rooms, equipment, and vehicles.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.resource.view",
+            "legacy_aliases": [
+                "cal.resource.view"
+            ],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View bookable resources"
+        },
+        "calendar.work_calendar.manage": {
+            "description": "Allows maintaining regional holiday exceptions on Calendar-owned work calendars.",
+            "domain": "calendar",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "calendar.work_calendar.manage",
+            "legacy_aliases": [],
+            "owner_module": "Calendar",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage production calendar exceptions"
         },
         "construction.contractors.manage": {
             "description": "Bind standalone app:construction_external users to specific sites and WBS subtrees.",
@@ -2506,7 +2821,15 @@
         "projects.project.view": {
             "description": "Allows reading visible project workspaces, spaces, and filtered entity links.",
             "domain": "projects",
-            "fls_fields": [],
+            "fls_fields": [
+                "id",
+                "title",
+                "status",
+                "visibility",
+                "startsOn",
+                "endsOn",
+                "version"
+            ],
             "grantable_to_custom_roles": true,
             "is_system_capability": false,
             "key": "projects.project.view",
@@ -3098,7 +3421,9 @@
                 "assignee_id",
                 "author_id",
                 "department_id",
+                "planned_start_at",
                 "due_at",
+                "estimated_seconds",
                 "requires_acceptance",
                 "custom_data",
                 "status",

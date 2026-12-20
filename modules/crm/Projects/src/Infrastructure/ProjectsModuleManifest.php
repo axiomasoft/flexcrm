@@ -20,6 +20,7 @@ use FlexCrm\Modules\Projects\Application\Actions\TransitionProjectStatusAction;
 use FlexCrm\Modules\Projects\Application\Actions\UpdateProjectAction;
 use FlexCrm\Modules\Projects\Application\Queries\GetProjectQuery;
 use FlexCrm\Modules\Projects\Application\Queries\ListProjectsQuery;
+use FlexCrm\Modules\Projects\Application\Queries\ReadProjectCalendarWindowQuery;
 use FlexCrm\Modules\Projects\Application\Services\AclEpochDeltaPublisher;
 use FlexCrm\Modules\Projects\Application\Services\ProjectProvisioningOrchestrator;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectAssignedEntityReader;
@@ -288,6 +289,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
         $this->app->singleton(TransitionProjectStatusAction::class);
         $this->app->singleton(ListProjectsQuery::class);
         $this->app->singleton(GetProjectQuery::class);
+        $this->app->singleton(ReadProjectCalendarWindowQuery::class);
     }
 
     public function moduleSlug(): string
@@ -399,7 +401,10 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
 
     public function permissionMetadata(): array
     {
-        return ['projects.member.manage' => ['fls_fields' => array_keys(self::membershipFields())]];
+        return [
+            'projects.member.manage' => ['fls_fields' => array_keys(self::membershipFields())],
+            'projects.project.view' => ['fls_fields' => ReadProjectCalendarWindowQuery::FIELDS],
+        ];
     }
 
     public function presetMetadata(): array
