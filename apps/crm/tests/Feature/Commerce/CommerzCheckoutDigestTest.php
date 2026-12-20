@@ -56,6 +56,7 @@ use Commerz\Shipping\Zones\Data\ZoneMember;
 use Commerz\Stores\Data\ChannelId;
 use Commerz\Stores\Data\StoreId;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Testing\GuardedPostgresProvisioner;
@@ -226,14 +227,12 @@ final class CommerzCheckoutDigestTest extends RuntimeTestCase
         $cartVersion = $this->inCompanyStore(self::COMPANY_A, $this->storeA, $this->channelA,
             static fn (Application $runtime): int => $runtime->make(Carts::class)->find($cartId)->version);
 
-        $order = $this->inCompanyStore(self::COMPANY_A, $this->storeA, $this->channelA,
-            static fn (Application $runtime): OrderView => $runtime->make(Checkout::class)->place($legacyCommand));
+        $order = $this->placeOrder(self::COMPANY_A, $this->storeA, $this->channelA, $legacyCommand);
         self::assertSame(10000, $order->total->amountMinor);
         self::assertSame(8500, $order->lines[0]->subtotal->amountMinor);
         self::assertSame(1500, $order->delivery?->price->amountMinor);
 
-        $replayed = $this->inCompanyStore(self::COMPANY_A, $this->storeA, $this->channelA,
-            static fn (Application $runtime): OrderView => $runtime->make(Checkout::class)->place($legacyCommand));
+        $replayed = $this->placeOrder(self::COMPANY_A, $this->storeA, $this->channelA, $legacyCommand);
         self::assertSame($order->id->value, $replayed->id->value);
 
         self::assertSame(1, $this->countOrdersForChannel($this->channelA));
@@ -293,8 +292,7 @@ final class CommerzCheckoutDigestTest extends RuntimeTestCase
             $staleCommand = new PlaceOrder($cartId, $accepted->total, $idemKey, expectedQuoteDigest: $staleDigest);
 
             try {
-                $this->inCompanyStore($company, $storeId, $channelId,
-                    static fn (Application $runtime): OrderView => $runtime->make(Checkout::class)->place($staleCommand));
+                $this->placeOrder($company, $storeId, $channelId, $staleCommand);
                 self::fail('Checkout::place accepted a stale AcceptedQuoteDigest despite changed composition.');
             } catch (QuoteCompositionChanged $error) {
                 self::assertSame('sales.quote_composition_changed', $error->code());
@@ -314,8 +312,7 @@ final class CommerzCheckoutDigestTest extends RuntimeTestCase
                 $idemKey,
                 expectedQuoteDigest: AcceptedQuoteDigest::fromString($currentDigest->value()),
             );
-            $placed = $this->inCompanyStore($company, $storeId, $channelId,
-                static fn (Application $runtime): OrderView => $runtime->make(Checkout::class)->place($confirmedCommand));
+            $placed = $this->placeOrder($company, $storeId, $channelId, $confirmedCommand);
             self::assertSame(10000, $placed->total->amountMinor);
             self::assertSame(8500, $placed->lines[0]->subtotal->amountMinor);
             self::assertSame(1500, $placed->delivery?->price->amountMinor);
@@ -323,13 +320,12 @@ final class CommerzCheckoutDigestTest extends RuntimeTestCase
             self::assertSame(1, $this->countReservationsForChannel($channelId));
             self::assertSame(1, $this->countReceiptsForKey($idemKey->value));
 
-            $replayed = $this->inCompanyStore($company, $storeId, $channelId,
-                static fn (Application $runtime): OrderView => $runtime->make(Checkout::class)->place(new PlaceOrder(
-                    $cartId,
-                    $current->total,
-                    $idemKey,
-                    expectedQuoteDigest: AcceptedQuoteDigest::fromString($currentDigest->value()),
-                )));
+            $replayed = $this->placeOrder($company, $storeId, $channelId, new PlaceOrder(
+                $cartId,
+                $current->total,
+                $idemKey,
+                expectedQuoteDigest: AcceptedQuoteDigest::fromString($currentDigest->value()),
+            ));
             self::assertSame($placed->id->value, $replayed->id->value);
             self::assertSame(1, $this->countOrdersForChannel($channelId));
             self::assertSame(1, $this->countReservationsForChannel($channelId));
@@ -340,8 +336,7 @@ final class CommerzCheckoutDigestTest extends RuntimeTestCase
                 'without digest' => new PlaceOrder($cartId, $current->total, $idemKey),
             ] as $label => $conflictingCommand) {
                 try {
-                    $this->inCompanyStore($company, $storeId, $channelId,
-                        static fn (Application $runtime): OrderView => $runtime->make(Checkout::class)->place($conflictingCommand));
+                    $this->placeOrder($company, $storeId, $channelId, $conflictingCommand);
                     self::fail('Replay '.$label.' did not throw IdempotencyConflict.');
                 } catch (IdempotencyConflict $error) {
                     self::assertSame('common.idempotency_conflict', $error->code());
@@ -453,6 +448,23 @@ final class CommerzCheckoutDigestTest extends RuntimeTestCase
 
             return $work($app, $scope, $db);
         });
+    }
+
+    private function placeOrder(string $company, string $storeId, string $channelId, PlaceOrder $command): OrderView
+    {
+        return $this->inCompanyStore(
+            $company,
+            $storeId,
+            $channelId,
+            static fn (Application $runtime, array $scope, ScopedDatabasePort $db): OrderView => $runtime
+                ->make(StateMachineSqlGuard::class)
+                ->runGuarded(
+                    'commerce.cart.convert',
+                    ['commerce.cmz_carts'],
+                    static fn (): OrderView => $runtime->make(Checkout::class)->place($command),
+                    $db->connection(),
+                ),
+        );
     }
 
     /**
