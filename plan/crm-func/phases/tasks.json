@@ -8771,6 +8771,14 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Sales/composer.json"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/SavedViews/src/Application/Services/SavedViewExecutionService.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/SavedViews/src/Domain/Contracts/CompiledFilterQuery.php"
       }
     ],
     "repo": "flexcrm",
@@ -8806,7 +8814,8 @@
         "views.saved_views.execute"
       ]
     ],
-    "steps": 3
+    "steps": 3,
+    "scopeRationale": "Astra architect gate rejected a two-file plumbing-only fix because the Sales executor would still run raw SQL. Bounded rework therefore includes CompiledFilterQuery, SavedViewExecutionService, existing SalesSavedViewEntityExecutor, and existing ExecuteSavedViewQuery plumbing. The executor must fail closed and apply PreparedAuthorization dataScope, condition, stageScope, tenant/company and FLS."
   },
   {
     "id": "F6.2",

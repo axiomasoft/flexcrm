@@ -542,7 +542,8 @@
     "base": "583a010490de74bfc3b8498b096e94b38e8a4bfa",
     "review_group": [
       "F4.1"
-    ]
+    ],
+    "note": "Проверено 2026-12-20: ветки/worktree crm-func/F4.1 нет. Реализация присутствует в main через цепочку 0384c7e6 (F4.1) -> cfddf064 (F4.2) -> 316bb777 (F4.3) -> 583a0104 (phase-04 group review), HEAD содержит 583a0104 как предок. Отдельной квитанции F4.1 в ~/.local/state не найдено, есть только plan/crm-func/evidence/first-demo.md. Статус журнала active оставлен для reconciliation, дубликат не создаётся. Перед дальнейшей фазовой приёмкой нужен machine-readable receipt и явная запись принятия, если evidence покрывает F4.1."
   },
   "F7.9": {
     "state": "accepted",
@@ -555,5 +556,14 @@
     "revision": "acfe1c1388a23c55d840526fc9e107e1735dcb9c",
     "receipt": "wave-153159/F7.9.json",
     "sha256": "0e8f468e272135b02ea7c590148437e16b773eb494d31d414bc8e722afdb2b21"
+  },
+  "F6.1": {
+    "state": "active",
+    "base": "b6475edc95fc7a344852036090dcb88c7b41174c",
+    "branch": "crm-func/F6.1",
+    "review_group": [
+      "F6.1"
+    ],
+    "note": "Bounded rework remains on crm-func/F6.1 with the single reserved review group. The review and candidate checks are recorded in plan/crm-func/evidence/F6.1-bounded-rework.md. The candidate commit a54e38ceb01d2571cb139a844273ea4321101d98 is isolated and not accepted. Required fail-closed PreparedAuthorization scope matrix, condition/stageScope, tenant/FLS, absent/revoked auth, bindings and rollback checks remain outstanding. No acceptance or merge before F5.6."
   }
 }
