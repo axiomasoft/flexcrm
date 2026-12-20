@@ -6011,6 +6011,18 @@
       {
         "mode": "EDIT",
         "path": "modules/files/Spreadsheets/src/Infrastructure/Persistence/Repositories/VaulterSheetProjectionPublisher.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Collab/src/Infrastructure/Vaulter/HubCollaborationAdmission.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/files/Collab/src/Infrastructure/Vaulter/HubCollaborationDispatch.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/config/vaulter-collaboration.php"
       }
     ],
     "repo": "flexcrm",
