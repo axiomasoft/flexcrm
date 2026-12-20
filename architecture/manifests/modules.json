@@ -802,6 +802,24 @@
             "owns_prefixes": [
                 "ai_mcp_"
             ]
+        },
+        {
+            "id": "Sites",
+            "cell": "crm",
+            "kind": "core",
+            "tariff_slot": "app:sites",
+            "path": "modules/crm/Sites",
+            "namespace": "FlexCrm\\Modules\\Sites",
+            "depends_on": [
+                "Organization",
+                "Access"
+            ],
+            "owns_schemas": [
+                "sites"
+            ],
+            "owns_prefixes": [
+                "sites_"
+            ]
         }
     ]
 }

@@ -4173,6 +4173,30 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Schedule task wakeups via Wire"
+        },
+        "sites.site.read": {
+            "description": "View tenant sites",
+            "domain": "sites",
+            "fls_fields": [],
+            "key": "sites.site.read",
+            "required_app_slot": "app:sites",
+            "title": "View tenant sites"
+        },
+        "sites.site.manage": {
+            "description": "Edit tenant sites",
+            "domain": "sites",
+            "fls_fields": [],
+            "key": "sites.site.manage",
+            "required_app_slot": "app:sites",
+            "title": "Edit tenant sites"
+        },
+        "sites.site.preview": {
+            "description": "Preview private site pages",
+            "domain": "sites",
+            "fls_fields": [],
+            "key": "sites.site.preview",
+            "required_app_slot": "app:sites",
+            "title": "Preview private site pages"
         }
     },
     "presets": {

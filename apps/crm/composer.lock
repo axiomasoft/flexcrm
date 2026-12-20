@@ -9086,6 +9086,35 @@
                 }
             ],
             "time": "2026-04-26T05:33:54+00:00"
+        },
+        {
+            "name": "flexcrm/mod-sites",
+            "version": "dev-main",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/Sites",
+                "reference": "0000000000000000000000000000000000000000"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Sites\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Tenant Sites versioned block editor",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         }
     ],
     "packages-dev": [],

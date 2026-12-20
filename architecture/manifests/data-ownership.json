@@ -584,7 +584,10 @@
                         "execute_role": "crm_core_maintenance",
                         "returns": "void",
                         "security_definer": true,
-                        "search_path": ["pg_catalog", "pg_temp"],
+                        "search_path": [
+                            "pg_catalog",
+                            "pg_temp"
+                        ],
                         "volatility": "VOLATILE",
                         "parallel": "UNSAFE",
                         "effect": "LOCK TABLE public.tenant_binding IN SHARE MODE NOWAIT",
@@ -1210,8 +1213,16 @@
                         }
                     ],
                     "security_definer_tables": [
-                        "events", "deliveries", "ordered_event_streams", "consumer_stream_cursors", "worker_leases", "effects",
-                        "carrier_outbox", "carrier_inbox", "carrier_intents", "carrier_audit"
+                        "events",
+                        "deliveries",
+                        "ordered_event_streams",
+                        "consumer_stream_cursors",
+                        "worker_leases",
+                        "effects",
+                        "carrier_outbox",
+                        "carrier_inbox",
+                        "carrier_intents",
+                        "carrier_audit"
                     ],
                     "daily_partitioned_no_default": [
                         "events",

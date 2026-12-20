@@ -4,66 +4,9 @@ info:
   version: "1.0.0"
   x-cell: "crm"
   x-header-prefix: "FlexCrm-"
-  x-manifest-hash: "jcs-sha256-v1:740b29fa93598e119ebbfd74f2ff46385ecb87b71d89b2f673f92ee77973fbe9"
+  x-manifest-hash: "jcs-sha256-v1:a9faac1e82ddbabdbdaa98475685824cea1b4f14860973808349d1e0645bf4e7"
 paths:
-  "/api/v1/tasks/{id}/start":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1start"
-  "/api/v1/tasks/{id}/pause":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1pause"
-  "/api/v1/tasks/{id}/resume":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1resume"
-  "/api/v1/tasks/{id}/complete":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1complete"
-  "/api/v1/tasks/tasks/{id}":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1tasks~1{id}"
-  "/api/v1/tasks/{id}/result-attempts":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1result-attempts"
-  "/api/v1/tasks/{id}/submit":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1submit"
-  "/api/v1/tasks/{id}/accept":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1accept"
-  "/api/v1/tasks/{id}/reject":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1reject"
-  "/api/v1/tasks/{id}/cancel":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1{id}~1cancel"
-  "/api/v1/tasks/tasks/from-source":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1tasks~1from-source"
-  "/api/v1/tasks/tasks/{id}/source":
-    $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1tasks~1{id}~1source"
-  "/api/v1/access/effective-permissions":
-    $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1effective-permissions"
-  "/api/v1/access/assignments/preview":
-    $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments~1preview"
   "/api/v1/access/assignments":
-    delete:
-      operationId: "access.assignments.destroy"
-      parameters:
-        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/0"
-        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/1"
-        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/2"
-        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/3"
-        - $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/parameters/4"
-      responses:
-        "204":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/204"
-        "400":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/400"
-        "401":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/401"
-        "403":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/403"
-        "404":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/404"
-        "409":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/409"
-        "412":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/412"
-        "422":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/422"
-        "429":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/429"
-        "503":
-          $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/delete/responses/503"
     get:
       operationId: "access.assignments.list"
       summary: "List active role assignments for a target user across org nodes and resources."
@@ -109,12 +52,6 @@ paths:
                 type: "object"
     post:
       operationId: "access.assignments.assign_role"
-      parameters:
-        - $ref: "../api/v1/paths/access.yaml#/components/parameters/AssignmentVersion"
-        - $ref: "../api/v1/paths/access.yaml#/components/parameters/IdempotencyKey"
-      externalDocs:
-        description: "HTTP v1 assignment request and receipt"
-        url: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1assignments/post"
       summary: "Assign a role to a user within an org or resource scope under Poset anti-escalation checks."
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "required_confirmation_gate"
@@ -158,8 +95,6 @@ paths:
                 - "roleId"
               type: "object"
       responses:
-        "412":
-          $ref: "../api/v1/paths/access.yaml#/components/responses/Problem412"
         "201":
           description: "Operation response"
           content:
@@ -234,7 +169,6 @@ paths:
                   - "newRoleEpoch"
                 type: "object"
   "/api/v1/access/explain":
-    $ref: "../api/v1/paths/access.yaml#/paths/~1api~1v1~1access~1explain"
     post:
       operationId: "access.decisions.explain"
       summary: "Explain an authorization decision across all 7 security contours."
@@ -4204,413 +4138,6 @@ paths:
                   - "partstat"
                   - "version"
                 type: "object"
-  "/api/v1/calendar/workspace-window":
-    get:
-      operationId: "calendar.workspace.read_window"
-      summary: "Read unified schedule window across Calendar, Tasks, and Projects owner projections"
-      x-idempotency-policy: "none"
-      x-hitl-policy: "none"
-      parameters:
-        - name: "start"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-            format: "date-time"
-        - name: "end"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-            format: "date-time"
-        - name: "tzid"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-            minLength: 1
-            maxLength: 75
-        - name: "sources"
-          in: "query"
-          required: true
-          schema:
-            type: "array"
-            minItems: 1
-            uniqueItems: true
-            items:
-              type: "string"
-              enum:
-                - "calendar"
-                - "tasks"
-                - "projects"
-                - "reminders"
-        - name: "projectId"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-            format: "uuid"
-        - name: "limit"
-          in: "query"
-          required: false
-          schema:
-            type: "integer"
-            minimum: 1
-            maximum: 200
-            default: 100
-        - name: "cursors"
-          in: "query"
-          required: false
-          style: "deepObject"
-          explode: true
-          schema:
-            type: "object"
-            additionalProperties:
-              type: "string"
-              maxLength: 1024
-      responses:
-        "200":
-          description: "Unified schedule window with isolated per-source state and opaque cursor"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                required:
-                  - "window"
-                  - "sources"
-                  - "partial"
-                properties:
-                  window:
-                    type: "object"
-                    required:
-                      - "start"
-                      - "end"
-                      - "tzid"
-                    properties:
-                      start:
-                        type: "string"
-                        format: "date-time"
-                      end:
-                        type: "string"
-                        format: "date-time"
-                      tzid:
-                        type: "string"
-                  sources:
-                    type: "object"
-                    additionalProperties:
-                      type: "object"
-                      required:
-                        - "state"
-                        - "items"
-                        - "nextCursor"
-                      properties:
-                        state:
-                          type: "string"
-                          enum:
-                            - "ready"
-                            - "forbidden"
-                            - "timeout"
-                            - "unavailable"
-                            - "error"
-                        retryable:
-                          type: "boolean"
-                        items:
-                          type: "array"
-                          items:
-                            type: "object"
-                        nextCursor:
-                          type:
-                            - "string"
-                            - "null"
-                  partial:
-                    type: "boolean"
-        "401":
-          description: "Unauthorized"
-        "403":
-          description: "Forbidden"
-        "422":
-          description: "Validation failed"
-  "/api/v1/calendar/personal-reminders":
-    get:
-      operationId: "calendar.reminders.list"
-      summary: "List own personal reminders ordered by fireAt, id without leaking revoked source titles"
-      x-idempotency-policy: "none"
-      x-hitl-policy: "none"
-      parameters:
-        - name: "start"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-            format: "date-time"
-        - name: "end"
-          in: "query"
-          required: true
-          schema:
-            type: "string"
-            format: "date-time"
-        - name: "cursor"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-            maxLength: 1024
-        - name: "limit"
-          in: "query"
-          required: false
-          schema:
-            type: "integer"
-            minimum: 1
-            maximum: 200
-            default: 100
-      responses:
-        "200":
-          description: "Page of personal reminders"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                required:
-                  - "items"
-                  - "nextCursor"
-                properties:
-                  items:
-                    type: "array"
-                    items:
-                      type: "object"
-                  nextCursor:
-                    type:
-                      - "string"
-                      - "null"
-        "401":
-          description: "Unauthorized"
-        "403":
-          description: "Forbidden"
-        "422":
-          description: "Validation failed"
-    post:
-      operationId: "calendar.reminders.create"
-      summary: "Create a personal reminder atomically with its wakeup"
-      x-idempotency-policy: "required_jcs_24h"
-      x-hitl-policy: "none"
-      parameters:
-        - name: "Idempotency-Key"
-          in: "header"
-          required: true
-          schema:
-            type: "string"
-            pattern: "^[!-~]{1,128}$"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-              additionalProperties: false
-              required:
-                - "tzid"
-              properties:
-                source:
-                  type: "object"
-                  additionalProperties: false
-                  required:
-                    - "type"
-                    - "id"
-                  properties:
-                    type:
-                      type: "string"
-                      enum:
-                        - "task"
-                        - "event"
-                        - "deal"
-                    id:
-                      type: "string"
-                      format: "uuid"
-                    occurrenceKey:
-                      type:
-                        - "string"
-                        - "null"
-                      format: "date-time"
-                tzid:
-                  type: "string"
-                  minLength: 1
-                  maxLength: 64
-                remindAt:
-                  type:
-                    - "string"
-                    - "null"
-                  format: "date-time"
-                offsetMinutes:
-                  type:
-                    - "integer"
-                    - "null"
-                  minimum: 0
-                  maximum: 43200
-      responses:
-        "201":
-          description: "Personal reminder created"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                required:
-                  - "id"
-                  - "fireAt"
-                  - "tzid"
-                  - "state"
-                  - "version"
-                properties:
-                  id:
-                    type: "string"
-                    format: "uuid"
-                  fireAt:
-                    type: "string"
-                    format: "date-time"
-                  tzid:
-                    type: "string"
-                  state:
-                    type: "string"
-                    enum:
-                      - "scheduled"
-                      - "fired"
-                      - "cancelled"
-                  version:
-                    type: "integer"
-        "401":
-          description: "Unauthorized"
-        "403":
-          description: "Forbidden"
-        "404":
-          description: "Not found"
-        "409":
-          description: "Conflict"
-        "422":
-          description: "Validation failed"
-  "/api/v1/calendar/personal-reminders/{id}":
-    patch:
-      operationId: "calendar.reminders.update"
-      summary: "Update a personal reminder schedule and wakeup atomically"
-      x-idempotency-policy: "required_jcs_24h"
-      x-hitl-policy: "none"
-      parameters:
-        - name: "id"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-            format: "uuid"
-        - name: "Idempotency-Key"
-          in: "header"
-          required: true
-          schema:
-            type: "string"
-            pattern: "^[!-~]{1,128}$"
-      requestBody:
-        required: true
-        content:
-          "application/json":
-            schema:
-              type: "object"
-              additionalProperties: false
-              required:
-                - "expectedVersion"
-                - "tzid"
-              properties:
-                expectedVersion:
-                  type: "integer"
-                  minimum: 1
-                tzid:
-                  type: "string"
-                  minLength: 1
-                  maxLength: 64
-                remindAt:
-                  type:
-                    - "string"
-                    - "null"
-                  format: "date-time"
-                offsetMinutes:
-                  type:
-                    - "integer"
-                    - "null"
-                  minimum: 0
-                  maximum: 43200
-      responses:
-        "200":
-          description: "Personal reminder updated"
-          content:
-            "application/json":
-              schema:
-                type: "object"
-                required:
-                  - "id"
-                  - "fireAt"
-                  - "tzid"
-                  - "state"
-                  - "version"
-                properties:
-                  id:
-                    type: "string"
-                    format: "uuid"
-                  fireAt:
-                    type: "string"
-                    format: "date-time"
-                  tzid:
-                    type: "string"
-                  state:
-                    type: "string"
-                    enum:
-                      - "scheduled"
-                      - "fired"
-                      - "cancelled"
-                  version:
-                    type: "integer"
-        "401":
-          description: "Unauthorized"
-        "403":
-          description: "Forbidden"
-        "404":
-          description: "Not found"
-        "409":
-          description: "Conflict"
-        "422":
-          description: "Validation failed"
-    delete:
-      operationId: "calendar.reminders.cancel"
-      summary: "Cancel a personal reminder and its wakeup without modifying source bookings"
-      x-idempotency-policy: "required_jcs_24h"
-      x-hitl-policy: "none"
-      parameters:
-        - name: "id"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-            format: "uuid"
-        - name: "Idempotency-Key"
-          in: "header"
-          required: true
-          schema:
-            type: "string"
-            pattern: "^[!-~]{1,128}$"
-        - name: "expectedVersion"
-          in: "query"
-          required: true
-          schema:
-            type: "integer"
-            minimum: 1
-      responses:
-        "204":
-          description: "Personal reminder cancelled"
-        "401":
-          description: "Unauthorized"
-        "403":
-          description: "Forbidden"
-        "404":
-          description: "Not found"
-        "409":
-          description: "Conflict"
-        "422":
-          description: "Validation failed"
   "/api/v1/calendar/free-busy":
     post:
       operationId: "calendar.availability.get_free_busy"
@@ -6143,144 +5670,6 @@ paths:
                 required:
                   - "relations"
                 type: "object"
-  "/api/v1/tasks/projects":
-    get:
-      operationId: "projects.project.list"
-      parameters:
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/parameters/0"
-      responses:
-        "200":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/200"
-        "401":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/401"
-        "403":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/403"
-        "404":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/404"
-        "409":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/409"
-        "422":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/422"
-        "429":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/429"
-        "503":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/get/responses/503"
-    post:
-      operationId: "projects.project.create"
-      parameters:
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/parameters/0"
-      requestBody:
-        $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/requestBody"
-      responses:
-        "201":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/201"
-        "401":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/401"
-        "403":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/403"
-        "404":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/404"
-        "409":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/409"
-        "422":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/422"
-        "429":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/429"
-        "503":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects/post/responses/503"
-  "/api/v1/tasks/projects/{id}":
-    get:
-      operationId: "projects.project.get"
-      parameters:
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/parameters/0"
-      responses:
-        "200":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/200"
-        "401":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/401"
-        "403":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/403"
-        "404":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/404"
-        "409":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/409"
-        "422":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/422"
-        "429":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/429"
-        "503":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/get/responses/503"
-    patch:
-      operationId: "projects.project.update"
-      parameters:
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/parameters/0"
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/parameters/1"
-      requestBody:
-        $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/requestBody"
-      responses:
-        "204":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/204"
-        "401":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/401"
-        "403":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/403"
-        "404":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/404"
-        "409":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/409"
-        "422":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/422"
-        "429":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/429"
-        "503":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/patch/responses/503"
-    delete:
-      operationId: "projects.project.delete"
-      parameters:
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/parameters/0"
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/parameters/1"
-      responses:
-        "204":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/204"
-        "401":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/401"
-        "403":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/403"
-        "404":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/404"
-        "409":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/409"
-        "422":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/422"
-        "429":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/429"
-        "503":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}/delete/responses/503"
-  "/api/v1/tasks/projects/{id}/members":
-    post:
-      operationId: "projects.project.change_membership"
-      parameters:
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/parameters/0"
-        - $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/parameters/1"
-      requestBody:
-        $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/requestBody"
-      responses:
-        "200":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/200"
-        "401":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/401"
-        "403":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/403"
-        "404":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/404"
-        "409":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/409"
-        "422":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/422"
-        "429":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/429"
-        "503":
-          $ref: "../api/v1/crm/tasks.openapi.yaml#/paths/~1api~1v1~1tasks~1projects~1{id}~1members/post/responses/503"
   "/api/v1/projects":
     get:
       operationId: "projects.projects.list"
@@ -6344,10 +5733,10 @@ paths:
   "/api/v1/projects/from-template":
     post:
       operationId: "projects.projects.create_from_template"
-      summary: "Create a project collaboration workspace from template with deterministic UUIDv5 Drive/Chat/Feed spaces"
+      summary: "Create a project collaboration workspace from template with asynchronous space provisioning"
       x-idempotency-policy: "required_jcs_24h"
       x-hitl-policy: "optional_elicitation"
-      x-contract-hash: "jcs-sha256-v1:7b60c030bbaac1cc9a2dd87147072e2d2f37d563b0e6a8f11450a1b106bed33f"
+      x-contract-hash: "jcs-sha256-v1:1830c4cbedcbe612add964eb4f0c2008dbac74352763bdef7cf7c3fd14509a46"
       requestBody:
         required: true
         content:
@@ -8572,6 +7961,277 @@ paths:
                   - "deleted"
                   - "cacheEpoch"
                 type: "object"
+  "/api/v1/sites":
+    get:
+      operationId: "sites.sites.list"
+      summary: "List tenant sites."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:48ea67bda5856561be181d4eca669503a9945c75f1ef679963abcde581a11e56"
+      parameters:
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "q"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  sites:
+                    items:
+                      additionalProperties:
+                        type:
+                          - "string"
+                          - "integer"
+                          - "boolean"
+                          - "object"
+                          - "array"
+                          - "null"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "sites"
+                type: "object"
+    post:
+      operationId: "sites.sites.create"
+      summary: "Create a tenant site."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:5c6736bd3e8313f19a4cdcd74adb7bd1c50fd0bc77eeb3e1ecf8d08990d6ade1"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                hostname:
+                  type: "string"
+              required:
+                - "hostname"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  activeReleaseId:
+                    type:
+                      - "string"
+                      - "null"
+                  hostname:
+                    type: "string"
+                  id:
+                    type: "string"
+                  state:
+                    type: "string"
+                  version:
+                    type: "integer"
+                required:
+                  - "id"
+                  - "hostname"
+                  - "state"
+                  - "version"
+                type: "object"
+  "/api/v1/sites/{site}/pages":
+    get:
+      operationId: "sites.pages.list"
+      summary: "List site pages."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:0d8a954bbef1bf6df1ce95455d3f1f9815cdb71b1f7e7c4a40a80e813127a8fa"
+      parameters:
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+        - name: "q"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "siteId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "site"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  pages:
+                    items:
+                      additionalProperties:
+                        type:
+                          - "string"
+                          - "integer"
+                          - "boolean"
+                          - "object"
+                          - "array"
+                          - "null"
+                      type: "object"
+                    type: "array"
+                required:
+                  - "pages"
+                type: "object"
+  "/api/v1/sites/{site}/pages/{page}/preview":
+    get:
+      operationId: "sites.pages.preview"
+      summary: "Preview a private page revision."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:e4ae0f4c5b121b0a3967fbe431393b4529514f35bdfc8352b5c6fb95e7d163fe"
+      parameters:
+        - name: "pageId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "siteId"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "width"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "site"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "page"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  cache:
+                    type: "string"
+                  revision:
+                    additionalProperties:
+                      type:
+                        - "string"
+                        - "integer"
+                        - "boolean"
+                        - "object"
+                        - "array"
+                        - "null"
+                    type: "object"
+                  width:
+                    type: "string"
+                required:
+                  - "revision"
+                  - "width"
+                  - "cache"
+                type: "object"
+  "/api/v1/sites/{site}/pages/{page}/revisions":
+    post:
+      operationId: "sites.pages.save_revision"
+      summary: "Save a versioned site page revision."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:d33d982f87cfabf14e2f2b6022e048cb33bca66ccb9724bdfcd3aea05f04b47b"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                blocks:
+                  items:
+                    "$ref": "#/components/schemas/SiteBlockInput"
+                  type: "array"
+                copyFromRevision:
+                  type:
+                    - "string"
+                    - "null"
+                expectedVersion:
+                  type: "integer"
+                pageId:
+                  type: "string"
+                restoreFromRevision:
+                  type:
+                    - "string"
+                    - "null"
+                schemaVersion:
+                  type: "integer"
+                siteId:
+                  type: "string"
+                title:
+                  type: "string"
+              required:
+                - "siteId"
+                - "pageId"
+                - "expectedVersion"
+                - "schemaVersion"
+                - "title"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  revision:
+                    additionalProperties:
+                      type:
+                        - "string"
+                        - "integer"
+                        - "boolean"
+                        - "object"
+                        - "array"
+                        - "null"
+                    type: "object"
+                required:
+                  - "revision"
+                type: "object"
   "/api/v1/smart-processes/types":
     get:
       operationId: "smart_process.types.list"
@@ -9430,6 +9090,60 @@ paths:
                   - "reworkCount"
                   - "plannedSeconds"
                   - "loggedSeconds"
+                type: "object"
+  "/api/v1/tasks/projects/{id}/members":
+    post:
+      operationId: "projects.project.change_membership"
+      summary: "Change project membership"
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      x-contract-hash: "jcs-sha256-v1:1d129ef5888e8e95957068430579b5dbefe95ac9036b7a37cdff58bf29ee6aaf"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              "$schema": "https://json-schema.org/draft/2020-12/schema"
+              additionalProperties: false
+              properties:
+                action:
+                  type: "string"
+                expectedVersion:
+                  type: "integer"
+                id:
+                  type: "string"
+                role:
+                  type: "string"
+                userId:
+                  type: "string"
+              required:
+                - "id"
+                - "userId"
+                - "role"
+                - "action"
+                - "expectedVersion"
+              type: "object"
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                "$schema": "https://json-schema.org/draft/2020-12/schema"
+                additionalProperties: false
+                properties:
+                  items:
+                    additionalProperties:
+                      type:
+                        - "string"
+                        - "integer"
+                        - "boolean"
+                        - "object"
+                        - "array"
+                        - "null"
+                    type: "object"
+                required:
+                  - "items"
                 type: "object"
   "/api/v1/tasks/templates":
     post:
@@ -12063,34 +11777,6 @@ paths:
                   - "endsAtIso"
                   - "isActive"
                 type: "object"
-  "/api/v1/org/departments":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments"
-  "/api/v1/org/departments/change-preview":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1change-preview"
-  "/api/v1/org/departments/tree":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1tree"
-  "/api/v1/org/departments/{id}":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D"
-  "/api/v1/org/departments/{id}/leadership":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D~1leadership"
-  "/api/v1/org/departments/{id}/members":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D~1members"
-  "/api/v1/org/departments/{id}/transfer-member":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1departments~1%7Bid%7D~1transfer-member"
-  "/api/v1/org/invitations":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1invitations"
-  "/api/v1/org/invitations/role-options":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1invitations~1role-options"
-  "/api/v1/org/invitations/{id}/resend":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1invitations~1%7Bid%7D~1resend"
-  "/api/v1/org/invitations/{id}":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1invitations~1%7Bid%7D"
-  "/api/v1/org/members/{userId}/removal-preview":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1members~1%7BuserId%7D~1removal-preview"
-  "/api/v1/org/companies/{id}/members":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1companies~1%7Bid%7D~1members"
-  "/api/v1/org/users":
-    $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1users"
 components:
   schemas:
     AbsenceCodeEntryItem:
@@ -13167,6 +12853,22 @@ components:
       required:
         - "modulePrefix"
         - "definitionsCount"
+      type: "object"
+    SiteBlockInput:
+      additionalProperties: false
+      properties:
+        id:
+          type:
+            - "string"
+            - "null"
+        props:
+          items:
+            type: "string"
+          type: "array"
+        type:
+          type: "string"
+      required:
+        - "type"
       type: "object"
     StageAnalyticsBucket:
       additionalProperties: false

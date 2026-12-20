@@ -2,7 +2,7 @@
     "cell": "crm",
     "version": 1,
     "header_prefix": "FlexCrm-",
-    "manifest_hash": "jcs-sha256-v1:740b29fa93598e119ebbfd74f2ff46385ecb87b71d89b2f673f92ee77973fbe9",
+    "manifest_hash": "jcs-sha256-v1:a9faac1e82ddbabdbdaa98475685824cea1b4f14860973808349d1e0645bf4e7",
     "operations": {
         "access.decisions.evaluate_batch": {
             "method": "POST",
@@ -7133,7 +7133,7 @@
                 ],
                 "type": "object"
             },
-            "contract_hash": "jcs-sha256-v1:7b60c030bbaac1cc9a2dd87147072e2d2f37d563b0e6a8f11450a1b106bed33f"
+            "contract_hash": "jcs-sha256-v1:1830c4cbedcbe612add964eb4f0c2008dbac74352763bdef7cf7c3fd14509a46"
         },
         "projects.projects.get": {
             "method": "POST",
