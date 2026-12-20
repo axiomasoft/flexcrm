@@ -13,11 +13,6 @@ use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Calendar\Application\Dtos\ManagePersonalReminderInput;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Infrastructure\Repositories\ManagePersonalReminderRepository;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\JsonResponse;
@@ -28,14 +23,6 @@ use Throwable;
  * Read query for `calendar.reminders.list` (`GET /api/v1/calendar/personal-reminders`)
  * and the `reminders` layer of `calendar.workspace.read_window`.
  */
-#[Operation(
-    id: 'calendar.reminders.list',
-    mutation: false,
-    idempotency: IdempotencyPolicy::NONE,
-    hitl: HitlPolicy::NONE,
-    summary: 'List own personal reminders ordered by fireAt, id without leaking revoked source titles',
-)]
-#[ExposeRest(method: HttpMethod::GET, path: '/api/v1/calendar/personal-reminders')]
 #[RequiresPermission('calendar.reminder.view')]
 final readonly class ListPersonalRemindersQuery
 {

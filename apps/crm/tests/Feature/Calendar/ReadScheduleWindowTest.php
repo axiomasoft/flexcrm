@@ -110,7 +110,7 @@ final class ReadScheduleWindowTest extends CanonicalTaskHttpTestCase
             'start' => '2026-12-01T00:00:00+04:00',
             'end' => '2026-12-02T00:00:00+04:00',
             'tzid' => 'Europe/Astrakhan',
-            'sources' => ['calendar', 'reminders'],
+            'sources' => ['calendar', 'unknown_layer'],
         ]);
         self::assertSame(422, $unknownSource->getStatusCode());
 

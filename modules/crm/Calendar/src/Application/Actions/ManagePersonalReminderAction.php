@@ -17,6 +17,7 @@ use FlexCrm\Sdk\Attributes\HitlPolicy;
 use FlexCrm\Sdk\Attributes\HttpMethod;
 use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
 use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use Illuminate\Database\Connection;
 use Illuminate\Http\JsonResponse;
@@ -35,6 +36,7 @@ use Symfony\Component\HttpFoundation\Response;
     summary: 'Create, update, or cancel a personal reminder atomically with its wakeup',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/calendar/personal-reminders', successStatus: 201)]
+#[RequiresEntitlement(appSlot: 'plan:base', featureKey: 'calendar.core.enabled')]
 #[RequiresPermission('calendar.reminder.manage')]
 final readonly class ManagePersonalReminderAction
 {
@@ -71,7 +73,7 @@ final readonly class ManagePersonalReminderAction
     #[\NoDiscard]
     public function executeCreate(ManagePersonalReminderInput $input): array
     {
-        $grant = $this->access->prepare('calendar.reminder.manage', ['source', 'tzid', 'remindAt', 'offsetMinutes']);
+        $grant = $this->access->prepare('calendar.reminder.manage', ['source', 'tzid', 'remindAt', 'offsetMinutes'], feature: 'calendar.core.enabled');
         $sourceGrants = $this->prepareSourceGrants($input->sourceType);
 
         return $this->access->execute($grant, function (Connection $db) use ($grant, $input, $sourceGrants): array {
@@ -135,7 +137,7 @@ final readonly class ManagePersonalReminderAction
     #[\NoDiscard]
     public function executeUpdate(ManagePersonalReminderInput $input): array
     {
-        $grant = $this->access->prepare('calendar.reminder.manage', ['expectedVersion', 'tzid', 'remindAt', 'offsetMinutes']);
+        $grant = $this->access->prepare('calendar.reminder.manage', ['expectedVersion', 'tzid', 'remindAt', 'offsetMinutes'], feature: 'calendar.core.enabled');
         $sourceGrants = $input->offsetMinutes !== null ? $this->prepareSourceGrants(null) : ['task' => null, 'event' => null, 'deal' => null];
 
         return $this->access->execute($grant, function (Connection $db) use ($grant, $input, $sourceGrants): array {
@@ -211,7 +213,7 @@ final readonly class ManagePersonalReminderAction
 
     public function executeCancel(ManagePersonalReminderInput $input): void
     {
-        $grant = $this->access->prepare('calendar.reminder.manage', ['expectedVersion']);
+        $grant = $this->access->prepare('calendar.reminder.manage', ['expectedVersion'], feature: 'calendar.core.enabled');
 
         $this->access->execute($grant, function (Connection $db) use ($grant, $input): void {
             $replay = $this->repository->fence(

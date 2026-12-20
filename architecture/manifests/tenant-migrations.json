@@ -2563,9 +2563,10 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001042_expand_personal_reminders.php",
-      "checksum_sha256": "db4a5b497578a4b952f4972af7d16b33b42e91334b41f6c49d426d4c5aeaba39",
+      "checksum_sha256": "4f114571b33bb4bb9a95c07f716b0f0e1ab449693be7845cd7913f79883e4544",
       "target_schemas": [
-        "calendar"
+        "calendar",
+        "tasks"
       ],
       "ddl_phase": "expand",
       "transactional": true,

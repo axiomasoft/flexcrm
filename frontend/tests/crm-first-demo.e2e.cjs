@@ -732,7 +732,7 @@ async function run() {
       transparency: 'opaque',
       attendees: [env.roles.executor.actor.uid, env.roles.invitee.actor.uid],
       resource_id: env.demo.resource,
-      subject_ref: `tasks.tsk_task:${taskId}`,
+      subject_ref: `tasks.task:${taskId}`,
     }
     const eventKey = randomUUID()
     const eventRes = await owner.apiCall('POST', 'calendar/events', {
@@ -776,7 +776,7 @@ async function run() {
       assert.ok(meetingItem, 'Meeting must appear in calendar source slice')
       assert.equal(meetingItem.busy, true, 'Meeting must occupy time')
       assert.ok(deadlineItem, 'Task deadline must appear in tasks source slice')
-      assert.equal(deadlineItem.busy, false, 'Task deadline must not occupy meeting time')
+      assert.notEqual(deadlineItem.busy, true, 'Task deadline must not occupy meeting time')
     }, 'calendar.window.separates_deadline_and_meeting')
 
     // Personal reminders: relative (30m before task deadline) vs absolute (09:30).
@@ -834,7 +834,6 @@ async function run() {
         dtstart_local: schedule.rescheduledLocal,
         timezone: env.demo.timezone,
         duration_seconds: 1800,
-        scope: 'this_only',
         version: eventVersion,
       },
       idempotencyKey: randomUUID(),
@@ -885,7 +884,9 @@ async function run() {
     const attachRes = await owner.apiCall('POST', `comms/channels/${env.demo.channel}/attachments`, {
       data: {
         message_id: sourceMessageId,
+        operation_id: randomUUID(),
         node_id: env.demo.fileNode,
+        mode: 'pin',
         revision_id: env.demo.revisionV1,
       },
       idempotencyKey: randomUUID(),

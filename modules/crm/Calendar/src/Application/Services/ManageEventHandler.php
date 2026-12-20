@@ -157,7 +157,7 @@ final readonly class ManageEventHandler
                 if ($event === null || $at === null || $deal !== null || isset($input['reminders']) || $calendarId !== $event->calendar_id) {
                     throw CalendarProblems::invalid();
                 }
-                if (isset($input['resource_id']) && $input['resource_id'] !== null && $mode === 'this_and_following') {
+                if (isset($input['resource_id']) && $input['resource_id'] !== null) {
                     throw CalendarProblems::fromCode('cal.resource.recurring_not_supported_v1', 422, 'Recurring resource bookings are unavailable.');
                 }
                 $occurrenceUtc = new DateTimeImmutable($at);
@@ -173,7 +173,7 @@ final readonly class ManageEventHandler
                     $this->changes->execute($db, $updated, 'modified');
                 }
 
-                $this->recalculatePersonalRemindersForSeries($db, $company, $actor, $event, $updated, $mode, $occurrenceUtc, $fields);
+                $this->recalculatePersonalRemindersForSeries($db, $company, $event, $updated, $mode, $occurrenceUtc, $fields);
 
                 $result = $this->buildEventProjection($db, $company, $updated, $read);
                 if ($idempotencyKey !== null) {
@@ -260,14 +260,14 @@ final readonly class ManageEventHandler
             $hasResourceKey = array_key_exists('resource_id', $input);
             if ($event === null && $hasResourceKey && $input['resource_id'] !== null) {
                 $bookingHandler = $this->resourceBooking ?? throw CalendarProblems::invalid('Resource booking service is unavailable.');
-                $bookingKey = ($idempotencyKey ?? $saved->id).':res:'.$input['resource_id'];
+                $bookingKey = $this->deriveBookingKey((string) ($idempotencyKey ?? $saved->id), (string) $input['resource_id']);
                 $bookingHandler->bookInTransaction($db, $scope, $input['resource_id'], $saved->id, $startUtc, $endUtc, $bookingKey, $rule);
             } elseif ($event !== null && ($hasResourceKey || $timeChanged)) {
                 $currentResource = $this->events->activeBookingResourceId($db, $company, $saved->id);
                 $targetResource = $hasResourceKey ? $input['resource_id'] : $currentResource;
                 if ($hasResourceKey || $currentResource !== null) {
                     $bookingHandler = $this->resourceBooking ?? throw CalendarProblems::invalid('Resource booking service is unavailable.');
-                    $bookingKey = ($idempotencyKey ?? (string) Str::uuid7()).':res:'.($targetResource ?? 'release');
+                    $bookingKey = $this->deriveBookingKey((string) ($idempotencyKey ?? Str::uuid7()), (string) ($targetResource ?? 'release'));
                     $bookingHandler->replaceBookingInTransaction($db, $scope, $targetResource, $saved->id, $startUtc, $endUtc, $bookingKey, $rule);
                 }
             }
@@ -286,11 +286,30 @@ final readonly class ManageEventHandler
                 $saved = $this->events->event($db, $eventId);
             }
 
-            if ($event !== null && $this->personalReminders !== null) {
+            if ($event !== null) {
                 if ($saved->status === 'cancelled') {
-                    $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $saved->id, null, null, cancelled: true);
-                } elseif ($timeChanged) {
-                    $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $saved->id, null, $startUtc, cancelled: false);
+                    $this->personalReminders->recalculateRelativeForSource(
+                        $db,
+                        $company,
+                        'event',
+                        $saved->id,
+                        cancelled: true,
+                    );
+                } else {
+                    $oldStartUtc = new DateTimeImmutable((string) $event->dtstart_utc);
+                    if ($oldStartUtc != $startUtc) {
+                        $deltaSeconds = $startUtc->getTimestamp() - $oldStartUtc->getTimestamp();
+                        $this->personalReminders->recalculateRelativeForSource(
+                            $db,
+                            $company,
+                            'event',
+                            $saved->id,
+                            occurrenceKey: null,
+                            newTargetUtc: $startUtc,
+                            cancelled: false,
+                            deltaSeconds: $deltaSeconds,
+                        );
+                    }
                 }
             }
 
@@ -378,26 +397,26 @@ final readonly class ManageEventHandler
                 } else {
                     $this->changes->execute($db, $updated, 'modified');
                 }
-                if ($this->personalReminders !== null) {
-                    $this->personalReminders->recalculateRelativeForSource(
-                        $db,
-                        $company,
-                        $actor,
-                        'event',
-                        $event->id,
-                        $occurrenceUtc,
-                        null,
-                        cancelled: true,
-                        includeFromOccurrence: $scopeMode === 'this_and_following',
-                    );
-                }
+                $this->personalReminders->recalculateRelativeForSource(
+                    $db,
+                    $company,
+                    'event',
+                    $event->id,
+                    occurrenceKey: $occurrenceUtc,
+                    cancelled: true,
+                    includeFromOccurrence: $scopeMode === 'this_and_following',
+                );
             } else {
                 $saved = $this->events->save($db, $company, $event->id, ['status' => 'cancelled']);
                 $this->materialize->execute($db, $saved, new DateTimeImmutable(), false);
                 $this->changes->execute($db, $saved, 'deleted');
-                if ($this->personalReminders !== null) {
-                    $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $saved->id, null, null, cancelled: true);
-                }
+                $this->personalReminders->recalculateRelativeForSource(
+                    $db,
+                    $company,
+                    'event',
+                    $saved->id,
+                    cancelled: true,
+                );
             }
 
             if ($idempotencyKey !== null) {
@@ -553,6 +572,7 @@ final readonly class ManageEventHandler
             'sales.deal', 'crm.deal' => 'crm.deal.view',
             'projects.project' => 'projects.project.view',
             'calendar.event' => 'cal.event.view',
+            'messenger.message' => 'messenger.channel.read',
             default => throw CalendarProblems::invalid('Unsupported subject_ref entity type.'),
         };
 
@@ -592,6 +612,9 @@ final readonly class ManageEventHandler
                 [$company, $spec['id']],
                 false,
             ),
+            // Messenger messages reside in the separate `messenger` cell; cross-cell DB reads are forbidden (S04).
+            // Caller authorization (`messenger.channel.read`) is verified in parseAndAuthorizeSubjectRef().
+            'messenger.message' => preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $spec['id']) === 1,
             default => false,
         };
 
@@ -624,36 +647,87 @@ final readonly class ManageEventHandler
     private function recalculatePersonalRemindersForSeries(
         Connection $db,
         string $company,
-        string $actor,
         object $event,
         object $updated,
         string $mode,
         DateTimeImmutable $occurrenceUtc,
         array $fields,
     ): void {
-        if ($this->personalReminders === null) {
-            return;
-        }
         $isCancelled = ($fields['status'] ?? null) === 'cancelled';
         if ($mode === 'this_only') {
             if ($isCancelled) {
-                $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $event->id, $occurrenceUtc, null, cancelled: true);
+                $this->personalReminders->recalculateRelativeForSource(
+                    $db,
+                    $company,
+                    'event',
+                    $event->id,
+                    occurrenceKey: $occurrenceUtc,
+                    cancelled: true,
+                );
 
                 return;
             }
-            if (isset($fields['dtstart_local']) || isset($fields['timezone']) || isset($fields['utc_offset_minutes'])) {
+            if (isset($fields['dtstart_local']) || isset($fields['timezone']) || isset($fields['utc_offset_minutes']) || isset($fields['all_day_days'])) {
                 $zone = (string) ($fields['timezone'] ?? $event->timezone);
                 $local = (string) ($fields['dtstart_local'] ?? $occurrenceUtc->setTimezone(new \DateTimeZone($zone))->format('Y-m-d H:i:s'));
-                $resolved = $this->recurrence->start($local, $zone, isset($fields['utc_offset_minutes']) ? (int) $fields['utc_offset_minutes'] : null);
-                $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $event->id, $occurrenceUtc, $resolved['utc'], cancelled: false);
+                if (isset($fields['all_day_days']) && $fields['all_day_days'] !== null) {
+                    $resolvedUtc = $this->recurrence->allDayRange($local, $zone, (int) $fields['all_day_days'])['start_utc'];
+                } else {
+                    $resolvedUtc = $this->recurrence->start(
+                        $local,
+                        $zone,
+                        isset($fields['utc_offset_minutes']) ? (int) $fields['utc_offset_minutes'] : null,
+                    )['utc'];
+                }
+                $this->personalReminders->recalculateRelativeForSource(
+                    $db,
+                    $company,
+                    'event',
+                    $event->id,
+                    occurrenceKey: $occurrenceUtc,
+                    newTargetUtc: $resolvedUtc,
+                    cancelled: false,
+                );
             }
 
             return;
         }
 
         if ($isCancelled) {
-            $this->personalReminders->recalculateRelativeForSource($db, $company, $actor, 'event', $event->id, $occurrenceUtc, null, cancelled: true, includeFromOccurrence: true);
+            $this->personalReminders->recalculateRelativeForSource(
+                $db,
+                $company,
+                'event',
+                $event->id,
+                occurrenceKey: $occurrenceUtc,
+                cancelled: true,
+                includeFromOccurrence: true,
+            );
+
+            return;
         }
+
+        $newFirstOccurrenceUtc = new DateTimeImmutable((string) $updated->dtstart_utc);
+        $deltaSeconds = $newFirstOccurrenceUtc->getTimestamp() - $occurrenceUtc->getTimestamp();
+        $this->personalReminders->recalculateRelativeForSource(
+            $db,
+            $company,
+            'event',
+            $event->id,
+            occurrenceKey: $occurrenceUtc,
+            newTargetUtc: $newFirstOccurrenceUtc,
+            cancelled: false,
+            includeFromOccurrence: true,
+            deltaSeconds: $deltaSeconds,
+            rebindSourceId: (string) $updated->id,
+        );
+    }
+
+    private function deriveBookingKey(string $base, string $suffix): string
+    {
+        $key = $base.':res:'.$suffix;
+
+        return strlen($key) <= 128 ? $key : 'cal:res:'.hash('sha256', $key);
     }
 
     private function prepareResourceBookingGrant(PreparedAuthorization $calendar): PreparedAuthorization

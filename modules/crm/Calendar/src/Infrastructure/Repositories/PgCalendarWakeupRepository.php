@@ -64,6 +64,20 @@ final class PgCalendarWakeupRepository implements CalendarWakeupStore
             : 'office_ops.cal_events';
     }
 
+    public function isPersonalReminderRecipientEligible(
+        Connection $db,
+        string $companyId,
+        string $ownerId,
+    ): bool {
+        $eligible = $db->scalar(
+            'SELECT calendar.personal_reminder_recipient_eligible_v1(?::uuid, ?::uuid)',
+            [$companyId, $ownerId],
+            false,
+        );
+
+        return $eligible === true || $eligible === 1 || $eligible === 't' || $eligible === '1';
+    }
+
     public function firePersonalReminder(
         Connection $db,
         string $companyId,

@@ -887,6 +887,16 @@ async function loadMoreLayer(source: ScheduleSourceKey) {
   }
 }
 
+const RECURRENCE_UUID_PREFIX_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:(.+)$/i
+
+function extractRecurrenceId(instanceKey: string | null | undefined): string | null {
+  if (!instanceKey) return null
+  const trimmed = instanceKey.trim()
+  if (!trimmed) return null
+  const match = RECURRENCE_UUID_PREFIX_RE.exec(trimmed)
+  return match?.[1]?.trim() || trimmed
+}
+
 function openItem(item: ScheduleWindowItem, event: Event) {
   const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
   if (!isBusyOnlyItem(item)) {
@@ -899,10 +909,11 @@ function openItem(item: ScheduleWindowItem, event: Event) {
       return
     }
     if (item.source === 'calendar') {
+      const recurrenceId = extractRecurrenceId(item.instanceKey)
       editorTrigger = trigger ?? null
       editorMode.value = 'edit'
       editorEventId.value = item.entityId || item.id
-      editorRecurrenceId.value = item.instanceKey || null
+      editorRecurrenceId.value = recurrenceId
       editorDefaultTab.value = 'event'
       editorSubjectRef.value = item.subjectRef ?? null
       editorInitialDraft.value = {
@@ -913,7 +924,7 @@ function openItem(item: ScheduleWindowItem, event: Event) {
         allDay: Boolean(item.allDay),
         timezone: item.eventTimezone || item.tzid || tzid.value,
         subject_ref: item.subjectRef ?? null,
-        recurrence_id: item.instanceKey ?? null,
+        recurrence_id: recurrenceId,
         version: item.version ?? null,
       }
       editorOpen.value = true

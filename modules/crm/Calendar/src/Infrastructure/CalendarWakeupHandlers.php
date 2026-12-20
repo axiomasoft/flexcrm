@@ -131,6 +131,9 @@ final readonly class CalendarWakeupHandlers implements WakeupHandler
         $ownerId = strtolower($ownerId);
         $leaseToken = (int) $lease->leaseToken;
         if ($this->reminders instanceof PgCalendarWakeupRepository) {
+            if (!$this->reminders->isPersonalReminderRecipientEligible($db, $lease->companyId, $ownerId)) {
+                return WakeupOutcome::Obsolete;
+            }
             $fired = $this->reminders->firePersonalReminder(
                 $db,
                 $lease->companyId,
@@ -142,6 +145,15 @@ final readonly class CalendarWakeupHandlers implements WakeupHandler
                 $leaseToken,
             );
         } else {
+            $eligibleRaw = $db->scalar(
+                'SELECT calendar.personal_reminder_recipient_eligible_v1(?::uuid, ?::uuid)',
+                [$lease->companyId, $ownerId],
+                false,
+            );
+            $eligible = $eligibleRaw === true || $eligibleRaw === 1 || $eligibleRaw === 't' || $eligibleRaw === '1';
+            if (!$eligible) {
+                return WakeupOutcome::Obsolete;
+            }
             $raw = $db->scalar(
                 'SELECT calendar.fire_personal_reminder_v1(?::uuid, ?::uuid, ?::uuid, ?::bigint, ?::uuid, ?, ?::bigint)',
                 [$lease->companyId, $lease->wakeup->entityId, $ownerId, $version, $lease->id, $lease->workerId, $leaseToken],

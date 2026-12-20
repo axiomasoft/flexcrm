@@ -280,6 +280,10 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
         $this->app->singleton(ValarmWakeupBridgeService::class);
         $this->app->singleton(RlanvinCalendarRruleExpander::class);
 
+        $this->app->singleton(ListPersonalRemindersQuery::class);
+        $this->app->singleton(ReadScheduleWindowAction::class);
+        $this->app->singleton(ManagePersonalReminderAction::class);
+
         foreach ($this->operationClasses() as $operationClass) {
             $this->app->singleton($operationClass);
         }
@@ -315,9 +319,6 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
             ListBookableResourcesQuery::class,
             ListBookingSlotsQuery::class,
             ResolveProductionCalendarRangeQuery::class,
-            ListPersonalRemindersQuery::class,
-            ReadScheduleWindowAction::class,
-            ManagePersonalReminderAction::class,
             ScheduleCalendarEventAction::class,
             RescheduleCalendarEventAction::class,
             RespondRsvpAction::class,

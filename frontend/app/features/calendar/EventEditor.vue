@@ -685,7 +685,7 @@ function expandToFull() {
   void loadFreeBusyPreview()
 }
 
-function buildEventPayload(): CreateCalendarEventInput {
+function buildEventPayload(options: { omitRrule?: boolean } = {}): CreateCalendarEventInput {
   const base: CreateCalendarEventInput = {
     calendar_id: draft.calendar_id,
     title: draft.title.trim(),
@@ -694,10 +694,12 @@ function buildEventPayload(): CreateCalendarEventInput {
     timezone: draft.timezone,
     visibility: draft.visibility,
     transparency: draft.transparency,
-    rrule: draft.rrule.trim() || null,
     attendees: draft.attendees,
     resource_id: draft.resource_id || null,
     subject_ref: draft.subject_ref || null,
+  }
+  if (!options.omitRrule) {
+    base.rrule = draft.rrule.trim() || null
   }
   if (draft.allDay) {
     base.all_day_days = Math.max(1, Math.round(draft.all_day_days || 1))
@@ -769,7 +771,8 @@ async function submitEvent() {
   saving.value = true
   try {
     const adapter = createCalendarSourceAdapter()
-    const basePayload = buildEventPayload()
+    const isThisOnlyOverride = isEdit.value && isRecurring.value && draft.scope === 'this_only'
+    const basePayload = buildEventPayload({ omitRrule: isThisOnlyOverride })
     let saved: CalendarEventDetail
     if (isEdit.value && props.eventId) {
       const updatePayload = {

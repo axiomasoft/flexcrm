@@ -723,6 +723,192 @@ final class ManagePersonalReminderTest extends CanonicalTaskHttpTestCase
         self::assertSame(1, $this->admin->table('integration.events')->where('event_type', 'cal.reminder.fired')->where('event_id', $wakeupId)->count());
     }
 
+    public function test_cross_owner_relative_recalc_all_delta_this_and_following_and_wakeup_eligibility_revocation(): void
+    {
+        $this->grantPermissions([
+            'calendar.event.view',
+            'calendar.event.create',
+            'calendar.event.edit',
+            'calendar.reminder.view',
+            'calendar.reminder.manage',
+        ]);
+
+        $calId = $this->insertCalendar($this->activeCompany, self::ACTOR, 'company', 'edit');
+        $tz = new DateTimeZone('Europe/Astrakhan');
+        $utc = new DateTimeZone('UTC');
+        $base = new DateTimeImmutable('+3 days 10:00:00', $tz);
+        $series = self::json($this->accessRequest('POST', self::EVENTS_ENDPOINT, [
+            'calendar_id' => $calId,
+            'title' => 'Cross-Owner Series',
+            'dtstart_local' => $base->format('Y-m-d\TH:i:s'),
+            'timezone' => 'Europe/Astrakhan',
+            'duration_seconds' => 1800,
+            'rrule' => 'FREQ=DAILY;COUNT=4',
+            'attendees' => [$this->otherActor],
+        ], ['Idempotency-Key' => UuidV7::generate()]), 201);
+
+        // Seed relative reminders owned by otherActor on day 1 and day 2 occurrences.
+        $occ1 = $base->setTimezone($utc);
+        $occ2 = $base->modify('+1 day')->setTimezone($utc);
+        $rem1Id = UuidV7::generate();
+        $rem2Id = UuidV7::generate();
+        $w1Id = UuidV7::generate();
+        $w2Id = UuidV7::generate();
+
+        $this->admin->transaction(function () use ($series, $occ1, $occ2, $rem1Id, $rem2Id, $w1Id, $w2Id): void {
+            $this->bindFixtureScope($this->admin);
+            foreach ([[$rem1Id, $w1Id, $occ1], [$rem2Id, $w2Id, $occ2]] as [$rid, $wid, $occ]) {
+                $fire = $occ->modify('-15 minutes')->format(DATE_ATOM);
+                $this->admin->table('tasks.wakeups')->insert([
+                    'id' => $wid,
+                    'company_id' => $this->activeCompany,
+                    'wakeup_type' => 'cal.reminder.fire',
+                    'dedupe_key' => 'personal:'.$rid.':v1',
+                    'entity_type' => 'cal.personal_reminder',
+                    'entity_id' => $rid,
+                    'due_at' => $fire,
+                    'available_at' => $fire,
+                    'payload_json' => json_encode(['owner_id' => $this->otherActor, 'version' => 1], JSON_THROW_ON_ERROR),
+                    'status' => 'pending',
+                ]);
+                $this->admin->table('calendar.personal_reminders')->insert([
+                    'company_id' => $this->activeCompany,
+                    'id' => $rid,
+                    'owner_id' => $this->otherActor,
+                    'source_type' => 'event',
+                    'source_id' => $series['id'],
+                    'occurrence_key' => $occ->format(DATE_ATOM),
+                    'offset_minutes' => 15,
+                    'fire_at' => $fire,
+                    'tzid' => 'Europe/Astrakhan',
+                    'state' => 'scheduled',
+                    'wakeup_id' => $wid,
+                    'operation_id' => UuidV7::generate(),
+                    'version' => 1,
+                ]);
+            }
+        });
+
+        // 1. Shift whole series (`scope = all`) by +2 hours -> both otherActor reminders shift by +2h delta!
+        $shiftedBase = $base->modify('+2 hours');
+        $patchedAll = self::json($this->accessRequest('PATCH', self::EVENTS_ENDPOINT.'/'.$series['id'], [
+            'scope' => 'all',
+            'dtstart_local' => $shiftedBase->format('Y-m-d\TH:i:s'),
+            'version' => 1,
+        ], ['Idempotency-Key' => UuidV7::generate()]), 200);
+        self::assertSame(2, $patchedAll['version']);
+
+        $rem1AfterAll = $this->admin->table('calendar.personal_reminders')->where('id', $rem1Id)->sole();
+        $rem2AfterAll = $this->admin->table('calendar.personal_reminders')->where('id', $rem2Id)->sole();
+        self::assertSame(2, (int) $rem1AfterAll->version);
+        self::assertSame(2, (int) $rem2AfterAll->version);
+        self::assertSame($occ1->modify('+2 hours')->format(DATE_ATOM), (new DateTimeImmutable($rem1AfterAll->occurrence_key))->setTimezone($utc)->format(DATE_ATOM));
+        self::assertSame($occ2->modify('+2 hours')->format(DATE_ATOM), (new DateTimeImmutable($rem2AfterAll->occurrence_key))->setTimezone($utc)->format(DATE_ATOM));
+        self::assertSame($occ2->modify('+2 hours -15 minutes')->format(DATE_ATOM), (new DateTimeImmutable($rem2AfterAll->fire_at))->setTimezone($utc)->format(DATE_ATOM));
+        self::assertSame('cancelled', $this->admin->table('tasks.wakeups')->where('id', $w1Id)->value('status'));
+        self::assertSame('cancelled', $this->admin->table('tasks.wakeups')->where('id', $w2Id)->value('status'));
+        $rem2WakeupV2 = $this->admin->table('tasks.wakeups')->where('id', $rem2AfterAll->wakeup_id)->sole();
+        self::assertEquals(['owner_id' => $this->otherActor, 'version' => 2], json_decode($rem2WakeupV2->payload_json, true, flags: JSON_THROW_ON_ERROR));
+
+        // 2. Edit `this_and_following` starting at shifted day 2 (+1 more hour) -> day 1 stays on original series, day 2 rebinds to split series & shifts +1h!
+        $shiftedOcc2 = $occ2->modify('+2 hours');
+        $splitLocal = $shiftedOcc2->setTimezone($tz)->modify('+1 hour')->format('Y-m-d\TH:i:s');
+        $splitEvent = self::json($this->accessRequest('PATCH', self::EVENTS_ENDPOINT.'/'.$series['id'], [
+            'scope' => 'this_and_following',
+            'recurrence_id' => $shiftedOcc2->format(DATE_ATOM),
+            'dtstart_local' => $splitLocal,
+            'version' => 2,
+        ], ['Idempotency-Key' => UuidV7::generate()]), 200);
+        self::assertNotSame($series['id'], $splitEvent['id']);
+
+        $rem1AfterSplit = $this->admin->table('calendar.personal_reminders')->where('id', $rem1Id)->sole();
+        $rem2AfterSplit = $this->admin->table('calendar.personal_reminders')->where('id', $rem2Id)->sole();
+        self::assertSame($series['id'], $rem1AfterSplit->source_id);
+        self::assertSame(2, (int) $rem1AfterSplit->version);
+        self::assertSame($splitEvent['id'], $rem2AfterSplit->source_id);
+        self::assertSame(3, (int) $rem2AfterSplit->version);
+        self::assertSame($shiftedOcc2->modify('+1 hour')->format(DATE_ATOM), (new DateTimeImmutable($rem2AfterSplit->occurrence_key))->setTimezone($utc)->format(DATE_ATOM));
+        self::assertSame($shiftedOcc2->modify('+1 hour -15 minutes')->format(DATE_ATOM), (new DateTimeImmutable($rem2AfterSplit->fire_at))->setTimezone($utc)->format(DATE_ATOM));
+
+        // 3. Wakeup eligibility check: user without reminder permission / removed membership MUST NOT fire!
+        $revokedRemId = UuidV7::generate();
+        $revokedWakeupId = UuidV7::generate();
+        $pastFire = (new DateTimeImmutable('-5 seconds', $utc))->format(DATE_ATOM);
+        $leaseUntil = (new DateTimeImmutable('+60 seconds', $utc))->format(DATE_ATOM);
+
+        $this->admin->transaction(function () use ($revokedRemId, $revokedWakeupId, $pastFire, $leaseUntil): void {
+            $this->bindFixtureScope($this->admin);
+            // otherActor has NO role/permission grant in this company (and we also test membership removal).
+            $this->admin->table('calendar.personal_reminders')->insert([
+                'company_id' => $this->activeCompany,
+                'id' => $revokedRemId,
+                'owner_id' => $this->otherActor,
+                'fire_at' => $pastFire,
+                'tzid' => 'UTC',
+                'state' => 'scheduled',
+                'wakeup_id' => $revokedWakeupId,
+                'operation_id' => UuidV7::generate(),
+                'version' => 1,
+            ]);
+            $this->admin->table('tasks.wakeups')->insert([
+                'id' => $revokedWakeupId,
+                'company_id' => $this->activeCompany,
+                'wakeup_type' => 'cal.reminder.fire',
+                'dedupe_key' => 'personal:'.$revokedRemId.':v1',
+                'entity_type' => 'cal.personal_reminder',
+                'entity_id' => $revokedRemId,
+                'due_at' => $pastFire,
+                'available_at' => $leaseUntil,
+                'payload_json' => json_encode(['owner_id' => $this->otherActor, 'version' => 1], JSON_THROW_ON_ERROR),
+                'status' => 'leased',
+                'lease_owner' => 'worker-f42',
+                'lease_token' => 88,
+                'lease_expires_at' => $leaseUntil,
+            ]);
+        });
+
+        $workerConn = $this->workerConnection();
+        /** @var CalendarWakeupHandlers $handler */
+        $handler = $this->app->makeWith(CalendarWakeupHandlers::class, ['kind' => WakeupTypeRegistry::CalendarReminder]);
+        $scope = new ScopeContext(
+            gucPrefix: 'flexcrm',
+            accountId: self::ACCOUNT,
+            incarnation: self::INCARNATION,
+            scopeId: $this->activeCompany,
+            scopeMode: ScopeMode::Scoped,
+            visibleScopeIds: [$this->activeCompany],
+            actorId: null,
+            activeRoleId: null,
+            searchPath: SchemaSearchPath::from(['calendar', 'tasks', 'org', 'access', 'integration', 'public']),
+        );
+        $lease = new WakeupContext(
+            id: $revokedWakeupId,
+            companyId: $this->activeCompany,
+            wakeup: new WakeupSchedule(
+                WakeupTypeRegistry::CalendarReminder,
+                'personal:'.$revokedRemId.':v1',
+                'cal.personal_reminder',
+                $revokedRemId,
+                new DateTimeImmutable($pastFire),
+                (object) ['owner_id' => $this->otherActor, 'version' => 1],
+            ),
+            workerId: 'worker-f42',
+            leaseToken: '88',
+            leaseExpiresAt: new DateTimeImmutable($leaseUntil),
+            attempts: 1,
+            lagSeconds: 5.0,
+        );
+
+        $workerConn->transaction(function (Connection $db) use ($handler, $scope, $lease): void {
+            $this->bindWorkerScope($db);
+            // otherActor lacks calendar.reminder.* permission -> Obsolete!
+            self::assertSame(WakeupOutcome::Obsolete, $handler->handle($db, $scope, $lease));
+        });
+
+        self::assertSame('scheduled', $this->admin->table('calendar.personal_reminders')->where('id', $revokedRemId)->value('state'));
+        self::assertSame(0, $this->admin->table('integration.events')->where('event_type', 'cal.reminder.fired')->where('event_id', $revokedWakeupId)->count());
+    }
+
     /** @param list<string> $permissions */
     private function grantPermissions(array $permissions): void
     {

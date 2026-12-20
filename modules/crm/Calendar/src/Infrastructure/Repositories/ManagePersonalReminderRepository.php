@@ -243,43 +243,32 @@ final readonly class ManagePersonalReminderRepository
     }
 
     /**
-     * Recalculate ONLY relative (`offset_minutes IS NOT NULL`) scheduled reminders for a source.
+     * Recalculate ONLY relative (`offset_minutes IS NOT NULL`) scheduled reminders for a source
+     * across ALL owners inside the company.
      * Absolute reminders (`offset_minutes IS NULL`) are never shifted.
      * Overdue recalculated reminders (`newFireAt <= now`) are cancelled without implicit delivery.
      */
     public function recalculateRelativeForSource(
         Connection $db,
         string $companyId,
-        string $ownerId,
         string $sourceType,
         string $sourceId,
-        ?DateTimeImmutable $occurrenceKey,
-        ?DateTimeImmutable $newTargetUtc,
+        ?DateTimeImmutable $occurrenceKey = null,
+        ?DateTimeImmutable $newTargetUtc = null,
         bool $cancelled = false,
         bool $includeFromOccurrence = false,
+        ?int $deltaSeconds = null,
+        ?string $rebindSourceId = null,
     ): int {
-        $sql = <<<'SQL'
-            SELECT id, owner_id, offset_minutes, version, occurrence_key
-              FROM calendar.personal_reminders
-             WHERE company_id = ?::uuid
-               AND owner_id = ?::uuid
-               AND source_type = ?
-               AND source_id = ?::uuid
-               AND state = 'scheduled'
-               AND offset_minutes IS NOT NULL
-            SQL;
-        $bindings = [$companyId, $ownerId, $sourceType, $sourceId];
-        if ($occurrenceKey !== null) {
-            if ($includeFromOccurrence) {
-                $sql .= ' AND occurrence_key >= ?::timestamptz';
-            } else {
-                $sql .= ' AND occurrence_key = ?::timestamptz';
-            }
-            $bindings[] = $occurrenceKey->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM);
-        }
-        $sql .= ' ORDER BY id ASC FOR UPDATE NOWAIT';
+        $utc = new DateTimeZone('UTC');
+        $occKeyParam = $occurrenceKey?->setTimezone($utc)->format(DATE_ATOM);
 
-        $rows = $db->select($sql, $bindings, false);
+        $rows = $db->select(
+            'SELECT id, owner_id, offset_minutes, version, occurrence_key
+               FROM calendar.lock_relative_reminders_for_source_v1(?::uuid, ?, ?::uuid, ?::timestamptz, ?::boolean)',
+            [$companyId, $sourceType, $sourceId, $occKeyParam, $includeFromOccurrence],
+            false,
+        );
         if ($rows === []) {
             return 0;
         }
@@ -287,12 +276,35 @@ final readonly class ManagePersonalReminderRepository
         $now = new DateTimeImmutable();
         $updated = 0;
         foreach ($rows as $row) {
+            $rowId = (string) $row->id;
+            $rowOwnerId = (string) $row->owner_id;
             $oldVersion = (int) $row->version;
-            $this->wakeups->cancelPersonalReminder($db, $companyId, (string) $row->id, $oldVersion);
+            $this->wakeups->cancelPersonalReminder($db, $companyId, $rowId, $oldVersion);
+
+            $newOccurrenceKeyUtc = null;
+            $effectiveTargetUtc = null;
+            if (!$cancelled) {
+                if ($row->occurrence_key !== null) {
+                    $oldOccUtc = (new DateTimeImmutable((string) $row->occurrence_key))->setTimezone($utc);
+                    if ($deltaSeconds !== null) {
+                        $shiftedOccUtc = $oldOccUtc->setTimestamp($oldOccUtc->getTimestamp() + $deltaSeconds);
+                        $newOccurrenceKeyUtc = $shiftedOccUtc;
+                        $effectiveTargetUtc = $shiftedOccUtc;
+                    } elseif ($newTargetUtc !== null) {
+                        $effectiveTargetUtc = $newTargetUtc->setTimezone($utc);
+                    } elseif ($rebindSourceId !== null) {
+                        $effectiveTargetUtc = $oldOccUtc;
+                    }
+                } elseif ($newTargetUtc !== null) {
+                    $effectiveTargetUtc = $newTargetUtc->setTimezone($utc);
+                }
+            }
 
             $newFireAt = null;
-            if (!$cancelled && $newTargetUtc !== null) {
-                $candidate = $newTargetUtc->setTimestamp($newTargetUtc->getTimestamp() - ((int) $row->offset_minutes) * 60);
+            if (!$cancelled && $effectiveTargetUtc !== null) {
+                $candidate = $effectiveTargetUtc->setTimestamp(
+                    $effectiveTargetUtc->getTimestamp() - ((int) $row->offset_minutes) * 60,
+                );
                 if ($candidate > $now) {
                     $newFireAt = $candidate;
                 }
@@ -300,31 +312,27 @@ final readonly class ManagePersonalReminderRepository
 
             if ($newFireAt === null) {
                 // Source/occurrence cancelled or recalculated time is already overdue: cancel without implicit firing.
-                $cancelOverdue = static fn (): bool => $db->statement(<<<'SQL'
-                    UPDATE calendar.personal_reminders
-                       SET state = 'cancelled',
-                           cancelled_at = pg_catalog.clock_timestamp(),
-                           wakeup_id = NULL,
-                           version = version + 1,
-                           updated_at = pg_catalog.clock_timestamp()
-                     WHERE company_id = ?::uuid AND id = ?::uuid AND owner_id = ?::uuid AND version = ?
-                    SQL, [$companyId, (string) $row->id, $ownerId, $oldVersion]);
-                if ($this->stateGuard !== null) {
-                    $this->stateGuard->runGuarded('calendar.personal_reminder', ['calendar.personal_reminders'], $cancelOverdue, $db);
-                } else {
-                    $cancelOverdue();
-                }
+                $db->scalar(
+                    'SELECT calendar.apply_relative_reminder_recalc_v1(?::uuid, ?::uuid, ?::bigint, NULL::uuid, NULL::timestamptz, NULL::timestamptz, NULL::uuid)',
+                    [$companyId, $rowId, $oldVersion],
+                    false,
+                );
             } else {
                 $nextVersion = $oldVersion + 1;
-                $wakeupId = $this->wakeups->personalReminder($db, $companyId, (string) $row->id, $ownerId, $nextVersion, $newFireAt);
-                $db->statement(<<<'SQL'
-                    UPDATE calendar.personal_reminders
-                       SET fire_at = ?::timestamptz,
-                           wakeup_id = ?::uuid,
-                           version = version + 1,
-                           updated_at = pg_catalog.clock_timestamp()
-                     WHERE company_id = ?::uuid AND id = ?::uuid AND owner_id = ?::uuid AND version = ?
-                    SQL, [$newFireAt->format(DATE_ATOM), $wakeupId, $companyId, (string) $row->id, $ownerId, $oldVersion]);
+                $wakeupId = $this->wakeups->personalReminder($db, $companyId, $rowId, $rowOwnerId, $nextVersion, $newFireAt);
+                $db->scalar(
+                    'SELECT calendar.apply_relative_reminder_recalc_v1(?::uuid, ?::uuid, ?::bigint, ?::uuid, ?::timestamptz, ?::timestamptz, ?::uuid)',
+                    [
+                        $companyId,
+                        $rowId,
+                        $oldVersion,
+                        $rebindSourceId,
+                        $newOccurrenceKeyUtc?->format(DATE_ATOM),
+                        $newFireAt->format(DATE_ATOM),
+                        $wakeupId,
+                    ],
+                    false,
+                );
             }
             ++$updated;
         }

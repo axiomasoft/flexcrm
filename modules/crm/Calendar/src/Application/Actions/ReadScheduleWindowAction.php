@@ -16,11 +16,6 @@ use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Infrastructure\Repositories\ReadScheduleWindowRepository;
 use FlexCrm\Modules\Projects\Application\Queries\ReadProjectCalendarWindowQuery;
 use FlexCrm\Modules\Tasks\Application\Queries\ReadTaskCalendarWindowQuery;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
@@ -35,14 +30,6 @@ use Throwable;
  * in one source degrades only that source (`partial: true`) without dropping other sources or
  * expanding free/busy availability. Fails closed with 403 when every requested source is denied.
  */
-#[Operation(
-    id: 'calendar.workspace.read_window',
-    mutation: false,
-    idempotency: IdempotencyPolicy::NONE,
-    hitl: HitlPolicy::NONE,
-    summary: 'Read unified schedule window across Calendar, Tasks, and Projects owner projections',
-)]
-#[ExposeRest(method: HttpMethod::GET, path: '/api/v1/calendar/workspace-window')]
 final readonly class ReadScheduleWindowAction
 {
     /** @var list<string> */

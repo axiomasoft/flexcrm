@@ -6,16 +6,13 @@ namespace FlexCrm\Modules\Tasks\Application\Queries;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility;
-use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewRowScope;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewTarget;
-use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -33,12 +30,18 @@ final readonly class ReadTaskCalendarWindowQuery
         'due_at', 'planned_start_at', 'estimated_seconds', 'version',
     ];
 
+    /** @var list<string> */
+    private const array ALLOWED_CONDITIONS = [
+        'dept_membership_filter',
+        'tree_from_all_memberships',
+        'include_member_of_group',
+        'task_assignee_only',
+    ];
+
     public function __construct(
-        private ScopedDatabasePort $database,
         private AccessPipeline $access,
         private FieldPolicyEnforcer $fields,
         private SavedViewVisibility $visibility,
-        private SavedViewRowScope $rowScope = new SavedViewRowScope(),
     ) {}
 
     /**
@@ -103,6 +106,25 @@ final readonly class ReadTaskCalendarWindowQuery
                 mutation: $grant->mutation,
             )
             : $grant;
+
+        if ($scopeGrant->mutation
+            || $scopeGrant->stageScope !== []
+            || array_diff(array_keys($scopeGrant->condition), self::ALLOWED_CONDITIONS) !== []
+            || $scopeGrant->permission !== 'tsk.task.view') {
+            return ['state' => 'ready', 'items' => [], 'nextCursor' => null];
+        }
+
+        $scopeMode = match ($scopeGrant->dataScope) {
+            'company', 'holding_all', 'holding_subtree' => 'all',
+            'own' => 'own',
+            'coassignee' => 'coassignee',
+            'department', 'department_tree' => 'department',
+            default => 'none',
+        };
+        if ($scopeMode === 'none') {
+            return ['state' => 'ready', 'items' => [], 'nextCursor' => null];
+        }
+
         $tz = new DateTimeZone($tzid);
         $utc = new DateTimeZone('UTC');
         $now = ($nowUtc ?? new DateTimeImmutable('now', $utc))->setTimezone($utc);
@@ -110,129 +132,57 @@ final readonly class ReadTaskCalendarWindowQuery
         $endStr = $endUtc->setTimezone($utc)->format(DATE_ATOM);
         $fetchLimit = max(1, min(200, $limit)) + 1;
 
-        $rows = $this->access->execute($grant, function (ConnectionInterface $db) use (
-            $grant,
-            $scopeGrant,
-            $visibility,
+        $companyScopeArr = self::pgUuidArray($scopeGrant->companyScopeIds);
+        $deptIds = is_array($scopeGrant->departmentPlan['ids'] ?? null) ? $scopeGrant->departmentPlan['ids'] : [];
+        $deptIdsArr = self::pgUuidArray($deptIds);
+        $includeMemberGroup = ($scopeGrant->condition['include_member_of_group'] ?? false) === true
+            && $visibility->memberGroupIds !== [];
+        $memberGroupArr = self::pgUuidArray($visibility->memberGroupIds);
+        $assigneeOnly = ($scopeGrant->condition['task_assignee_only'] ?? false) === true;
+
+        $bindings = [
+            $grant->companyId,
+            $companyScopeArr,
+            $projectId,
+            $projectId,
+            $scopeMode,
+            $scopeMode,
+            $scopeGrant->actorId,
+            $scopeMode,
+            $scopeGrant->actorId,
+            $scopeGrant->actorId,
+            $scopeMode,
+            $deptIdsArr,
+            $includeMemberGroup,
+            $memberGroupArr,
+            $assigneeOnly,
+            $scopeGrant->actorId,
+            $canDueAt,
+            $canEstimatedSeconds,
+            $canEstimatedSeconds,
             $canDueAt,
             $includePlanned,
-            $canEstimatedSeconds,
-            $projectId,
+            $endStr,
+            $canDueAt,
             $startStr,
             $endStr,
-            $cursor,
+            $startStr,
+            $cursor['start'] ?? null,
+            $cursor['start'] ?? null,
+            $cursor['id'] ?? null,
+            $cursor['tieBreaker'] ?? null,
             $fetchLimit,
-        ): array {
-            $table = TaskTable::Tasks->qualified($db);
-            $hasEstimatedSecondsCol = $this->hasColumn($db, $table, 'estimated_seconds');
-            $estExpr = $hasEstimatedSecondsCol
-                ? 'COALESCE(NULLIF(r.estimated_seconds, 0), COALESCE(r.estimated_minutes, 0) * 60)'
-                : '(COALESCE(r.estimated_minutes, 0) * 60)';
+        ];
 
-            $branches = [];
-            $bindings = [];
-
-            if ($canDueAt) {
-                $scopeBindings = [];
-                $predicate = $this->rowScope->predicate(SavedViewTarget::Task, $scopeGrant, $visibility, $scopeBindings);
-                $projectSql = '';
-                $branchBindings = [$grant->companyId, ...$scopeBindings, $startStr, $endStr];
-                if ($projectId !== null) {
-                    $projectSql = ' AND r.project_id = ?::uuid';
-                    $branchBindings[] = $projectId;
-                }
-
-                $branches[] = <<<SQL
-                    SELECT
-                        r.id,
-                        r.title,
-                        r.status,
-                        r.project_id,
-                        r.version,
-                        r.due_at,
-                        NULL::timestamptz AS planned_start_at,
-                        NULL::integer AS estimated_seconds,
-                        r.due_at AS item_start,
-                        r.due_at AS item_end,
-                        'task_due'::text AS item_kind
-                    FROM {$table} AS r
-                    WHERE r.company_id = ?::uuid
-                      AND r.deleted_at IS NULL
-                      AND ({$predicate})
-                      AND r.due_at IS NOT NULL
-                      AND r.due_at >= ?::timestamptz
-                      AND r.due_at < ?::timestamptz{$projectSql}
-                    SQL;
-                array_push($bindings, ...$branchBindings);
+        $rows = $this->access->execute($grant, function (object $db) use ($bindings): array {
+            if (!$db instanceof ConnectionInterface) {
+                throw new \LogicException('Expected ConnectionInterface.');
             }
+            $isV2 = (bool) $db->scalar("SELECT pg_catalog.to_regclass('tasks.tasks') IS NOT NULL", [], false);
 
-            if ($includePlanned) {
-                $scopeBindings = [];
-                $predicate = $this->rowScope->predicate(SavedViewTarget::Task, $scopeGrant, $visibility, $scopeBindings);
-
-                // Compute interval end strictly from FLS-permitted fields only.
-                if ($canEstimatedSeconds && $canDueAt) {
-                    $plannedEndExpr = "CASE WHEN {$estExpr} > 0 THEN r.planned_start_at + pg_catalog.make_interval(secs => {$estExpr}) ELSE r.due_at END";
-                    $selectDue = 'r.due_at';
-                    $selectEst = $estExpr.'::integer';
-                } elseif ($canEstimatedSeconds) {
-                    $plannedEndExpr = "CASE WHEN {$estExpr} > 0 THEN r.planned_start_at + pg_catalog.make_interval(secs => {$estExpr}) ELSE NULL::timestamptz END";
-                    $selectDue = 'NULL::timestamptz';
-                    $selectEst = $estExpr.'::integer';
-                } else {
-                    $plannedEndExpr = 'r.due_at';
-                    $selectDue = 'r.due_at';
-                    $selectEst = 'NULL::integer';
-                }
-
-                $projectSql = '';
-                $branchBindings = [$grant->companyId, ...$scopeBindings, $endStr, $startStr];
-                if ($projectId !== null) {
-                    $projectSql = ' AND r.project_id = ?::uuid';
-                    $branchBindings[] = $projectId;
-                }
-
-                $branches[] = <<<SQL
-                    SELECT
-                        r.id,
-                        r.title,
-                        r.status,
-                        r.project_id,
-                        r.version,
-                        {$selectDue} AS due_at,
-                        r.planned_start_at,
-                        {$selectEst} AS estimated_seconds,
-                        r.planned_start_at AS item_start,
-                        {$plannedEndExpr} AS item_end,
-                        'task_planned'::text AS item_kind
-                    FROM {$table} AS r
-                    WHERE r.company_id = ?::uuid
-                      AND r.deleted_at IS NULL
-                      AND ({$predicate})
-                      AND r.planned_start_at IS NOT NULL
-                      AND r.planned_start_at < ?::timestamptz
-                      AND ({$plannedEndExpr}) IS NOT NULL
-                      AND ({$plannedEndExpr}) > r.planned_start_at
-                      AND ({$plannedEndExpr}) > ?::timestamptz{$projectSql}
-                    SQL;
-                array_push($bindings, ...$branchBindings);
-            }
-
-            $unionSql = implode("\nUNION ALL\n", $branches);
-            $cursorSql = '';
-            if ($cursor !== null) {
-                $cursorSql = 'WHERE (w.item_start, w.id, w.item_kind) > (?::timestamptz, ?::uuid, ?::text)';
-                $bindings[] = $cursor['start'];
-                $bindings[] = $cursor['id'];
-                $bindings[] = $cursor['tieBreaker'];
-            }
-            $bindings[] = $fetchLimit;
-
-            return $db->select(
-                "SELECT * FROM (\n{$unionSql}\n) AS w\n{$cursorSql}\nORDER BY w.item_start ASC, w.id ASC, w.item_kind ASC\nLIMIT ?",
-                $bindings,
-                false,
-            );
+            return $isV2
+                ? $this->selectV2Window($db, $bindings)
+                : $this->selectV1Window($db, $bindings);
         });
 
         $hasMore = count($rows) >= $fetchLimit;
@@ -311,18 +261,217 @@ final readonly class ReadTaskCalendarWindowQuery
         ];
     }
 
-    private function hasColumn(ConnectionInterface $db, string $qualifiedTable, string $column): bool
+    /**
+     * @param list<mixed> $bindings
+     * @return list<object>
+     */
+    private function selectV2Window(ConnectionInterface $db, array $bindings): array
     {
-        [$schema, $table] = explode('.', $qualifiedTable, 2);
+        return $db->select(<<<'SQL'
+            WITH scoped_tasks AS (
+                SELECT
+                    r.id,
+                    r.title,
+                    r.status,
+                    r.project_id,
+                    r.version,
+                    r.due_at,
+                    r.planned_start_at,
+                    COALESCE(NULLIF(r.estimated_seconds, 0), COALESCE(r.estimated_minutes, 0) * 60)::integer AS est_secs
+                FROM tasks.tasks AS r
+                WHERE r.company_id = ?::uuid
+                  AND r.deleted_at IS NULL
+                  AND r.company_id = ANY(?::uuid[])
+                  AND (?::uuid IS NULL OR r.project_id = ?::uuid)
+                  AND (
+                      ?::text = 'all'
+                      OR (?::text = 'own' AND r.assignee_id = ?::uuid)
+                      OR (?::text = 'coassignee' AND (
+                          r.assignee_id = ?::uuid
+                          OR EXISTS (
+                              SELECT 1 FROM tasks.task_coassignees AS c
+                              WHERE c.company_id = r.company_id AND c.task_id = r.id AND c.user_id = ?::uuid
+                          )
+                      ))
+                      OR (?::text = 'department' AND r.department_id = ANY(?::uuid[]))
+                      OR (?::boolean AND EXISTS (
+                          SELECT 1 FROM tasks.projects AS p
+                          WHERE p.company_id = r.company_id AND p.id = r.project_id AND p.group_id = ANY(?::uuid[])
+                      ))
+                  )
+                  AND (NOT ?::boolean OR r.assignee_id = ?::uuid)
+            ),
+            planned_candidates AS (
+                SELECT
+                    t.id,
+                    t.title,
+                    t.status,
+                    t.project_id,
+                    t.version,
+                    CASE WHEN ?::boolean THEN t.due_at ELSE NULL::timestamptz END AS due_at,
+                    t.planned_start_at,
+                    CASE WHEN ?::boolean THEN t.est_secs ELSE NULL::integer END AS estimated_seconds,
+                    CASE
+                        WHEN ?::boolean AND t.est_secs > 0 THEN t.planned_start_at + pg_catalog.make_interval(secs => t.est_secs)
+                        WHEN ?::boolean THEN t.due_at
+                        ELSE NULL::timestamptz
+                    END AS planned_end
+                FROM scoped_tasks AS t
+                WHERE ?::boolean
+                  AND t.planned_start_at IS NOT NULL
+                  AND t.planned_start_at < ?::timestamptz
+            ),
+            window_items AS (
+                SELECT
+                    t.id,
+                    t.title,
+                    t.status,
+                    t.project_id,
+                    t.version,
+                    t.due_at,
+                    NULL::timestamptz AS planned_start_at,
+                    NULL::integer AS estimated_seconds,
+                    t.due_at AS item_start,
+                    t.due_at AS item_end,
+                    'task_due'::text AS item_kind
+                FROM scoped_tasks AS t
+                WHERE ?::boolean
+                  AND t.due_at IS NOT NULL
+                  AND t.due_at >= ?::timestamptz
+                  AND t.due_at < ?::timestamptz
+                UNION ALL
+                SELECT
+                    p.id,
+                    p.title,
+                    p.status,
+                    p.project_id,
+                    p.version,
+                    p.due_at,
+                    p.planned_start_at,
+                    p.estimated_seconds,
+                    p.planned_start_at AS item_start,
+                    p.planned_end AS item_end,
+                    'task_planned'::text AS item_kind
+                FROM planned_candidates AS p
+                WHERE p.planned_end IS NOT NULL
+                  AND p.planned_end > p.planned_start_at
+                  AND p.planned_end > ?::timestamptz
+            )
+            SELECT *
+            FROM window_items AS w
+            WHERE (?::timestamptz IS NULL OR (w.item_start, w.id, w.item_kind) > (?::timestamptz, ?::uuid, ?::text))
+            ORDER BY w.item_start ASC, w.id ASC, w.item_kind ASC
+            LIMIT ?
+            SQL, $bindings, false);
+    }
 
-        return (bool) $db->scalar(
-            'SELECT 1 FROM pg_catalog.pg_attribute a
-             JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
-             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-             WHERE n.nspname = ? AND c.relname = ? AND a.attname = ? AND NOT a.attisdropped AND a.attnum > 0
-             LIMIT 1',
-            [$schema, $table, $column],
-            false,
-        );
+    /**
+     * @param list<mixed> $bindings
+     * @return list<object>
+     */
+    private function selectV1Window(ConnectionInterface $db, array $bindings): array
+    {
+        return $db->select(<<<'SQL'
+            WITH scoped_tasks AS (
+                SELECT
+                    r.id,
+                    r.title,
+                    r.status,
+                    r.project_id,
+                    r.version,
+                    r.due_at,
+                    r.planned_start_at,
+                    (COALESCE(r.estimated_minutes, 0) * 60)::integer AS est_secs
+                FROM tasks.tsk_tasks AS r
+                WHERE r.company_id = ?::uuid
+                  AND r.deleted_at IS NULL
+                  AND r.company_id = ANY(?::uuid[])
+                  AND (?::uuid IS NULL OR r.project_id = ?::uuid)
+                  AND (
+                      ?::text = 'all'
+                      OR (?::text = 'own' AND r.assignee_id = ?::uuid)
+                      OR (?::text = 'coassignee' AND (
+                          r.assignee_id = ?::uuid
+                          OR EXISTS (
+                              SELECT 1 FROM tasks.tsk_task_coassignees AS c
+                              WHERE c.company_id = r.company_id AND c.task_id = r.id AND c.user_id = ?::uuid
+                          )
+                      ))
+                      OR (?::text = 'department' AND r.department_id = ANY(?::uuid[]))
+                      OR (?::boolean AND EXISTS (
+                          SELECT 1 FROM tasks.tsk_projects AS p
+                          WHERE p.company_id = r.company_id AND p.id = r.project_id AND p.group_id = ANY(?::uuid[])
+                      ))
+                  )
+                  AND (NOT ?::boolean OR r.assignee_id = ?::uuid)
+            ),
+            planned_candidates AS (
+                SELECT
+                    t.id,
+                    t.title,
+                    t.status,
+                    t.project_id,
+                    t.version,
+                    CASE WHEN ?::boolean THEN t.due_at ELSE NULL::timestamptz END AS due_at,
+                    t.planned_start_at,
+                    CASE WHEN ?::boolean THEN t.est_secs ELSE NULL::integer END AS estimated_seconds,
+                    CASE
+                        WHEN ?::boolean AND t.est_secs > 0 THEN t.planned_start_at + pg_catalog.make_interval(secs => t.est_secs)
+                        WHEN ?::boolean THEN t.due_at
+                        ELSE NULL::timestamptz
+                    END AS planned_end
+                FROM scoped_tasks AS t
+                WHERE ?::boolean
+                  AND t.planned_start_at IS NOT NULL
+                  AND t.planned_start_at < ?::timestamptz
+            ),
+            window_items AS (
+                SELECT
+                    t.id,
+                    t.title,
+                    t.status,
+                    t.project_id,
+                    t.version,
+                    t.due_at,
+                    NULL::timestamptz AS planned_start_at,
+                    NULL::integer AS estimated_seconds,
+                    t.due_at AS item_start,
+                    t.due_at AS item_end,
+                    'task_due'::text AS item_kind
+                FROM scoped_tasks AS t
+                WHERE ?::boolean
+                  AND t.due_at IS NOT NULL
+                  AND t.due_at >= ?::timestamptz
+                  AND t.due_at < ?::timestamptz
+                UNION ALL
+                SELECT
+                    p.id,
+                    p.title,
+                    p.status,
+                    p.project_id,
+                    p.version,
+                    p.due_at,
+                    p.planned_start_at,
+                    p.estimated_seconds,
+                    p.planned_start_at AS item_start,
+                    p.planned_end AS item_end,
+                    'task_planned'::text AS item_kind
+                FROM planned_candidates AS p
+                WHERE p.planned_end IS NOT NULL
+                  AND p.planned_end > p.planned_start_at
+                  AND p.planned_end > ?::timestamptz
+            )
+            SELECT *
+            FROM window_items AS w
+            WHERE (?::timestamptz IS NULL OR (w.item_start, w.id, w.item_kind) > (?::timestamptz, ?::uuid, ?::text))
+            ORDER BY w.item_start ASC, w.id ASC, w.item_kind ASC
+            LIMIT ?
+            SQL, $bindings, false);
+    }
+
+    /** @param list<string> $values */
+    private static function pgUuidArray(array $values): string
+    {
+        return '{'.implode(',', array_map(static fn (string $value): string => '"'.addcslashes($value, "\\\"").'"', $values)).'}';
     }
 }
