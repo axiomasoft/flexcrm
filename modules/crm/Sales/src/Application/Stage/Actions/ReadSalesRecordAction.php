@@ -87,7 +87,7 @@ final readonly class ReadSalesRecordAction
         $sourceAdmission = false;
         if ($entity === SalesEntity::Request && isset($snapshot['conversation_id'])
             && is_string($snapshot['conversation_id']) && $snapshot['conversation_id'] !== '') {
-            $source = $this->database->run(fn (): ?object => $this->database->connection()->table('crm.crm_conversations')
+            $source = $this->database->run(fn (): ?object => $this->database->connection()->table($this->conversationsTable())
                 ->useWritePdo()->where('company_id', $auth->companyId)->where('id', $snapshot['conversation_id'])
                 ->first(['company_id', 'assigned_user_id', 'queue_department_id']));
             if ($source !== null) {
@@ -116,7 +116,7 @@ final readonly class ReadSalesRecordAction
             if ($entity === SalesEntity::Request && $sourceAdmission && $sourceFacts !== null
                 && isset($record['conversation_id']) && is_string($record['conversation_id'])
                 && $record['conversation_id'] !== '') {
-                $visible = $this->database->connection()->table('crm.crm_conversations')->useWritePdo()
+                $visible = $this->database->connection()->table($this->conversationsTable())->useWritePdo()
                     ->where('company_id', $auth->companyId)->where('id', $record['conversation_id'])
                     ->first(['company_id', 'assigned_user_id', 'queue_department_id']);
                 if ($visible !== null
@@ -143,5 +143,12 @@ final readonly class ReadSalesRecordAction
         $code = $error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode;
 
         return in_array($code, ['authorization_denied', 'resource_not_found'], true);
+    }
+
+    private function conversationsTable(): string
+    {
+        $hasV2 = (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
+
+        return $hasV2 ? 'sales.conversations' : 'crm.crm_conversations';
     }
 }

@@ -114,7 +114,7 @@ final readonly class ConvertRequestService
                 $changes += ['converted_company_id' => $cards['company'], 'converted_contact_id' => $cards['contact']];
             }
             $converted = $this->stages->convert($source, $record, $changes);
-            $receipt = ['entity_type' => $target->value, 'entity_id' => $new['id'], 'source_version' => (int) $converted['version']];
+            $receipt = ['entity_id' => $new['id'], 'entity_type' => $target->value, 'source_version' => (int) $converted['version']];
             $this->events->publish('crm.'.$source->value.'.converted', $source->value, $id, $receipt['source_version'],
                 ['converted_entity_type' => $target->value, 'converted_entity_id' => $new['id']]);
             $this->idempotency->complete($company, $command, $key, 200, $receipt);

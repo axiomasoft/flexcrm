@@ -99,9 +99,12 @@ final readonly class ReadQualificationAction
                 static fn (mixed $v): bool => is_string($v) && $v !== '',
             ));
 
-            $fresh = $this->access->execute($auth, fn (): array => $this->repository->findVisibleByIds($ids));
+            [$fresh, $conversationFacts] = $this->access->execute($auth, fn (): array => [
+                $this->repository->findVisibleByIds($ids),
+                $this->repository->conversationFactsByIds($conversationIds),
+            ]);
             $visibleConversations = [];
-            foreach ($this->repository->conversationFactsByIds($conversationIds) as $conversationId => $facts) {
+            foreach ($conversationFacts as $conversationId => $facts) {
                 try {
                     // A source reference is projected only after the same resource
                     // admission used by conversation operations succeeds.

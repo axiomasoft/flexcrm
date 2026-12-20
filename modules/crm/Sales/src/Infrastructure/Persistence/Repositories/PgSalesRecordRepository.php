@@ -74,7 +74,7 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
 
     public function isNextOpenStage(array $from, array $to): bool
     {
-        $next = $this->database->connection()->table('crm.crm_stages')->useWritePdo()
+        $next = $this->database->connection()->table($this->table('stages', 'crm_stages'))->useWritePdo()
             ->where('pipeline_id', $from['pipeline_id'])->where('semantics', 'open')->whereNull('archived_at')
             ->whereRaw('(sort_order, id) > (?, ?::uuid)', [$from['sort_order'], $from['id']])
             ->orderBy('sort_order')->orderBy('id')->value('id');
@@ -84,7 +84,7 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
 
     public function assertReason(SalesEntity $entity, string $reasonId): void
     {
-        if (!$this->database->connection()->table('crm.crm_lost_reasons')->where('id', $reasonId)
+        if (!$this->database->connection()->table($this->table('lost_reasons', 'crm_lost_reasons'))->where('id', $reasonId)
             ->where(fn (Builder $q) => $q->where('company_id', $this->company())->orWhereNull('company_id'))
             ->whereIn('entity_scope', ['all', $entity->value])->where('is_active', true)->whereNull('archived_at')->exists()) {
             throw SalesProblems::fromCode('invalid_stage_reason', 422, 'The specified reason is unavailable.');
@@ -93,7 +93,7 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
 
     public function insert(SalesEntity $entity, array $fields): array
     {
-        $id = $this->database->connection()->table($entity->table())->insertGetId(
+        $id = $this->database->connection()->table($this->entityTable($entity))->insertGetId(
             ['company_id' => $this->company()] + $this->encode($fields),
         );
 
@@ -137,17 +137,18 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
     public function appendHistory(SalesEntity $entity, ?array $previous, array $current, string $kind, ?string $reason): void
     {
         $db = $this->database->connection();
+        $historyTable = $this->table('stage_history', 'crm_stage_history');
         $key = ['company_id' => $this->company(), 'entity_type' => $entity->value, 'entity_id' => $current['id']];
-        $closed = $db->selectOne(<<<'SQL'
+        $closed = $db->selectOne(<<<SQL
             WITH close_clock AS (SELECT pg_catalog.clock_timestamp() AS ts)
-            UPDATE crm.crm_stage_history h
+            UPDATE {$historyTable} h
             SET exited_at = GREATEST(close_clock.ts, h.entered_at),
                 dwell_time_seconds = floor(extract(epoch FROM GREATEST(close_clock.ts, h.entered_at) - h.entered_at))::bigint
             FROM close_clock
             WHERE h.company_id = ? AND h.entity_type = ? AND h.entity_id = ? AND h.exited_at IS NULL
             RETURNING h.visit_seq, h.exited_at
             SQL, array_values($key), false);
-        $history = $db->table('crm.crm_stage_history');
+        $history = $db->table($historyTable);
         $sequence = $closed->visit_seq ?? $history->where($key)->max('visit_seq') ?? 0;
         $history->insert($key + [
             'from_pipeline_id' => $previous['pipeline_id'] ?? null,
@@ -174,19 +175,36 @@ final readonly class PgSalesRecordRepository implements SalesRecordRepository
     private function salesQuery(SalesEntity $entity): Builder
     {
         $db = $this->database->connection();
+        $table = $this->entityTable($entity);
+        $stages = $this->table('stages', 'crm_stages');
 
-        return $db->table($entity->table())->useWritePdo()->select($entity->table().'.*')
-            ->selectSub($db->table('crm.crm_stages')->select('code')->whereColumn('id', $entity->table().'.stage_id'), 'stage_code');
+        return $db->table($table)->useWritePdo()->select($table.'.*')
+            ->selectSub($db->table($stages)->select('code')->whereColumn('id', $table.'.stage_id'), 'stage_code');
     }
 
     private function stagesFor(SalesEntity $entity): Builder
     {
-        return $this->database->connection()->table('crm.crm_stages as s')->useWritePdo()
-            ->join('crm.crm_pipelines as p', 'p.id', '=', 's.pipeline_id')
+        $stages = $this->table('stages', 'crm_stages');
+        $pipelines = $this->table('pipelines', 'crm_pipelines');
+
+        return $this->database->connection()->table($stages.' as s')->useWritePdo()
+            ->join($pipelines.' as p', 'p.id', '=', 's.pipeline_id')
             ->select(['s.*', 'p.transition_mode', 'p.allow_reopen', 'p.default_currency'])
             ->selectRaw('to_json(s.allowed_next_stage_ids) AS next_stages')
             ->where(fn (Builder $q) => $q->where('p.company_id', $this->company())->orWhereNull('p.company_id'))
             ->whereIn('p.entity_type', [$entity->value, 'both'])->whereNull('p.archived_at')->whereNull('s.archived_at');
+    }
+
+    private function entityTable(SalesEntity $entity): string
+    {
+        return $this->table($entity->value.'s', 'crm_'.$entity->value.'s');
+    }
+
+    private function table(string $salesName, string $legacyName): string
+    {
+        $hasV2 = (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
+
+        return $hasV2 ? 'sales.'.$salesName : 'crm.'.$legacyName;
     }
 
     private function company(): string

@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Sales;
 
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\SalesSavedViewEntityExecutor;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewEntityExecutor;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewExecutorRegistry;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
+use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
 use FlexCrm\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Tests\CrmCore\Feature\AccessControl\AccessHttpPostgresTestCase;
 use Illuminate\Database\Events\QueryExecuted;
@@ -42,6 +47,38 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $canonical = new JcsCanonicalizer();
+        $pair = sodium_crypto_sign_keypair();
+        $payload = [
+            'schema_version' => 2,
+            'key_id' => 'f61-fixture',
+            'account_id' => self::ACCOUNT,
+            'policy_epoch' => 1,
+            'billing_state' => 'active',
+            'base_plan' => ['purchased_seats' => 10],
+            'features' => ['org.holding_mode' => true],
+            'limits' => [
+                'org.departments.max' => (int) $this->departmentQuota(),
+                'org.seats.max' => (int) $this->seatQuota(),
+                'crm.contacts.max' => 100,
+                'crm.deals.max' => 100,
+                'crm.pipelines.max' => 100,
+            ],
+            'expires_at' => gmdate('c', time() + 300),
+            'stale_until' => gmdate('c', time() + 600),
+        ];
+        $signature = sodium_crypto_sign_detached(
+            SignedTariffGate::SNAPSHOT_DOMAIN_PREFIX.$canonical->canonicalizeValue($payload),
+            sodium_crypto_sign_secretkey($pair),
+        );
+        $payload['signature_ed25519'] = sodium_bin2base64($signature, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        $gate = new SignedTariffGate(
+            ['f61-fixture' => sodium_crypto_sign_publickey($pair)],
+            static fn (string $account): string => $account === self::ACCOUNT ? $canonical->canonicalizeValue($payload) : '',
+        );
+        sodium_memzero($pair);
+        $this->app->instance(TariffGatePort::class, $gate);
+        $this->app->instance(SignedTariffGate::class, $gate);
         $this->controlPlane(static fn (): array => throw new \LogicException('Unplanned identity Wire lookup.'));
         [$this->requestPipelineId, $this->requestFirstStageId] = $this->seedSalesPipeline('request');
         [$this->leadPipelineId] = $this->seedSalesPipeline('lead');
@@ -373,8 +410,8 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
         ]);
 
         $requestTableQueries = 0;
-        $this->app['db']->listen(static function (QueryExecuted $query) use (&$requestTableQueries): void {
-            if ($query->connectionName === 'tenant' && str_contains($query->sql, 'crm_requests')) {
+        $this->app['events']->listen(QueryExecuted::class, static function (QueryExecuted $query) use (&$requestTableQueries): void {
+            if ($query->connectionName === 'tenant' && (str_contains($query->sql, 'crm_requests') || str_contains($query->sql, 'sales.requests'))) {
                 $requestTableQueries++;
             }
         });
@@ -411,29 +448,63 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
             'sales.company' => 'crm.crm_companies',
         ];
 
+        $taggedExecutors = iterator_to_array($this->app->tagged(SavedViewsModuleManifest::EXECUTORS_TAG));
+        $salesExecutors = array_values(array_filter(
+            $taggedExecutors,
+            static fn (mixed $executor): bool => $executor instanceof SalesSavedViewEntityExecutor,
+        ));
+        self::assertCount(1, $salesExecutors);
+
         foreach ($expectedTables as $entityKey => $expectedTable) {
             $type = EntityTypeKey::fromString($entityKey);
             self::assertSame($expectedTable, $catalog->tableFor($type));
             self::assertNotEmpty($catalog->fieldsFor($type));
-            self::assertInstanceOf(SalesSavedViewEntityExecutor::class, $registry->resolve($type));
+            self::assertTrue($salesExecutors[0]->supports($type));
+            $resolved = $registry->resolve($type);
+            self::assertInstanceOf(SavedViewEntityExecutor::class, $resolved);
+            self::assertTrue($resolved->supports($type));
         }
     }
 
     /** @param array<int|string, string|array<string, mixed>> $grants */
     private function setGrants(array $grants): void
     {
+        $now = $this->admin->raw("pg_catalog.timezone('UTC', pg_catalog.clock_timestamp())");
+        $tenant = [
+            'panel' => 'crm',
+            'tenant_key' => 'account:'.$this->accountId,
+            'tenant_type' => 'account',
+            'tenant_id' => $this->accountId,
+        ];
         $this->admin->table('access.acc_role_permissions')->where('role_id', self::ROLE)->delete();
+        $permissionKeys = [];
         foreach ($grants as $key => $value) {
+            $permissionKey = is_int($key) ? (string) $value : $key;
+            $permissionKeys[] = $permissionKey;
             if (is_int($key)) {
-                $this->putGrant(self::ROLE, (string) $value);
+                $this->putGrant(self::ROLE, $permissionKey);
             } else {
-                $this->putGrant(self::ROLE, $key, is_array($value) ? $value : []);
+                $this->putGrant(self::ROLE, $permissionKey, is_array($value) ? $value : []);
             }
         }
+        if ($permissionKeys !== []) {
+            $this->admin->table('access.azg_permissions')->insertOrIgnore(array_map(
+                static fn (string $permissionKey): array => $tenant + [
+                    'name' => $permissionKey,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ],
+                array_values(array_unique($permissionKeys)),
+            ));
+        }
+        $this->admin->table('access.acc_role_permissions')->where('role_id', self::ROLE)->update(['account_id' => $this->accountId]);
         $this->admin->table('access.acc_roles')->where('id', self::ROLE)
             ->update(['role_revision' => $this->admin->raw('role_revision + 1')]);
+        $revision = (int) $this->admin->table('access.acc_roles')->where('id', self::ROLE)->value('role_revision');
+        $this->admin->table('access.acc_active_role_sessions')->where('active_role_id', self::ROLE)
+            ->update(['bound_role_revision' => $revision]);
         $this->admin->table('access.azg_panel_state')->where('panel', 'crm')
-            ->update(['version' => $this->admin->raw('version + 1')]);
+            ->update(['version' => $this->admin->raw('version + 1'), 'epoch' => $this->admin->raw('epoch + 1'), 'updated_at' => $now]);
     }
 
     /** @return array{0: string, 1: string} */

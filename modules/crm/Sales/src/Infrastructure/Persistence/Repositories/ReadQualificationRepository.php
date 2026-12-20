@@ -91,7 +91,7 @@ final readonly class ReadQualificationRepository
             return [];
         }
 
-        $rows = $this->database->connection()->table('crm.crm_conversations')->useWritePdo()
+        $rows = $this->database->connection()->table($this->table('conversations', 'crm_conversations'))->useWritePdo()
             ->where('company_id', $this->company())
             ->whereIn('id', $unique)
             ->get(['id', 'channel_type', 'chatom_channel_id', 'status']);
@@ -129,7 +129,7 @@ final readonly class ReadQualificationRepository
         }
 
         $facts = [];
-        foreach ($this->database->connection()->table('crm.crm_conversations')->useWritePdo()
+        foreach ($this->database->connection()->table($this->table('conversations', 'crm_conversations'))->useWritePdo()
             ->where('company_id', $this->company())
             ->whereIn('id', $unique)
             ->get() as $row) {
@@ -145,7 +145,7 @@ final readonly class ReadQualificationRepository
 
     public function conversationIsVisible(string $conversationId): bool
     {
-        return $this->database->connection()->table('crm.crm_conversations')->useWritePdo()
+        return $this->database->connection()->table($this->table('conversations', 'crm_conversations'))->useWritePdo()
             ->where('company_id', $this->company())
             ->where('id', $conversationId)
             ->exists();
@@ -153,11 +153,21 @@ final readonly class ReadQualificationRepository
 
     private function baseQuery(): Builder
     {
-        return $this->database->connection()->table('crm.crm_requests as r')->useWritePdo()
-            ->join('crm.crm_stages as s', 's.id', '=', 'r.stage_id')
+        $requests = $this->table('requests', 'crm_requests');
+        $stages = $this->table('stages', 'crm_stages');
+
+        return $this->database->connection()->table($requests.' as r')->useWritePdo()
+            ->join($stages.' as s', 's.id', '=', 'r.stage_id')
             ->select(['r.*', 's.code as stage_code', 's.name as stage_name', 's.semantics as stage_semantics'])
             ->where('r.company_id', $this->company())
             ->whereNull('r.archived_at');
+    }
+
+    private function table(string $salesName, string $legacyName): string
+    {
+        $hasV2 = (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
+
+        return $hasV2 ? 'sales.'.$salesName : 'crm.'.$legacyName;
     }
 
     private function company(): string

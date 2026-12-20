@@ -71,12 +71,22 @@ final class CrmSalesServiceProvider extends ServiceProvider
     {
         foreach (SalesEntity::cases() as $entity) {
             $guards->protectState('tenant', $entity->table(), ['status', 'stage_id', 'pipeline_id']);
+            $guards->protectState('tenant', 'sales.'.$entity->value.'s', ['status', 'stage_id', 'pipeline_id']);
         }
         foreach ([
             'crm_requests', 'crm_leads', 'crm_deals', 'crm_deal_contacts', 'crm_deal_quotes', 'crm_deal_items',
             'crm_stage_history', 'crm_relation_defs', 'crm_relations',
         ] as $table) {
             $tenant->register('tenant', 'crm', $table, 'company_id');
+        }
+        foreach ([
+            'settings', 'idempotency_keys', 'sources', 'lost_reasons', 'pipelines', 'stages',
+            'companies', 'company_requisites', 'company_bank_accounts', 'contacts', 'contact_company',
+            'contact_channels', 'duplicate_candidates', 'merge_audit', 'requests', 'leads', 'deals',
+            'deal_contacts', 'deal_quotes', 'deal_items', 'stage_history', 'relation_defs', 'relations',
+            'conversations',
+        ] as $table) {
+            $tenant->register('tenant', 'sales', $table, 'company_id');
         }
         if ($this->app->bound(InMemoryEntityFieldCatalog::class)) {
             SalesSavedViewEntityExecutor::registerCatalog($this->app->make(InMemoryEntityFieldCatalog::class));

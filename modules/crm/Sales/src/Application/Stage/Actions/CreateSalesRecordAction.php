@@ -48,7 +48,7 @@ final readonly class CreateSalesRecordAction
                 }
                 $sourceRef = ['type' => 'conversation', 'id' => strtolower($rawRef['id'])];
                 $source = $this->database->run(fn (): ?object => $this->database->connection()
-                    ->table('crm.crm_conversations')->useWritePdo()
+                    ->table($this->conversationsTable())->useWritePdo()
                     ->where('company_id', $this->database->scope()->scopeId)
                     ->where('id', $sourceRef['id'])
                     ->first(['company_id', 'assigned_user_id', 'queue_department_id']));
@@ -99,7 +99,7 @@ final readonly class CreateSalesRecordAction
                 throw SalesProblems::fromCode('lead_mode_changed', 409, 'Lead mode changed. Retry lead creation.', true);
             }
             if ($sourceRef !== null) {
-                $visible = $this->database->connection()->table('crm.crm_conversations')->useWritePdo()
+                $visible = $this->database->connection()->table($this->conversationsTable())->useWritePdo()
                     ->where('company_id', $auth->companyId)
                     ->where('id', $sourceRef['id'])
                     ->first(['company_id', 'assigned_user_id', 'queue_department_id']);
@@ -140,5 +140,12 @@ final readonly class CreateSalesRecordAction
         }
 
         return $projected;
+    }
+
+    private function conversationsTable(): string
+    {
+        $hasV2 = (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
+
+        return $hasV2 ? 'sales.conversations' : 'crm.crm_conversations';
     }
 }

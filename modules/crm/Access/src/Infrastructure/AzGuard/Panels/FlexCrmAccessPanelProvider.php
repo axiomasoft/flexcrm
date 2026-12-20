@@ -83,6 +83,7 @@ final class FlexCrmAccessPanelProvider extends PanelProvider
         $this->app->make(AzGuard::class)->sources()->register(DatabaseDynamicRoleSource::class);
 
         return $panel->for([CrmUserSubject::class, CrmApiKeySubject::class])
+            ->resourcePrefix(false)
             ->tenants(TenantPolicy::required(ModelTenantDefinition::make(CrmAccountTenant::class, 'account'))
                 ->requireMembership(FlexCrmTenantResolver::class))
             ->tenantResolvers([FlexCrmTenantResolver::class])->scopeResolvers([CompanyScopeResolver::class])
