@@ -86,6 +86,7 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
             [
                 ['commerce.catalog.view', 'View Commerce catalog and resolve prices'],
                 ['commerce.stock.view', 'View warehouse stock availability'],
+                ['commerce.stock.manage', 'Create and post warehouse stock documents'],
                 ['commerce.quote.view', 'View commercial B2B quotes'],
                 ['commerce.quote.create', 'Create commercial B2B quotes from deals'],
                 ['commerce.quote.edit', 'Edit and sync B2B quote line items'],

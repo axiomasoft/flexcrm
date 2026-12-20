@@ -864,6 +864,22 @@
             "tariff_slot": "plan:base",
             "title": "Manage production calendar exceptions"
         },
+        "commerce.stock.manage": {
+            "description": "Create, post, receive and reverse warehouse stock documents.",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.stock.manage",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "high",
+            "sensitive": true,
+            "supported_scopes": ["company"],
+            "tariff_slot": "app:commerce",
+            "title": "Manage warehouse stock documents"
+        },
         "construction.contractors.manage": {
             "description": "Bind standalone app:construction_external users to specific sites and WBS subtrees.",
             "domain": "construction",

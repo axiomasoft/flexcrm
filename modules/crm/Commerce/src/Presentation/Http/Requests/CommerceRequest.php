@@ -35,6 +35,9 @@ final class CommerceRequest extends FormRequest
             return Validator::make($this->query(), [
                 'after' => ['sometimes', 'uuid'],
                 'quote_kind' => ['sometimes', 'in:quote_request,staged_quote,negotiated_quote'],
+                'limit' => ['sometimes','integer:strict','between:1,100'],
+                'kind' => ['sometimes','in:receipt,transfer'],
+                'state' => ['sometimes','in:draft,posting,in_transit,posted,reversed,uncertain,cancelled'],
             ])->validate();
         }
 
@@ -47,6 +50,7 @@ final class CommerceRequest extends FormRequest
         $rules = match ($kind) {
             'products', 'price-lists' => $this->catalogRules($kind, $operation),
             'quotes' => $this->quoteRules($operation),
+            'inventory' => $this->inventoryRules($operation),
             'orders' => match ($operation) {
                 'create' => ['quote_id' => ['required', 'uuid']],
                 'change' => ['line_id' => ['required', 'uuid'], 'quantity' => ['required', 'integer:strict', 'between:1,1000000'],
@@ -107,6 +111,17 @@ final class CommerceRequest extends FormRequest
             'renegotiate' => ['comment' => ['required', 'string', 'max:2000']],
             default => [],
         };
+    }
+
+    private function inventoryRules(string $operation): array
+    {
+        if ($operation === 'list' || $operation === 'show' || $operation === 'operation_status') return [];
+        if ($operation === 'cancel') return ['expectedVersion' => ['required','integer:strict','min:1']];
+        if ($operation === 'post') return ['expectedVersion' => ['required','integer:strict','min:1'], 'inventoryRevision' => ['sometimes','string','max:128'], 'confirmVariance' => ['sometimes','boolean']];
+        if ($operation === 'receive') return ['expectedVersion' => ['required','integer:strict','min:1'], 'lines' => ['sometimes','array','list','max:100']];
+        if ($operation === 'reverse') return ['expectedVersion' => ['required','integer:strict','min:1'], 'reason' => ['required','string','min:1','max:2000']];
+        if ($operation === 'update') return ['expectedVersion' => ['required','integer:strict','min:1'], 'basisRef' => ['sometimes','nullable','string','max:500'], 'documentAt' => ['sometimes','date_format:Y-m-d\TH:i:sP']];
+        return ['kind'=>['required','in:receipt,transfer'],'warehouseId'=>['required','uuid'],'targetWarehouseId'=>['sometimes','uuid'],'documentAt'=>['required','date_format:Y-m-d\TH:i:sP'],'basisRef'=>['sometimes','nullable','string','max:500'],'lines'=>['required','array','list','min:1','max:100'],'lines.*'=>['required','array'],'lines.*.variantId'=>['required','uuid'],'lines.*.quantity'=>['required','integer:strict','min:1'],'lines.*.unit'=>['required','string','max:16']];
     }
 
     private static function addressRules(string $key): array

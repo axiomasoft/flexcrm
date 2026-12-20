@@ -854,7 +854,9 @@
                         "cmz_* (113 Commerz tenant tables)",
                         "tcom_company_stores",
                         "tcom_deal_quote_links",
-                        "tcom_order_fx_snapshots"
+                        "tcom_order_fx_snapshots",
+                        "stock_documents",
+                        "stock_document_lines"
                     ]
                 },
                 {

@@ -2575,6 +2575,25 @@
       "depends_on": [
         "messenger:2026_12_18_001035_expand_entity_attachment_intents"
       ]
+    },
+    {
+      "seq": 129,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001072_expand_stock_documents",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001072_expand_stock_documents.php",
+      "checksum_sha256": "5c87f4818bef4a96ff31d8a24ca36976e7215af3a1e658ff2aafee0b3a0e07bb",
+      "target_schemas": [
+        "commerce"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001011_create_crm_operation_intents"
+      ]
     }
   ]
 }

@@ -11,6 +11,8 @@ use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Commerce\Application\Actions\ChangeOrderAction;
+use FlexCrm\Modules\Commerce\Application\Actions\{SaveStockDocumentAction,PostStockDocumentAction,ReceiveStockDocumentAction,CancelStockDocumentAction,ReverseStockDocumentAction};
+use FlexCrm\Modules\Commerce\Application\Queries\{ListStockDocumentsQuery,ReadStockDocumentQuery,ReadInventoryOperationQuery};
 use FlexCrm\Modules\Commerce\Application\Actions\ConvertQuoteToOrderHandler;
 use FlexCrm\Modules\Commerce\Application\Actions\ManageCatalogHandler;
 use FlexCrm\Modules\Commerce\Application\Services\B2bQuoteWorkflowHandler;
@@ -34,6 +36,14 @@ final readonly class CommerceController
         private B2bQuoteWorkflowHandler $quotes,
         private ConvertQuoteToOrderHandler $convert,
         private ChangeOrderAction $changeOrder,
+        private SaveStockDocumentAction $stockDocuments,
+        private PostStockDocumentAction $postStock,
+        private ReceiveStockDocumentAction $receiveStock,
+        private CancelStockDocumentAction $cancelStock,
+        private ReverseStockDocumentAction $reverseStock,
+        private ListStockDocumentsQuery $listStock,
+        private ReadStockDocumentQuery $readStock,
+        private ReadInventoryOperationQuery $readInventoryOperation,
     ) {}
 
     #[RequiresEntitlement('commerce.catalog.enabled', self::SLOT)]
@@ -86,9 +96,24 @@ final readonly class CommerceController
     }
 
     #[RequiresEntitlement('commerce.inventory.enabled', self::SLOT)]
-    public function inventory(CommerceRequest $request): Response
+    public function inventory(CommerceRequest $request, ?string $id = null): Response
     {
-        return $this->catalog($request, 'inventory', 'commerce.inventory.manage', 'commerce.inventory.enabled');
+        $operation = (string) ($request->route('operation') ?? match ($request->method()) { 'POST' => 'create', 'PATCH' => 'update', default => $id === null ? 'list' : 'show' });
+        $work = function (array $store, array $input) use ($operation, $id, $request): array {
+            return match ($operation) {
+                'create' => $this->stockDocuments->execute($store, 'create', null, $input),
+                'update' => $this->stockDocuments->execute($store, 'update', $id, $input),
+                'show' => $this->readStock->execute((string) $id),
+                'list' => $this->listStock->execute($store, $input),
+                'post' => $this->postStock->execute((string) $id, $input, (string) $request->header('Idempotency-Key', '')),
+                'receive' => $this->receiveStock->execute((string) $id, $input, (string) $request->header('Idempotency-Key', '')),
+                'cancel' => $this->cancelStock->execute((string) $id, $input),
+                'reverse' => $this->reverseStock->execute((string) $id, $input, (string) $request->header('Idempotency-Key', '')),
+                'operation_status' => $this->readInventoryOperation->execute((string) $id) ?? throw CommerceProblems::missing(),
+                default => throw CommerceProblems::invalid(),
+            };
+        };
+        return $this->execute($request, 'inventory', $operation, 'commerce.stock.manage', 'commerce.inventory.enabled', $work);
     }
 
     #[RequiresEntitlement('commerce.shipping.enabled', self::SLOT)]
