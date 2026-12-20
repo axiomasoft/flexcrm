@@ -512,15 +512,29 @@
     "sha256": "bbec313d4f7f59fa7bc356d8225d34fe33b8c3c6a3bee676ddc604b2aafa8690"
   },
   "F3.3": {
-    "state": "active",
+    "state": "accepted",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
-    "branch": "crm-func/F3.3",
-    "note": "Интеграция четырёх групп, код сохранён в crm-func/phase03-candidate; итог b7f7de51b07f2ce0be04423b56fcd927d19f916f прошёл PG19 clean template (127 migrations), каталоги и frontend. Полный phase feature-apps завершён, 6/6 групп discovery, 824 tests, 13 новых/регрессировавших отказов совместно с F3.4, 117 ранее известных; отчёты phase-acceptance/phase-03-b7f7de51/{summary.json,comparison.json}. 2 integration refusals адресно исправлены 094b09808f766b034db77143833f5a9e6d574f0a, не подтверждены повторным live. Не принято: требуются адресные исправления и обязательная browser acceptance. Результаты и cleanup сохранены."
+    "commit": "2a37b5404af47a846d43a589a6674c6da73d7675",
+    "review_group": [
+      "F3.3",
+      "F3.4"
+    ],
+    "review": "Ревью группы F3.3/F3.4 пройдено (0 замечаний вне §2): исправлены BroadcastManager::queue() для null-драйвера и маппинг исключений Vaulter в EditorDocumentSession; 9/9 PG19 PHPUnit-наборов (40 тестов, 4323 assertions), live E2E crm-f3-3.e2e.mjs, 5 HMAC-проб collab-hub (200/403/403/403/403), rollback proof и сборка frontend зелёные.",
+    "revision": "2a37b5404af47a846d43a589a6674c6da73d7675",
+    "receipt": "phase03-finish.070621/F3.3.json",
+    "sha256": "e30d7ee9bc5e0a50be19f0faaf4acc0af0480033817270ca75b3ca3fe7a5df5a"
   },
   "F3.4": {
-    "state": "active",
+    "state": "accepted",
     "base": "3ab4d428292163fee60a252ca907d0818bae9b53",
-    "branch": "crm-func/F3.4",
-    "note": "Весь интегрированный кандидат b7f7de51b07f2ce0be04423b56fcd927d19f916f сохранён в crm-func/phase03-candidate, 82 scoped paths, чистый PG19 127 migrations READY, manifest CRM/Files/Messenger, frontend build/typecheck/architecture passed. Полный phase feature-apps 824 tests, 6/6 групп, 13 новых/регрессировавших отказов совместно с F3.3; результаты phase-acceptance/phase-03-b7f7de51/{summary.json,comparison.json}. CRM Tasks и Messenger targeted classes в общем прогоне выполнены. Не принято: адресные исправления отказов и обязательное browser acceptance; исходный layout и контрольные суммы owner patches сохранены, owned stands and worktrees cleaned."
+    "commit": "8660d1ee8c116987b80cedbac051be700628f952",
+    "review_group": [
+      "F3.3",
+      "F3.4"
+    ],
+    "review": "Ревью группы F3.3/F3.4 пройдено (0 замечаний вне §2): исправлены FlexCrmNodeDeletionGuard DI, MessengerAttachments DI + FLEXCRM_FILES_WIRE_CA, QueryBuilder в SelectRevisionTest и nullable size_bytes в chatomClient.ts; 13/13 PG19 PHPUnit-наборов (62 теста, 22613 assertions), vitest 56/56, live E2E crm-f3-4.e2e.mjs с идемпотентным повтором и Wire resolve-pointer, шаблон 127 миграций (Ed25519) и RLS-доказательства зелёные.",
+    "revision": "8660d1ee8c116987b80cedbac051be700628f952",
+    "receipt": "phase03-finish.070621/F3.4.json",
+    "sha256": "27f75b7876fab4971e1738bf6e30244a437ec83cff29ad141f6165edb87971a2"
   }
 }
