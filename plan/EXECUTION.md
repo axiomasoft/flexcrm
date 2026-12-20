@@ -10,6 +10,8 @@
 
 Последний подтверждённый checkout — `main` на `b6475edc95fc7a344852036090dcb88c7b41174c`. В журнале принято `45/79` карточек.
 
+Готовый промпт для следующей сессии сохранён в [NEXT-SESSION-PROMPT.md](crm-func/NEXT-SESSION-PROMPT.md).
+
 - `F7.9` уже принят в `main` на `acfe1c1388a23c55d840526fc9e107e1735dcb9c`. Квитанция `~/.local/state/flexcrm/crm-func/wave-153159/F7.9.json`. На PostgreSQL 19 прошли 6 тестов и 650 утверждений. Не запускать повторно.
 - `F6.1` подготовлен на существующей ветке `crm-func/F6.1`, SHA `bae60127d2f84e648be960a5747ba005c885b9c9`, база `b6475edc`. Не создавать вторую ветку и не начинать карточку заново. Сначала принять один раунд ревью по этому кандидату.
 - Для `F6.1` ещё нужны `manifest-compile --cell=crm`, `ReadQualificationTest`, `RegisterViewsTest`, `pnpm check:architecture`, `pnpm typecheck`, `crm-f6-1.e2e.mjs`, итоговый `plan-check` и квитанция. После исправлений повторять только затронутые проверки.
