@@ -6439,6 +6439,10 @@
       {
         "mode": "EDIT",
         "path": "apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/files/tests/Contract/OfficeFilesOpenApiContractTest.php"
       }
     ],
     "repo": "flexcrm",
