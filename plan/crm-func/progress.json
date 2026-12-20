@@ -564,6 +564,6 @@
     "review_group": [
       "F6.1"
     ],
-    "note": "BLOCKED at a54e38ceb01d2571cb139a844273ea4321101d98. The bounded gate report is plan/crm-func/evidence/F6.1-bounded-rework.md. The 11-path product diff is inside the synced writeSet. PHP lint, diff-tree --check, plan-check, architecture and node syntax passed. PHPUnit cannot start because mbstring is missing, manifest check fails on four pre-existing generated contract digest mismatches, and live Feature JUnit, E2E and typecheck evidence are unavailable. No acceptance or merge before F5.6. No independent executor is DAG-ready because visible ready cards have pending merge_after inputs."
+    "note": "BLOCKED at a54e38ceb01d2571cb139a844273ea4321101d98. Final gate report and raw logs are preserved outside checkout at /tmp/f6-1-runs-20261220/FINAL_GATE_REPORT.md and /tmp/f6-1-*-20261220.log. Passed PHP lint, diff-tree --check, plan-check, node --check, and pnpm check:architecture. Targeted PHPUnit is unavailable because mbstring is missing, manifest check fails on four pre-existing generated digest mismatches, typecheck has baseline dependency/type errors, and live Feature JUnit/E2E evidence is absent. Branch crm-func/F6.1 remains at candidate SHA. Cleanup complete: removed only owned /tmp/flexcrm-f6-1-review-20261220 with git worktree remove and ran git worktree prune. No acceptance or merge before F5.6."
   }
 }
