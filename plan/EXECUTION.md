@@ -75,6 +75,14 @@ python3 plan/crm-func/progress.py start F0.1
 - В провайдерах и bootstrap ячеек защищай `BroadcastManager::queue()` при драйвере `null` (чтобы `ShouldBroadcast`-события не ставили неподписанные `CallQueuedHandler@call` в `TenantQueueRegistrar`), мапь доменные исключения пакетов/Vaulter (`NodeNotFoundException`, `PermissionDeniedException`) в HTTP-обработчиках и явно связывай сервисы с nullable- или декорированными зависимостями.
 - Известные неблокирующие долги вне объёма F3.3/F3.4: (1) коммит F3.2 `a354ee06` добавил пути `/api/vaulter/v1/...` в `contracts/api/v1/files/files.openapi.yaml`, не совпадающие со старым regex в `OfficeFilesOpenApiContractTest` (dataset `"files"`); (2) `POST /api/v1/comms/direct` генерирует детерминированный UUIDv5 канала, который отклоняется проверкой UUIDv7 в `MessengerAdmission`.
 
+### Уроки стендов и проверок фазы 04
+
+- На Этапе 0 сразу поднимай шаблонную БД с актуальными миграциями в `postgres` стенда и передавай кодерам/раннерам готовые `TEST_PGHOST`, `TEST_PG*` и путь к PHPUnit (`/opt/flexcrm/tools/vendor/bin/phpunit`), чтобы избежать повторных сборок шаблона.
+- Обязательный Self-Check каждого Backend-кодера до сдачи: `php -l`, `wc -l` на `*ServiceProvider.php` (`<= 160` LOC, W8), `phpstan` AST-gate (`tools/phpstan/ast-facts.neon` с `ExportAstFactsRule.php` — 0 ошибок W10/W11/W12) и `php tools/bin/manifest-compile --cell=<cell>`.
+- В чертеже Этапа 0 фиксируй точные форматы составных ключей (`subject_ref`, `instanceKey`) и обязательные поля OpenAPI до старта Frontend/E2E-кодеров.
+- Если контейнер оставил root-файлы в примонтированном worktree (`git worktree remove` падает с `Permission denied`), удаляй каталог worktree через `docker run --rm --user 0 --entrypoint sh` на локальном образе, затем выполняй `git worktree prune`.
+- В `progress.py` соблюдай порядок `start -> review -> accept` с полным 40-символьным SHA до финального коммита журнала на `main`.
+
 Для оценки срока фазы считай фактическое время от старта карточки до приёмки. Если ожидание входа или проверка задержали цепочку, запиши длительность и причину в имеющейся заметке или квитанции. Пересчитывай остаток по самой длинной незакрытой цепочке и длительности общего прогона. Для внешних входов указывай подтверждённый срок отдельно, когда он известен.
 
 ## Один раунд ревью на группу
