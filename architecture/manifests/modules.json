@@ -229,7 +229,8 @@
             "namespace": "FlexCrm\\Modules\\Sales",
             "depends_on": [
                 "Organization",
-                "Access"
+                "Access",
+                "SavedViews"
             ],
             "owns_schemas": [
                 "sales",

@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Providers;
 use FlexChassis\Runtime\SqlGuardChain;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Sales\Application\Actions\ReadQualificationAction;
 use FlexCrm\Modules\Sales\Application\Deal\Ports\DealItemsRepository;
 use FlexCrm\Modules\Sales\Application\Deal\Services\SyncDealQuoteService;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
@@ -27,7 +28,14 @@ use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgDealItemsRep
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgLeadModeRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgRelationRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgSalesRecordRepository;
+use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\ReadQualificationRepository;
+use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\SalesSavedViewEntityExecutor;
 use FlexCrm\Modules\Sales\Infrastructure\StateMachine\GuardedSalesStateMachine;
+use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
+use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 
 final class CrmSalesServiceProvider extends ServiceProvider
@@ -47,6 +55,15 @@ final class CrmSalesServiceProvider extends ServiceProvider
         ] as $port => $adapter) {
             $this->app->bind($port, $adapter);
         }
+        $this->app->singleton(ReadQualificationRepository::class);
+        $this->app->singleton(ReadQualificationAction::class);
+        $this->app->singleton(
+            SalesSavedViewEntityExecutor::class,
+            static fn (Application $c): SalesSavedViewEntityExecutor => new SalesSavedViewEntityExecutor(
+                static fn (): ConnectionInterface => $c->make(DatabaseManager::class)->connection('tenant'),
+            ),
+        );
+        $this->app->tag([SalesSavedViewEntityExecutor::class], SavedViewsModuleManifest::EXECUTORS_TAG);
         $this->app->when(PrepareConversionCounterparties::class)->needs(AccessPipeline::class)->give(CrmAccessPipeline::class);
     }
 
@@ -60,6 +77,9 @@ final class CrmSalesServiceProvider extends ServiceProvider
             'crm_stage_history', 'crm_relation_defs', 'crm_relations',
         ] as $table) {
             $tenant->register('tenant', 'crm', $table, 'company_id');
+        }
+        if ($this->app->bound(InMemoryEntityFieldCatalog::class)) {
+            SalesSavedViewEntityExecutor::registerCatalog($this->app->make(InMemoryEntityFieldCatalog::class));
         }
         $this->loadRoutesFrom(__DIR__.'/../../Application/Stage/sales-routes.php');
     }

@@ -83,16 +83,31 @@ final readonly class ReadSalesRecordAction
         $id = $snapshot['id'];
         $facts = StageTransitioner::facts($snapshot);
         $auth = $this->access->prepare('crm.'.$entity->value.'.view', SalesRecordFields::readable($entity), resource: $facts);
-        $record = $this->access->execute($auth, function () use ($entity, $id, $facts): array {
+        [$record, $sourceRef] = $this->access->execute($auth, function () use ($auth, $entity, $id, $facts): array {
             $record = $this->records->findVisible($entity, $id);
             if (StageTransitioner::facts($record) !== $facts) {
                 throw SalesProblems::fromCode('authorization_changed', 409, 'The CRM record changed. Refresh and retry.');
             }
+            $sourceRef = null;
+            if ($entity === SalesEntity::Request && isset($record['conversation_id']) && is_string($record['conversation_id']) && $record['conversation_id'] !== '') {
+                $visible = $this->database->connection()->table('crm.crm_conversations')->useWritePdo()
+                    ->where('company_id', $auth->companyId)
+                    ->where('id', $record['conversation_id'])
+                    ->exists();
+                if ($visible) {
+                    $sourceRef = ['type' => 'conversation', 'id' => $record['conversation_id']];
+                }
+            }
 
-            return $record;
+            return [$record, $sourceRef];
         });
 
-        return $this->fields->projectRead($auth->fields, SalesRecordFields::project($entity, $record));
+        $projected = $this->fields->projectRead($auth->fields, SalesRecordFields::project($entity, $record));
+        if ($entity === SalesEntity::Request) {
+            $projected['sourceRef'] = $sourceRef;
+        }
+
+        return $projected;
     }
 
     private static function hidden(WireError|DomainProblem $error): bool

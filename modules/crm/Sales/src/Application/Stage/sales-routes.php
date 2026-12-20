@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\Sales\Application\Actions\ReadQualificationAction;
 use FlexCrm\Modules\Sales\Application\Deal\Actions\ReplaceDealItemsAction;
+use FlexCrm\Modules\Sales\Application\Dtos\ReadQualificationInput;
 use FlexCrm\Modules\Sales\Application\Lead\Actions\ConvertLeadAction;
 use FlexCrm\Modules\Sales\Application\Lead\Actions\SetLeadModeAction;
 use FlexCrm\Modules\Sales\Application\Relation\Actions\CreateRelationAction;
@@ -13,7 +15,6 @@ use FlexCrm\Modules\Sales\Application\Stage\Actions\ChangeSalesRecordAction;
 use FlexCrm\Modules\Sales\Application\Stage\Actions\CreateSalesRecordAction;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesRecordFields;
 use FlexCrm\Modules\Sales\Application\Stage\Actions\ReadSalesRecordAction;
-use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\StageTransitionGuard;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
@@ -28,8 +29,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 $validate = static function (Request $request, array $rules): array {
     $input = CrmJsonDecoder::decode($request->getContent());
+    $topLevelRules = array_filter($rules, static fn (string $k): bool => !str_contains($k, '.'), ARRAY_FILTER_USE_KEY);
     $validator = Validator::make($input, $rules);
-    if ($validator->fails() || array_diff_key($input, $rules) !== []) {
+    if ($validator->fails() || array_diff_key($input, $topLevelRules) !== []) {
         throw SalesProblems::invalidInput();
     }
 
@@ -78,6 +80,9 @@ Route::prefix('api/v1/crm')->middleware(['api', CrmHttpBoundary::class])->group(
                     'requester_name' => ['sometimes', 'nullable', 'string', 'max:380'],
                     'requester_company_name' => ['sometimes', 'nullable', 'string', 'max:255'],
                     'estimated_amount_minor' => ['sometimes', 'regex:/\A[0-9]+\z/'],
+                    'sourceRef' => ['sometimes', 'nullable', 'array:type,id'],
+                    'sourceRef.type' => ['required_with:sourceRef', 'in:conversation'],
+                    'sourceRef.id' => ['required_with:sourceRef', 'uuid'],
                 ],
                 SalesEntity::Lead => ['title' => ['required', 'string', 'max:255'], 'estimated_amount_minor' => ['sometimes', 'regex:/\A[0-9]+\z/']],
                 SalesEntity::Deal => ['title' => ['required', 'string', 'max:255'], 'amount_minor' => ['sometimes', 'regex:/\A[0-9]+\z/']],
@@ -86,14 +91,24 @@ Route::prefix('api/v1/crm')->middleware(['api', CrmHttpBoundary::class])->group(
 
             return $json($create->execute($entity, $input, $key($request), $hash($request)), 201);
         })->middleware('throttle:api-write');
-        Route::get($path, static function (Request $request, ReadSalesRecordAction $read) use ($entity, $json): JsonResponse {
-            $after = $request->query('after');
-            if ($after !== null && (!is_string($after) || !Illuminate\Support\Str::isUuid($after))) {
-                throw SalesProblems::invalidInput();
-            }
+        if ($entity === SalesEntity::Request) {
+            Route::get($path, static function (Request $request, ReadQualificationAction $read): JsonResponse {
+                return new JsonResponse(
+                    $read->execute(ReadQualificationInput::fromQuery($request->query())),
+                    200,
+                    ['Cache-Control' => 'no-store'],
+                );
+            })->middleware('throttle:api-read');
+        } else {
+            Route::get($path, static function (Request $request, ReadSalesRecordAction $read) use ($entity, $json): JsonResponse {
+                $after = $request->query('after');
+                if ($after !== null && (!is_string($after) || !Illuminate\Support\Str::isUuid($after))) {
+                    throw SalesProblems::invalidInput();
+                }
 
-            return $json($read->page($entity, $after));
-        })->middleware('throttle:api-read');
+                return $json($read->page($entity, $after));
+            })->middleware('throttle:api-read');
+        }
         Route::get($path.'/{id}', static fn (string $id, ReadSalesRecordAction $read): JsonResponse =>
             $json($read->execute($entity, $id)))->whereUuid('id')->middleware('throttle:api-read');
         Route::patch($path.'/{id}', static function (Request $request, string $id, ChangeSalesRecordAction $change) use ($entity, $validate, $command, $json, $exactAmounts): JsonResponse {

@@ -63,9 +63,10 @@ final readonly class ConvertRequestService
         $facts = StageTransitioner::facts($snapshot);
         $edit = $this->access->prepare('crm.'.$source->value.'.edit', [], input: [], resource: $facts);
         $targetInput = $input->writableFields();
-        $dealCreate = $this->access->prepare('crm.deal.create', array_keys($targetInput), input: $targetInput, resource: $viaLead ? null : $targetFacts);
-        $create = $viaLead ? $this->access->prepare('crm.lead.create', array_keys($targetInput), input: $targetInput, resource: $targetFacts) : $dealCreate;
-        $cap = $viaLead ? null : $this->quotas->prepare($edit->accountId, 'crm.deal.create', 'crm.deals.max', $dealCreate->policyEpoch);
+        $create = $viaLead
+            ? $this->access->prepare('crm.lead.create', array_keys($targetInput), input: $targetInput, resource: $targetFacts)
+            : $this->access->prepare('crm.deal.create', array_keys($targetInput), input: $targetInput, resource: $targetFacts);
+        $cap = $viaLead ? null : $this->quotas->prepare($edit->accountId, 'crm.deal.create', 'crm.deals.max', $create->policyEpoch);
         $resolveCards = $this->counterparties->prepare($input->cards($snapshot, $source));
         $command = 'crm.'.$source->value.'.convert';
         $quotaContended = false;
@@ -124,8 +125,7 @@ final readonly class ConvertRequestService
         do {
             $quotaContended = false;
             try {
-                return $this->access->execute($edit, fn (): array => $this->access->execute($dealCreate,
-                    fn (): array => $viaLead ? $this->access->execute($create, $work) : $work()));
+                return $this->access->execute($edit, fn (): array => $this->access->execute($create, $work));
             } catch (WireError|DomainProblem $error) {
                 if (!$quotaContended || hrtime(true) >= $deadline) {
                     throw $error;

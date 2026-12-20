@@ -36,6 +36,18 @@ final readonly class CreateSalesRecordAction
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function execute(SalesEntity $entity, array $input, string $key, string $hash, ?Closure $beforeCreate = null): array
     {
+        $sourceRef = null;
+        if ($entity === SalesEntity::Request && array_key_exists('sourceRef', $input)) {
+            $rawRef = $input['sourceRef'];
+            unset($input['sourceRef']);
+            if ($rawRef !== null) {
+                if (!is_array($rawRef) || ($rawRef['type'] ?? null) !== 'conversation' || !is_string($rawRef['id'] ?? null)) {
+                    throw SalesProblems::invalidInput('Invalid sourceRef payload.');
+                }
+                $sourceRef = ['type' => 'conversation', 'id' => strtolower($rawRef['id'])];
+            }
+        }
+
         $command = 'crm.'.$entity->value.'.create';
         $pipeline = $input['pipeline_id'] ?? null;
         [$stage, $facts] = $this->database->run(function () use ($entity, $pipeline): array {
@@ -51,11 +63,14 @@ final readonly class CreateSalesRecordAction
         $auth = $this->access->prepare($command, SalesRecordFields::readable($entity), input: $input, resource: $facts);
         $cap = $entity === SalesEntity::Deal ? $this->quotas->prepare($auth->accountId, $command, 'crm.deals.max', $auth->policyEpoch) : null;
 
-        $result = $this->access->execute($auth, function () use ($auth, $entity, $input, $cap, $key, $hash, $command, $stage, $pipeline, $beforeCreate): array {
+        $result = $this->access->execute($auth, function () use ($auth, $entity, $input, $cap, $key, $hash, $command, $stage, $pipeline, $beforeCreate, $sourceRef): array {
             $this->locks->acquireLock('crm_idempotency', $auth->companyId.':'.$command.':'.$key);
             $replay = $this->idempotency->begin($auth->companyId, $command, $key, $hash);
             if ($replay !== null) {
-                return $replay['payload']['record'];
+                return [
+                    'record' => $replay['payload']['record'],
+                    'sourceRef' => $replay['payload']['sourceRef'] ?? null,
+                ];
             }
             if ($entity === SalesEntity::Lead && !$this->leadMode->enabled(lock: true)) {
                 throw SalesProblems::fromCode('lead_mode_disabled', 409, 'Lead mode is disabled.');
@@ -63,18 +78,44 @@ final readonly class CreateSalesRecordAction
             if ($stage === null) {
                 throw SalesProblems::fromCode('lead_mode_changed', 409, 'Lead mode changed. Retry lead creation.', true);
             }
+            if ($sourceRef !== null) {
+                $visible = $this->database->connection()->table('crm.crm_conversations')->useWritePdo()
+                    ->where('company_id', $auth->companyId)
+                    ->where('id', $sourceRef['id'])
+                    ->exists();
+                if (!$visible) {
+                    throw SalesProblems::fromCode('resource_not_found', 404, 'The source conversation is unavailable.');
+                }
+                $input['conversation_id'] = $sourceRef['id'];
+            }
             $cap?->assertAndIncrement($auth->companyId, 'crm.deals.max');
             unset($input['pipeline_id']);
             $input['owner_id'] = $auth->actorId;
             if ($beforeCreate !== null) {
                 $input += $beforeCreate();
             }
-            $record = SalesRecordFields::project($entity, $this->stages->initialize($entity, $pipeline, $input, $stage));
-            $this->idempotency->complete($auth->companyId, $command, $key, 201, ['record' => $record]);
+            $initialized = $this->stages->initialize($entity, $pipeline, $input, $stage);
+            $record = SalesRecordFields::project($entity, $initialized);
+            $resolvedConversationId = isset($initialized['conversation_id']) && is_string($initialized['conversation_id'])
+                ? $initialized['conversation_id']
+                : null;
+            $resolvedSourceRef = $resolvedConversationId !== null
+                ? ['type' => 'conversation', 'id' => $resolvedConversationId]
+                : null;
+            $payload = ['record' => $record];
+            if ($resolvedSourceRef !== null) {
+                $payload['sourceRef'] = $resolvedSourceRef;
+            }
+            $this->idempotency->complete($auth->companyId, $command, $key, 201, $payload);
 
-            return $record;
+            return ['record' => $record, 'sourceRef' => $resolvedSourceRef];
         });
 
-        return $this->fields->projectRead($auth->fields, $result);
+        $projected = $this->fields->projectRead($auth->fields, $result['record']);
+        if ($entity === SalesEntity::Request && $result['sourceRef'] !== null) {
+            $projected['sourceRef'] = $result['sourceRef'];
+        }
+
+        return $projected;
     }
 }

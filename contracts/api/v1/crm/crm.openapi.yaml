@@ -1209,6 +1209,13 @@ paths:
       x-rls: {required: true, schema: crm}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
+      - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 50}}
+      - {name: status, in: query, required: false, schema: {type: string, enum: [new, triage, qualified, converted, rejected, spam]}}
+      - {name: intake_channel, in: query, required: false, schema: {type: string, minLength: 1, maxLength: 32}}
+      - {name: owner_id, in: query, required: false, schema: {type: string, format: uuid}}
+      - {name: pipeline_id, in: query, required: false, schema: {type: string, format: uuid}}
+      - {name: stage_id, in: query, required: false, schema: {type: string, format: uuid}}
+      - {name: search, in: query, required: false, schema: {type: string, minLength: 1, maxLength: 200}}
       responses:
         '200':
           description: Successful response
@@ -1221,6 +1228,21 @@ paths:
                     type: array
                     items: {$ref: '#/components/schemas/RequestRecord'}
                     maxItems: 100
+                  meta:
+                    type: object
+                    properties:
+                      lead_mode:
+                        type: string
+                        enum: [enabled, graceful_drain, batch_convert_to_deals]
+                      lead_mode_enabled: {type: boolean}
+                      open_legacy_leads_count: {type: integer, minimum: 0}
+                      can_manage_lead_mode: {type: boolean}
+                      can_create_request: {type: boolean}
+                      can_claim_conversation: {type: boolean}
+                      next_cursor:
+                        anyOf:
+                        - {type: string, format: uuid}
+                        - {type: 'null'}
                 required: [data]
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -1262,6 +1284,14 @@ paths:
                 external_ref:
                   anyOf:
                   - {type: string, minLength: 1, maxLength: 255}
+                  - {type: 'null'}
+                sourceRef:
+                  anyOf:
+                  - {$ref: '#/components/schemas/RequestSourceRef'}
+                  - {type: 'null'}
+                source_ref:
+                  anyOf:
+                  - {$ref: '#/components/schemas/RequestSourceRef'}
                   - {type: 'null'}
               additionalProperties: false
               required: [subject, intake_channel]
@@ -1936,7 +1966,15 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: {type: object}
+                  data:
+                    type: object
+                    properties:
+                      enabled: {type: boolean}
+                      open_legacy_leads_count: {type: integer, minimum: 0}
+                      mode:
+                        type: string
+                        enum: [enabled, graceful_drain, batch_convert_to_deals]
+                    required: [enabled, open_legacy_leads_count]
                 required: [data]
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -3954,6 +3992,15 @@ components:
           anyOf:
           - {type: string, format: date}
           - {type: 'null'}
+    RequestSourceRef:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [conversation, website, form, call, email, manual, external]
+        id: {type: string, minLength: 1, maxLength: 255}
     RequestRecord:
       type: object
       properties:
@@ -3961,6 +4008,16 @@ components:
         subject: {type: string, minLength: 1, maxLength: 255}
         estimated_amount_minor: {$ref: '#/components/schemas/MinorUnits'}
         pipeline_id: {type: string, format: uuid}
+        stage_id:
+          anyOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
+        status: {type: string, minLength: 1, maxLength: 32}
+        owner_id:
+          anyOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
+        version: {type: integer, minimum: 1}
         currency: {type: string, pattern: '^[A-Z]{3}$'}
         description:
           anyOf:
@@ -3978,6 +4035,27 @@ components:
         external_ref:
           anyOf:
           - {type: string, minLength: 1, maxLength: 255}
+          - {type: 'null'}
+        canConvert: {type: boolean}
+        conversionTarget:
+          anyOf:
+          - {type: string, enum: [lead, deal]}
+          - {type: 'null'}
+        converted_entity_type:
+          anyOf:
+          - {type: string, enum: [lead, deal]}
+          - {type: 'null'}
+        converted_entity_id:
+          anyOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
+        sourceRef:
+          anyOf:
+          - {$ref: '#/components/schemas/RequestSourceRef'}
+          - {type: 'null'}
+        source_ref:
+          anyOf:
+          - {$ref: '#/components/schemas/RequestSourceRef'}
           - {type: 'null'}
     LeadRecord:
       type: object
