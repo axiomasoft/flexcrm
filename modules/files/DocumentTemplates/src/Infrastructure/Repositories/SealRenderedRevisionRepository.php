@@ -10,19 +10,31 @@ use FlexCrm\Modules\DocumentTemplates\Application\Dtos\SealRenderedRevisionInput
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderJobs;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Str;
+use Vaulter\Drive\Access\OperationGuard;
+use Vaulter\Drive\Enums\Access\Ability;
+use Vaulter\Drive\Enums\Operations\OperationKind;
+use Vaulter\Drive\Models\Drive;
+use Vaulter\Drive\Models\Node;
+use Vaulter\Drive\Operations\DriveContext;
+use Vaulter\ValueObjects\Access\Actor;
 
 final readonly class SealRenderedRevisionRepository
 {
     private const string SEAL_PREFIX = 'signing_seal:';
+    private const string SEAL_PREFIX_LIKE = 'signing\_seal:';
 
     public function __construct(
         private DatabaseManager $database,
         private OfficeFilesTransactionContext $transaction,
         private PgRenderJobs $jobs,
         private JcsCanonicalizer $jcs,
+        private OperationGuard $access,
     ) {}
 
     /**
@@ -55,9 +67,10 @@ final readonly class SealRenderedRevisionRepository
                 // Check idempotency key replay or conflict across active legal holds in this company.
                 $byKey = $db->table('files.doc_legal_holds')
                     ->where('company_id', $scope->scopeId)
-                    ->where('case_reference', 'like', self::SEAL_PREFIX.'%:'.$keyHash.':%')
+                    ->whereIn('target_type', ['file_revision', 'node'])
+                    ->whereRaw("case_reference LIKE 'signing\\_seal:%:' || ? || ':%' ESCAPE '\\'", [$keyHash])
                     ->whereNull('released_at')
-                    ->first(['target_id', 'case_reference']);
+                    ->first(['target_type', 'target_id', 'case_reference']);
                 if ($byKey !== null) {
                     $parts = explode(':', (string) $byKey->case_reference);
                     if (($parts[1] ?? null) !== strtolower($input->job) || ($parts[3] ?? null) !== $fingerprint) {
@@ -65,8 +78,13 @@ final readonly class SealRenderedRevisionRepository
                     }
                     $replayedJob = $this->jobs->findCompletedForSeal($db, $scope, $input->job, lock: false)
                         ?? throw DocumentTemplatesProblems::fromCode('render_job_not_found', 404);
+                    $replayed = self::sealedPayload($db, $scope, $replayedJob);
+                    [$expectedTargetType, $expectedTargetId] = self::holdTarget($replayed['revisionKind'], $replayed['nodeId'], $replayed['revisionRef']);
+                    if ($byKey->target_type !== $expectedTargetType || strtolower((string) $byKey->target_id) !== strtolower($expectedTargetId)) {
+                        throw DocumentTemplatesProblems::fromCode('idempotency_conflict', 409);
+                    }
 
-                    return self::sealedPayload($db, $scope, $replayedJob);
+                    return $replayed;
                 }
 
                 $job = $this->jobs->findCompletedForSeal($db, $scope, $input->job, lock: true);
@@ -114,24 +132,26 @@ final readonly class SealRenderedRevisionRepository
                     }
                 }
 
+                [$holdTargetType, $holdTargetId] = self::holdTarget($node->kind, (string) $node->id, (string) $revision->id);
                 $existingHold = $db->table('files.doc_legal_holds')
                     ->where('company_id', $scope->scopeId)
-                    ->where('target_type', 'file_revision')
-                    ->where('target_id', $job->output_revision_id)
-                    ->where('case_reference', 'like', self::SEAL_PREFIX.strtolower($input->job).':%')
+                    ->where('target_type', $holdTargetType)
+                    ->where('target_id', $holdTargetId)
+                    ->whereRaw("case_reference LIKE 'signing\\_seal:' || ? || ':%' ESCAPE '\\'", [strtolower($input->job)])
                     ->whereNull('released_at')
                     ->exists();
                 if (!$existingHold) {
+                    $reportingYear = (int) gmdate('Y');
                     $db->table('files.doc_legal_holds')->insert([
                         'id' => (string) Str::uuid7(),
                         'company_id' => $scope->scopeId,
                         'drive_id' => $node->drive_id,
-                        'target_type' => 'file_revision',
-                        'target_id' => $job->output_revision_id,
+                        'target_type' => $holdTargetType,
+                        'target_id' => $holdTargetId,
                         'basis_code' => $input->basisCode(),
-                        'reporting_year' => (int) gmdate('Y'),
-                        'retention_years' => null,
-                        'hold_until' => null,
+                        'reporting_year' => $reportingYear,
+                        'retention_years' => $input->retentionYears(),
+                        'hold_until' => $input->holdUntil($reportingYear),
                         'placed_by_user_id' => $scope->actorId,
                         'case_reference' => self::SEAL_PREFIX.strtolower($input->job).':'.$keyHash.':'.$fingerprint,
                     ]);
@@ -184,12 +204,16 @@ final readonly class SealRenderedRevisionRepository
                     ->where('tenant_id', $scope->scopeId)
                     ->where('id', $revisionRef)
                     ->first(['id', 'keep_forever', 'status']);
-                $hasHold = $db->table('files.doc_legal_holds')
+                [$holdTargetType, $holdTargetId] = self::holdTarget($node->kind, (string) $node->id, $revisionRef);
+                $holdQuery = $db->table('files.doc_legal_holds')
                     ->where('company_id', $scope->scopeId)
-                    ->where('target_type', 'file_revision')
-                    ->where('target_id', $revisionRef)
-                    ->whereNull('released_at')
-                    ->exists();
+                    ->where('target_type', $holdTargetType)
+                    ->where('target_id', $holdTargetId)
+                    ->whereNull('released_at');
+                if ($node->kind === 'document') {
+                    $holdQuery->whereRaw("case_reference LIKE 'signing\\_seal:' || ? || ':%' ESCAPE '\\'", [strtolower((string) $job->id)]);
+                }
+                $hasHold = $holdQuery->exists();
                 if ($revision === null || $revision->keep_forever !== true || !$hasHold
                     || !in_array($revision->status, ['committed', 'superseded'], true)) {
                     throw DocumentTemplatesProblems::fromCode('sealed_revision_not_found', 404);
@@ -213,12 +237,17 @@ final readonly class SealRenderedRevisionRepository
 
     /**
      * Reads up to 50 sealed candidate artifacts for the signing safe without joining CRM tables.
+     * Deduplicates active legal holds and intersects Files node read authorization (Ability::View).
      *
-     * @return list<array{artifactId: string, nodeId: string, revisionKind: 'file'|'document', revisionRef: string, sourceDigest: string, issuedAt: string, hold: bool, state: 'sealed'|'held'}>
+     * @return array{
+     *   items: list<array{artifactId: string, nodeId: string, revisionKind: 'file'|'document', revisionRef: string, sourceDigest: string, issuedAt: string, hold: bool, state: 'sealed'|'held'}>,
+     *   nextCursorAfter: array{string, string}|null
+     * }
      */
     #[\NoDiscard]
     public function listSafeCandidates(
         ScopeContext $scope,
+        Authorizable $actor,
         ?string $state,
         ?string $from,
         ?string $until,
@@ -231,22 +260,36 @@ final readonly class SealRenderedRevisionRepository
         return $this->transaction->run(
             $this->database->connection('pgsql'),
             $scope,
-            static function (Connection $db) use ($scope, $state, $from, $until, $afterIssuedAt, $afterId, $bounded): array {
+            function (Connection $db) use ($scope, $actor, $state, $from, $until, $afterIssuedAt, $afterId, $bounded): array {
                 $query = $db->table('files.doc_render_jobs as j')
                     ->join('files.v_nodes as n', static fn ($join) => $join
                         ->on('n.tenant_id', '=', 'j.company_id')
                         ->on('n.id', '=', 'j.output_node_id'))
-                    ->join('files.doc_legal_holds as h', static fn ($join) => $join
-                        ->on('h.company_id', '=', 'j.company_id')
-                        ->on('h.target_id', '=', 'j.output_revision_id'))
                     ->where('j.company_id', $scope->scopeId)
                     ->where('j.status', 'completed')
                     ->whereNull('n.trashed_at')
-                    ->where('h.target_type', 'file_revision')
-                    ->whereNull('h.released_at')
-                    ->where('h.case_reference', 'like', self::SEAL_PREFIX.'%')
+                    ->whereIn('n.kind', ['file', 'document'])
                     ->whereNotNull('j.output_revision_id')
-                    ->whereNotNull('j.output_sha256');
+                    ->whereNotNull('j.output_sha256')
+                    ->whereExists(static function ($sub) use ($scope): void {
+                        $sub->selectRaw('1')
+                            ->from('files.doc_legal_holds as h')
+                            ->whereColumn('h.company_id', 'j.company_id')
+                            ->where('h.company_id', $scope->scopeId)
+                            ->whereNull('h.released_at')
+                            ->whereRaw("h.case_reference LIKE '".self::SEAL_PREFIX_LIKE."' || lower(j.id::text) || ':%' ESCAPE '\\'")
+                            ->where(static function ($target): void {
+                                $target->where(static function ($file): void {
+                                    $file->where('n.kind', 'file')
+                                        ->where('h.target_type', 'file_revision')
+                                        ->whereColumn('h.target_id', 'j.output_revision_id');
+                                })->orWhere(static function ($doc): void {
+                                    $doc->where('n.kind', 'document')
+                                        ->where('h.target_type', 'node')
+                                        ->whereColumn('h.target_id', 'j.output_node_id');
+                                });
+                            });
+                    });
 
                 if ($from !== null) {
                     $query->where('j.finished_at', '>=', $from);
@@ -255,30 +298,31 @@ final readonly class SealRenderedRevisionRepository
                     $query->where('j.finished_at', '<=', $until);
                 }
                 if ($afterIssuedAt !== null && $afterId !== null) {
-                    $query->whereRaw('(j.finished_at, j.id) < (?, ?::uuid)', [$afterIssuedAt, $afterId]);
-                }
-                if ($state === 'held') {
-                    $query->whereNotNull('h.id');
+                    $query->whereRaw('(j.finished_at, j.id) < (?::timestamptz, ?::uuid)', [$afterIssuedAt, $afterId]);
                 }
 
                 $rows = $query
                     ->select([
                         'j.id as artifact_id',
                         'j.output_node_id as node_id',
+                        'n.drive_id as drive_id',
                         'n.kind as revision_kind',
                         'j.output_revision_id as revision_ref',
                         'j.output_sha256 as source_digest',
                         'j.finished_at as issued_at',
-                        'h.id as hold_id',
                     ])
                     ->orderByDesc('j.finished_at')
                     ->orderByDesc('j.id')
-                    ->limit($bounded)
+                    ->limit($bounded + 1)
                     ->get();
 
+                $hasMore = $rows->count() > $bounded;
+                $slice = $hasMore ? $rows->slice(0, $bounded) : $rows;
+                $lastRow = $slice->last();
+
                 $items = [];
-                foreach ($rows as $row) {
-                    if (!in_array($row->revision_kind, ['file', 'document'], true)) {
+                foreach ($slice as $row) {
+                    if (!$this->canViewNode($db, $scope, $actor, (string) $row->drive_id, (string) $row->node_id, (string) $row->artifact_id)) {
                         continue;
                     }
                     $items[] = [
@@ -288,12 +332,17 @@ final readonly class SealRenderedRevisionRepository
                         'revisionRef' => (string) $row->revision_ref,
                         'sourceDigest' => strtolower((string) $row->source_digest),
                         'issuedAt' => (string) $row->issued_at,
-                        'hold' => $row->hold_id !== null,
+                        'hold' => true,
                         'state' => $state === 'held' ? 'held' : 'sealed',
                     ];
                 }
 
-                return $items;
+                return [
+                    'items' => $items,
+                    'nextCursorAfter' => $hasMore && $lastRow !== null
+                        ? [(string) $lastRow->issued_at, (string) $lastRow->artifact_id]
+                        : null,
+                ];
             },
         );
     }
@@ -302,38 +351,53 @@ final readonly class SealRenderedRevisionRepository
      * @return array{artifactId: string, nodeId: string, revisionKind: 'file'|'document', revisionRef: string, sourceDigest: string, issuedAt: string, hold: bool, state: 'sealed'}|null
      */
     #[\NoDiscard]
-    public function findSafeArtifact(ScopeContext $scope, string $artifactId): ?array
+    public function findSafeArtifact(ScopeContext $scope, string $artifactId, Authorizable $actor): ?array
     {
         return $this->transaction->run(
             $this->database->connection('pgsql'),
             $scope,
-            static function (Connection $db) use ($scope, $artifactId): ?array {
+            function (Connection $db) use ($scope, $artifactId, $actor): ?array {
                 $row = $db->table('files.doc_render_jobs as j')
                     ->join('files.v_nodes as n', static fn ($join) => $join
                         ->on('n.tenant_id', '=', 'j.company_id')
                         ->on('n.id', '=', 'j.output_node_id'))
-                    ->join('files.doc_legal_holds as h', static fn ($join) => $join
-                        ->on('h.company_id', '=', 'j.company_id')
-                        ->on('h.target_id', '=', 'j.output_revision_id'))
                     ->where('j.company_id', $scope->scopeId)
                     ->where('j.id', $artifactId)
                     ->where('j.status', 'completed')
                     ->whereNull('n.trashed_at')
-                    ->where('h.target_type', 'file_revision')
-                    ->whereNull('h.released_at')
-                    ->where('h.case_reference', 'like', self::SEAL_PREFIX.'%')
+                    ->whereIn('n.kind', ['file', 'document'])
                     ->whereNotNull('j.output_revision_id')
                     ->whereNotNull('j.output_sha256')
+                    ->whereExists(static function ($sub) use ($scope): void {
+                        $sub->selectRaw('1')
+                            ->from('files.doc_legal_holds as h')
+                            ->whereColumn('h.company_id', 'j.company_id')
+                            ->where('h.company_id', $scope->scopeId)
+                            ->whereNull('h.released_at')
+                            ->whereRaw("h.case_reference LIKE '".self::SEAL_PREFIX_LIKE."' || lower(j.id::text) || ':%' ESCAPE '\\'")
+                            ->where(static function ($target): void {
+                                $target->where(static function ($file): void {
+                                    $file->where('n.kind', 'file')
+                                        ->where('h.target_type', 'file_revision')
+                                        ->whereColumn('h.target_id', 'j.output_revision_id');
+                                })->orWhere(static function ($doc): void {
+                                    $doc->where('n.kind', 'document')
+                                        ->where('h.target_type', 'node')
+                                        ->whereColumn('h.target_id', 'j.output_node_id');
+                                });
+                            });
+                    })
                     ->first([
                         'j.id as artifact_id',
                         'j.output_node_id as node_id',
+                        'n.drive_id as drive_id',
                         'n.kind as revision_kind',
                         'j.output_revision_id as revision_ref',
                         'j.output_sha256 as source_digest',
                         'j.finished_at as issued_at',
-                        'h.id as hold_id',
                     ]);
-                if ($row === null || !in_array($row->revision_kind, ['file', 'document'], true)) {
+                if ($row === null
+                    || !$this->canViewNode($db, $scope, $actor, (string) $row->drive_id, (string) $row->node_id, (string) $row->artifact_id)) {
                     return null;
                 }
 
@@ -344,11 +408,59 @@ final readonly class SealRenderedRevisionRepository
                     'revisionRef' => (string) $row->revision_ref,
                     'sourceDigest' => strtolower((string) $row->source_digest),
                     'issuedAt' => (string) $row->issued_at,
-                    'hold' => $row->hold_id !== null,
+                    'hold' => true,
                     'state' => 'sealed',
                 ];
             },
         );
+    }
+
+    private function canViewNode(
+        Connection $db,
+        ScopeContext $scope,
+        Authorizable $actor,
+        string $driveId,
+        string $nodeId,
+        string $operationId,
+    ): bool {
+        if (!$actor instanceof Authenticatable
+            || $scope->actorId === null
+            || $scope->activeRoleId === null
+            || (string) $actor->getAuthIdentifier() !== $scope->actorId) {
+            return false;
+        }
+        $drive = Drive::on($db->getName())->useWritePdo()
+            ->where('tenant_id', $scope->scopeId)
+            ->where('status', 'active')
+            ->whereKey($driveId)
+            ->first();
+        $node = Node::on($db->getName())->useWritePdo()
+            ->where('tenant_id', $scope->scopeId)
+            ->where('drive_id', $driveId)
+            ->whereNull('trashed_at')
+            ->whereKey($nodeId)
+            ->first();
+        if (!$drive instanceof Drive || !$node instanceof Node) {
+            return false;
+        }
+        try {
+            $this->access->authorize(
+                DriveContext::for($drive, Actor::user($actor), $operationId),
+                Ability::View,
+                $node,
+                OperationKind::Metadata,
+            );
+
+            return true;
+        } catch (AuthorizationException) {
+            return false;
+        }
+    }
+
+    /** @return array{'file_revision'|'node', string} */
+    private static function holdTarget(string $kind, string $nodeId, string $revisionId): array
+    {
+        return $kind === 'file' ? ['file_revision', $revisionId] : ['node', $nodeId];
     }
 
     /**

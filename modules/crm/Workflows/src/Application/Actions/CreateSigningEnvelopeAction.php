@@ -46,7 +46,7 @@ final readonly class CreateSigningEnvelopeAction
 
         $grant = $this->access->prepare(
             permission: 'workflows.signing.envelope.create',
-            fields: ['workflowInstanceId', 'legalEntityRef', 'nodeId', 'revisionKind', 'revisionRef', 'digest', 'routeVersion', 'parties', 'subjectRef'],
+            fields: ['workflowInstanceId', 'legalEntityRef', 'nodeId', 'revisionKind', 'revisionRef', 'digest', 'routeVersion', 'supersedesId', 'parties', 'subjectRef'],
             feature: 'tasks.dynamic_workflows',
             input: $in->canonicalPayload(),
         );

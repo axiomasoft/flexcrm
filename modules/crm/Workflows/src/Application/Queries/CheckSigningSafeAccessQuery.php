@@ -38,7 +38,7 @@ final readonly class CheckSigningSafeAccessQuery
     ): array {
         $permission = self::ACTION_PERMISSIONS[$action] ?? null;
         $hasActionCap = $permission !== null && $proof->allows($permission);
-        $companyWideReader = $proof->allows('workflows.signing.envelope.create');
+        $companyWideReader = in_array($action, ['read', 'verify'], true) && $proof->allows('audit.log.view');
         $companyId = $proof->companyId();
         $actorId = $proof->actorId();
 

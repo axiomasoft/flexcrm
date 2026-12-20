@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers;
 
+use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
@@ -72,15 +73,34 @@ final class DocumentTemplatesEndpointCatalog
             ['method' => 'POST', 'path' => '/{artifact}/download-grant', 'handler' => GrantSigningArtifactDownloadAction::class, 'input' => DownloadSigningArtifactInput::class, 'operation_id' => 'files.signing.safe.download', 'where_uuid' => ['artifact'], 'route_name' => 'files.signing.safe.download'],
         ];
 
-        $contextFactory = static function (Request $request) use ($app): OperationContext {
+        $bindScope = static function (Request $request, Closure $next) use ($app): Response {
+            [$scope] = RequireFilesScope::resolve($request);
+            $hadScope = $app->resolved(ScopeContext::class);
+            $previousScope = $hadScope ? $app->make(ScopeContext::class) : null;
+            $app->instance(ScopeContext::class, $scope);
+            try {
+                return $next($request);
+            } finally {
+                if ($hadScope && $previousScope !== null) {
+                    $app->instance(ScopeContext::class, $previousScope);
+                } else {
+                    $app->forgetInstance(ScopeContext::class);
+                }
+            }
+        };
+
+        $contextFactory = static function (Request $request): OperationContext {
             if (strlen($request->getContent()) > 1_100_000) {
                 throw DocumentTemplatesProblems::fromCode('render_input_size_exceeded', 413);
             }
             [$scope] = RequireFilesScope::resolve($request);
-            $app->instance(ScopeContext::class, $scope);
 
             $key = $request->header('Idempotency-Key');
             $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
+            $policyEpochRaw = $scope->extensionGucs['flexcrm.policy_epoch'] ?? null;
+            $policyEpoch = is_string($policyEpochRaw) && preg_match('/\A[1-9][0-9]{0,15}\z/', $policyEpochRaw) === 1
+                ? (int) $policyEpochRaw
+                : 1;
 
             return new OperationContext(
                 accountId: UuidV7::fromString($scope->accountId),
@@ -91,7 +111,7 @@ final class DocumentTemplatesEndpointCatalog
                 activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString($scope->activeRoleId) : null,
                 orgScopeLtree: null,
                 licensedAppSlots: [],
-                policyEpoch: 1,
+                policyEpoch: $policyEpoch,
                 operationId: $zero,
                 idempotencyKey: is_string($key) && $key !== '' ? $key : null,
                 traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),
@@ -116,7 +136,7 @@ final class DocumentTemplatesEndpointCatalog
         };
 
         $router->prefix('api/v1/templates')
-            ->middleware(['api', 'auth', RequireFilesScope::class])
+            ->middleware(['api', 'auth', RequireFilesScope::class, $bindScope])
             ->group(static function (Router $group) use ($app, $specs, $contextFactory, $errorMapper): void {
                 OperationRouteRegistrar::registerRoutes($group, $app, $specs, $contextFactory, $errorMapper);
             });
@@ -133,7 +153,7 @@ final class DocumentTemplatesEndpointCatalog
         };
 
         $router->prefix('api/v1/files/signing/safe')
-            ->middleware(['api', 'auth', RequireFilesScope::class])
+            ->middleware(['api', 'auth', RequireFilesScope::class, $bindScope])
             ->group(static function (Router $group) use ($app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder): void {
                 OperationRouteRegistrar::registerRoutes($group, $app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder);
             });

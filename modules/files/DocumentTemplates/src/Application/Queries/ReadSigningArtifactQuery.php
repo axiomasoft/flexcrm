@@ -8,6 +8,7 @@ use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DocumentTemplatesPayloadOutput;
 use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
+use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Repositories\SealRenderedRevisionRepository;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Wire\WorkflowsSigningSafeAccessClient;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -17,6 +18,7 @@ use FlexCrm\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\Attributes\RequiresEntitlement;
 use FlexCrm\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Operations\OperationContext;
+use Illuminate\Contracts\Auth\Factory as AuthFactory;
 
 #[Operation(
     id: 'files.signing.safe.read',
@@ -32,6 +34,8 @@ final readonly class ReadSigningArtifactQuery
     public function __construct(
         private SealRenderedRevisionRepository $seals,
         private WorkflowsSigningSafeAccessClient $safeAccess,
+        private RenderEntitlements $entitlements,
+        private AuthFactory $auth,
         private ?ScopeContext $boundScope = null,
     ) {}
 
@@ -39,7 +43,9 @@ final readonly class ReadSigningArtifactQuery
     public function execute(#[FromRoute] ReadSigningArtifactInput $in, OperationContext $ctx): DocumentTemplatesPayloadOutput
     {
         $scope = OperationScopeResolver::resolve($this->boundScope, $ctx);
-        $artifact = $this->seals->findSafeArtifact($scope, $in->artifact);
+        $actor = OperationScopeResolver::requirePermission($this->auth, $scope, 'files.signing.safe.view');
+        $this->entitlements->storageLimit($scope->accountId, OperationScopeResolver::policyEpoch($scope, $ctx));
+        $artifact = $this->seals->findSafeArtifact($scope, $in->artifact, $actor);
         if ($artifact === null) {
             throw DocumentTemplatesProblems::fromCode('signing_artifact_not_found', 404);
         }

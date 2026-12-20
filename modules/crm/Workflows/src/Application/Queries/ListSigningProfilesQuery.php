@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
+use DateTimeImmutable;
+use Exception;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Infrastructure\Repositories\CreateSigningEnvelopeRepository;
@@ -35,20 +38,23 @@ final readonly class ListSigningProfilesQuery
     #[\NoDiscard]
     public function execute(#[FromQuery] ListSigningProfilesInput $in, OperationContext $ctx): WorkflowPayloadOutput
     {
-        [$afterValidFrom, $afterId] = self::decodeCursor($in->cursor);
         $grant = $this->access->prepare(
             permission: 'workflows.signing.profile.view',
             fields: ['profileRef', 'legalEntityRef', 'provider', 'providerScopeKey', 'profileVersion', 'validFrom', 'retiredAt'],
             feature: 'tasks.dynamic_workflows',
             collection: true,
         );
+        [$afterValidFrom, $afterId] = self::decodeCursor($in->cursor, $grant);
 
         /** @var array<string, mixed> $page */
         $page = $this->access->execute(
             $grant,
             fn (ConnectionInterface $db): array => $this->repository->listProfiles(
                 db: $db,
+                accountId: $grant->accountId,
                 companyId: $grant->companyId,
+                actorId: $grant->actorId,
+                activeRoleId: $grant->activeRoleId,
                 legalEntityRef: $in->legalEntityRef,
                 provider: $in->provider,
                 state: $in->state,
@@ -62,7 +68,7 @@ final readonly class ListSigningProfilesQuery
     }
 
     /** @return array{?string, ?string} */
-    private static function decodeCursor(?string $cursor): array
+    private static function decodeCursor(?string $cursor, PreparedAuthorization $grant): array
     {
         if ($cursor === null || $cursor === '') {
             return [null, null];
@@ -73,13 +79,33 @@ final readonly class ListSigningProfilesQuery
         $raw = base64_decode(strtr($cursor, '-_', '+/'), true);
         $data = $raw === false ? null : json_decode($raw, true);
         if (!is_array($data)
+            || ($data['t'] ?? null) !== $grant->accountId
+            || ($data['c'] ?? null) !== $grant->companyId
+            || ($data['a'] ?? null) !== $grant->actorId
+            || ($data['r'] ?? null) !== $grant->activeRoleId
             || !is_string($data['v'] ?? null)
+            || !self::isValidTimestamp($data['v'])
             || !is_string($data['i'] ?? null)
             || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $data['i']) !== 1) {
             throw WorkflowsProblems::fromCode('validation_failed', 422, 'Invalid profile cursor.');
         }
 
         return [$data['v'], strtolower($data['i'])];
+    }
+
+    private static function isValidTimestamp(string $value): bool
+    {
+        if (preg_match('/\A\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)\z/', $value) !== 1) {
+            return false;
+        }
+        try {
+            new DateTimeImmutable($value);
+            $errors = DateTimeImmutable::getLastErrors();
+
+            return $errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0);
+        } catch (Exception) {
+            return false;
+        }
     }
 }
 

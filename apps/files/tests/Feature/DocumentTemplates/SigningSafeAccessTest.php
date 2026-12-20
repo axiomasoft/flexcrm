@@ -95,7 +95,12 @@ final class SigningSafeAccessTest extends TestCase
 
     public function test_safe_inputs_reject_invalid_filters_and_identifiers(): void
     {
-        $validFilter = new SigningSafeInput(state: 'sealed', limit: 25);
+        $validFilter = new SigningSafeInput(
+            state: 'sealed',
+            from: '2026-12-01T00:00:00Z',
+            until: '2026-12-31T23:59:59+04:00',
+            limit: 25,
+        );
         self::assertSame('sealed', $validFilter->state);
         self::assertSame(25, $validFilter->limit);
 
@@ -103,8 +108,13 @@ final class SigningSafeAccessTest extends TestCase
             fn () => new SigningSafeInput(limit: 51),
             fn () => new SigningSafeInput(state: 'unknown'),
             fn () => new SigningSafeInput(partyId: 'bad'),
+            fn () => new SigningSafeInput(from: 'not-a-timestamp'),
+            fn () => new SigningSafeInput(from: '2026-02-30T00:00:00Z'),
+            fn () => new SigningSafeInput(until: '2026-12-01'),
+            fn () => new SigningSafeInput(from: '2026-12-31T00:00:00Z', until: '2026-12-01T00:00:00Z'),
             fn () => new ReadSigningArtifactInput('bad'),
-            fn () => new DownloadSigningArtifactInput('00000000-0000-7000-8000-000000000001', 'bad'),
+            fn () => new DownloadSigningArtifactInput('00000000-0000-7000-8000-000000000001', 'bad', '00000000-0000-7000-8000-000000000020'),
+            fn () => new DownloadSigningArtifactInput('00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000024', 'bad'),
         ] as $factory) {
             try {
                 $factory();

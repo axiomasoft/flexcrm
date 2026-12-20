@@ -578,7 +578,8 @@ paths:
               additionalProperties: false
               properties:
                 revisionRef: {type: string, format: uuid}
-              required: [revisionRef]
+                envelopeRef: {type: string, format: uuid}
+              required: [revisionRef, envelopeRef]
       responses:
         '200':
           description: Short-lived signing stream grant

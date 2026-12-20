@@ -121,7 +121,10 @@ final readonly class CreateSigningEnvelopeRepository
     #[\NoDiscard]
     public function listProfiles(
         ConnectionInterface $db,
+        string $accountId,
         string $companyId,
+        string $actorId,
+        string $activeRoleId,
         ?string $legalEntityRef,
         ?string $provider,
         ?string $state,
@@ -183,7 +186,14 @@ final readonly class CreateSigningEnvelopeRepository
         return [
             'items' => $items,
             'nextCursor' => $hasMore && $last !== null
-                ? rtrim(strtr(base64_encode(json_encode(['v' => (string) $last->valid_from, 'i' => (string) $last->id], JSON_THROW_ON_ERROR)), '+/', '-_'), '=')
+                ? rtrim(strtr(base64_encode(json_encode([
+                    't' => $accountId,
+                    'c' => $companyId,
+                    'a' => $actorId,
+                    'r' => $activeRoleId,
+                    'v' => (string) $last->valid_from,
+                    'i' => (string) $last->id,
+                ], JSON_THROW_ON_ERROR)), '+/', '-_'), '=')
                 : null,
         ];
     }
@@ -293,7 +303,7 @@ final readonly class CreateSigningEnvelopeRepository
                 'busy' => throw WorkflowsProblems::fromCode('command_in_progress', 409, 'Retry the signing operation.'),
                 'mismatch' => throw WorkflowsProblems::fromCode('idempotency_conflict', 409, 'Idempotency key belongs to a different payload.'),
                 'replay' => json_decode((string) $row->body, true, flags: JSON_THROW_ON_ERROR),
-                default => null,
+                default => throw WorkflowsProblems::fromCode('idempotency_unavailable', 503, 'Operation fence returned an unknown outcome.'),
             };
         } catch (DomainProblem $error) {
             throw match ($error->errorCode) {

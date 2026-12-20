@@ -56,6 +56,16 @@ final readonly class FilesSealedRevisionClient
 
         $nodeId = strtolower($nodeId);
         $revisionRef = strtolower($revisionRef);
+        $resolvedRoleSlug = $grant->activeRoleSlug;
+        $orgEpoch = max($grant->orgScopeEpoch, $grant->hierarchyEpoch);
+        if ($resolvedRoleSlug === ''
+            || ($roleSlug !== null && $roleSlug !== $resolvedRoleSlug)
+            || $grant->roleRevision < 1
+            || $grant->policyEpoch < 1
+            || $grant->accessEpoch < 1
+            || $orgEpoch < 1) {
+            throw WorkflowsProblems::fromCode('files_verification_unavailable', 503, 'Verified role and epoch claims are required.');
+        }
 
         try {
             $scope = $this->scoped->scope();
@@ -70,11 +80,11 @@ final readonly class FilesSealedRevisionClient
                 'company_mode' => 'scoped',
                 'actor_id' => $grant->actorId,
                 'active_role_id' => $grant->activeRoleId,
-                'active_role_slug' => $roleSlug ?? $scope->activeRoleSlug ?? 'role',
+                'active_role_slug' => $resolvedRoleSlug,
                 'role_revision' => $grant->roleRevision,
                 'policy_epoch' => $grant->policyEpoch,
                 'access_epoch' => $grant->accessEpoch,
-                'org_epoch' => max(1, (int) ($scope->extensionGucs['flexcrm.org_epoch'] ?? 1)),
+                'org_epoch' => $orgEpoch,
                 'hop_count' => 0,
                 'nonce' => bin2hex(random_bytes(16)),
                 'issued_at_unix_ms' => (int) (microtime(true) * 1000),
