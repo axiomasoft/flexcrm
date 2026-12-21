@@ -1498,6 +1498,56 @@
           "next_cursor"
         ]
       }
+    },
+    "crm.crm.record_campaign_click_receipt": {
+      "method": "POST",
+      "path": "/internal/v1/crm/record-campaign-click-receipt",
+      "mutation": true,
+      "callers": [
+        "crm"
+      ],
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurred_at": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "intake_channel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "attempt_id",
+          "event_id",
+          "occurred_at"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "receipt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "receipt"
+        ]
+      }
     }
   }
 }

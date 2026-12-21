@@ -758,7 +758,8 @@
                         "consent_evidence",
                         "campaigns",
                         "campaign_runs",
-                        "campaign_recipients"
+                        "campaign_recipients",
+                        "campaign_click_receipts"
                     ]
                 },
                 {

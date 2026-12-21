@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AttributionTable, { type AttributionItem } from './AttributionTable.vue';
+
 export interface CampaignDeliveryItem {
   id: string;
   recipientId: string;
@@ -8,9 +10,24 @@ export interface CampaignDeliveryItem {
   checkedAt: string | null;
 }
 
+export interface CampaignAttributionReport {
+  attempts: number;
+  deliveries: number;
+  opens: number | null;
+  opensLabel?: string;
+  clicks: number;
+  uniqueRecipients: number;
+  requests: number;
+  deals: number;
+  revenueByCurrency?: Record<string, number>;
+  items: AttributionItem[];
+}
+
 const props = defineProps<{
   items: CampaignDeliveryItem[];
   summary: Record<string, number>;
+  attribution?: CampaignAttributionReport | null;
+  showAmounts?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -53,5 +70,22 @@ function onRetryFailed(): void {
         </tr>
       </tbody>
     </table>
+
+    <section v-if="props.attribution" class="campaign-attribution" aria-label="Campaign Attribution Funnel">
+      <h2>Attribution Funnel</h2>
+      <dl class="funnel">
+        <div><dt>Attempts</dt><dd>{{ props.attribution.attempts }}</dd></div>
+        <div><dt>Deliveries</dt><dd>{{ props.attribution.deliveries }}</dd></div>
+        <div><dt>Opens</dt><dd>{{ props.attribution.opensLabel ?? 'нет данных' }}</dd></div>
+        <div><dt>Confirmed Clicks</dt><dd>{{ props.attribution.clicks }}</dd></div>
+        <div><dt>Unique Clicked Recipients</dt><dd>{{ props.attribution.uniqueRecipients }}</dd></div>
+        <div><dt>Attributed Requests</dt><dd>{{ props.attribution.requests }}</dd></div>
+        <div><dt>Won Deals</dt><dd>{{ props.attribution.deals }}</dd></div>
+      </dl>
+      <AttributionTable
+        :items="props.attribution.items"
+        :show-amounts="Boolean(props.showAmounts && props.attribution.revenueByCurrency !== undefined)"
+      />
+    </section>
   </section>
 </template>

@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Sales\Presentation\Http\Routes;
 use FlexCrm\Modules\Sales\Application\Actions\DispatchCampaignAction;
 use FlexCrm\Modules\Sales\Application\Actions\EvaluateSegmentAction;
 use FlexCrm\Modules\Sales\Application\Actions\PreviewDealCloseAction;
+use FlexCrm\Modules\Sales\Application\Actions\ReadCampaignAttributionAction;
 use FlexCrm\Modules\Sales\Application\Actions\RecordConsentEvidenceAction;
 use FlexCrm\Modules\Sales\Application\Actions\SaveCampaignAction;
 use FlexCrm\Modules\Sales\Application\Actions\SaveSegmentAction;
@@ -185,6 +186,27 @@ final class CrmApiServiceProvider extends ServiceProvider
                         ['Cache-Control' => 'no-store'],
                     );
                 })->whereUuid('id')->name('crm.marketing.campaigns.deliveries');
+                Route::get('marketing/campaigns/{id}/attribution', static function (Request $request, string $id, ReadCampaignAttributionAction $action): JsonResponse {
+                    $from = $request->query('from');
+                    $until = $request->query('until');
+                    $channel = $request->query('channel');
+                    $cursor = $request->query('cursor');
+                    $limit = $request->query('limit');
+                    $limitInt = is_numeric($limit) ? (int) $limit : 25;
+
+                    return new JsonResponse(
+                        ['data' => $action->execute(
+                            campaignId: $id,
+                            from: is_string($from) && $from !== '' ? $from : null,
+                            until: is_string($until) && $until !== '' ? $until : null,
+                            channel: is_string($channel) && $channel !== '' ? $channel : null,
+                            cursor: is_string($cursor) && $cursor !== '' ? $cursor : null,
+                            limit: $limitInt,
+                        )],
+                        200,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->whereUuid('id')->name('crm.marketing.campaigns.attribution');
             });
             Route::middleware('throttle:api-write')->group(static function (): void {
                 Route::post('marketing/segments', static function (Request $request, SaveSegmentAction $action, ScopedDatabasePort $db): JsonResponse {

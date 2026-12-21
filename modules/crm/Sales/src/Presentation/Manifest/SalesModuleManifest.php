@@ -66,6 +66,7 @@ final readonly class SalesModuleManifest implements ModuleManifest, PermissionCa
                 ['sales.segment.view', 'View marketing segments'],
                 ['sales.segment.manage', 'Create and update marketing segments'],
                 ['sales.campaign.view', 'View marketing campaigns and deliveries'],
+                ['sales.campaign.attribution.view', 'View marketing campaign attribution reports'],
                 ['sales.campaign.manage', 'Create and update marketing campaigns'],
                 ['sales.campaign.dispatch', 'Dispatch, pause, resume, cancel, and retry marketing campaigns'],
             ],
