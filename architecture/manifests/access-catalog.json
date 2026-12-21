@@ -876,7 +876,9 @@
             "requires_app_seat": true,
             "risk_class": "high",
             "sensitive": true,
-            "supported_scopes": ["company"],
+            "supported_scopes": [
+                "company"
+            ],
             "tariff_slot": "app:commerce",
             "title": "Manage warehouse stock documents"
         },
@@ -892,7 +894,9 @@
             "requires_app_seat": true,
             "risk_class": "high",
             "sensitive": true,
-            "supported_scopes": ["company"],
+            "supported_scopes": [
+                "company"
+            ],
             "tariff_slot": "app:commerce",
             "title": "Reverse warehouse stock documents"
         },
@@ -908,7 +912,9 @@
             "requires_app_seat": true,
             "risk_class": "high",
             "sensitive": true,
-            "supported_scopes": ["company"],
+            "supported_scopes": [
+                "company"
+            ],
             "tariff_slot": "app:commerce",
             "title": "Write off and adjust warehouse stock"
         },
@@ -924,7 +930,9 @@
             "requires_app_seat": true,
             "risk_class": "medium",
             "sensitive": false,
-            "supported_scopes": ["company"],
+            "supported_scopes": [
+                "company"
+            ],
             "tariff_slot": "app:commerce",
             "title": "Initiate order payment attempts"
         },
@@ -940,7 +948,9 @@
             "requires_app_seat": true,
             "risk_class": "high",
             "sensitive": true,
-            "supported_scopes": ["company"],
+            "supported_scopes": [
+                "company"
+            ],
             "tariff_slot": "app:commerce",
             "title": "Reconcile payment and refund receipts"
         },
@@ -956,7 +966,9 @@
             "requires_app_seat": true,
             "risk_class": "high",
             "sensitive": true,
-            "supported_scopes": ["company"],
+            "supported_scopes": [
+                "company"
+            ],
             "tariff_slot": "app:commerce",
             "title": "Issue partial or full order refunds"
         },
@@ -4523,6 +4535,42 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View signing profiles"
+        },
+        "workflows.signing.envelope.view": {
+            "description": "Read signing envelope party queue, attempt states, and allowed actions.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.envelope.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "medium",
+            "sensitive": false,
+            "title": "View signing envelopes and party queue"
+        },
+        "workflows.signing.attempt.start": {
+            "description": "Persist signing attempt intent and enqueue simulator dispatch for an envelope party.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.attempt.start",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "high",
+            "sensitive": true,
+            "title": "Start signing attempts"
+        },
+        "workflows.signing.attempt.view": {
+            "description": "Read signing attempt status scoped to authorized party or envelope viewer.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.attempt.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "medium",
+            "sensitive": false,
+            "title": "View signing attempt status"
         }
     },
     "presets": {

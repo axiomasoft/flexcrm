@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Infrastructure\Consumers;
 
+use FlexCrm\Modules\Workflows\Application\Actions\AdvanceSigningPartyAction;
+use FlexCrm\Modules\Workflows\Application\Dtos\AdvanceSigningPartyInput;
+use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use Illuminate\Support\Str;
 
@@ -122,6 +125,53 @@ final class SigningEvidenceConsumer
     public function recordedFor(string $companyId, string $attemptRef, string $receiptRef): ?array
     {
         return $this->recordedByAttempt[$companyId.':'.$attemptRef.':'.$receiptRef] ?? null;
+    }
+
+    /**
+     * F9.2 live party transition: validates and deduplicates the Files evidence event,
+     * and when `liveTransitionEnabled` is true and verdict is `valid`, advances the party
+     * inside Workflows' local transaction via `AdvanceSigningPartyAction`.
+     *
+     * @param array<string, mixed> $event
+     * @return array{
+     *     status: 'recorded'|'duplicate'|'conflict'|'ignored_unmatched',
+     *     evidenceRef?: string,
+     *     partyTransitionTriggered: bool,
+     *     transition?: array{applied: bool, attemptRef: string, attemptState: string, partyId: string, partyState: string, envelopeRef: string, envelopeState: string, nextPartyId: ?string}
+     * }
+     */
+    public function consumeAndAdvance(
+        ConnectionInterface $db,
+        string $companyId,
+        array $event,
+        string $operationId,
+        string $sourceRevisionId,
+        AdvanceSigningPartyAction $advanceAction = new AdvanceSigningPartyAction(),
+        string $source = 'event',
+        ?string $deliveredAt = null,
+    ): array {
+        $result = $this->consume($companyId, $event, $source, $deliveredAt);
+        if (!$result['partyTransitionTriggered'] || !isset($result['evidenceRef'])) {
+            return $result;
+        }
+
+        $transition = $advanceAction->execute(
+            db: $db,
+            companyId: $companyId,
+            input: new AdvanceSigningPartyInput(
+                envelopeId: (string) $event['envelopeRef'],
+                partyId: (string) $event['partyRef'],
+                attemptId: (string) $event['attemptRef'],
+                operationId: $operationId,
+                sourceRevisionId: $sourceRevisionId,
+                sourceDigest: (string) $event['sourceDigest'],
+                outcome: 'confirmed',
+                evidenceId: $result['evidenceRef'],
+            ),
+        );
+
+        $result['transition'] = $transition;
+        return $result;
     }
 
     /**

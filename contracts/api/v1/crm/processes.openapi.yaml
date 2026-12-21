@@ -826,6 +826,46 @@ paths:
         '422': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/envelopes/{id}:
+    get:
+      operationId: workflows.signing.envelopes.read
+      summary: Read signing envelope party queue, attempt states, and allowed actions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Signing envelope state and party queue }
+        '404': { description: Envelope not found }
+  /api/v1/processes/signing/envelopes/{id}/attempts:
+    post:
+      operationId: workflows.signing.attempts.start
+      summary: Persist signing attempt intent and enqueue simulator dispatch
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '202': { description: Signing attempt queued }
+        '409': { description: Version, idempotency, order, or legal entity conflict }
+  /api/v1/processes/signing/attempts/{attempt}:
+    get:
+      operationId: workflows.signing.attempts.read
+      summary: Read signing attempt status scoped to authorized party
+      parameters:
+        - name: attempt
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Signing attempt status }
+        '404': { description: Signing attempt not found }
   /api/v1/processes/signing/envelopes:
     post:
       operationId: workflows.signing.envelopes.create

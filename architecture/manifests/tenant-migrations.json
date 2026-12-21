@@ -2842,6 +2842,24 @@
       "depends_on": [
         "crm:2026_12_18_001091_expand_signing_envelopes"
       ]
+    },
+    {
+      "seq": 143,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001092_expand_signing_attempts",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001092_expand_signing_attempts.php",
+      "checksum_sha256": "0fd9c8f35414e7a381093481b1d345bafe66e95a29ed699d0a53c881d279b6c4",
+      "target_schemas": [
+        "workflows"
+      ],
+      "ddl_phase": "expand",
+      "owner_role": "crm_core_owner",
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001091_expand_signing_envelopes"
+      ]
     }
   ]
 }
