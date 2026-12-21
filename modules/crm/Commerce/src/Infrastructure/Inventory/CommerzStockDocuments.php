@@ -11,7 +11,9 @@ use Commerz\Inventory\Movements\Contracts\Movements;
 use Commerz\Inventory\Movements\Data\ListMovements;
 use Commerz\Inventory\Stock\Contracts\StockLevels;
 use Commerz\Inventory\Stock\Data\AdjustStock;
+use Commerz\Inventory\Stock\Data\CountStock;
 use Commerz\Inventory\Stock\Data\ReceiveStock;
+use Commerz\Inventory\Stock\Data\StockLevelView;
 use Commerz\Inventory\Transfers\Contracts\Transfers;
 use Commerz\Inventory\Transfers\Data\CreateTransfer;
 use Commerz\Inventory\Transfers\Data\DispatchTransfer;
@@ -29,6 +31,17 @@ final readonly class CommerzStockDocuments
     public function read(string $id): array
     {
         return $this->documents->find($id);
+    }
+
+    public function level(string $itemId, string $locationId): StockLevelView
+    {
+        /** @var StockLevels $levels */
+        $levels = $this->resolve(StockLevels::class);
+
+        return $levels->level(
+            StockItemId::fromString($itemId),
+            LocationId::fromString($locationId),
+        );
     }
 
     /** Apply one immutable document using exact integer units and a stable reference. */
@@ -51,6 +64,105 @@ final readonly class CommerzStockDocuments
                     item: StockItemId::fromString((string) $line['item_id']),
                     location: LocationId::fromString((string) $line['to_location_id']),
                     quantity: (int) $line['quantity_units'],
+                    reference: $lineRef,
+                    idempotencyKey: IdempotencyKey::of($lineRef),
+                ));
+                $refs[$line['line_no']] = $lineRef;
+            }
+
+            return ['refs' => $refs];
+        }
+
+        if ($document['kind'] === 'count') {
+            /** @var StockLevels $levels */
+            $levels = $this->resolve(StockLevels::class);
+            foreach ($lines as $line) {
+                $lineRef = $reference.':'.$line['line_no'];
+                $itemId = StockItemId::fromString((string) $line['item_id']);
+                $locationId = LocationId::fromString((string) ($line['to_location_id'] ?? $document['source_location_id']));
+                $counted = (int) $line['quantity_units'];
+                $expectedOnHand = $line['expected_on_hand'] !== null ? (int) $line['expected_on_hand'] : null;
+
+                if ($phase === 'reverse') {
+                    if ($expectedOnHand !== null && $expectedOnHand !== $counted) {
+                        $levels->adjust(new AdjustStock(
+                            item: $itemId,
+                            location: $locationId,
+                            delta: $expectedOnHand - $counted,
+                            reason: (string) ($document['reversal_reason'] ?? 'count_reversal'),
+                            reference: $lineRef.':reverse',
+                            idempotencyKey: IdempotencyKey::of($lineRef.':reverse'),
+                        ));
+                    }
+                    $refs[$line['line_no']] = $lineRef.':reverse';
+                    continue;
+                }
+
+                $current = $levels->level($itemId, $locationId);
+                if ($expectedOnHand !== null && $current->onHand !== $expectedOnHand) {
+                    throw CommerceProblems::fromCode(
+                        'stock_count_conflict',
+                        409,
+                        'Expected on-hand quantity changed before posting.',
+                    );
+                }
+
+                if ($counted === $current->onHand) {
+                    $refs[$line['line_no']] = $lineRef.':noop';
+                    continue;
+                }
+
+                $levels->count(new CountStock(
+                    item: $itemId,
+                    location: $locationId,
+                    counted: $counted,
+                    expectedOnHand: $expectedOnHand ?? $current->onHand,
+                    reason: (string) ($document['source_ref'] ?? 'stock_count'),
+                    reference: $lineRef,
+                    idempotencyKey: IdempotencyKey::of($lineRef),
+                ));
+                $refs[$line['line_no']] = $lineRef;
+            }
+
+            return ['refs' => $refs];
+        }
+
+        if ($document['kind'] === 'writeoff') {
+            /** @var StockLevels $levels */
+            $levels = $this->resolve(StockLevels::class);
+            foreach ($lines as $line) {
+                $lineRef = $reference.':'.$line['line_no'];
+                $itemId = StockItemId::fromString((string) $line['item_id']);
+                $locationId = LocationId::fromString((string) ($line['from_location_id'] ?? $document['source_location_id']));
+                $qty = (int) $line['quantity_units'];
+
+                if ($phase === 'reverse') {
+                    $levels->adjust(new AdjustStock(
+                        item: $itemId,
+                        location: $locationId,
+                        delta: $qty,
+                        reason: (string) ($document['reversal_reason'] ?? 'writeoff_reversal'),
+                        reference: $lineRef.':reverse',
+                        idempotencyKey: IdempotencyKey::of($lineRef.':reverse'),
+                    ));
+                    $refs[$line['line_no']] = $lineRef.':reverse';
+                    continue;
+                }
+
+                $current = $levels->level($itemId, $locationId);
+                if ($current->available < $qty) {
+                    throw CommerceProblems::fromCode(
+                        'insufficient_stock',
+                        409,
+                        'Insufficient available stock for writeoff.',
+                    );
+                }
+
+                $levels->adjust(new AdjustStock(
+                    item: $itemId,
+                    location: $locationId,
+                    delta: -$qty,
+                    reason: (string) ($document['reversal_reason'] ?? $document['source_ref'] ?? 'writeoff'),
                     reference: $lineRef,
                     idempotencyKey: IdempotencyKey::of($lineRef),
                 ));

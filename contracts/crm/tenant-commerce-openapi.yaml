@@ -3580,6 +3580,10 @@ paths:
     post:
       operationId: commerce.stock_documents.reverse
       responses: { '202': { description: Queued compensation } }
+  /api/v1/commerce/stock-documents/{id}/preview-variance:
+    post:
+      operationId: commerce.stock_documents.preview_variance
+      responses: { '200': { description: Stock variance preview } }
   /api/v1/commerce/inventory-operations/{id}:
     get:
       operationId: commerce.inventory.operation_status
