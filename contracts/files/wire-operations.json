@@ -2718,6 +2718,203 @@
           ]
         }
       }
+    },
+    "files.signing.evidence.record": {
+      "method": "POST",
+      "path": "/internal/v1/files/signing-evidence/verify-and-record",
+      "callers": [
+        "crm"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operationId",
+          "envelopeRef",
+          "attemptRef",
+          "receiptRef",
+          "partyRef",
+          "profileRef",
+          "profileVersion",
+          "sourceRef",
+          "sourceDigest"
+        ],
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "envelopeRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receiptRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partyRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "profileRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "profileVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sourceRef": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "nodeId",
+              "revisionKind",
+              "revisionId"
+            ],
+            "properties": {
+              "nodeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revisionKind": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "document"
+                ]
+              },
+              "revisionId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          "sourceDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "artifactRef": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "nodeId",
+              "revisionId"
+            ],
+            "properties": {
+              "nodeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revisionId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          "artifactDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "invalid"
+              ]
+            },
+            "evidenceRef": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reasonCode": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "files.signing.evidence.status": {
+      "method": "POST",
+      "path": "/internal/v1/files/signing-evidence/status",
+      "callers": [
+        "crm"
+      ],
+      "mutation": false,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operationId",
+          "envelopeRef",
+          "attemptRef",
+          "receiptRef"
+        ],
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "envelopeRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "receiptRef": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "invalid"
+              ]
+            },
+            "evidenceRef": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "reasonCode": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }

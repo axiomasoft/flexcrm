@@ -13,6 +13,7 @@ use FlexCrm\Modules\DocumentTemplates\Application\Queries\DescribeTemplateVariab
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListSigningSafeQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactQuery;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningEvidenceQuery;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesServiceProvider;
 use FlexCrm\Sdk\ModuleManifest;
 
@@ -52,6 +53,7 @@ final readonly class DocumentTemplatesModuleManifest implements ModuleManifest
             SealRenderedRevisionAction::class,
             ListSigningSafeQuery::class,
             ReadSigningArtifactQuery::class,
+            ReadSigningEvidenceQuery::class,
             GrantSigningArtifactDownloadAction::class,
         ];
     }

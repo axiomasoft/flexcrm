@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Workflows\Presentation\Manifest;
 
 use FlexCrm\Modules\Workflows\Application\Actions\{CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DispatchAutomationEventAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartWorkflowAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
 use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery};
+use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\ModuleManifest;
@@ -59,6 +60,7 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
             new ConsumerRegistration('workflows.auto_tasks_created', 'tasks.task.created.v1', DispatchAutomationEventAction::class, 50, true),
             new ConsumerRegistration('workflows.auto_aifina_payment', 'aifina.payment.reconciled.v1', DispatchAutomationEventAction::class, 50, true),
             new ConsumerRegistration('workflows.auto_wf_completed', 'workflows.execution.completed.v1', DispatchAutomationEventAction::class, 50, true),
+            new ConsumerRegistration('workflows.signing_evidence_recorded', SigningEvidenceConsumer::EVENT_TYPE, SigningEvidenceConsumer::class, 50, true),
         ];
     }
 

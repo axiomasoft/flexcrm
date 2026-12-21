@@ -3190,3 +3190,21 @@ components:
         - "name"
         - "kind"
       type: "object"
+  /api/v1/files/signing/evidence/{id}:
+    get:
+      operationId: files.signing.evidence.read
+      summary: Read verified signing evidence with live Workflows verify check
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Verified signing evidence metadata (Cache-Control: no-store)
+        '404':
+          description: Not found or access revoked by Files ACL or Workflows
+        '503':
+          description: Workflows verification unavailable

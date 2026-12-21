@@ -67,7 +67,7 @@ final readonly class FilesOwnerAdmission
             $scope = FilesOwnerCommandRegistry::scope($this->app, $call);
             $expiresMs = min((int) (microtime(true) * 1000) + $call->deadline->remainingMs(),
                 $call->context->issuedAtUnixMs + $call->admittedBudgetMs);
-            $reply = $wire->path === FilesOwnerCommandRegistry::FENCE
+            $reply = isset(FilesOwnerCommandRegistry::WORKER_ROUTES[$wire->path])
                 ? $this->forward($call, $wire, $scope->binding->identityKey(), $expiresMs)
                 : $this->app->make(FilesOwnerCommandRegistry::class)->execute($wire, $expiresMs);
         } catch (WireError $error) {
@@ -137,8 +137,11 @@ final readonly class FilesOwnerAdmission
             }
             $raw = $packet['signedRequest'];
             $wire = new WireRequest($raw['method'], $raw['path'], $raw['headers'], $raw['body']);
+            if (!isset(FilesOwnerCommandRegistry::WORKER_ROUTES[$wire->path])) {
+                continue;
+            }
             $call = FilesWireReceiver::protocol($this->app)->verifyRequest(
-                $wire, FilesOwnerCommandRegistry::operation(FilesOwnerCommandRegistry::FENCE),
+                $wire, FilesOwnerCommandRegistry::operation($wire->path),
             );
             $scope = FilesOwnerCommandRegistry::scope($this->app, $call);
             $tenant = FilesHttpTenantResolver::deployedBinding($this->app);

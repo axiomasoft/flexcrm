@@ -31,6 +31,8 @@ use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListDocumentTemplatesQ
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListSigningSafeQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactQuery;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningEvidenceInput;
+use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningEvidenceQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\SigningSafeInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
@@ -65,12 +67,17 @@ final class DocumentTemplatesEndpointCatalog
         // Ensure co-located input DTO classes are autoloadable before route registration reflects them.
         class_exists(ListSigningSafeQuery::class);
         class_exists(ReadSigningArtifactQuery::class);
+        class_exists(ReadSigningEvidenceQuery::class);
         class_exists(GrantSigningArtifactDownloadAction::class);
 
         $safeSpecs = [
             ['method' => 'GET', 'path' => '/', 'handler' => ListSigningSafeQuery::class, 'input' => SigningSafeInput::class, 'operation_id' => 'files.signing.safe.list', 'route_name' => 'files.signing.safe.list'],
             ['method' => 'GET', 'path' => '/{artifact}', 'handler' => ReadSigningArtifactQuery::class, 'input' => ReadSigningArtifactInput::class, 'operation_id' => 'files.signing.safe.read', 'where_uuid' => ['artifact'], 'route_name' => 'files.signing.safe.read'],
             ['method' => 'POST', 'path' => '/{artifact}/download-grant', 'handler' => GrantSigningArtifactDownloadAction::class, 'input' => DownloadSigningArtifactInput::class, 'operation_id' => 'files.signing.safe.download', 'where_uuid' => ['artifact'], 'route_name' => 'files.signing.safe.download'],
+        ];
+
+        $evidenceSpecs = [
+            ['method' => 'GET', 'path' => '/{id}', 'handler' => ReadSigningEvidenceQuery::class, 'input' => ReadSigningEvidenceInput::class, 'operation_id' => 'files.signing.evidence.read', 'where_uuid' => ['id'], 'route_name' => 'files.signing.evidence.read'],
         ];
 
         $bindScope = static function (Request $request, Closure $next) use ($app): Response {
@@ -156,6 +163,12 @@ final class DocumentTemplatesEndpointCatalog
             ->middleware(['api', 'auth', RequireFilesScope::class, $bindScope])
             ->group(static function (Router $group) use ($app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder): void {
                 OperationRouteRegistrar::registerRoutes($group, $app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder);
+            });
+
+        $router->prefix('api/v1/files/signing/evidence')
+            ->middleware(['api', 'auth', RequireFilesScope::class, $bindScope])
+            ->group(static function (Router $group) use ($app, $evidenceSpecs, $contextFactory, $errorMapper, $noStoreResponder): void {
+                OperationRouteRegistrar::registerRoutes($group, $app, $evidenceSpecs, $contextFactory, $errorMapper, $noStoreResponder);
             });
 
         $router->post(RenderSnapshotWireHandler::PATH, RenderSnapshotWireHandler::class)

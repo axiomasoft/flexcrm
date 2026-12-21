@@ -2823,6 +2823,26 @@
       "depends_on": [
         "crm:2026_12_18_001042_expand_personal_reminders"
       ]
+    },
+    {
+      "seq": 27,
+      "migration_id": "files:2026_05_01_000001_create_vaulter_core_media_drive_documents_tables",
+      "cell": "files",
+      "phase": "expand",
+      "path": "apps/files/database/migrations/2026_12_18_001091_expand_signing_evidence.php",
+      "checksum_sha256": "636d9d365457c13ee57fedc2d7afef0c97693a52c7ef28fa71d8d4cd8590caeb",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_01_01_000007_add_org_member_mutation_functions"
+      ],
+      "schema": "files",
+      "owner_role": "office_files_owner"
     }
   ]
 }

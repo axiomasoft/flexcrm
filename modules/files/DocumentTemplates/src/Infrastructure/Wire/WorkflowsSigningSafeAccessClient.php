@@ -147,6 +147,28 @@ final readonly class WorkflowsSigningSafeAccessClient
         return ($decisions['stream'] ?? false) === true;
     }
 
+    /**
+     * @param array{nodeId: string, revisionKind: 'file'|'document', revisionId: string} $sourceRef
+     */
+    #[\NoDiscard]
+    public function checkVerify(
+        ScopeContext $scope,
+        array $sourceRef,
+        string $sourceDigest,
+        string $envelopeRef,
+        string $partyId,
+    ): bool {
+        $decisions = $this->checkBatch($scope, 'verify', [[
+            'checkRef' => 'evidence',
+            'sourceRef' => $sourceRef,
+            'sourceDigest' => $sourceDigest,
+            'envelopeRef' => $envelopeRef,
+            'partyId' => $partyId,
+        ]]);
+
+        return ($decisions['evidence'] ?? false) === true;
+    }
+
     private function context(ScopeContext $scope): WireContext
     {
         $request = $this->app->bound('request') ? $this->app->make('request') : null;

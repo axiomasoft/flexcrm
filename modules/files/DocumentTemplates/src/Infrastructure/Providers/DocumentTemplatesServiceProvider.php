@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers;
 
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\QueueRegistry;
+use FlexCrm\Modules\DocumentTemplates\Application\Actions\RecordSigningEvidenceAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Render\Actions\RunDocumentRenderAction;
 use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\DocumentRenderer;
@@ -23,11 +24,14 @@ use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\Pg
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\RenderLegalHoldRecorder;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\SignedRenderEntitlements;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Repositories\SigningEvidenceRepository;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActorGuard;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultRenderArtifactStore;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultTemplateSourceReader;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Wire\WorkflowsSigningSafeAccessClient;
+use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\ReadSigningEvidenceWireHandler;
+use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\RecordSigningEvidenceWireHandler;
 use FlexCrm\Modules\DocumentVault\Application\Stream\Services\StreamGrant;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
 use FlexCrm\Modules\DocumentVault\Contracts\DownloadRepository;
@@ -55,6 +59,12 @@ final class DocumentTemplatesServiceProvider extends ServiceProvider
         $this->app->bind(RenderArtifactStore::class, VaultRenderArtifactStore::class);
         $this->app->bind(DocumentRenderer::class, DualTrackDocumentRenderer::class);
         $this->app->bind(RenderEntitlements::class, SignedRenderEntitlements::class);
+        $this->app->singleton(SigningEvidenceRepository::class);
+        $this->app->singleton(RecordSigningEvidenceAction::class, static fn ($app): RecordSigningEvidenceAction => new RecordSigningEvidenceAction(
+            $app->make(SigningEvidenceRepository::class),
+        ));
+        $this->app->singleton(RecordSigningEvidenceWireHandler::class);
+        $this->app->singleton(ReadSigningEvidenceWireHandler::class);
         $this->app->when(SignedRenderEntitlements::class)->needs(FileSecrets::class)
             ->give(static fn () => new FileSecrets('/run/secrets/files/tariffler-ed25519'));
         $this->app->bind(StreamVaultFileController::class, static fn ($app): StreamVaultFileController => new StreamVaultFileController(
