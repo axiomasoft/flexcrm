@@ -42,3 +42,13 @@ Route::prefix('api/v1/commerce')->name('commerce.')
             Route::get($module, [CommerceController::class, $module])->middleware('throttle:api-read')->name($module.'.index');
         }
     });
+
+Route::prefix('api/v1/public/store')->name('commerce.public.')
+    ->middleware(['api'])
+    ->group(static function (): void {
+        Route::get('catalog', [CommerceController::class, 'storefront'])->middleware('throttle:api-read')->name('catalog');
+        Route::get('catalog/{product}', [CommerceController::class, 'storefront'])->middleware('throttle:api-read')->name('product');
+        Route::post('cart/quote', [CommerceController::class, 'storefront'])->middleware('throttle:api-write')->name('cart_quote');
+        Route::post('checkout', [CommerceController::class, 'storefront'])->middleware('throttle:api-write')->name('checkout');
+        Route::get('orders/{receipt}', [CommerceController::class, 'storefront'])->middleware('throttle:api-read')->name('order_status');
+    });

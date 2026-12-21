@@ -25,6 +25,10 @@ use FlexCrm\Modules\Commerce\Contracts\FxSnapshotStore;
 use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
 use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StockModePolicy;
+use FlexCrm\Modules\Commerce\Infrastructure\Checkout\CheckoutSnapshotCipher;
+use FlexCrm\Modules\Commerce\Infrastructure\Checkout\QuoteReceiptCodec;
+use FlexCrm\Modules\Commerce\Infrastructure\Queue\CheckoutOrderWorker;
+use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CheckoutTenantCartRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CommerzOrderRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CrmQuoteDealSyncRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\OrderFxSnapshotRepository;
@@ -97,6 +101,10 @@ final class TenantCommerceServiceProvider extends ServiceProvider
         $this->app->bind(CustomerDirectory::class, CrmCustomerDirectoryAdapter::class);
         $this->app->bind(PanelPermissions::class, AzGuardPanelPermissionsAdapter::class);
         $this->app->bind(OrderPlacementPort::class, CommerzOrderRepository::class);
+        $this->app->singleton(QuoteReceiptCodec::class);
+        $this->app->singleton(CheckoutSnapshotCipher::class);
+        $this->app->scoped(CheckoutTenantCartRepository::class);
+        $this->app->scoped(CheckoutOrderWorker::class);
     }
 
     public function boot(TenantSqlGuard $guard): void

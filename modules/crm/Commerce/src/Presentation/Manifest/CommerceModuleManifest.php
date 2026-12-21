@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Presentation\Manifest;
 
 use Closure;
-use FlexCrm\Modules\Commerce\Application\Actions\{AutoIssueOrderOnDealWonAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, ReconcileStockOrderAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
-use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrdersQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
+use FlexCrm\Modules\Commerce\Application\Actions\{AutoIssueOrderOnDealWonAction, CheckoutTenantCartAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, QuoteTenantCartAction, ReconcileStockOrderAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
+use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrdersQuery, ReadPublicOrderReceiptQuery, ReadPublicStoreCatalogQuery, ReadPublicStoreProductQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
@@ -58,6 +58,11 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
             ReconcileStockOrderAction::class,
             GenerateInvoicePdfAction::class,
             UpdateCustomerSubscriptionAction::class,
+            ReadPublicStoreCatalogQuery::class,
+            ReadPublicStoreProductQuery::class,
+            QuoteTenantCartAction::class,
+            CheckoutTenantCartAction::class,
+            ReadPublicOrderReceiptQuery::class,
         ];
     }
 

@@ -12,11 +12,13 @@ const props = withDefaults(defineProps<{
   siteVersion?: number
   activeReleaseId?: string | null
   pages?: ReleasePageEntry[]
+  storeBinding?: Record<string, unknown> | null
 }>(), {
   siteId: '',
   siteVersion: 1,
   activeReleaseId: null,
   pages: () => [],
+  storeBinding: null,
 })
 
 const emit = defineEmits<{
@@ -50,6 +52,7 @@ async function publishRelease() {
       body: JSON.stringify({
         expectedVersion: expectedVersion.value,
         pageRevisions: props.pages,
+        ...(props.storeBinding ? { storeBinding: props.storeBinding } : {}),
         confirmed: true,
       }),
     })

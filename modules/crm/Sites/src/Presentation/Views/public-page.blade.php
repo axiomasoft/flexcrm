@@ -41,6 +41,15 @@
                         <button type="submit">Submit</button>
                     </form>
                 </section>
+            @elseif (($block['type'] ?? '') === 'catalog')
+                <section data-block="catalog" data-block-id="{{ $block['id'] ?? '' }}" data-store-catalog-endpoint="/api/v1/public/store/catalog">
+                    <h2>{{ $block['props']['title'] ?? 'Catalog' }}</h2>
+                    <div data-catalog-category="{{ $block['props']['category'] ?? '' }}"></div>
+                </section>
+            @elseif (($block['type'] ?? '') === 'cart')
+                <section data-block="cart" data-block-id="{{ $block['id'] ?? '' }}" data-quote-endpoint="/api/v1/public/store/cart/quote" data-checkout-endpoint="/api/v1/public/store/checkout">
+                    <h2>{{ $block['props']['title'] ?? 'Cart' }}</h2>
+                </section>
             @else
                 <section data-block="{{ $block['type'] ?? 'section' }}" data-block-id="{{ $block['id'] ?? '' }}">
                     {{ $block['props']['text'] ?? '' }}
