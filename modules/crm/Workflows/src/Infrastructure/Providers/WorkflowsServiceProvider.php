@@ -75,7 +75,7 @@ final class WorkflowsServiceProvider extends ServiceProvider
             $guard->register('tenant', 'tasks', $record->value, 'company_id');
             $guard->register('tenant_queue', 'tasks', $record->value, 'company_id');
         }
-        foreach (['signing_profiles', 'signing_envelopes', 'signing_parties', 'personnel_batches', 'personnel_cases'] as $table) { $guard->register('tenant', 'workflows', $table, 'company_id'); }
+        foreach (['signing_profiles', 'signing_envelopes', 'signing_parties', 'signing_attempts', 'personnel_batches', 'personnel_cases'] as $table) { $guard->register('tenant', 'workflows', $table, 'company_id'); }
         WorkflowEndpointCatalog::register($this->app->make(Router::class), $this->app);
     }
 }

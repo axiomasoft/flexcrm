@@ -22,6 +22,8 @@ use FlexCrm\Modules\Workflows\Application\Actions\SavePersonnelDraftInput;
 use FlexCrm\Modules\Workflows\Application\Actions\SaveSigningProfileAction;
 use FlexCrm\Modules\Workflows\Application\Actions\SaveSigningProfileInput;
 use FlexCrm\Modules\Workflows\Application\Actions\SaveWorkflowDraftAction;
+use FlexCrm\Modules\Workflows\Application\Actions\StartSigningAttemptAction;
+use FlexCrm\Modules\Workflows\Application\Actions\StartSigningAttemptInput;
 use FlexCrm\Modules\Workflows\Application\Actions\StartWorkflowInstanceAction;
 use FlexCrm\Modules\Workflows\Application\Actions\StopPersonnelBatchAction;
 use FlexCrm\Modules\Workflows\Application\Actions\StopPersonnelBatchInput;
@@ -53,6 +55,10 @@ use FlexCrm\Modules\Workflows\Application\Queries\ReadPersonnelBatchInput;
 use FlexCrm\Modules\Workflows\Application\Queries\ReadPersonnelBatchQuery;
 use FlexCrm\Modules\Workflows\Application\Queries\ReadPersonnelCaseInput;
 use FlexCrm\Modules\Workflows\Application\Queries\ReadPersonnelCaseQuery;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningAttemptInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningAttemptQuery;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningEnvelopeInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningEnvelopeQuery;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBoundary;
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
@@ -80,6 +86,9 @@ final class WorkflowEndpointCatalog
         class_exists(ReadPersonnelCaseQuery::class);
         class_exists(ListPersonnelCasesQuery::class);
         class_exists(ReadPersonnelBatchQuery::class);
+        class_exists(ReadSigningEnvelopeQuery::class);
+        class_exists(StartSigningAttemptAction::class);
+        class_exists(ReadSigningAttemptQuery::class);
 
         $readSpecs = [
             ['method' => 'GET', 'path' => 'approvals', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\ListWorkflowApprovalsQuery::class, 'input' => ListWorkflowApprovalsInput::class, 'operation_id' => 'workflows.approval.list', 'envelope_key' => 'data', 'route_name' => 'workflows.approval.list'],
@@ -90,6 +99,8 @@ final class WorkflowEndpointCatalog
         ];
         $signingReadSpecs = [
             ['method' => 'GET', 'path' => 'signing/profiles', 'handler' => ListSigningProfilesQuery::class, 'input' => ListSigningProfilesInput::class, 'operation_id' => 'workflows.signing.profiles.list', 'route_name' => 'workflows.signing.profiles.list'],
+            ['method' => 'GET', 'path' => 'signing/envelopes/{id}', 'handler' => ReadSigningEnvelopeQuery::class, 'input' => ReadSigningEnvelopeInput::class, 'operation_id' => 'workflows.signing.envelopes.read', 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.envelopes.read'],
+            ['method' => 'GET', 'path' => 'signing/attempts/{attempt}', 'handler' => ReadSigningAttemptQuery::class, 'input' => ReadSigningAttemptInput::class, 'operation_id' => 'workflows.signing.attempts.read', 'where_uuid' => ['attempt'], 'route_name' => 'workflows.signing.attempts.read'],
             ['method' => 'GET', 'path' => 'signing/personnel-cases', 'handler' => ListPersonnelCasesQuery::class, 'input' => ListPersonnelCasesInput::class, 'operation_id' => 'workflows.signing.personnel.list', 'route_name' => 'workflows.signing.personnel.list'],
             ['method' => 'GET', 'path' => 'signing/personnel-cases/{id}', 'handler' => ReadPersonnelCaseQuery::class, 'input' => ReadPersonnelCaseInput::class, 'operation_id' => 'workflows.signing.personnel.read', 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.personnel.read'],
             ['method' => 'GET', 'path' => 'signing/personnel-batches/{batch}', 'handler' => ReadPersonnelBatchQuery::class, 'input' => ReadPersonnelBatchInput::class, 'operation_id' => 'workflows.signing.personnel.batch_status', 'where_uuid' => ['batch'], 'route_name' => 'workflows.signing.personnel.batch_status'],
@@ -110,6 +121,7 @@ final class WorkflowEndpointCatalog
             ['method' => 'POST', 'path' => 'approvals/{id}/{decision}', 'handler' => DecideWorkflowApprovalAction::class, 'input' => DecideWorkflowApprovalInput::class, 'operation_id' => 'workflows.approval.decide', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'where' => ['decision' => '(?:approve|reject)'], 'route_name' => 'workflows.approval.decide'],
             ['method' => 'POST', 'path' => 'incidents/{id}/{command}', 'handler' => RecoverWorkflowIncidentAction::class, 'input' => RecoverWorkflowIncidentInput::class, 'operation_id' => 'workflows.incident.recover', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'where' => ['command' => '(?:retry|skip|cancel)'], 'route_name' => 'workflows.incident.recover'],
             ['method' => 'POST', 'path' => 'signing/envelopes', 'handler' => CreateSigningEnvelopeAction::class, 'input' => CreateSigningEnvelopeInput::class, 'operation_id' => 'workflows.signing.envelopes.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'route_name' => 'workflows.signing.envelopes.create'],
+            ['method' => 'POST', 'path' => 'signing/envelopes/{id}/attempts', 'handler' => StartSigningAttemptAction::class, 'input' => StartSigningAttemptInput::class, 'operation_id' => 'workflows.signing.attempts.start', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 202, 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.attempts.start'],
             ['method' => 'POST', 'path' => 'signing/profiles', 'handler' => SaveSigningProfileAction::class, 'input' => SaveSigningProfileInput::class, 'operation_id' => 'workflows.signing.profiles.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'route_name' => 'workflows.signing.profiles.create'],
             ['method' => 'POST', 'path' => 'signing/personnel-cases/preview', 'handler' => PreparePersonnelCaseAction::class, 'handler_method' => 'preview', 'input' => PersonnelCasePreviewInput::class, 'operation_id' => 'workflows.signing.personnel.preview', 'success_status' => 200, 'route_name' => 'workflows.signing.personnel.preview'],
             ['method' => 'POST', 'path' => 'signing/personnel-cases', 'handler' => PreparePersonnelCaseAction::class, 'input' => PreparePersonnelCaseInput::class, 'operation_id' => 'workflows.signing.personnel.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 202, 'route_name' => 'workflows.signing.personnel.create'],

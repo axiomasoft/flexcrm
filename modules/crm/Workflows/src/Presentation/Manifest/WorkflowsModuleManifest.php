@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Presentation\Manifest;
 
-use FlexCrm\Modules\Workflows\Application\Actions\{CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DecidePersonnelDraftAction, DispatchAutomationEventAction, PreparePersonnelCaseAction, SavePersonnelDraftAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartWorkflowAction, StopPersonnelBatchAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
-use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListPersonnelCasesQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery, ReadPersonnelBatchQuery, ReadPersonnelCaseQuery};
+use FlexCrm\Modules\Workflows\Application\Actions\{CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DecidePersonnelDraftAction, DispatchAutomationEventAction, PreparePersonnelCaseAction, SavePersonnelDraftAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartSigningAttemptAction, StartWorkflowAction, StopPersonnelBatchAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
+use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListPersonnelCasesQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery, ReadPersonnelBatchQuery, ReadPersonnelCaseQuery, ReadSigningAttemptQuery, ReadSigningEnvelopeQuery};
 use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
@@ -46,6 +46,9 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
             CreateAutomationRuleAction::class,
             UpdateAutomationRuleAction::class,
             CreateSigningEnvelopeAction::class,
+            ReadSigningEnvelopeQuery::class,
+            StartSigningAttemptAction::class,
+            ReadSigningAttemptQuery::class,
             ListSigningProfilesQuery::class,
             SaveSigningProfileAction::class,
             PreparePersonnelCaseAction::class,
@@ -88,6 +91,9 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
                 ['workflows.automation.view', 'View and dry-run automation rules', false],
                 ['workflows.automation.manage', 'Create and update automation rules', true],
                 ['workflows.signing.envelope.create', 'Create signing envelopes', true],
+                ['workflows.signing.envelope.view', 'View signing envelopes and party queue', false],
+                ['workflows.signing.attempt.start', 'Start signing attempts for envelope parties', true],
+                ['workflows.signing.attempt.view', 'View signing attempt status', false],
                 ['workflows.signing.personnel.preview', 'Preview personnel signing audience', true],
                 ['workflows.signing.personnel.manage', 'Manage personnel signing batches', true],
                 ['workflows.signing.personnel.view', 'View personnel signing cases', true],
