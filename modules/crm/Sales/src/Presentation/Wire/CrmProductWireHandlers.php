@@ -13,6 +13,7 @@ use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\Sales\Application\Actions\RecordCampaignClickReceiptAction;
 use FlexCrm\Modules\Sales\Application\Actions\RecordCampaignDeliveryOutcomeAction;
 use FlexCrm\Modules\Sales\Application\Activity\Services\CreateActivityService;
 use FlexCrm\Modules\Sales\Application\Analytics\Actions\ReadCrmAnalyticsAction;
@@ -111,6 +112,12 @@ final readonly class CrmProductWireHandlers
                 outcome: (string) $input['outcome'],
                 occurredAt: (string) $input['occurred_at'],
                 reason: isset($input['reason']) ? (string) $input['reason'] : null,
+            )),
+            'crm.crm.record_campaign_click_receipt' => $once(fn (): array => $this->services->make(RecordCampaignClickReceiptAction::class)->execute(
+                attemptId: strtolower((string) $input['attempt_id']),
+                eventId: strtolower((string) $input['event_id']),
+                occurredAt: (string) $input['occurred_at'],
+                intakeChannel: isset($input['intake_channel']) ? (string) $input['intake_channel'] : null,
             )),
             default => throw new LogicException('A published CRM Wire operation has no handler.'),
         };

@@ -19,6 +19,7 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
+use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgCampaignAttributionRepository;
 
 final readonly class CreateSalesRecordAction
 {
@@ -32,6 +33,7 @@ final readonly class CreateSalesRecordAction
         private StageTransitioner $stages,
         private ScopedDatabasePort $database,
         private SalesRecordRepository $records,
+        private ?PgCampaignAttributionRepository $campaignAttribution = null,
     ) {}
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -39,6 +41,17 @@ final readonly class CreateSalesRecordAction
     {
         $sourceRef = null;
         $sourceFacts = null;
+        $campaignProof = null;
+        if ($entity === SalesEntity::Request && array_key_exists('campaignProof', $input)) {
+            $rawProof = $input['campaignProof'];
+            unset($input['campaignProof']);
+            if ($rawProof !== null) {
+                if (!is_string($rawProof) || trim($rawProof) === '') {
+                    throw SalesProblems::invalidInput('Invalid campaignProof payload.');
+                }
+                $campaignProof = $rawProof;
+            }
+        }
         if ($entity === SalesEntity::Request && array_key_exists('sourceRef', $input)) {
             $rawRef = $input['sourceRef'];
             unset($input['sourceRef']);
@@ -83,7 +96,7 @@ final readonly class CreateSalesRecordAction
         $auth = $this->access->prepare($command, SalesRecordFields::readable($entity), input: $input, resource: $facts);
         $cap = $entity === SalesEntity::Deal ? $this->quotas->prepare($auth->accountId, $command, 'crm.deals.max', $auth->policyEpoch) : null;
 
-        $result = $this->access->execute($auth, function () use ($auth, $entity, $input, $cap, $key, $hash, $command, $stage, $pipeline, $beforeCreate, $sourceRef, $sourceFacts): array {
+        $result = $this->access->execute($auth, function () use ($auth, $entity, $input, $cap, $key, $hash, $command, $stage, $pipeline, $beforeCreate, $sourceRef, $sourceFacts, $campaignProof): array {
             $this->locks->acquireLock('crm_idempotency', $auth->companyId.':'.$command.':'.$key);
             $replay = $this->idempotency->begin($auth->companyId, $command, $key, $hash);
             if ($replay !== null) {
@@ -118,6 +131,16 @@ final readonly class CreateSalesRecordAction
                 $input += $beforeCreate();
             }
             $initialized = $this->stages->initialize($entity, $pipeline, $input, $stage);
+            if ($entity === SalesEntity::Request && $campaignProof !== null && $this->campaignAttribution !== null && isset($initialized['id'])) {
+                $intakeChannel = isset($input['intake_channel']) && is_string($input['intake_channel'])
+                    ? $input['intake_channel']
+                    : 'web';
+                $this->campaignAttribution->attachAttributionToRequest(
+                    requestId: (string) $initialized['id'],
+                    campaignProof: $campaignProof,
+                    intakeChannel: $intakeChannel,
+                );
+            }
             $record = SalesRecordFields::project($entity, $initialized);
             $resolvedConversationId = isset($initialized['conversation_id']) && is_string($initialized['conversation_id'])
                 ? $initialized['conversation_id']

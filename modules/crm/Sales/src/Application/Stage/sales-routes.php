@@ -85,6 +85,7 @@ Route::prefix('api/v1/crm')->middleware(['api', CrmHttpBoundary::class])->group(
                     'sourceRef' => ['sometimes', 'nullable', 'array:type,id'],
                     'sourceRef.type' => ['required_with:sourceRef', 'in:conversation'],
                     'sourceRef.id' => ['required_with:sourceRef', 'uuid'],
+                    'campaignProof' => ['sometimes', 'nullable', 'string', 'max:2048'],
                 ],
                 SalesEntity::Lead => ['title' => ['required', 'string', 'max:255'], 'estimated_amount_minor' => ['sometimes', 'regex:/\A[0-9]+\z/']],
                 SalesEntity::Deal => ['title' => ['required', 'string', 'max:255'], 'amount_minor' => ['sometimes', 'regex:/\A[0-9]+\z/']],

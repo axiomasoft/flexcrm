@@ -2671,6 +2671,63 @@
         "crm:2026_12_18_001074_expand_segments",
         "crm:2026_04_09_000001_create_crm_marketing_consent"
       ]
+    },
+    {
+      "seq": 134,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001077_expand_campaign_attribution",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001077_expand_campaign_attribution.php",
+      "checksum_sha256": "00d46ddfb23e25a0b5f18da7df18dbc1867bb0af653add6b4b327e1cd7378b96",
+      "target_schemas": [
+        "sales"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001075_expand_campaigns"
+      ]
+    },
+    {
+      "seq": 135,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001078_index_campaign_attribution",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001078_index_campaign_attribution.php",
+      "checksum_sha256": "266ac71eed1d7a225a186745ca19602bd3c6d7beacaa8cf29df785eec3aa1d90",
+      "target_schemas": [
+        "sales"
+      ],
+      "ddl_phase": "expand",
+      "transactional": false,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001077_expand_campaign_attribution"
+      ]
+    },
+    {
+      "seq": 136,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001079_validate_campaign_attribution",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001079_validate_campaign_attribution.php",
+      "checksum_sha256": "2b12ecf3ec7a5e06d6b2d0a625049955f0c5637bd09950938226862bafc4e912",
+      "target_schemas": [
+        "sales"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001078_index_campaign_attribution"
+      ]
     }
   ]
 }
