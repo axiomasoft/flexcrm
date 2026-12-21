@@ -107,7 +107,7 @@ final readonly class ReadSalesRecordAction
             }
         }
 
-        [$record, $sourceRef] = $this->access->execute($auth, function () use ($auth, $entity, $id, $facts, $sourceFacts, $sourceAdmission): array {
+        [$record, $sourceRef, $stageHistory] = $this->access->execute($auth, function () use ($auth, $entity, $id, $facts, $sourceFacts, $sourceAdmission): array {
             $record = $this->records->findVisible($entity, $id);
             if (StageTransitioner::facts($record) !== $facts) {
                 throw SalesProblems::fromCode('authorization_changed', 409, 'The CRM record changed. Refresh and retry.');
@@ -126,13 +126,37 @@ final readonly class ReadSalesRecordAction
                     $sourceRef = ['type' => 'conversation', 'id' => $record['conversation_id']];
                 }
             }
+            $stageHistory = null;
+            if ($entity === SalesEntity::Deal) {
+                $historyTable = $this->stageHistoryTable();
+                $stageHistory = $this->database->connection()->table($historyTable)->useWritePdo()
+                    ->where('company_id', $auth->companyId)
+                    ->where('entity_type', 'deal')
+                    ->where('entity_id', $id)
+                    ->orderBy('visit_seq', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->limit(50)
+                    ->get(['id', 'from_stage_id', 'to_stage_id', 'transition_kind', 'visit_seq', 'entered_at', 'exited_at'])
+                    ->map(static fn (object $row): array => [
+                        'id' => (string) $row->id,
+                        'from_stage_id' => $row->from_stage_id !== null ? (string) $row->from_stage_id : null,
+                        'to_stage_id' => (string) $row->to_stage_id,
+                        'transition_kind' => (string) $row->transition_kind,
+                        'visit_seq' => (int) $row->visit_seq,
+                        'entered_at' => (string) $row->entered_at,
+                        'exited_at' => $row->exited_at !== null ? (string) $row->exited_at : null,
+                    ])
+                    ->all();
+            }
 
-            return [$record, $sourceRef];
+            return [$record, $sourceRef, $stageHistory];
         });
 
         $projected = $this->fields->projectRead($auth->fields, SalesRecordFields::project($entity, $record));
         if ($entity === SalesEntity::Request) {
             $projected['sourceRef'] = $sourceRef;
+        } elseif ($entity === SalesEntity::Deal) {
+            $projected['stage_history'] = $stageHistory ?? [];
         }
 
         return $projected;
@@ -150,5 +174,12 @@ final readonly class ReadSalesRecordAction
         $hasV2 = (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
 
         return $hasV2 ? 'sales.conversations' : 'crm.crm_conversations';
+    }
+
+    private function stageHistoryTable(): string
+    {
+        $hasV2 = (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
+
+        return $hasV2 ? 'sales.stage_history' : 'crm.crm_stage_history';
     }
 }

@@ -73,7 +73,13 @@ final readonly class PgCrmRecordRepository implements CrmRecordRepository
 
     public function page(RecordType $type, ?string $after, ?string $parent = null): array
     {
-        $query = $this->query($type)->whereNull('archived_at')->useWritePdo()->orderBy('id')->limit(50);
+        $query = $this->query($type)->whereNull('archived_at')->useWritePdo();
+        if (in_array($type, [RecordType::Pipeline, RecordType::Stage, RecordType::LostReason], true)) {
+            $query->orderBy('sort_order')->orderBy('id');
+        } else {
+            $query->orderBy('id');
+        }
+        $query->limit(50);
         if ($after !== null) {
             $query->where('id', '>', $after);
         }
