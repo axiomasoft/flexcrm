@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flexcrm.internal/contracts/files/canvas-v1.schema.json",
+  "title": "FlexCRM Canvas Scene v1",
+  "description": "Canonical schema for flexcrm/canvas v1 shared between PHP CanvasDocumentCodec and Vaulter Collaboration Hub projection.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "objects"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "objects": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/CanvasObject"
+      }
+    }
+  },
+  "$defs": {
+    "Uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "Color": {
+      "type": "string",
+      "pattern": "^(#[0-9a-fA-F]{3,8}|transparent)$"
+    },
+    "Coord": {
+      "type": "number",
+      "minimum": -100000,
+      "maximum": 100000
+    },
+    "Dimension": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "CanvasObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "x", "y"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Uuid" },
+        "kind": {
+          "type": "string",
+          "enum": ["frame", "sticky", "rect", "ellipse", "text", "line", "connector"]
+        },
+        "x": { "$ref": "#/$defs/Coord" },
+        "y": { "$ref": "#/$defs/Coord" },
+        "width": { "type": ["number", "null"], "minimum": 0, "maximum": 100000 },
+        "height": { "type": ["number", "null"], "minimum": 0, "maximum": 100000 },
+        "text": { "type": ["string", "null"], "maxLength": 4000 },
+        "fill": { "anyOf": [{ "$ref": "#/$defs/Color" }, { "type": "null" }] },
+        "stroke": { "anyOf": [{ "$ref": "#/$defs/Color" }, { "type": "null" }] },
+        "points": {
+          "type": ["array", "null"],
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/Coord" }
+        },
+        "fromId": { "anyOf": [{ "$ref": "#/$defs/Uuid" }, { "type": "null" }] },
+        "toId": { "anyOf": [{ "$ref": "#/$defs/Uuid" }, { "type": "null" }] },
+        "frameId": { "anyOf": [{ "$ref": "#/$defs/Uuid" }, { "type": "null" }] },
+        "zIndex": { "type": ["integer", "null"] },
+        "locked": { "type": ["boolean", "null"] }
+      }
+    }
+  }
+}

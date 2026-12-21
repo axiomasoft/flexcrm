@@ -49,6 +49,7 @@ final class FilesHttpTenantResolver
         '/internal/v1/collab/documents/search-content' => false,
         '/internal/v1/collab/proposals/commit' => true,
         '/internal/v1/collab/proposals/get-status' => false,
+        '/internal/v1/collab/scenes/read-source' => false,
         '/internal/v1/files/acl/bump-permission-version' => true,
         '/internal/v1/files/acl/evaluate-batch' => false,
         '/internal/v1/files/blobs/bind-pointer' => true,

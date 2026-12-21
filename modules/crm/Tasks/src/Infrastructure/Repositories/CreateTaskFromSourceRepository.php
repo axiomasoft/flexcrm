@@ -17,6 +17,7 @@ use FlexChassis\Wire\{WireError, WireOperation, WireOutcome, WireProtocol};
 use FlexCrm\Modules\Access\Contracts\{AccessPipeline, PreparedAuthorization};
 use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskFromSourceInput;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
+use FlexCrm\Modules\Tasks\Infrastructure\Wire\ReadSceneSourceClient;
 use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Database\Connection;
 use Ramsey\Uuid\Uuid;
@@ -74,10 +75,16 @@ final readonly class CreateTaskFromSourceRepository
 
     public function store(Connection $db, PreparedAuthorization $grant, OperationContext $ctx, string $digest, array $source, array $body): void
     {
+        $isCanvas = ($source['kind'] ?? null) === 'canvas';
         $db->table('tasks.task_origins')->insert([
-            'company_id' => $grant->companyId, 'task_id' => $body['id'], 'creator_id' => $grant->actorId,
-            'operation_id' => $ctx->operationId->value, 'kind' => 'message', 'source_space' => $source['space'],
-            'container_id' => $source['channelId'], 'item_id' => $source['messageId'],
+            'company_id' => $grant->companyId,
+            'task_id' => $body['id'],
+            'creator_id' => $grant->actorId,
+            'operation_id' => $ctx->operationId->value,
+            'kind' => $isCanvas ? 'canvas' : 'message',
+            'source_space' => $isCanvas ? 'canvas' : $source['space'],
+            'container_id' => $isCanvas ? $source['nodeId'] : $source['channelId'],
+            'item_id' => $isCanvas ? $source['objectId'] : $source['messageId'],
         ]);
         $this->receipts->store($db, self::CREATE, $ctx->idempotencyKey, $digest, $grant->principalId, new OperationResultEnvelope(201, $body));
     }
@@ -85,10 +92,18 @@ final readonly class CreateTaskFromSourceRepository
     public function source(string $company, string $task): ?array
     {
         $row = $this->db->connection()->table('tasks.task_origins')
-            ->where(['company_id' => $company, 'task_id' => $task, 'kind' => 'message'])
-            ->first(['source_space', 'container_id', 'item_id']);
+            ->where(['company_id' => $company, 'task_id' => $task])
+            ->whereIn('kind', ['message', 'canvas'])
+            ->first(['kind', 'source_space', 'container_id', 'item_id']);
 
-        return $row ? ['kind' => 'message', 'space' => $row->source_space, 'channelId' => $row->container_id, 'messageId' => $row->item_id] : null;
+        if (!$row) {
+            return null;
+        }
+        if ($row->kind === 'canvas') {
+            return ['kind' => 'canvas', 'nodeId' => $row->container_id, 'objectId' => $row->item_id];
+        }
+
+        return ['kind' => 'message', 'space' => $row->source_space, 'channelId' => $row->container_id, 'messageId' => $row->item_id];
     }
 
     /** @return list<object> */
@@ -104,6 +119,17 @@ final readonly class CreateTaskFromSourceRepository
     /** The caller revalidates the same grant in TX1, while this short monotonic budget still has time. */
     public function confirm(PreparedAuthorization $grant, OperationContext $ctx, array $source, WireDeadlineBudget $budget): array
     {
+        if (($source['kind'] ?? null) === 'canvas') {
+            $scope = $this->access->execute($grant, function () use ($grant, $ctx) {
+                $this->assertScope($grant, $ctx);
+
+                return $this->db->scope();
+            });
+            $sceneClient = new ReadSceneSourceClient($this->client, $this->wire);
+
+            return $sceneClient->confirm($scope, $grant, $ctx, $source, $budget);
+        }
+
         $read = $this->access->prepare('messenger.channel.read', [], feature: 'comms.messenger.enabled',
             resource: ['company_id' => $grant->companyId]);
         $scope = $this->access->execute($read, function () use ($read, $grant, $ctx) {

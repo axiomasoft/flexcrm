@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flexcrm.internal/contracts/files/wire-schemas/read-scene-source.json",
+  "title": "files.scenes.read_source Wire Contract",
+  "type": "object",
+  "properties": {
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "nodeId", "objectId"],
+      "properties": {
+        "kind": { "const": "canvas" },
+        "nodeId": { "type": "string", "format": "uuid" },
+        "objectId": { "type": "string", "format": "uuid" },
+        "revisionId": { "type": "string", "format": "uuid" }
+      }
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "revisionId", "accessEpoch", "principalAccessEpoch", "roleRevision", "projectId"],
+      "properties": {
+        "source": { "$ref": "#/properties/request" },
+        "revisionId": { "type": "string", "format": "uuid" },
+        "accessEpoch": { "type": "integer", "minimum": 1 },
+        "principalAccessEpoch": { "type": "integer", "minimum": 1 },
+        "roleRevision": { "type": "integer", "minimum": 1 },
+        "projectId": { "type": ["string", "null"], "format": "uuid" }
+      }
+    }
+  }
+}

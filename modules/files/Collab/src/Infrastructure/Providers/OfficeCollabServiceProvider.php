@@ -33,6 +33,7 @@ use FlexCrm\Modules\Collab\Infrastructure\Vaulter\OfficeCollabBindings;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\ReconcileCollaborationControlCommand;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\VaulterCollaborationTokenIssuer;
 use FlexCrm\Modules\Collab\Presentation\Wire\BumpPermissionVersionWireHandler;
+use FlexCrm\Modules\Collab\Presentation\Wire\ReadSceneSourceWireHandler;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Broadcasting\BroadcastManager;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -261,6 +262,8 @@ final class OfficeCollabServiceProvider extends ServiceProvider
         EditorProEndpointCatalog::registerCollabTokenRoute($routes, $this->app);
         $routes->post(BumpPermissionVersionWireHandler::PATH, BumpPermissionVersionWireHandler::class)
             ->middleware(['api'])->name(BumpPermissionVersionWireHandler::OPERATION);
+        $routes->post(ReadSceneSourceWireHandler::PATH, ReadSceneSourceWireHandler::class)
+            ->middleware(['api'])->name(ReadSceneSourceWireHandler::OPERATION);
     }
 
     private function bindWireKernel(): void

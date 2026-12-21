@@ -55,7 +55,7 @@ final readonly class CanvasDocumentType implements DocumentType, SupportsCollabo
             editable: true,
             previewable: true,
             thumbnailable: false,
-            downloadable: false,
+            downloadable: true,
         );
     }
 
@@ -71,6 +71,14 @@ final readonly class CanvasDocumentType implements DocumentType, SupportsCollabo
 
     public function projectFromState(string $state): ?DocumentContent
     {
-        return null;
+        if ($state === '') {
+            return null;
+        }
+        $decoded = json_decode($state, true);
+        if (!is_array($decoded)) {
+            return null;
+        }
+
+        return $this->codec()->decode($decoded, self::schemaVersion());
     }
 }

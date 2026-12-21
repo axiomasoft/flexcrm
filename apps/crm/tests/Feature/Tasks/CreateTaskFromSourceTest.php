@@ -11,6 +11,7 @@ use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireR
 use FlexCrm\Modules\Tasks\Presentation\Wire\MessageTaskLinksWireController;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\CreateTaskFromSourceRepository;
+use FlexCrm\Modules\Tasks\Infrastructure\Wire\ReadSceneSourceClient;
 use FlexCrm\Tests\CrmCore\Feature\Projects\ProjectHttpTestCase;
 use Illuminate\Database\Events\QueryExecuted;
 use PHPUnit\Framework\Attributes\Group;
@@ -67,6 +68,25 @@ final class CreateTaskFromSourceTest extends ProjectHttpTestCase
         foreach ($this->app['db']->getConnections() as $connection) {
             self::assertSame(0, $connection->transactionLevel());
         }
+        if ($cell === 'files') {
+            $peer = $this->protocol($cell);
+            $call = $peer->verifyRequest($request, new WireOperation(ReadSceneSourceClient::OPERATION,
+                'POST', ReadSceneSourceClient::PATH, mutation: false));
+            self::assertSame(self::ACTOR, $call->context->actorId);
+            self::assertSame($this->activeCompany, $call->context->scopeId);
+            $result = $this->revoked ? $peer->failure(new WireError('scene_source_unavailable', 404, 'Unavailable.'), $call->traceparent)
+                : WireResult::applied((object) [
+                    'source' => $call->payload(),
+                    'revisionId' => UuidV7::generate(),
+                    'accessEpoch' => 1,
+                    'principalAccessEpoch' => $call->context->accessEpoch + (int) $this->stale,
+                    'roleRevision' => $call->context->roleRevision,
+                    'projectId' => null,
+                ]);
+
+            return $peer->response($call, $result);
+        }
+
         self::assertSame('messenger', $cell);
         $peer = $this->protocol($cell);
         $call = $peer->verifyRequest($request, new WireOperation(CreateTaskFromSourceRepository::REFERENCE,
@@ -187,6 +207,25 @@ final class CreateTaskFromSourceTest extends ProjectHttpTestCase
         $renewed = $this->links($body);
         self::assertSame(200, $renewed->status);
         self::assertSame(array_slice($expected, 0, 10), array_column($renewed->data->data, 'taskId'));
+    }
+
+    public function test_canvas_sticky_creates_idempotent_task_and_rejects_missing_shape(): void
+    {
+        $source = ['kind' => 'canvas', 'nodeId' => UuidV7::generate(), 'objectId' => UuidV7::generate()];
+        $input = ['source' => $source, 'title' => 'Task from sticky', 'assigneeId' => self::ACTOR, 'requiresAcceptance' => false];
+        $headers = ['Idempotency-Key' => UuidV7::generate()];
+
+        $first = self::json($this->accessRequest('POST', self::CREATE, $input, $headers), 201);
+        self::assertSame(['kind' => 'canvas', 'nodeId' => $source['nodeId'], 'objectId' => $source['objectId']], $first['origin']);
+
+        // Replay returns the exact same task without contacting Files again
+        $this->revoked = true;
+        $replayed = self::json($this->accessRequest('POST', self::CREATE, $input, $headers), 201);
+        self::assertSame($first['id'], $replayed['id']);
+        self::assertSame(1, $this->calls);
+
+        // Missing shape rejected before Tasks commit
+        self::json($this->accessRequest('POST', self::CREATE, $input), 404);
     }
 
     private function links(array $body): WireResult

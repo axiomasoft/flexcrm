@@ -11,6 +11,12 @@ import {
   type CanvasScene,
   type CanvasViewport,
 } from './scene'
+import {
+  applyLocalGesture,
+  createCanvasSession,
+  exportSessionScene,
+  undoLocalUncommitted,
+} from './sceneSession'
 
 const props = withDefaults(defineProps<{
   nodeId: string
@@ -29,8 +35,11 @@ const emit = defineEmits<{
   close: []
   saved: [etag: string]
   reloadBase: []
+  createTaskFromObject: [objectId: string]
+  exportSvg: []
 }>()
 
+const session = ref(createCanvasSession(props.initialScene, props.initialEtag || 'head'))
 const scene = ref<CanvasScene>(structuredClone(props.initialScene))
 const etag = ref(props.initialEtag)
 const selectedId = ref<string | null>(null)
@@ -38,6 +47,7 @@ const viewport = ref<CanvasViewport>({ x: 0, y: 0, scale: 1 })
 const saving = ref(false)
 const saveError = ref('')
 const conflict = ref<CanvasConflictState | null>(null)
+const pendingCount = computed(() => session.value.pendingQueue.length)
 
 const selectedObject = computed<CanvasObject | null>(
   () => scene.value.objects.find((item) => item.id === selectedId.value) ?? null,
@@ -77,12 +87,39 @@ function addObject(kind: CanvasObjectKind) {
 
 function updateSelected(patch: Partial<CanvasObject>) {
   if (props.readOnly || !selectedId.value) return
-  scene.value = {
-    schemaVersion: 1,
-    objects: scene.value.objects.map((item) =>
-      item.id === selectedId.value ? { ...item, ...patch } : item,
-    ),
+  if (applyLocalGesture(session.value, selectedId.value, patch)) {
+    scene.value = exportSessionScene(session.value)
   }
+}
+
+function undoLocal() {
+  if (props.readOnly) return
+  if (undoLocalUncommitted(session.value)) {
+    scene.value = exportSessionScene(session.value)
+  }
+}
+
+function deleteSelected() {
+  if (props.readOnly || !selectedId.value) return
+  if (applyLocalGesture(session.value, selectedId.value, null)) {
+    scene.value = exportSessionScene(session.value)
+    selectedId.value = null
+  }
+}
+
+function duplicateSelected() {
+  if (props.readOnly || !selectedObject.value) return
+  const copyId = crypto.randomUUID()
+  const src = selectedObject.value
+  applyLocalGesture(session.value, copyId, {
+    ...src,
+    id: copyId,
+    x: src.x + 24,
+    y: src.y + 24,
+    locked: false,
+  })
+  scene.value = exportSessionScene(session.value)
+  selectedId.value = copyId
 }
 
 function pan(dx: number, dy: number) {
