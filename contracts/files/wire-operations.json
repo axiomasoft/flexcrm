@@ -2635,6 +2635,14 @@
           "$ref": "wire-schemas/read-scene-source.json#/properties/response"
         }
       }
+    },
+    "files.sites.release_media.grant": {
+      "method": "POST",
+      "path": "/internal/v1/files/sites/release-media/grant",
+      "callers": [
+        "crm"
+      ],
+      "mutation": true
     }
   }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import BlockEditor, { type SiteBlock } from './BlockEditor.vue'
+import ReleasePanel from './ReleasePanel.vue'
 
 const props = withDefaults(defineProps<{ siteId?: string; pageId?: string }>(), { siteId: '', pageId: '' })
 const activeSiteId = ref(props.siteId)
@@ -69,5 +70,10 @@ async function save() {
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="saved" role="status">Ревизия сохранена</p>
     <BlockEditor v-model="blocks" :readonly="saving" />
+    <ReleasePanel
+      :site-id="activeSiteId"
+      :site-version="expectedVersion"
+      :pages="hasTarget ? [{ path: '/', pageId: activePageId, revisionNo: expectedVersion }] : []"
+    />
   </section>
 </template>

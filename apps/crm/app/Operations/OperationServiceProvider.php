@@ -26,6 +26,7 @@ use FlexCrm\Modules\Commerce\Application\Services\OrderReturnCoordinator;
 use FlexCrm\Modules\Commerce\Infrastructure\Providers\StockOperationServiceProvider;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\ReconcileStockOrderRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Marketing\CampaignDeliveryWorker;
+use FlexCrm\Modules\Sites\Infrastructure\Queue\SiteReleaseWorker;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\TransitionTaskStatusAction;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStatusEvents;
@@ -72,6 +73,7 @@ final class OperationServiceProvider extends ServiceProvider
         $this->app->scoped(ReconcileStockOrderRepository::class);
         $this->app->scoped(ReconcileStockOrderAction::class);
         $this->app->scoped(OrderReturnCoordinator::class);
+        $this->app->scoped(SiteReleaseWorker::class);
         $this->app->tag([RemoveCompanyMemberWorker::class, ReconcileStockOrderAction::class, CampaignDeliveryWorker::class], CrmOperationIntentHandler::class);
         $this->app->scoped(CrmOperationIntentDispatcher::class);
         $this->app->when(CrmOperationIntentDispatcher::class)->needs('$handlers')->giveTagged(CrmOperationIntentHandler::class);

@@ -2747,6 +2747,25 @@
       "depends_on": [
         "crm:2026_12_18_001042_expand_personal_reminders"
       ]
+    },
+    {
+      "seq": 138,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001082_expand_releases",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001082_expand_releases.php",
+      "checksum_sha256": "7b28465a0dd5c3ec90e5a25f0a48b9688dbb70e5b31f1b8f01f3692bb9052c60",
+      "target_schemas": [
+        "sites"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001081_expand_sites"
+      ]
     }
   ]
 }
