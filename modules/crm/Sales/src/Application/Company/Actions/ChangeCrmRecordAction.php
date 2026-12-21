@@ -29,7 +29,7 @@ final readonly class ChangeCrmRecordAction
      * @param array{key: string, hash: string}|null $idempotency
      * @return array{record: array<string, mixed>, policy: \FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy}
      */
-    public function execute(RecordType $type, string $id, array $schema, array $input, bool $archive = false, ?string $parentId = null, ?array $idempotency = null): array
+    public function execute(RecordType $type, string $id, array $schema, array $input, bool $archive = false, ?string $parentId = null, ?array $idempotency = null, ?string $expectedEtag = null): array
     {
         $canReplayArchive = $archive && $idempotency !== null && $this->idempotency !== null;
         $current = $this->recordAccess->snapshot($type, $id, includeArchived: $canReplayArchive);
@@ -47,7 +47,7 @@ final readonly class ChangeCrmRecordAction
         }
         $metric = $activeArchive ? $type->quota() : null;
         $cap = $metric === null ? null : $this->quotas->prepare($auth->accountId, 'crm.'.$type->value.'.archive', $metric, $auth->policyEpoch);
-        $record = $this->access->execute($auth, function () use ($type, $current, $facts, $input, $archive, $auth, $cap, $metric, $companyArchive, $archiveWithDeals, $idempotency): array {
+        $record = $this->access->execute($auth, function () use ($type, $current, $facts, $input, $archive, $auth, $cap, $metric, $companyArchive, $archiveWithDeals, $idempotency, $expectedEtag): array {
             $scope = 'crm.'.$type->value.'.'.($archive ? 'archive' : 'update');
             if ($idempotency !== null && $this->idempotency !== null) {
                 $replay = $this->idempotency->begin($auth->companyId, $scope, $idempotency['key'], $idempotency['hash']);
@@ -55,7 +55,13 @@ final readonly class ChangeCrmRecordAction
                     return $replay['payload']['record'];
                 }
             }
-            $this->recordAccess->check($type, $current, $facts, lock: true);
+            $locked = $this->recordAccess->check($type, $current, $facts, lock: true);
+            if ($expectedEtag !== null && $type === RecordType::Stage && !$archive) {
+                $actualEtag = self::stageEtag($locked);
+                if ($expectedEtag !== $actualEtag) {
+                    throw SalesProblems::fromCode('precondition_failed', 412, 'The stage changed. Refresh and retry.');
+                }
+            }
             if ($companyArchive && $this->records->hasOpenDeals($auth->companyId, $current['id'])) {
                 if ($archiveWithDeals === null) {
                     throw SalesProblems::fromCode('authorization_changed', 409, 'Open deals were added during authorization.', true);
@@ -80,5 +86,23 @@ final readonly class ChangeCrmRecordAction
         });
 
         return ['record' => $record, 'policy' => $auth->fields];
+    }
+
+    /** @param array<string, mixed> $stage */
+    public static function stageEtag(array $stage): string
+    {
+        $fingerprint = json_encode([
+            'id' => (string) ($stage['id'] ?? ''),
+            'name' => (string) ($stage['name'] ?? ''),
+            'code' => (string) ($stage['code'] ?? ''),
+            'semantics' => (string) ($stage['semantics'] ?? ''),
+            'sort_order' => (int) ($stage['sort_order'] ?? 0),
+            'win_probability' => (int) ($stage['win_probability'] ?? 0),
+            'default_forecast_category' => (string) ($stage['default_forecast_category'] ?? ''),
+            'color_hex' => $stage['color_hex'] ?? null,
+            'updated_at' => (string) ($stage['updated_at'] ?? ''),
+        ], JSON_THROW_ON_ERROR);
+
+        return '"'.substr(hash('sha256', $fingerprint), 0, 24).'"';
     }
 }

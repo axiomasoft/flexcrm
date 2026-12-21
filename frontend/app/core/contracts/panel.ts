@@ -2,7 +2,7 @@ import type { InjectionKey } from 'vue'
 import type { LocationQuery } from 'vue-router'
 
 export interface PanelDescriptor {
-  kind: 'task' | 'project' | 'document'
+  kind: 'task' | 'project' | 'document' | 'deal'
   id: string
 }
 
@@ -54,7 +54,7 @@ export function readPanels({ path, query }: Location): PanelDescriptor[] {
   for (const token of query.panels.split(',', panelLimit)) {
     const [kind, id, extra] = token.split(':')
     if (
-      (kind !== 'task' && kind !== 'project' && kind !== 'document') ||
+      (kind !== 'task' && kind !== 'project' && kind !== 'document' && kind !== 'deal') ||
       !id ||
       extra !== undefined ||
       !canAppendPanel(stack, { kind, id })

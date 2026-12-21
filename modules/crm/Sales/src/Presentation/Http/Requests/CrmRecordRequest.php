@@ -72,7 +72,17 @@ final readonly class CrmRecordRequest
         $idempotency = CrmRecordInput::idempotency($request, [
             'action' => 'update', 'type' => $type->value, 'id' => $id, 'parent' => $parent, 'input' => $input,
         ]);
-        $result = $this->change->execute($type, $id, CrmRecordInput::fields($type), $input, parentId: $parent, idempotency: $idempotency);
+        $ifMatch = $request->header('If-Match');
+        $expectedEtag = is_string($ifMatch) && trim($ifMatch) !== '' ? trim($ifMatch) : null;
+        $result = $this->change->execute(
+            $type,
+            $id,
+            CrmRecordInput::fields($type),
+            $input,
+            parentId: $parent,
+            idempotency: $idempotency,
+            expectedEtag: $expectedEtag,
+        );
 
         return $this->json($type, $result, $request);
     }
@@ -145,7 +155,12 @@ final readonly class CrmRecordRequest
     /** @param array{record: array<string, mixed>, policy: \FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy} $result */
     private function json(RecordType $type, array $result, Request $request, int $status = 200): JsonResponse
     {
-        return new JsonResponse(['data' => $this->resource($type, $result)->resolve($request)], $status, ['Cache-Control' => 'no-store']);
+        $headers = ['Cache-Control' => 'no-store'];
+        if ($type === RecordType::Stage) {
+            $headers['ETag'] = ChangeCrmRecordAction::stageEtag($result['record']);
+        }
+
+        return new JsonResponse(['data' => $this->resource($type, $result)->resolve($request)], $status, $headers);
     }
 
     /** @param array{record: array<string, mixed>, policy: \FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy} $result */

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\Sales\Application\Actions\ReadPipelineViewAction;
 use FlexCrm\Modules\Sales\Application\Actions\ReadQualificationAction;
 use FlexCrm\Modules\Sales\Application\Deal\Actions\ReplaceDealItemsAction;
+use FlexCrm\Modules\Sales\Application\Dtos\ReadPipelineViewInput;
 use FlexCrm\Modules\Sales\Application\Dtos\ReadQualificationInput;
 use FlexCrm\Modules\Sales\Application\Lead\Actions\ConvertLeadAction;
 use FlexCrm\Modules\Sales\Application\Lead\Actions\SetLeadModeAction;
@@ -95,6 +97,14 @@ Route::prefix('api/v1/crm')->middleware(['api', CrmHttpBoundary::class])->group(
             Route::get($path, static function (Request $request, ReadQualificationAction $read): JsonResponse {
                 return new JsonResponse(
                     $read->execute(ReadQualificationInput::fromQuery($request->query())),
+                    200,
+                    ['Cache-Control' => 'no-store'],
+                );
+            })->middleware('throttle:api-read');
+        } elseif ($entity === SalesEntity::Deal) {
+            Route::get($path, static function (Request $request, ReadPipelineViewAction $read): JsonResponse {
+                return new JsonResponse(
+                    $read->execute(ReadPipelineViewInput::fromQuery($request->query())),
                     200,
                     ['Cache-Control' => 'no-store'],
                 );
