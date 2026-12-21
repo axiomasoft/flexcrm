@@ -109,6 +109,7 @@ async function activatePreviousRelease() {
     <h2>Выпуски сайта</h2>
     <p v-if="activeReleaseId">Активный выпуск: <code>{{ activeReleaseId }}</code></p>
     <p v-else>Сайт ещё не опубликован.</p>
+    <p class="release-forms-note">В выпуск включаются только формы, закреплённые за выбранными ревизиями страниц.</p>
 
     <div class="release-actions">
       <button type="button" :disabled="!canPublish" @click="publishRelease">

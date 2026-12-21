@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import BlockEditor, { type SiteBlock } from './BlockEditor.vue'
+import FormMapping from './FormMapping.vue'
 import ReleasePanel from './ReleasePanel.vue'
 
 const props = withDefaults(defineProps<{ siteId?: string; pageId?: string }>(), { siteId: '', pageId: '' })
@@ -70,6 +71,12 @@ async function save() {
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="saved" role="status">Ревизия сохранена</p>
     <BlockEditor v-model="blocks" :readonly="saving" />
+    <FormMapping
+      :site-id="activeSiteId"
+      :page-id="activePageId"
+      :expected-version="expectedVersion"
+      @saved="(payload) => { expectedVersion = payload.version }"
+    />
     <ReleasePanel
       :site-id="activeSiteId"
       :site-version="expectedVersion"

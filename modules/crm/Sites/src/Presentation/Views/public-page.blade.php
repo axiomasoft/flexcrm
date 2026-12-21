@@ -29,6 +29,18 @@
                 <section data-block="cta" data-block-id="{{ $block['id'] ?? '' }}">
                     <a href="{{ $block['props']['href'] ?? $block['props']['url'] ?? '/' }}">{{ $block['props']['label'] ?? $block['props']['text'] ?? 'Continue' }}</a>
                 </section>
+            @elseif (($block['type'] ?? '') === 'form')
+                <section data-block="form" data-block-id="{{ $block['id'] ?? '' }}" data-form-key="{{ $block['props']['blockKey'] ?? $block['id'] ?? '' }}">
+                    <form method="post" action="/api/v1/public/forms/{{ urlencode($block['props']['blockKey'] ?? $block['id'] ?? 'form') }}/submissions">
+                        @foreach (($block['props']['fields'] ?? []) as $field)
+                            <div>
+                                <label>{{ $field['label'] ?? $field['key'] ?? '' }}</label>
+                                <input name="{{ $field['key'] ?? '' }}" type="{{ $field['type'] ?? 'text' }}" @if (!empty($field['required'])) required @endif>
+                            </div>
+                        @endforeach
+                        <button type="submit">Submit</button>
+                    </form>
+                </section>
             @else
                 <section data-block="{{ $block['type'] ?? 'section' }}" data-block-id="{{ $block['id'] ?? '' }}">
                     {{ $block['props']['text'] ?? '' }}
