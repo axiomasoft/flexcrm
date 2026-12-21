@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Providers;
 
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
+use FlexCrm\Modules\Workflows\Application\Actions\CancelSigningAttemptAction;
+use FlexCrm\Modules\Workflows\Application\Actions\CancelSigningAttemptInput;
 use FlexCrm\Modules\Workflows\Application\Actions\CancelWorkflowInstanceAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateSigningEnvelopeAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateWorkflowCatalogItemAction;
@@ -16,6 +18,7 @@ use FlexCrm\Modules\Workflows\Application\Actions\DeleteWorkflowCatalogItemActio
 use FlexCrm\Modules\Workflows\Application\Actions\InstallWorkflowTemplateAction;
 use FlexCrm\Modules\Workflows\Application\Actions\PreparePersonnelCaseAction;
 use FlexCrm\Modules\Workflows\Application\Actions\PublishWorkflowDefinitionAction;
+use FlexCrm\Modules\Workflows\Application\Actions\ReconcileSigningAttemptAction;
 use FlexCrm\Modules\Workflows\Application\Actions\RecoverWorkflowIncidentAction;
 use FlexCrm\Modules\Workflows\Application\Actions\SavePersonnelDraftAction;
 use FlexCrm\Modules\Workflows\Application\Actions\SavePersonnelDraftInput;
@@ -43,6 +46,7 @@ use FlexCrm\Modules\Workflows\Application\Dtos\ListWorkflowIncidentsInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\PersonnelCasePreviewInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\PreparePersonnelCaseInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\PublishWorkflowDefinitionInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\ReconcileSigningAttemptInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\RecoverWorkflowIncidentInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\SaveWorkflowDraftInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\StartWorkflowInstanceInput;
@@ -63,6 +67,7 @@ use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBoundary;
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
 use FlexCrm\Modules\Workflows\Presentation\Wire\CheckSigningSafeAccessWireHandler;
+use FlexCrm\Modules\Workflows\Presentation\Wire\ReceiveSimulatedSigningReceiptWireHandler;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
@@ -89,6 +94,7 @@ final class WorkflowEndpointCatalog
         class_exists(ReadSigningEnvelopeQuery::class);
         class_exists(StartSigningAttemptAction::class);
         class_exists(ReadSigningAttemptQuery::class);
+        class_exists(CancelSigningAttemptAction::class);
 
         $readSpecs = [
             ['method' => 'GET', 'path' => 'approvals', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\ListWorkflowApprovalsQuery::class, 'input' => ListWorkflowApprovalsInput::class, 'operation_id' => 'workflows.approval.list', 'envelope_key' => 'data', 'route_name' => 'workflows.approval.list'],
@@ -122,6 +128,8 @@ final class WorkflowEndpointCatalog
             ['method' => 'POST', 'path' => 'incidents/{id}/{command}', 'handler' => RecoverWorkflowIncidentAction::class, 'input' => RecoverWorkflowIncidentInput::class, 'operation_id' => 'workflows.incident.recover', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'where' => ['command' => '(?:retry|skip|cancel)'], 'route_name' => 'workflows.incident.recover'],
             ['method' => 'POST', 'path' => 'signing/envelopes', 'handler' => CreateSigningEnvelopeAction::class, 'input' => CreateSigningEnvelopeInput::class, 'operation_id' => 'workflows.signing.envelopes.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'route_name' => 'workflows.signing.envelopes.create'],
             ['method' => 'POST', 'path' => 'signing/envelopes/{id}/attempts', 'handler' => StartSigningAttemptAction::class, 'input' => StartSigningAttemptInput::class, 'operation_id' => 'workflows.signing.attempts.start', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 202, 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.attempts.start'],
+            ['method' => 'POST', 'path' => 'signing/attempts/{attempt}/cancel', 'handler' => CancelSigningAttemptAction::class, 'input' => CancelSigningAttemptInput::class, 'operation_id' => 'workflows.signing.attempts.cancel', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 202, 'where_uuid' => ['attempt'], 'route_name' => 'workflows.signing.attempts.cancel'],
+            ['method' => 'POST', 'path' => 'signing/attempts/{attempt}/reconcile', 'handler' => ReconcileSigningAttemptAction::class, 'input' => ReconcileSigningAttemptInput::class, 'operation_id' => 'workflows.signing.attempts.reconcile', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 202, 'where_uuid' => ['attempt'], 'route_name' => 'workflows.signing.attempts.reconcile'],
             ['method' => 'POST', 'path' => 'signing/profiles', 'handler' => SaveSigningProfileAction::class, 'input' => SaveSigningProfileInput::class, 'operation_id' => 'workflows.signing.profiles.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'route_name' => 'workflows.signing.profiles.create'],
             ['method' => 'POST', 'path' => 'signing/personnel-cases/preview', 'handler' => PreparePersonnelCaseAction::class, 'handler_method' => 'preview', 'input' => PersonnelCasePreviewInput::class, 'operation_id' => 'workflows.signing.personnel.preview', 'success_status' => 200, 'route_name' => 'workflows.signing.personnel.preview'],
             ['method' => 'POST', 'path' => 'signing/personnel-cases', 'handler' => PreparePersonnelCaseAction::class, 'input' => PreparePersonnelCaseInput::class, 'operation_id' => 'workflows.signing.personnel.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 202, 'route_name' => 'workflows.signing.personnel.create'],
@@ -172,5 +180,7 @@ final class WorkflowEndpointCatalog
 
         $router->post(SigningWireAdmission::PATH, CheckSigningSafeAccessWireHandler::class)
             ->name(SigningWireAdmission::OPERATION);
+        $router->post(SigningWireAdmission::SIMULATOR_RECEIPT_PATH, ReceiveSimulatedSigningReceiptWireHandler::class)
+            ->name(SigningWireAdmission::SIMULATOR_RECEIPT_OPERATION);
     }
 }

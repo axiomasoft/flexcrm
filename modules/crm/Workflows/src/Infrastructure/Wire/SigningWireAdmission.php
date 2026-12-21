@@ -24,12 +24,17 @@ use Tenant\Data\Verification\BindingExpectation;
 use Throwable;
 
 /**
- * Early signed admission for the Files -> Workflows signing safe batch check endpoint.
+ * Early signed admission for CRM Workflows internal signing Wire endpoints:
+ * - Files -> Workflows safe-access batch check (`workflows.signing.safe_access.check_batch`)
+ * - Signing Simulator -> Workflows receipt callback (`workflows.signing.simulator.receipts`)
  */
 final readonly class SigningWireAdmission
 {
     public const string PATH = '/internal/v1/processes/signing/safe-access/check-batch';
     public const string OPERATION = 'workflows.signing.safe_access.check_batch';
+    public const string SIMULATOR_RECEIPT_PATH = '/internal/v1/processes/signing/simulator/receipts';
+    public const string SIMULATOR_RECEIPT_OPERATION = 'workflows.signing.simulator.receipts';
+    public const string SIMULATOR_PRINCIPAL = 'signing-simulator';
     private const array ALLOWED_ACTIONS = ['read', 'verify', 'download'];
 
     public function __construct(
@@ -46,24 +51,37 @@ final readonly class SigningWireAdmission
             if (!$request->isSecure()
                 || $request->method() !== 'POST'
                 || $raw->method !== 'POST'
-                || $raw->path !== self::PATH
                 || strlen($raw->body) > 16384) {
                 throw self::denied();
             }
 
-            $call = $this->protocol->verifyRequest(
-                $raw,
-                new WireOperation(self::OPERATION, 'POST', self::PATH, mutation: false),
-            );
+            // Classify path BEFORE reading tenant route cache
+            $operation = match ($raw->path) {
+                self::PATH => new WireOperation(self::OPERATION, 'POST', self::PATH, mutation: false),
+                self::SIMULATOR_RECEIPT_PATH => new WireOperation(self::SIMULATOR_RECEIPT_OPERATION, 'POST', self::SIMULATOR_RECEIPT_PATH, mutation: true),
+                default => throw self::denied(),
+            };
+
+            $call = $this->protocol->verifyRequest($raw, $operation);
             $ctx = $call->context;
-            if ($ctx->issuerCell !== 'files'
-                || $ctx->audienceCell !== 'crm'
-                || $ctx->scopeMode !== ScopeMode::Scoped
-                || !$ctx->scopeId
-                || !$ctx->activeRoleId
-                || !$ctx->activeRoleSlug
-                || !in_array($call->payload()->action ?? null, self::ALLOWED_ACTIONS, true)) {
-                throw self::denied();
+
+            if ($operation->name === self::OPERATION) {
+                if ($ctx->issuerCell !== 'files'
+                    || $ctx->audienceCell !== 'crm'
+                    || $ctx->scopeMode !== ScopeMode::Scoped
+                    || !$ctx->scopeId
+                    || !$ctx->activeRoleId
+                    || !$ctx->activeRoleSlug
+                    || !in_array($call->payload()->action ?? null, self::ALLOWED_ACTIONS, true)) {
+                    throw self::denied();
+                }
+            } else {
+                if ($ctx->issuerCell !== self::SIMULATOR_PRINCIPAL
+                    || $ctx->audienceCell !== 'crm'
+                    || $ctx->scopeMode !== ScopeMode::Scoped
+                    || !$ctx->scopeId) {
+                    throw self::denied();
+                }
             }
 
             $record = $this->cache->store('central')->get('tenant-route:v1:'.$ctx->accountId);

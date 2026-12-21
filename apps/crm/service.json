@@ -218,7 +218,8 @@
             "crm.processes.signal_instance",
             "crm.entities.exists_batch",
             "tasks.messages.task_links",
-            "workflows.signing.safe_access.check_batch"
+            "workflows.signing.safe_access.check_batch",
+            "workflows.signing.simulator.receipts"
         ],
         "events": [
             "projects.workspace.changed.v1",
