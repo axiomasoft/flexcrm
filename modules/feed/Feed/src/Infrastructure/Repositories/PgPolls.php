@@ -33,20 +33,57 @@ final readonly class PgPolls implements Polls
 
     public function find(string $pollId, bool $forVote): array
     {
-        $locking = $forVote ? 'FOR UPDATE' : 'FOR SHARE';
-        $row = $this->database->connection()->selectOne("SELECT is_anonymous, allow_multiple, allow_vote_change,
-            closed_at IS NULL AND closes_at > clock_timestamp() AS open, total_voters, k_anonymity_min, company_id
-            FROM feed.feed_polls WHERE poll_id = ? {$locking}", [$pollId], false);
+        $locking = $forVote ? 'FOR UPDATE OF p' : 'FOR SHARE OF p';
+        $row = $this->database->connection()->selectOne("SELECT p.post_id, m.author_id, p.is_anonymous, p.allow_multiple, p.allow_vote_change,
+            p.closed_at IS NULL AND p.closes_at > clock_timestamp() AS open, p.closed_at, p.total_voters, p.k_anonymity_min, p.company_id
+            FROM feed.feed_polls p
+            JOIN feed.feed_post_meta m ON m.post_id = p.post_id
+            WHERE p.poll_id = ? {$locking}", [$pollId], false);
         if ($row === null) {
             throw new DomainProblem(ProblemCategory::NotFound, 'feed.poll_not_found', 'Poll not found.');
         }
 
         return [
-            'anonymous' => $row->is_anonymous === true, 'multiple' => $row->allow_multiple === true,
-            'changeable' => $row->allow_vote_change === true, 'open' => $row->open === true,
-            'total' => (int) $row->total_voters, 'minimum' => (int) $row->k_anonymity_min,
+            'post_id' => (string) $row->post_id,
+            'author_id' => (string) $row->author_id,
+            'anonymous' => $row->is_anonymous === true,
+            'multiple' => $row->allow_multiple === true,
+            'changeable' => $row->allow_vote_change === true,
+            'open' => $row->open === true,
+            'closed_at' => $row->closed_at !== null ? (string) $row->closed_at : null,
+            'total' => (int) $row->total_voters,
+            'minimum' => (int) $row->k_anonymity_min,
             'company_id' => $row->company_id,
         ];
+    }
+
+    public function close(string $pollId): array
+    {
+        $db = $this->database->connection();
+        $row = $db->selectOne('SELECT closed_at FROM feed.feed_polls WHERE poll_id = ? FOR UPDATE', [$pollId], false);
+        if ($row === null) {
+            throw new DomainProblem(ProblemCategory::NotFound, 'feed.poll_not_found', 'Poll not found.');
+        }
+        if ($row->closed_at !== null) {
+            return ['closed_at' => (string) $row->closed_at, 'transitioned' => false];
+        }
+
+        $db->table('feed.feed_poll_ephemeral_keys')->where('poll_id', $pollId)->whereNull('destroyed_at')
+            ->update(['ciphertext' => null, 'destroyed_at' => $db->raw('statement_timestamp()')]);
+        $db->table('feed.feed_poll_ballots')->where('poll_id', $pollId)->whereNotNull('ballot_token_hash')
+            ->update(['ballot_token_hash' => null]);
+        $updated = $db->selectOne(
+            'UPDATE feed.feed_polls SET closed_at = statement_timestamp() WHERE poll_id = ? AND closed_at IS NULL RETURNING closed_at',
+            [$pollId],
+            false,
+        );
+        if ($updated === null) {
+            $current = $db->selectOne('SELECT closed_at FROM feed.feed_polls WHERE poll_id = ?', [$pollId], false);
+
+            return ['closed_at' => (string) ($current?->closed_at ?? ''), 'transitioned' => false];
+        }
+
+        return ['closed_at' => (string) $updated->closed_at, 'transitioned' => true];
     }
 
     public function requireOptions(string $pollId, array $options): void

@@ -99,4 +99,16 @@ final readonly class PgProjectGroupScopeRepository
         $this->connection($access)->selectOne('SELECT feed.lock_project_group_write_v1(?, ?, ?, ?)',
             [$access->companyId(), $project, $group, $epoch], false);
     }
+
+    /** Enforces the local project fence before poll vote or announcement acknowledgement. */
+    public function requireActiveProjectScope(FeedAccess $access, string $group): object
+    {
+        $row = $this->membership($access, $group, true);
+        if ($row === null || $row->project_id === null || $row->write_state !== 'active') {
+            throw new DomainProblem(ProblemCategory::Conflict, 'feed.project_group_archived', 'Project group is archived or inaccessible.');
+        }
+        $this->lockWrite($access, (string) $row->project_id, $group, (int) $row->acl_epoch);
+
+        return $row;
+    }
 }
