@@ -38,7 +38,9 @@ use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadNodeInspectorAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PreviewDriveMoveAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ConfirmDriveMoveAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\CreateSceneAction;
 use FlexCrm\Modules\DocumentVault\Application\Queries\ListRecentNodesQuery;
+use FlexCrm\Modules\DocumentVault\Application\Queries\ReadSceneQuery;
 
 /**
  * Declarative `DocumentVault` module manifest for the `files` cell (10 MCP tools + Wire/REST operations).
@@ -70,6 +72,8 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
         return [
             ReadDrivePageAction::class,
             SelectRevisionAction::class,
+            CreateSceneAction::class,
+            ReadSceneQuery::class,
             ListRecentNodesQuery::class,
             RecordNodeViewAction::class,
             ReadNodeInspectorAction::class,

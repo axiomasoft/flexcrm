@@ -6,6 +6,48 @@ info:
   x-header-prefix: "FlexCrm-"
   x-manifest-hash: "jcs-sha256-v1:99ba1ee64eb0b2fc0340321d19a17c5675413b3aed181d4ab794ef48e87154ef"
 paths:
+  /api/v1/docs/scenes:
+    post:
+      operationId: files.scenes.create
+      summary: Create a freeform canvas document (flexcrm/canvas) with an optional template
+      x-acl: {permissions: [files.objects.write], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], feature_key: files.vault.enabled, exempts_super_admin: false}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [driveId, name, schemaVersion]
+              properties:
+                driveId: {type: string, format: uuid}
+                parentId: {type: [string, 'null'], format: uuid}
+                name: {type: string, minLength: 1, maxLength: 255}
+                templateId: {type: [string, 'null'], enum: [blank, kanban-sketch, bpmn-flow, retro-board, null]}
+                schemaVersion: {type: integer, const: 1}
+      responses:
+        '201': {description: Created canvas scene reference}
+        '401': {description: Authentication required}
+        '403': {description: Permission denied}
+        '404': {description: Drive or parent unavailable}
+        '422': {description: Invalid request}
+  /api/v1/docs/scenes/{id}:
+    parameters:
+    - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: files.scenes.read
+      summary: Read a freeform canvas scene revision with node ACL enforcement
+      x-acl: {permissions: [files.objects.read], active_role_required: true, scope: company, schema: files}
+      x-tariff: {slots: [plan:base], feature_key: files.vault.enabled, exempts_super_admin: false}
+      parameters:
+      - {name: revisionId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Canvas scene revision}
+        '401': {description: Authentication required}
+        '403': {description: Permission denied}
+        '404': {description: Scene or revision unavailable}
+        '422': {description: Invalid request}
   /api/v1/docs/{id}/revision-state:
     parameters:
     - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
