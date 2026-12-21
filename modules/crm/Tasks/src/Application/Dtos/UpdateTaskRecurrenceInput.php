@@ -14,5 +14,7 @@ final readonly class UpdateTaskRecurrenceInput
         public int $ruleVersion,
         public ?string $status = null,
         public ?array $futureTemplate = null,
+        public string $scope = 'future',
+        public ?string $occurrenceKey = null,
     ) {}
 }

@@ -13,11 +13,16 @@ use FlexCrm\Modules\Tasks\Application\Actions\AcceptTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskChecklistItemAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskCoassigneeAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskWatcherAction;
+use FlexCrm\Modules\Tasks\Application\Actions\ApplyTaskScheduleAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CancelTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CompleteTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateSprintAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskFromSourceAction;
+use FlexCrm\Modules\Tasks\Application\Actions\PreviewTaskScheduleAction;
+use FlexCrm\Modules\Tasks\Application\Actions\ReadTaskScheduleWindowAction;
+use FlexCrm\Modules\Tasks\Application\Dtos\ApplyTaskScheduleInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskFromSourceInput;
+use FlexCrm\Modules\Tasks\Application\Dtos\PreviewTaskScheduleInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\ReadTaskSourceInput;
 use FlexCrm\Modules\Tasks\Application\Queries\ReadTaskSourceQuery;
 use FlexCrm\Modules\Tasks\Application\Queries\ListTaskResultAttemptsQuery;
@@ -173,11 +178,14 @@ final class TasksEndpointCatalog
     public static function registerAdvanced(Router $router, Application $app): void
     {
         $readSpecs = [
+            ['method' => 'GET', 'path' => 'schedule-window', 'handler' => ReadTaskScheduleWindowAction::class, 'input' => null, 'operation_id' => 'tasks.schedule.read_window', 'envelope_key' => 'data'],
             ['method' => 'GET', 'path' => 'templates/{id}', 'handler' => GetTaskTemplateQuery::class, 'input' => GetTaskTemplateInput::class, 'operation_id' => 'tasks.template.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'GET', 'path' => 'recurrence/{id}', 'handler' => GetTaskRecurrenceQuery::class, 'input' => GetTaskRecurrenceInput::class, 'operation_id' => 'tasks.recurrence.get', 'envelope_key' => 'data', 'where_uuid' => ['id']],
         ];
 
         $writeSpecs = [
+            ['method' => 'POST', 'path' => 'schedule/preview', 'handler' => PreviewTaskScheduleAction::class, 'input' => PreviewTaskScheduleInput::class, 'operation_id' => 'tasks.schedule.preview', 'envelope_key' => 'data'],
+            ['method' => 'POST', 'path' => '{id}/schedule/apply', 'handler' => ApplyTaskScheduleAction::class, 'input' => ApplyTaskScheduleInput::class, 'from_route' => ['id' => 'id'], 'operation_id' => 'tasks.schedule.apply', 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'POST', 'path' => '{id}/dependencies', 'handler' => CreateTaskDependencyAction::class, 'input' => CreateTaskDependencyInput::class, 'operation_id' => 'tasks.dependency.create', 'success_status' => 201, 'envelope_key' => 'data', 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => '{id}/dependencies/{successor}', 'handler' => DeleteTaskDependencyAction::class, 'input' => DeleteTaskDependencyInput::class, 'operation_id' => 'tasks.dependency.delete', 'success_status' => 204, 'where_uuid' => ['id', 'successor']],
             ['method' => 'POST', 'path' => 'templates', 'handler' => CreateTaskTemplateController::class, 'input' => CreateTaskTemplateInput::class, 'operation_id' => 'tasks.template.create', 'success_status' => 201, 'envelope_key' => 'data'],

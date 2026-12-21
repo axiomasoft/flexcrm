@@ -15,7 +15,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\ProjectProjectionRepository;
-use FlexCrm\Modules\Tasks\Application\Actions\{ConfigureTaskRecurrenceAction, CreateTaskAction, CreateTaskTemplateAction, DeleteTaskAction, InstantiateTaskTemplateAction, LinkTaskDependencyAction, LogTaskTimeEntryAction, ScheduleWakeupAction, SpawnTasksFromEventAction, TransitionTaskStatusAction, UpdateTaskAction, UpdateTaskChecklistAction};
+use FlexCrm\Modules\Tasks\Application\Actions\{ApplyTaskScheduleAction, ConfigureTaskRecurrenceAction, CreateTaskAction, CreateTaskTemplateAction, DeleteTaskAction, InstantiateTaskTemplateAction, LinkTaskDependencyAction, LogTaskTimeEntryAction, PreviewTaskScheduleAction, ReadTaskScheduleWindowAction, ScheduleWakeupAction, SpawnTasksFromEventAction, TransitionTaskStatusAction, UpdateTaskAction, UpdateTaskChecklistAction};
 use FlexCrm\Modules\Tasks\Application\Queries\{GetMemberKpiQuery, GetTaskCardQuery, GetTaskDependencyGraphQuery, ReadTaskCalendarWindowQuery, SearchTasksQuery};
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
@@ -83,6 +83,7 @@ final class TasksModuleManifest extends ServiceProvider implements ModuleManifes
     {
         return [
             SearchTasksQuery::class, GetTaskCardQuery::class, GetTaskDependencyGraphQuery::class, GetMemberKpiQuery::class,
+            ReadTaskScheduleWindowAction::class, PreviewTaskScheduleAction::class, ApplyTaskScheduleAction::class,
             CreateTaskAction::class, UpdateTaskAction::class, TransitionTaskStatusAction::class, UpdateTaskChecklistAction::class,
             LinkTaskDependencyAction::class, CreateTaskTemplateAction::class, InstantiateTaskTemplateAction::class,
             ConfigureTaskRecurrenceAction::class, LogTaskTimeEntryAction::class, ScheduleWakeupAction::class, DeleteTaskAction::class,
