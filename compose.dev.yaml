@@ -171,12 +171,12 @@ services:
     build:
       context: ./.private-vendor/vaulter-collaboration/packages/hub
     depends_on:
-      crm-http:
+      files-http:
         condition: service_healthy
       collab-key:
         condition: service_completed_successfully
     environment:
-      VAULTER_API_URL: http://crm-http:8080/internal/v1
+      VAULTER_API_URL: http://files-http:8080/api/vaulter/v1
       VAULTER_COLLAB_ALLOWED_ORIGINS: http://${FLEXCRM_SEED_ACCOUNT_SLUG:-buro-sever}.${FLEXCRM_BASE_DOMAIN:-flexcrm.localhost}:${DEV_EDGE_PORT:-8088},http://127.0.0.1:${DEV_EDGE_PORT:-8088},http://localhost:${DEV_EDGE_PORT:-8088},https://app.flexcrm.ru
       VAULTER_COLLAB_MODE: durable
       VAULTER_COLLAB_STRICT_PROFILE: "true"

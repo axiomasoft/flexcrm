@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Token\Actions;
 
+use FlexChassis\Kernel\Database\StateMachineSqlGuard;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
@@ -28,7 +29,11 @@ use Vaulter\Collaboration\Configuration\CollaborationOptions;
 use Vaulter\Collaboration\Contracts\HostUserResolver;
 use Vaulter\Collaboration\RoomTokens;
 use Vaulter\Documents\Access\CollaborationAccessPolicy;
+use Vaulter\Documents\Actions\Documents\ChangeDocumentWriteModeAction;
 use Vaulter\Documents\Data\Collaboration\CollaborationMode;
+use Vaulter\Documents\Enums\Documents\DocumentWriteMode;
+use Vaulter\Drive\Models\Drive;
+use Vaulter\Drive\Operations\DriveContext;
 use Vaulter\ValueObjects\Access\Actor;
 use Vaulter\ValueObjects\Access\ActorRef;
 
@@ -47,6 +52,8 @@ final readonly class IssueCollaborationTokenAction
         private CollaborationOptions $options,
         private HostUserResolver $users,
         private ?ReadProjectWriteScopeClient $projects = null,
+        private ?ChangeDocumentWriteModeAction $changeWriteMode = null,
+        private ?StateMachineSqlGuard $stateGuard = null,
     ) {}
 
     public function execute(ScopeContext $scope, Authorizable $actor, string $node): CollabTokenDto
@@ -86,6 +93,24 @@ final readonly class IssueCollaborationTokenAction
                 $grant = $decision->grant;
                 if ($grant->protocol !== 'yjs') {
                     throw new NotFoundHttpException();
+                }
+                if ($grant->mode === CollaborationMode::Write) {
+                    $storage = Drive::on($db->getName())->useWritePdo()->where('tenant_id', $company)->find($drive);
+                    if ($storage !== null) {
+                        $driveContext = DriveContext::for($storage, $principal, (string) Str::uuid7());
+                        [, $lockedNode, $document] = $this->access->evaluateForSession($driveContext, $node, $grant->schemaVersion);
+                        if ($document->write_mode === DocumentWriteMode::Snapshot) {
+                            $switcher = $this->changeWriteMode ?? app(ChangeDocumentWriteModeAction::class);
+                            $guard = $this->stateGuard ?? app(StateMachineSqlGuard::class);
+                            $decision = $guard->runGuarded(
+                                'vaulter.document.journal',
+                                ['files.v_collaboration_commands', 'files.v_documents', 'files.v_document_revisions'],
+                                static fn () => $switcher->execute($driveContext, $lockedNode, $document->collab_epoch, $document->state_version, $grant->schemaVersion),
+                                $db,
+                            );
+                            $grant = $decision->grant;
+                        }
+                    }
                 }
                 $db->selectOne('SELECT files.collab_register_tariff_company()', [], false);
                 $minted = $this->tokens->mint(
