@@ -3,10 +3,10 @@ import { computed, h, provide, ref, type App } from 'vue'
 import { VaulterUploader, provideVaulterClient, type VaulterClient } from '@vaulter/vue'
 import { FxDropdown, FxIconBox, type DropdownOption } from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
-import { ChevronDown, FileText, FileUp, FolderPlus, Plus } from 'lucide-vue-next'
+import { ChevronDown, FileText, FileUp, FolderPlus, LayoutDashboard, Plus } from 'lucide-vue-next'
 
 const props = defineProps<{ busy: boolean; driveId: string; parentId: string | null; client: VaulterClient; documentEnabled: boolean }>()
-const emit = defineEmits<{ folder: []; document: []; uploaded: []; error: [error: unknown] }>()
+const emit = defineEmits<{ folder: []; document: []; board: []; uploaded: []; error: [error: unknown] }>()
 // The package accepts a Vue provider and uses its provide() method. Keep the
 // client in this component's context, so a retiring uploader keeps its old client.
 provideVaulterClient({ provide } as unknown as App, props.client)
@@ -16,7 +16,10 @@ const options = computed<DropdownOption[]>(() => [
   { key: 'uploads', type: 'group', label: 'Загрузка', children: [{ key: 'upload', label: 'Файл', icon: icon(FileUp) }] },
   { key: 'create', type: 'group', label: 'Создание', children: [
     { key: 'folder', label: 'Папка', icon: icon(FolderPlus) },
-    ...(props.documentEnabled ? [{ key: 'document', label: 'Текстовый документ', icon: icon(FileText) }] : []),
+    ...(props.documentEnabled ? [
+      { key: 'document', label: 'Текстовый документ', icon: icon(FileText) },
+      { key: 'board', label: 'Свободный холст', icon: icon(LayoutDashboard) },
+    ] : []),
   ] },
 ])
 function select(key: string) {
@@ -24,6 +27,7 @@ function select(key: string) {
   if (key === 'upload') uploader.value?.openPicker()
   if (key === 'folder') emit('folder')
   if (key === 'document') emit('document')
+  if (key === 'board') emit('board')
 }
 </script>
 

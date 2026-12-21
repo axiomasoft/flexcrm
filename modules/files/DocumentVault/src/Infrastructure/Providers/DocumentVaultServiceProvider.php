@@ -12,6 +12,7 @@ use Illuminate\Contracts\Foundation\Application;
 use FlexCrm\Modules\DocumentVault\Domain\Custody\BlobRetention;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultEndpointCatalog;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
+use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\CanvasDocumentType;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesVaultBindings;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaulterCoreTables;
 use FlexCrm\Modules\DocumentVault\Presentation\Console\S3ConditionalPutSelfTestCommand;
@@ -32,6 +33,8 @@ final class DocumentVaultServiceProvider extends ServiceProvider
         $disableVendorMigrations();
         $this->app->booting($disableVendorMigrations);
         $this->mergeConfigFrom(__DIR__.'/../Vaulter/files-vaulter.php', 'files-vaulter');
+        $this->app->singleton(CanvasDocumentType::class);
+        $this->app->tag([CanvasDocumentType::class], 'vaulter.document_types');
         FilesVaultBindings::register($this->app);
         $this->app->bind(ResolveStorageLimitAction::class, static fn (Application $app) => new ResolveStorageLimitAction(
             new RedisSignedEntitlementGate(

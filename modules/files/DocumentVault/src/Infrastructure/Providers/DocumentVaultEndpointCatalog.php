@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Providers;
 use FlexChassis\Kernel\Identifiers\UuidV7 as OperationId;
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
+use FlexCrm\Modules\DocumentVault\Application\Actions\CreateSceneAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\IssueDownloadGrantAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
@@ -18,6 +19,8 @@ use FlexCrm\Modules\DocumentVault\Application\Actions\ReadNodeInspectorAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PreviewDriveMoveAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ConfirmDriveMoveAction;
 use FlexCrm\Modules\DocumentVault\Application\Queries\ListRecentNodesQuery;
+use FlexCrm\Modules\DocumentVault\Application\Queries\ReadSceneQuery;
+use FlexCrm\Modules\DocumentVault\Application\Dtos\CreateSceneInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\RecentNodesInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\RecordNodeViewInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\ReadDrivePageInput;
@@ -84,6 +87,24 @@ final class DocumentVaultEndpointCatalog
                     self::responder(),
                 );
             });
+
+        $sceneSpecs = [
+            ['method' => 'POST', 'path' => '/scenes', 'handler' => CreateSceneAction::class, 'input' => CreateSceneInput::class, 'operation_id' => 'files.scenes.create', 'success_status' => 201],
+            ['method' => 'GET', 'path' => '/scenes/{id}', 'handler' => ReadSceneQuery::class, 'input' => ReadSceneQuery::INPUT, 'operation_id' => 'files.scenes.read', 'where_uuid' => ['id']],
+        ];
+
+        $router->prefix('api/v1/docs')
+            ->middleware([FilesHttpBoundary::class, RequireFilesScope::class])
+            ->group(static function (Router $group) use ($app, $sceneSpecs): void {
+                OperationRouteRegistrar::registerRoutes(
+                    $group,
+                    $app,
+                    $sceneSpecs,
+                    self::contextFactory($app),
+                    null,
+                    self::responder(),
+                );
+            });
     }
 
     public static function registerApiUploadRoutes(Router $router, Application $app): void
@@ -111,9 +132,9 @@ final class DocumentVaultEndpointCatalog
         return static function (Request $request, array $spec) use ($app): OperationContext {
             [$scope, $actor] = RequireFilesScope::resolve($request);
             $capability = match ($spec['operation_id']) {
-                'files.drive.read_page', 'files.nodes.recent', 'files.nodes.inspector', 'files.nodes.resolve_pointer' => FilesDrivePrincipal::READ,
+                'files.drive.read_page', 'files.nodes.recent', 'files.nodes.inspector', 'files.nodes.resolve_pointer', 'files.scenes.read' => FilesDrivePrincipal::READ,
                 'files.nodes.record_view' => FilesDrivePrincipal::PERSONAL,
-                'files.nodes.move_preview', 'files.nodes.move_confirmed' => FilesDrivePrincipal::WRITE,
+                'files.nodes.move_preview', 'files.nodes.move_confirmed', 'files.scenes.create' => FilesDrivePrincipal::WRITE,
                 default => null,
             };
             $driveOperation = $capability !== null;
