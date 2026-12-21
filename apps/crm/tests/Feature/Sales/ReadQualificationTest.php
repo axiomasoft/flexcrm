@@ -88,12 +88,12 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
     public function test_qualification_queue_lists_requests_with_keyset_pagination_filters_and_meta(): void
     {
         $this->setGrants([
-            'crm.request.view',
-            'crm.request.create',
-            'crm.request.edit',
-            'crm.deal.create',
-            'crm.pipeline.manage',
-            'crm.conversation.edit',
+            'sales.request.view',
+            'sales.request.create',
+            'sales.request.edit',
+            'sales.deal.create',
+            'sales.pipeline.manage',
+            'sales.conversation.edit',
         ]);
 
         $r1 = self::json($this->accessRequest('POST', '/api/v1/crm/requests', [
@@ -157,9 +157,9 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
     public function test_source_ref_projects_visible_conversation_and_rejects_foreign_or_missing(): void
     {
         $this->setGrants([
-            'crm.request.view',
-            'crm.request.create',
-            'crm.conversation.edit' => ['data_scope' => 'own'],
+            'sales.request.view',
+            'sales.request.create',
+            'sales.conversation.edit' => ['data_scope' => 'own'],
         ]);
 
         $ownConversationId = $this->insertConversation(self::COMPANY, self::ACTOR);
@@ -213,7 +213,7 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
 
     public function test_lead_mode_transitions_and_403_without_pipeline_manage(): void
     {
-        $this->setGrants(['crm.request.view', 'crm.request.create', 'crm.request.edit', 'crm.lead.create', 'crm.lead.view', 'crm.deal.create']);
+        $this->setGrants(['sales.request.view', 'sales.request.create', 'sales.request.edit', 'sales.lead.create', 'sales.lead.view', 'sales.deal.create']);
 
         $denied = $this->accessRequest('PUT', '/api/v1/crm/settings/lead-mode', ['mode' => 'enabled']);
         self::assertSame(403, $denied->getStatusCode());
@@ -222,13 +222,13 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
         self::assertFalse($beforeMeta['can_manage_lead_mode']);
 
         $this->setGrants([
-            'crm.request.view',
-            'crm.request.create',
-            'crm.request.edit',
-            'crm.lead.create',
-            'crm.lead.view',
-            'crm.deal.create',
-            'crm.pipeline.manage',
+            'sales.request.view',
+            'sales.request.create',
+            'sales.request.edit',
+            'sales.lead.create',
+            'sales.lead.view',
+            'sales.deal.create',
+            'sales.pipeline.manage',
         ]);
 
         $enabled = self::json($this->accessRequest('PUT', '/api/v1/crm/settings/lead-mode', ['mode' => 'enabled']), 200)['data'];
@@ -269,11 +269,11 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
     {
         // Step 1: graceful_drain without crm.lead.create -> direct request -> deal must succeed.
         $this->setGrants([
-            'crm.request.view',
-            'crm.request.create',
-            'crm.request.edit',
-            'crm.deal.create',
-            'crm.deal.view',
+            'sales.request.view',
+            'sales.request.create',
+            'sales.request.edit',
+            'sales.deal.create',
+            'sales.deal.view',
             'crm.company.create',
             'crm.contact.create',
         ]);
@@ -298,15 +298,15 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
         self::assertSame($directReq['id'], $dealRow->source_request_id);
 
         // Step 2: enabled lead mode with crm.lead.create and WITHOUT crm.deal.create -> request -> lead must succeed.
-        $this->setGrants(['crm.pipeline.manage']);
+        $this->setGrants(['sales.pipeline.manage']);
         self::json($this->accessRequest('PUT', '/api/v1/crm/settings/lead-mode', ['mode' => 'enabled']), 200);
 
         $this->setGrants([
-            'crm.request.view',
-            'crm.request.create',
-            'crm.request.edit',
-            'crm.lead.create',
-            'crm.lead.view',
+            'sales.request.view',
+            'sales.request.create',
+            'sales.request.edit',
+            'sales.lead.create',
+            'sales.lead.view',
         ]);
 
         $leadReq = self::json($this->accessRequest('POST', '/api/v1/crm/requests', [
@@ -328,11 +328,11 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
     public function test_double_conversion_replays_200_with_same_key_and_returns_409_with_new_key(): void
     {
         $this->setGrants([
-            'crm.request.view',
-            'crm.request.create',
-            'crm.request.edit',
-            'crm.deal.create',
-            'crm.deal.view',
+            'sales.request.view',
+            'sales.request.create',
+            'sales.request.edit',
+            'sales.deal.create',
+            'sales.deal.view',
         ]);
 
         $req = self::json($this->accessRequest('POST', '/api/v1/crm/requests', [
@@ -389,7 +389,7 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
 
     public function test_fls_anti_oracle_rejects_hidden_or_masked_filter_fields_with_403_before_sql(): void
     {
-        $this->setGrants(['crm.request.create']);
+        $this->setGrants(['sales.request.create']);
         self::json($this->accessRequest('POST', '/api/v1/crm/requests', [
             'subject' => 'Secret channel inquiry',
             'intake_channel' => 'email',
@@ -398,7 +398,7 @@ final class ReadQualificationTest extends AccessHttpPostgresTestCase
         ]), 201);
 
         $this->setGrants([
-            'crm.request.view' => [
+            'sales.request.view' => [
                 'field_policy' => [
                     'default_mode' => 'read_only',
                     'fields' => [

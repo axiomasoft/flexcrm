@@ -29,7 +29,7 @@ import {
 import QualificationSheet from './QualificationSheet.vue'
 
 const TAB_ITEMS: readonly { id: SalesTab; label: string; entityType: string; icon: string }[] = [
-  { id: 'requests', label: 'Обращения', entityType: 'crm.request', icon: 'list' },
+  { id: 'requests', label: 'Обращения', entityType: 'sales.request', icon: 'list' },
   { id: 'conversations', label: 'Входящие', entityType: 'crm.conversation', icon: 'messages' },
   { id: 'leads', label: 'Лиды', entityType: 'crm.lead', icon: 'flag' },
 ]

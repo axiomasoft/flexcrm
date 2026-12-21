@@ -267,7 +267,7 @@ services:
       - dev_secrets:/run/secrets:ro
       - dev_collab_key:/key:ro
       - dev_workspace_files:/var/lib/flexcrm/storage/internal_files
-      - ./docker/dev/files-vaulter-collaboration.php:/opt/flexcrm/apps/files/config/vaulter-collaboration.php:ro
+      - ./apps/files/config/vaulter-collaboration.php:/opt/flexcrm/apps/files/config/vaulter-collaboration.php:ro
       - ./modules:/opt/flexcrm/modules:ro
       - ./packages:/opt/flexcrm/packages:ro
       - ./contracts:/opt/flexcrm/contracts:ro
@@ -315,6 +315,7 @@ services:
       CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-account:01a2976b-4e67-76f6-b442-aa5d29b6f154}
       CELL_TENANT_RECOVERY_GENERATION: ${FLEXCRM_DEV_TENANT_RECOVERY_GENERATION:-e30bbb0b1732721263f5a6fd506fa372}
       FLEXCRM_CRM_WIRE_ORIGIN: http://crm-http:8080
+      MESSENGER_ENTITLEMENT_KEY_DIR: /run/secrets/messenger/tariffler-ed25519
     volumes:
       - dev_secrets:/run/secrets:ro
       - ./modules:/opt/flexcrm/modules:ro

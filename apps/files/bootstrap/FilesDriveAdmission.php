@@ -866,7 +866,7 @@ final readonly class FilesDriveAdmission
         $ca = getenv('FLEXCRM_CRM_WIRE_CA');
         $isLocalHttp = $this->app->environment('local')
             && is_string($origin)
-            && preg_match('#\Ahttp://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z#', $origin) === 1;
+            && preg_match('#\Ahttp://(?:crm-http|127\.0\.0\.1|localhost)(?::[0-9]{1,5})?\z#', $origin) === 1;
         if (!$isLocalHttp && (!is_string($origin) || preg_match('#\Ahttps://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z#', $origin) !== 1
             || !is_string($ca) || !str_starts_with($ca, '/') || !is_file($ca))) {
             throw new ContextDenied();

@@ -506,6 +506,9 @@ final class ProvisionTenantCommand extends Command
         foreach ($rows as $row) {
             $snapshot = $signer->sign($row['account_id'], (int) $row['policy_epoch'], $row['org_mode'], $row['base_plan_version']);
             $this->refreshTenantEntitlementRow($host, $port, $row['database_name'], $sslmode, $maintPass, $row['account_id'], $row['org_mode'], $row['base_plan_version'], $snapshot);
+            $snapshotV2 = $signer->signV2($row['account_id'], (int) $row['policy_epoch'], $row['org_mode'], $row['base_plan_version']);
+            $snapshotV1Redis = $signer->signV1Redis($row['account_id'], (int) $row['policy_epoch'], $row['org_mode'], $row['base_plan_version']);
+            $this->publishSnapshotV2ToRedis($row['account_id'], (int) $row['policy_epoch'], $snapshotV2, $snapshotV1Redis);
             $publisher->publish([
                 'account_id' => $row['account_id'],
                 'cluster_id' => $row['cluster_id'],
@@ -522,6 +525,28 @@ final class ProvisionTenantCommand extends Command
         }
 
         return count($rows);
+    }
+
+    private function publishSnapshotV2ToRedis(string $accountId, int $policyEpoch, string $signedSnapshotV2Json, string $signedSnapshotV1RedisJson, int $ttlSeconds = 900): void
+    {
+        $redisHost = $this->envOr('REDIS_HOST', '127.0.0.1');
+        $redisPort = (int) $this->envOr('REDIS_PORT', '6379');
+        $redisPassword = getenv('REDIS_PASSWORD');
+
+        $redis = new \Redis();
+        $redis->connect($redisHost, $redisPort, 2.0);
+        if (is_string($redisPassword) && $redisPassword !== '') {
+            $redis->auth($redisPassword);
+        }
+        $redis->select(0);
+        $baseKey = sprintf('{ent:%s}:snapshot:v2', $accountId);
+        foreach (['', 'crm_', 'comms_'] as $prefix) {
+            $redis->setEx($prefix.$baseKey, max(1, $ttlSeconds), $signedSnapshotV2Json);
+        }
+        $redis->select(1);
+        $redis->setEx('central_ent:snap:v1:'.$accountId, max(1, $ttlSeconds), $signedSnapshotV1RedisJson);
+        $redis->setEx('central_ent:epoch:v1:'.$accountId, max(1, $ttlSeconds), (string) $policyEpoch);
+        $redis->close();
     }
 
     private function buildCommand(

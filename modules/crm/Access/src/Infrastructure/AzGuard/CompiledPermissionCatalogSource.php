@@ -71,18 +71,6 @@ final readonly class CompiledPermissionCatalogSource implements ProvidesPermissi
                 }
             }
         }
-        foreach (['crm.request.view', 'crm.request.create', 'crm.request.edit'] as $extra) {
-            if (!isset($seen[$extra])) {
-                $definitions[] = new AzGuardPermissionDefinition(
-                    local: $extra,
-                    authority: PermissionAuthority::Grants,
-                    label: $extra,
-                    group: 'crm',
-                    description: $extra,
-                );
-                $seen[$extra] = true;
-            }
-        }
 
         return $definitions;
     }

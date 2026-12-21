@@ -30,7 +30,7 @@ final readonly class ReadQualificationAction
     public function execute(ReadQualificationInput $input): array
     {
         $readableFields = SalesRecordFields::readable(SalesEntity::Request);
-        $auth = $this->access->prepare('crm.request.view', $readableFields, collection: true);
+        $auth = $this->access->prepare('sales.request.view', $readableFields, collection: true);
 
         // FLS Anti-Oracle: reject any filter referencing a Hidden or Masked field BEFORE any SQL executes.
         foreach ($input->filteredFields() as $field) {
@@ -45,11 +45,11 @@ final readonly class ReadQualificationAction
         }
 
         // Probe screen capabilities at transaction level 0 (outside DB transaction).
-        $canManageLeadMode = $this->hasCapability('crm.pipeline.manage');
-        $canCreateRequest = $this->hasCapability('crm.request.create');
-        $canClaimConversation = $this->hasCapability('crm.conversation.edit');
-        $canCreateLead = $this->hasCapability('crm.lead.create');
-        $canCreateDeal = $this->hasCapability('crm.deal.create');
+        $canManageLeadMode = $this->hasCapability('sales.pipeline.manage');
+        $canCreateRequest = $this->hasCapability('sales.request.create');
+        $canClaimConversation = $this->hasCapability('sales.conversation.edit');
+        $canCreateLead = $this->hasCapability('sales.lead.create');
+        $canCreateDeal = $this->hasCapability('sales.deal.create');
 
         [$leadModeEnabled, $openLegacyLeadsCount, $rows, $hasMore] = $this->access->execute(
             $auth,
@@ -70,7 +70,7 @@ final readonly class ReadQualificationAction
         foreach ($rows as $row) {
             $facts = StageTransitioner::facts($row);
             try {
-                $rowAuth = $this->access->prepare('crm.request.view', $readableFields, resource: $facts);
+                $rowAuth = $this->access->prepare('sales.request.view', $readableFields, resource: $facts);
             } catch (WireError|DomainProblem $error) {
                 if (self::hidden($error)) {
                     continue;
@@ -85,7 +85,7 @@ final readonly class ReadQualificationAction
             );
             $canConvert = $convertibleStatus
                 && $canCreateTarget
-                && $this->hasCapability('crm.request.edit', $facts);
+                && $this->hasCapability('sales.request.edit', $facts);
             $conversionTarget = $canConvert ? $conversionTargetForMode : null;
 
             $pending[] = [$row, $facts, $rowAuth, $canConvert, $conversionTarget];
@@ -108,7 +108,7 @@ final readonly class ReadQualificationAction
                 try {
                     // A source reference is projected only after the same resource
                     // admission used by conversation operations succeeds.
-                    $this->access->prepare('crm.conversation.edit', [], resource: $facts);
+                    $this->access->prepare('sales.conversation.edit', [], resource: $facts);
                     $visibleConversations[$conversationId] = true;
                 } catch (WireError|DomainProblem $error) {
                     if (!self::hidden($error)) {

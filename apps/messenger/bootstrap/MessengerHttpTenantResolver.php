@@ -64,16 +64,28 @@ final class MessengerHttpTenantResolver
             return $configured;
         }
 
+        $readEnv = static function (string $name): ?string {
+            $value = getenv($name);
+
+            return ($value === false || $value === '') ? null : $value;
+        };
+
         foreach (['MESSENGER_', 'CELL_'] as $prefix) {
-            $binding = CellTenantBinding::fromArray([
-                'account_id' => getenv($prefix.'ACCOUNT_ID') ?: null,
-                'incarnation' => getenv($prefix.'TENANT_INCARNATION') ?: null,
-                'resource_ref' => getenv($prefix.'TENANT_RESOURCE_REF') ?: null,
-                'recovery_generation' => getenv($prefix.'TENANT_RECOVERY_GENERATION') ?: null,
-            ]);
-            if ($binding !== null) {
-                return $binding;
+            $raw = [
+                'account_id' => $readEnv($prefix.'ACCOUNT_ID'),
+                'incarnation' => $readEnv($prefix.'TENANT_INCARNATION'),
+                'resource_ref' => $readEnv($prefix.'TENANT_RESOURCE_REF'),
+                'recovery_generation' => $readEnv($prefix.'TENANT_RECOVERY_GENERATION'),
+            ];
+            if (array_filter($raw, static fn (?string $v): bool => $v !== null) === []) {
+                continue;
             }
+            $binding = CellTenantBinding::fromArray($raw);
+            if ($binding === null || $binding->resourceRef !== 'account:'.$binding->accountId) {
+                return null;
+            }
+
+            return $binding;
         }
 
         return null;
