@@ -1517,5 +1517,9 @@
   "workflows.signing_attempts": {
     "owner_module": "Workflows",
     "cell": "crm"
+  },
+  "workflows.signing_register": {
+    "owner_module": "Workflows",
+    "cell": "crm"
   }
 }

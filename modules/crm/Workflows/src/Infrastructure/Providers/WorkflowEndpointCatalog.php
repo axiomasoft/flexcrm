@@ -17,6 +17,8 @@ use FlexCrm\Modules\Workflows\Application\Actions\InstallWorkflowTemplateAction;
 use FlexCrm\Modules\Workflows\Application\Actions\PreparePersonnelCaseAction;
 use FlexCrm\Modules\Workflows\Application\Actions\PublishWorkflowDefinitionAction;
 use FlexCrm\Modules\Workflows\Application\Actions\RecoverWorkflowIncidentAction;
+use FlexCrm\Modules\Workflows\Application\Actions\RegisterSigningEnvelopeAction;
+use FlexCrm\Modules\Workflows\Application\Actions\RegisterSigningEnvelopeInput;
 use FlexCrm\Modules\Workflows\Application\Actions\SavePersonnelDraftAction;
 use FlexCrm\Modules\Workflows\Application\Actions\SavePersonnelDraftInput;
 use FlexCrm\Modules\Workflows\Application\Actions\SaveSigningProfileAction;
@@ -47,6 +49,8 @@ use FlexCrm\Modules\Workflows\Application\Dtos\RecoverWorkflowIncidentInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\SaveWorkflowDraftInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\StartWorkflowInstanceInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\UpdateWorkflowCatalogItemInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ExportSigningRegistryInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ExportSigningRegistryQuery;
 use FlexCrm\Modules\Workflows\Application\Queries\ListPersonnelCasesInput;
 use FlexCrm\Modules\Workflows\Application\Queries\ListPersonnelCasesQuery;
 use FlexCrm\Modules\Workflows\Application\Queries\ListSigningProfilesInput;
@@ -59,6 +63,8 @@ use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningAttemptInput;
 use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningAttemptQuery;
 use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningEnvelopeInput;
 use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningEnvelopeQuery;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningRegistryInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningRegistryQuery;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBoundary;
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
@@ -89,6 +95,9 @@ final class WorkflowEndpointCatalog
         class_exists(ReadSigningEnvelopeQuery::class);
         class_exists(StartSigningAttemptAction::class);
         class_exists(ReadSigningAttemptQuery::class);
+        class_exists(ReadSigningRegistryQuery::class);
+        class_exists(ExportSigningRegistryQuery::class);
+        class_exists(RegisterSigningEnvelopeAction::class);
 
         $readSpecs = [
             ['method' => 'GET', 'path' => 'approvals', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\ListWorkflowApprovalsQuery::class, 'input' => ListWorkflowApprovalsInput::class, 'operation_id' => 'workflows.approval.list', 'envelope_key' => 'data', 'route_name' => 'workflows.approval.list'],
@@ -99,14 +108,25 @@ final class WorkflowEndpointCatalog
         ];
         $signingReadSpecs = [
             ['method' => 'GET', 'path' => 'signing/profiles', 'handler' => ListSigningProfilesQuery::class, 'input' => ListSigningProfilesInput::class, 'operation_id' => 'workflows.signing.profiles.list', 'route_name' => 'workflows.signing.profiles.list'],
+            ['method' => 'GET', 'path' => 'signing/envelopes', 'handler' => ReadSigningRegistryQuery::class, 'input' => ReadSigningRegistryInput::class, 'operation_id' => 'workflows.signing.envelopes.list', 'route_name' => 'workflows.signing.envelopes.list'],
             ['method' => 'GET', 'path' => 'signing/envelopes/{id}', 'handler' => ReadSigningEnvelopeQuery::class, 'input' => ReadSigningEnvelopeInput::class, 'operation_id' => 'workflows.signing.envelopes.read', 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.envelopes.read'],
             ['method' => 'GET', 'path' => 'signing/attempts/{attempt}', 'handler' => ReadSigningAttemptQuery::class, 'input' => ReadSigningAttemptInput::class, 'operation_id' => 'workflows.signing.attempts.read', 'where_uuid' => ['attempt'], 'route_name' => 'workflows.signing.attempts.read'],
             ['method' => 'GET', 'path' => 'signing/personnel-cases', 'handler' => ListPersonnelCasesQuery::class, 'input' => ListPersonnelCasesInput::class, 'operation_id' => 'workflows.signing.personnel.list', 'route_name' => 'workflows.signing.personnel.list'],
             ['method' => 'GET', 'path' => 'signing/personnel-cases/{id}', 'handler' => ReadPersonnelCaseQuery::class, 'input' => ReadPersonnelCaseInput::class, 'operation_id' => 'workflows.signing.personnel.read', 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.personnel.read'],
             ['method' => 'GET', 'path' => 'signing/personnel-batches/{batch}', 'handler' => ReadPersonnelBatchQuery::class, 'input' => ReadPersonnelBatchInput::class, 'operation_id' => 'workflows.signing.personnel.batch_status', 'where_uuid' => ['batch'], 'route_name' => 'workflows.signing.personnel.batch_status'],
         ];
+        $signingExportSpecs = [
+            ['method' => 'GET', 'path' => 'signing/registry/export', 'handler' => ExportSigningRegistryQuery::class, 'input' => ExportSigningRegistryInput::class, 'operation_id' => 'workflows.signing.registry.export', 'route_name' => 'workflows.signing.registry.export'],
+        ];
         $noStoreResponder = static fn (mixed $output, Request $request, array $spec): \Symfony\Component\HttpFoundation\Response =>
             new \Illuminate\Http\JsonResponse($output, (int) ($spec['success_status'] ?? 200), ['Cache-Control' => 'no-store']);
+        $csvNoStoreResponder = static function (mixed $output): \Symfony\Component\HttpFoundation\Response {
+            $csv = is_array($output) && isset($output['csv']) ? (string) $output['csv'] : '';
+            return new \Symfony\Component\HttpFoundation\Response($csv, 200, [
+                'Content-Type' => 'text/csv; charset=utf-8',
+                'Cache-Control' => 'no-store',
+            ]);
+        };
 
         $writeSpecs = [
             ['method' => 'POST', 'path' => '{catalog}', 'handler' => CreateWorkflowCatalogItemAction::class, 'input' => CreateWorkflowCatalogItemInput::class, 'operation_id' => 'workflows.catalog.create', 'success_status' => 201, 'envelope_key' => 'data', 'where' => $writeCatalog, 'route_name' => 'workflows.catalog.create'],
@@ -121,6 +141,7 @@ final class WorkflowEndpointCatalog
             ['method' => 'POST', 'path' => 'approvals/{id}/{decision}', 'handler' => DecideWorkflowApprovalAction::class, 'input' => DecideWorkflowApprovalInput::class, 'operation_id' => 'workflows.approval.decide', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'where' => ['decision' => '(?:approve|reject)'], 'route_name' => 'workflows.approval.decide'],
             ['method' => 'POST', 'path' => 'incidents/{id}/{command}', 'handler' => RecoverWorkflowIncidentAction::class, 'input' => RecoverWorkflowIncidentInput::class, 'operation_id' => 'workflows.incident.recover', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'where' => ['command' => '(?:retry|skip|cancel)'], 'route_name' => 'workflows.incident.recover'],
             ['method' => 'POST', 'path' => 'signing/envelopes', 'handler' => CreateSigningEnvelopeAction::class, 'input' => CreateSigningEnvelopeInput::class, 'operation_id' => 'workflows.signing.envelopes.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'route_name' => 'workflows.signing.envelopes.create'],
+            ['method' => 'POST', 'path' => 'signing/envelopes/{id}/register', 'handler' => RegisterSigningEnvelopeAction::class, 'input' => RegisterSigningEnvelopeInput::class, 'operation_id' => 'workflows.signing.registry.register', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 200, 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.registry.register'],
             ['method' => 'POST', 'path' => 'signing/envelopes/{id}/attempts', 'handler' => StartSigningAttemptAction::class, 'input' => StartSigningAttemptInput::class, 'operation_id' => 'workflows.signing.attempts.start', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 202, 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.attempts.start'],
             ['method' => 'POST', 'path' => 'signing/profiles', 'handler' => SaveSigningProfileAction::class, 'input' => SaveSigningProfileInput::class, 'operation_id' => 'workflows.signing.profiles.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'route_name' => 'workflows.signing.profiles.create'],
             ['method' => 'POST', 'path' => 'signing/personnel-cases/preview', 'handler' => PreparePersonnelCaseAction::class, 'handler_method' => 'preview', 'input' => PersonnelCasePreviewInput::class, 'operation_id' => 'workflows.signing.personnel.preview', 'success_status' => 200, 'route_name' => 'workflows.signing.personnel.preview'],
@@ -160,10 +181,11 @@ final class WorkflowEndpointCatalog
 
         $router->prefix('api/v1/processes')
             ->middleware(['api', WorkflowHttpBoundary::class])
-            ->group(static function (Router $group) use ($app, $readSpecs, $signingReadSpecs, $writeSpecs, $contextFactory, $noStoreResponder): void {
-                $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $signingReadSpecs, $contextFactory, $noStoreResponder): void {
+            ->group(static function (Router $group) use ($app, $readSpecs, $signingReadSpecs, $signingExportSpecs, $writeSpecs, $contextFactory, $noStoreResponder, $csvNoStoreResponder): void {
+                $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $signingReadSpecs, $signingExportSpecs, $contextFactory, $noStoreResponder, $csvNoStoreResponder): void {
                     OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
                     OperationRouteRegistrar::registerRoutes($readGroup, $app, $signingReadSpecs, $contextFactory, responder: $noStoreResponder);
+                    OperationRouteRegistrar::registerRoutes($readGroup, $app, $signingExportSpecs, $contextFactory, responder: $csvNoStoreResponder);
                 });
                 $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
                     OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
