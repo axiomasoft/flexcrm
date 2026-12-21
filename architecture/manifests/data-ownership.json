@@ -755,7 +755,10 @@
                         "marketing_delivery_intents",
                         "segments",
                         "segment_members",
-                        "consent_evidence"
+                        "consent_evidence",
+                        "campaigns",
+                        "campaign_runs",
+                        "campaign_recipients"
                     ]
                 },
                 {

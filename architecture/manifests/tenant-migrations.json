@@ -2651,6 +2651,26 @@
       "depends_on": [
         "crm:2026_12_18_001011_create_crm_operation_intents"
       ]
+    },
+    {
+      "seq": 133,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001075_expand_campaigns",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001075_expand_campaigns.php",
+      "checksum_sha256": "b285e5b1ec743c29e1c11d6099d84a76c8baf4cdd8860c892039c0b140da5928",
+      "target_schemas": [
+        "sales"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001074_expand_segments",
+        "crm:2026_04_09_000001_create_crm_marketing_consent"
+      ]
     }
   ]
 }

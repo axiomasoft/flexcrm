@@ -85,6 +85,33 @@ final readonly class PgMarketingConsentStore implements MarketingConsentStore
         }
     }
 
+    public function isDeliveryIntentCancelled(Connection $db, string $deliveryId): bool
+    {
+        if (!Str::isUuid($deliveryId)) {
+            throw SalesProblems::invalidInput();
+        }
+        $companyId = $this->database->scope()->scopeId ?? throw new LogicException('Missing company scope.');
+        $cancelledAt = $db->table('sales.marketing_delivery_intents')->useWritePdo()
+            ->where('company_id', $companyId)
+            ->where('delivery_id', strtolower($deliveryId))
+            ->value('cancelled_at');
+
+        return $cancelledAt !== null;
+    }
+
+    public function cancelDeliveryIntent(Connection $db, string $deliveryId): void
+    {
+        if (!Str::isUuid($deliveryId)) {
+            throw SalesProblems::invalidInput();
+        }
+        $companyId = $this->database->scope()->scopeId ?? throw new LogicException('Missing company scope.');
+        $db->table('sales.marketing_delivery_intents')
+            ->where('company_id', $companyId)
+            ->where('delivery_id', strtolower($deliveryId))
+            ->whereNull('cancelled_at')
+            ->update(['cancelled_at' => $db->raw('pg_catalog.clock_timestamp()')]);
+    }
+
     public function ensureRevokedConsentRow(Connection $db, string $recipientId, string $listId): void
     {
         $key = $this->key($db, $recipientId, $listId);

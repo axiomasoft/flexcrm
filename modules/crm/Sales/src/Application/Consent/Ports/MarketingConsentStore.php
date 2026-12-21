@@ -31,6 +31,12 @@ interface MarketingConsentStore
     /** Write an idempotent local delivery intent. The caller must dispatch it only after commit. */
     public function stageDelivery(Connection $db, string $recipientId, string $listId, string $deliveryId): void;
 
+    /** Check whether a previously staged delivery intent was cancelled (e.g. by unsubscribe/suppression). */
+    public function isDeliveryIntentCancelled(Connection $db, string $deliveryId): bool;
+
+    /** Cancel a staged delivery intent under the active recipient lock. */
+    public function cancelDeliveryIntent(Connection $db, string $deliveryId): void;
+
     /** Ensure a revoked marketing_consents row exists so consent_evidence FK is satisfied on direct revoke. */
     public function ensureRevokedConsentRow(Connection $db, string $recipientId, string $listId): void;
 

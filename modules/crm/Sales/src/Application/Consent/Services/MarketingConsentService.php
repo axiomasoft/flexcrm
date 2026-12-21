@@ -28,6 +28,41 @@ final readonly class MarketingConsentService
         });
     }
 
+    /**
+     * Evaluate live consent & suppression for a recipient under an existing recipient lock.
+     * Returns null when eligible, or a machine-readable exclusion reason otherwise.
+     */
+    public function checkLiveEligibilityInTransaction(
+        Connection $db,
+        string $recipientId,
+        string $listId,
+        string $channel,
+        string $purpose,
+        string $destinationKeyHex,
+        int $destinationKeyVersion = 1,
+    ): ?string {
+        if ($this->store->suppressionLiftMode($db, $recipientId, $listId) !== null) {
+            return 'suppressed';
+        }
+        if (!$this->store->hasActiveConsent($db, $recipientId, $listId)) {
+            return 'consent_revoked';
+        }
+        $latest = $this->store->latestEvidenceAction(
+            $db,
+            $recipientId,
+            $listId,
+            $channel,
+            $purpose,
+            $destinationKeyHex,
+            $destinationKeyVersion,
+        );
+        if ($latest !== 'grant') {
+            return $latest === 'revoke' ? 'consent_revoked' : 'no_consent_evidence';
+        }
+
+        return null;
+    }
+
     public function suppressAndRevoke(string $recipientId, string $listId, SuppressionReason $reason): void
     {
         $this->forRecipient($recipientId, $listId, function (Connection $db) use ($recipientId, $listId, $reason): void {
