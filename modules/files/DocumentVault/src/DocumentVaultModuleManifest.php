@@ -41,6 +41,7 @@ use FlexCrm\Modules\DocumentVault\Application\Actions\ConfirmDriveMoveAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateSceneAction;
 use FlexCrm\Modules\DocumentVault\Application\Queries\ListRecentNodesQuery;
 use FlexCrm\Modules\DocumentVault\Application\Queries\ReadSceneQuery;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\GrantSiteReleaseMediaWireHandler;
 
 /**
  * Declarative `DocumentVault` module manifest for the `files` cell (10 MCP tools + Wire/REST operations).
@@ -99,6 +100,7 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
             CreateUploadSessionAction::class,
             DetachNodePointersAction::class,
             RequestNodesErasureAction::class,
+            GrantSiteReleaseMediaWireHandler::class,
         ];
     }
 

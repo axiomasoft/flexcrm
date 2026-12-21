@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ $title }}</title>
+</head>
+<body data-site-release="{{ $releaseId }}" data-site-path="{{ $path }}">
+    <main>
+        @foreach ($blocks as $block)
+            @if (($block['type'] ?? '') === 'hero')
+                <section data-block="hero" data-block-id="{{ $block['id'] ?? '' }}">
+                    <h1>{{ $block['props']['heading'] ?? $block['props']['text'] ?? '' }}</h1>
+                    @if (!empty($block['props']['src']))
+                        <img src="{{ $block['props']['src'] }}" alt="{{ $block['props']['alt'] ?? '' }}" loading="lazy">
+                    @endif
+                </section>
+            @elseif (($block['type'] ?? '') === 'image')
+                <figure data-block="image" data-block-id="{{ $block['id'] ?? '' }}">
+                    @if (!empty($block['props']['src']))
+                        <img src="{{ $block['props']['src'] }}" alt="{{ $block['props']['alt'] ?? '' }}" loading="lazy">
+                    @endif
+                </figure>
+            @elseif (($block['type'] ?? '') === 'text')
+                <section data-block="text" data-block-id="{{ $block['id'] ?? '' }}">
+                    <p>{{ $block['props']['text'] ?? '' }}</p>
+                </section>
+            @elseif (($block['type'] ?? '') === 'cta')
+                <section data-block="cta" data-block-id="{{ $block['id'] ?? '' }}">
+                    <a href="{{ $block['props']['href'] ?? $block['props']['url'] ?? '/' }}">{{ $block['props']['label'] ?? $block['props']['text'] ?? 'Continue' }}</a>
+                </section>
+            @else
+                <section data-block="{{ $block['type'] ?? 'section' }}" data-block-id="{{ $block['id'] ?? '' }}">
+                    {{ $block['props']['text'] ?? '' }}
+                </section>
+            @endif
+        @endforeach
+    </main>
+</body>
+</html>

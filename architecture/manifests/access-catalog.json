@@ -4245,6 +4245,14 @@
             "key": "sites.site.preview",
             "required_app_slot": "app:sites",
             "title": "Preview private site pages"
+        },
+        "sites.site.publish": {
+            "description": "Publish and roll back tenant site releases",
+            "domain": "sites",
+            "fls_fields": [],
+            "key": "sites.site.publish",
+            "required_app_slot": "app:sites",
+            "title": "Publish and roll back tenant site releases"
         }
     },
     "presets": {

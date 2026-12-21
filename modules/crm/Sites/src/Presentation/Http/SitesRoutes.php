@@ -11,7 +11,15 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Sites\Application\Actions\ActivateSiteReleaseAction;
+use FlexCrm\Modules\Sites\Application\Actions\BindSiteDomainAction;
+use FlexCrm\Modules\Sites\Application\Actions\PreviewSiteReleaseAction;
+use FlexCrm\Modules\Sites\Application\Actions\PublishSiteAction;
+use FlexCrm\Modules\Sites\Application\Dtos\PublishSiteInput;
 use FlexCrm\Modules\Sites\Application\Dtos\SavePageRevisionInput;
+use FlexCrm\Modules\Sites\Application\Queries\ReadSiteReleaseOperationQuery;
+use FlexCrm\Modules\Sites\Application\Queries\ResolvePublicSiteQuery;
+use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\SavePageRevisionRepository;
 use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
@@ -240,7 +248,151 @@ final class SitesRoutes
                         return self::json(['revision' => $revision, 'width' => $width, 'cache' => 'no-store']);
                     });
                 })->whereUuid(['site', 'page'])->middleware('throttle:api-read')->name('pages.preview');
+
+                Route::put('/{site}/domains/{hostname}', static function (string $site, string $hostname, Request $r, AccessPipeline $access): Response {
+                    return self::respond(static function () use ($site, $hostname, $r, $access): Response {
+                        self::validateIdempotencyKey($r);
+                        $payload = self::payload($r);
+                        $proofRef = $payload['proofRef'] ?? null;
+                        $expectedVersion = $payload['expectedVersion'] ?? null;
+                        if (!is_string($proofRef) || ($expectedVersion !== null && !is_int($expectedVersion))) {
+                            throw new DomainProblem(ProblemCategory::Validation, 'sites.validation_failed', 'Invalid domain binding payload.');
+                        }
+
+                        $grant = $access->prepare('sites.site.publish', ['hostname', 'proofRef'], input: ['hostname' => $hostname, 'proofRef' => $proofRef]);
+                        self::assertCompanyGrant($grant);
+                        if ($grant->staleEntitlements) {
+                            throw new DomainProblem(ProblemCategory::Authorization, 'sites.authorization_denied', 'Access denied.');
+                        }
+
+                        $trustedDomains = config('sites.trusted_domains', []);
+                        $binding = $access->execute(
+                            $grant,
+                            static fn (ConnectionInterface $db): array => (new BindSiteDomainAction(new PublishSiteRepository($db)))
+                                ->execute($grant->companyId, $site, $hostname, $proofRef, $expectedVersion, is_array($trustedDomains) ? $trustedDomains : [], $db),
+                        );
+
+                        return self::json(['domainBinding' => $binding]);
+                    });
+                })->whereUuid('site')->middleware('throttle:api-write')->name('domains.bind');
+
+                Route::post('/{site}/releases/preview', static function (string $site, Request $r, AccessPipeline $access): Response {
+                    return self::respond(static function () use ($site, $r, $access): Response {
+                        $payload = self::payload($r);
+                        $baseVersion = $payload['baseVersion'] ?? null;
+                        $pageRevisions = $payload['pageRevisions'] ?? null;
+                        $storeBinding = $payload['storeBinding'] ?? null;
+                        if (!is_int($baseVersion) || !is_array($pageRevisions) || ($storeBinding !== null && !is_array($storeBinding))) {
+                            throw new DomainProblem(ProblemCategory::Validation, 'sites.validation_failed', 'Invalid release preview payload.');
+                        }
+
+                        $grant = $access->prepare('sites.site.publish', ['baseVersion', 'pageRevisions'], input: ['baseVersion' => $baseVersion]);
+                        self::assertCompanyGrant($grant);
+                        if ($grant->staleEntitlements) {
+                            throw new DomainProblem(ProblemCategory::Authorization, 'sites.authorization_denied', 'Access denied.');
+                        }
+
+                        $input = PublishSiteInput::fromRaw($site, $baseVersion, $pageRevisions, false, $storeBinding);
+                        $diff = $access->execute(
+                            $grant,
+                            static fn (ConnectionInterface $db): array => (new PreviewSiteReleaseAction(new PublishSiteRepository($db)))
+                                ->execute($grant->companyId, $input, $db),
+                        );
+
+                        return self::json(['releaseDiff' => $diff]);
+                    });
+                })->whereUuid('site')->middleware('throttle:api-read')->name('releases.preview');
+
+                Route::post('/{site}/releases', static function (string $site, Request $r, AccessPipeline $access): Response {
+                    return self::respond(static function () use ($site, $r, $access): Response {
+                        self::validateIdempotencyKey($r);
+                        $operationId = self::resolveOperationId($r);
+                        $payload = self::payload($r);
+                        $expectedVersion = $payload['expectedVersion'] ?? null;
+                        $pageRevisions = $payload['pageRevisions'] ?? null;
+                        $confirmed = $payload['confirmed'] ?? false;
+                        $storeBinding = $payload['storeBinding'] ?? null;
+                        if (!is_int($expectedVersion) || !is_array($pageRevisions) || !is_bool($confirmed) || ($storeBinding !== null && !is_array($storeBinding))) {
+                            throw new DomainProblem(ProblemCategory::Validation, 'sites.validation_failed', 'Invalid publish payload.');
+                        }
+
+                        $grant = $access->prepare('sites.site.publish', ['expectedVersion', 'pageRevisions', 'confirmed'], input: ['expectedVersion' => $expectedVersion]);
+                        self::assertCompanyGrant($grant);
+                        if ($grant->staleEntitlements) {
+                            throw new DomainProblem(ProblemCategory::Authorization, 'sites.authorization_denied', 'Access denied.');
+                        }
+
+                        $input = PublishSiteInput::fromRaw($site, $expectedVersion, $pageRevisions, $confirmed, $storeBinding);
+                        $operation = $access->execute(
+                            $grant,
+                            static fn (ConnectionInterface $db): array => (new PublishSiteAction(new PublishSiteRepository($db)))
+                                ->execute($grant->companyId, $grant->actorId, $input, $operationId, $db),
+                        );
+
+                        return self::json(['operation' => $operation], 202);
+                    });
+                })->whereUuid('site')->middleware('throttle:api-write')->name('releases.publish');
+
+                Route::get('/{site}/release-operations/{operation}', static function (string $site, string $operation, AccessPipeline $access): Response {
+                    return self::respond(static function () use ($site, $operation, $access): Response {
+                        $grant = $access->prepare('sites.site.publish', ['operationId', 'status', 'resultRef']);
+                        self::assertCompanyGrant($grant);
+                        if ($grant->staleEntitlements) {
+                            throw new DomainProblem(ProblemCategory::Authorization, 'sites.authorization_denied', 'Access denied.');
+                        }
+
+                        $status = $access->execute(
+                            $grant,
+                            static fn (ConnectionInterface $db): array => (new ReadSiteReleaseOperationQuery(new PublishSiteRepository($db)))
+                                ->execute($grant->companyId, $site, $operation, $db),
+                        );
+
+                        return self::json(['operation' => $status]);
+                    });
+                })->whereUuid(['site', 'operation'])->middleware('throttle:api-read')->name('releases.status');
+
+                Route::post('/{site}/releases/{release}/activate', static function (string $site, string $release, Request $r, AccessPipeline $access): Response {
+                    return self::respond(static function () use ($site, $release, $r, $access): Response {
+                        self::validateIdempotencyKey($r);
+                        $payload = self::payload($r);
+                        $expectedVersion = $payload['expectedVersion'] ?? null;
+                        $reason = $payload['reason'] ?? null;
+                        if (!is_int($expectedVersion) || !is_string($reason)) {
+                            throw new DomainProblem(ProblemCategory::Validation, 'sites.validation_failed', 'Invalid activate release payload.');
+                        }
+
+                        $grant = $access->prepare('sites.site.publish', ['expectedVersion', 'reason'], input: ['expectedVersion' => $expectedVersion]);
+                        self::assertCompanyGrant($grant);
+                        if ($grant->staleEntitlements) {
+                            throw new DomainProblem(ProblemCategory::Authorization, 'sites.authorization_denied', 'Access denied.');
+                        }
+
+                        $activated = $access->execute(
+                            $grant,
+                            static fn (ConnectionInterface $db): array => (new ActivateSiteReleaseAction(new PublishSiteRepository($db)))
+                                ->execute($grant->companyId, $site, $release, $expectedVersion, $reason, null, null, $db),
+                        );
+
+                        return self::json(['release' => $activated]);
+                    });
+                })->whereUuid(['site', 'release'])->middleware('throttle:api-write')->name('releases.activate');
             });
+
+        Route::get('api/v1/public/site', static function (Request $r, ConnectionInterface $db): Response {
+            return self::respond(static function () use ($r, $db): Response {
+                $trustedDomains = config('sites.trusted_domains', []);
+                $verifiedHost = VerifiedPublicSiteHost::resolveFromRequest($r, is_array($trustedDomains) ? $trustedDomains : []);
+                $path = is_string($r->query('path')) ? $r->query('path') : '/';
+                $model = (new ResolvePublicSiteQuery(new PublishSiteRepository($db)))
+                    ->execute($verifiedHost, $path, [], $db);
+
+                return new JsonResponse(['page' => $model], 200, [
+                    'Cache-Control' => 'public, max-age=300',
+                    'X-Sites-Release-Id' => $model['releaseId'],
+                    'X-Sites-Cache-Key' => $model['cacheKey'],
+                ]);
+            });
+        })->middleware('throttle:api-read')->name('sites.public.resolve');
     }
 
     /** @param Closure(): Response $callback */

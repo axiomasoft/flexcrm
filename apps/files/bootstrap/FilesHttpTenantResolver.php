@@ -13,6 +13,7 @@ use FlexChassis\Wire\WireOperation;
 use FlexChassis\Wire\WireProtocol;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\GrantSiteReleaseMediaWireHandler;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\ResolvePointerWireHandler;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\RetainRevisionWireHandler;
 use Illuminate\Contracts\Foundation\Application;
@@ -76,6 +77,7 @@ final class FilesHttpTenantResolver
         '/internal/v1/files/nodes/search' => false,
         '/internal/v1/files/nodes/update-grant' => true,
         '/internal/v1/files/revisions/commit-rendered' => true,
+        '/internal/v1/files/sites/release-media/grant' => true,
         '/internal/v1/files/templates/render-from-snapshot' => true,
         '/internal/v1/files/templates/render-to-folder' => true,
         '/internal/v1/files/uploads/create-session' => true,
@@ -94,7 +96,7 @@ final class FilesHttpTenantResolver
         require_once dirname(__DIR__).'/app/Operations/FilesOwnerAdmission.php';
         FilesAclBindings::registerProjectAdmission($app);
         // FilesDriveAdmission consumes the signed nonce once for both operations.
-        $app->when([ResolvePointerWireHandler::class, RetainRevisionWireHandler::class])
+        $app->when([ResolvePointerWireHandler::class, RetainRevisionWireHandler::class, GrantSiteReleaseMediaWireHandler::class])
             ->needs(WireProtocol::class)->give(static fn () => FilesWireReceiver::protocol($app, requireReadReplayProtection: false));
         if ($app->runningInConsole()) {
             // The Files PSR-4 root lives under bootstrap/. Cache that namespace before

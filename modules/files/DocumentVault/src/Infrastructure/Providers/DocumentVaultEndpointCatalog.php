@@ -12,6 +12,7 @@ use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\IssueDownloadGrantAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
+use FlexCrm\Modules\DocumentVault\Presentation\Wire\GrantSiteReleaseMediaWireHandler;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\ResolvePointerWireHandler;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\RetainRevisionWireHandler;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
@@ -58,7 +59,7 @@ final class DocumentVaultEndpointCatalog
         $router->get('api/v1/drives', FilesDriveIndexController::class)
             ->middleware([FilesHttpBoundary::class, RequireFilesScope::class]);
 
-        foreach ([ResolvePointerWireHandler::class, RetainRevisionWireHandler::class] as $handler) {
+        foreach ([ResolvePointerWireHandler::class, RetainRevisionWireHandler::class, GrantSiteReleaseMediaWireHandler::class] as $handler) {
             $router->post($handler::PATH, [$handler, 'execute']);
         }
 
