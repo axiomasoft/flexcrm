@@ -13,6 +13,7 @@ use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\Sales\Application\Actions\RecordCampaignDeliveryOutcomeAction;
 use FlexCrm\Modules\Sales\Application\Activity\Services\CreateActivityService;
 use FlexCrm\Modules\Sales\Application\Analytics\Actions\ReadCrmAnalyticsAction;
 use FlexCrm\Modules\Sales\Application\Company\Actions\ReadCrmRecordsAction;
@@ -104,6 +105,13 @@ final readonly class CrmProductWireHandlers
             'crm.processes.signal_instance' => $this->services->make(SignalWorkflowAction::class)->execute(
                 $call->context->issuerCell === 'comms' ? 'wait_callback' : 'wait_event', strtolower($input['instance_id']), $input['signal'],
                 $key, $input['payload'] ?? [], $once),
+            'crm.crm.record_campaign_delivery_receipt' => $once(fn (): array => $this->services->make(RecordCampaignDeliveryOutcomeAction::class)->execute(
+                attemptId: strtolower((string) $input['attempt_id']),
+                eventId: strtolower((string) $input['event_id']),
+                outcome: (string) $input['outcome'],
+                occurredAt: (string) $input['occurred_at'],
+                reason: isset($input['reason']) ? (string) $input['reason'] : null,
+            )),
             default => throw new LogicException('A published CRM Wire operation has no handler.'),
         };
 

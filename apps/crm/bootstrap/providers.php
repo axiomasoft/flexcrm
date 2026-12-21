@@ -8,6 +8,7 @@ use FlexCrm\Modules\Access\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\Attendance\Presentation\Manifest\AttendanceModuleManifest;
 use FlexCrm\Modules\Boards\Infrastructure\BoardsModuleManifest;
 use FlexCrm\Modules\Calendar\Infrastructure\CalendarServiceProvider;
+use FlexCrm\Modules\Sales\Infrastructure\Marketing\CampaignDeliveryServiceProvider;
 use FlexCrm\Modules\Sales\Infrastructure\Providers\CrmBaseServiceProvider;
 use FlexCrm\Modules\Sales\Infrastructure\Providers\CrmSalesServiceProvider;
 use FlexCrm\Modules\Sales\Infrastructure\Providers\CrmTimelineServiceProvider;
@@ -55,6 +56,7 @@ return [
     SmartProcessesModuleManifest::class,
     CrmTimelineServiceProvider::class,
     CrmApiServiceProvider::class,
+    CampaignDeliveryServiceProvider::class,
     CalendarServiceProvider::class,
     AttendanceModuleManifest::class,
     TenantCommerceServiceProvider::class,

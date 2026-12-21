@@ -12,6 +12,7 @@ final class CrmRoutes
 {
     public const UUID_REGEX = '/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/';
     public const MARKETING_PREFIX = 'api/v1/crm/marketing';
+    public const CAMPAIGNS_PREFIX = 'api/v1/crm/marketing/campaigns';
 
     public static function register(): void
     {
