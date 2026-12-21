@@ -1,6 +1,4 @@
-<script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
-
+<script lang="ts">
 export type SigningRegisterViewFormat = 'compact' | 'expanded'
 
 export const ALLOWED_REGISTER_COLUMNS = [
@@ -21,6 +19,10 @@ export interface RegisterSettingsProps {
   open: boolean
   initiatorEl?: HTMLElement | null
 }
+</script>
+
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 
 const props = defineProps<RegisterSettingsProps>()
 const emit = defineEmits<{

@@ -21,6 +21,7 @@ export {
   NGi as FxGi,
   NGrid as FxGrid,
   NIcon as FxIconBox,
+  NInput as FxInput,
   NInput as FxTextField,
   NInputNumber as FxInputNumber,
   NMessageProvider as FxMessageProvider,
