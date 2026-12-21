@@ -3588,6 +3588,25 @@ paths:
     post:
       operationId: commerce.orders.reconcile_stock
       responses: { '200': { description: Reconcile order stock, reservation, fulfillment or release } }
+  /api/v1/commerce/orders/{id}/payments:
+    post:
+      operationId: commerce.orders.payments.start
+      responses: { '201': { description: Start order payment attempt } }
+  /api/v1/commerce/orders/{id}/payments/{attemptId}:
+    get:
+      operationId: commerce.orders.payments.show
+      responses: { '200': { description: Read order payment attempt status } }
+  /api/v1/commerce/orders/{id}/returns:
+    get:
+      operationId: commerce.orders.returns.index
+      responses: { '200': { description: List order returns and remaining returnable quantities } }
+    post:
+      operationId: commerce.orders.returns.store
+      responses: { '201': { description: Request partial or full order return } }
+  /api/v1/commerce/orders/{id}/returns/{returnId}/receive:
+    post:
+      operationId: commerce.orders.returns.receive
+      responses: { '200': { description: Receive returned order lines into inspection or restock } }
   /api/v1/commerce/inventory-operations/{id}:
     get:
       operationId: commerce.inventory.operation_status

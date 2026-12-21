@@ -30,6 +30,16 @@ Route::prefix('api/v1/commerce')->name('commerce.')
             ->middleware('throttle:api-write')->name('orders.changes.store');
         Route::post('orders/{id}/reconcile-stock', [\FlexCrm\Modules\Commerce\Application\Actions\ReconcileStockOrderAction::class, '__invoke'])->whereUuid('id')
             ->middleware('throttle:api-write')->name('orders.reconcile_stock');
+        Route::post('orders/{id}/payments', [\FlexCrm\Modules\Commerce\Application\Actions\StartOrderPaymentAction::class, '__invoke'])->whereUuid('id')
+            ->middleware('throttle:api-write')->name('orders.payments.start');
+        Route::get('orders/{id}/payments/{attemptId}', [\FlexCrm\Modules\Commerce\Application\Queries\ReadOrderPaymentAttemptQuery::class, '__invoke'])->whereUuid(['id', 'attemptId'])
+            ->middleware('throttle:api-read')->name('orders.payments.show');
+        Route::get('orders/{id}/returns', [\FlexCrm\Modules\Commerce\Application\Queries\ListOrderReturnsQuery::class, '__invoke'])->whereUuid('id')
+            ->middleware('throttle:api-read')->name('orders.returns.index');
+        Route::post('orders/{id}/returns', [\FlexCrm\Modules\Commerce\Application\Actions\ReturnOrderLinesAction::class, '__invoke'])->whereUuid('id')
+            ->middleware('throttle:api-write')->name('orders.returns.store');
+        Route::post('orders/{id}/returns/{returnId}/receive', [\FlexCrm\Modules\Commerce\Application\Actions\ReceiveOrderReturnAction::class, '__invoke'])->whereUuid(['id', 'returnId'])
+            ->middleware('throttle:api-write')->name('orders.returns.receive');
 
         Route::get('stock-documents', [CommerceController::class, 'inventory'])->middleware('throttle:api-read')->name('stock_documents.list');
         Route::post('stock-documents', [CommerceController::class, 'inventory'])->middleware('throttle:api-write')->name('stock_documents.create');

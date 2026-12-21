@@ -2577,3 +2577,65 @@ components:
           recovery_generation:
             type: string
             pattern: ^[a-f0-9]{32}$
+    commerce.payment.reconciled.v1:
+      name: commerce.payment.reconciled.v1
+      x-consumer-cells:
+      - crm
+      x-ordering-key: commerce-order:{order_id}
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+        - order_id
+        - payment_id
+        - payment_status
+        - amount_minor
+        - currency
+        properties:
+          order_id:
+            type: string
+            format: uuid
+          payment_id:
+            type: string
+            format: uuid
+          payment_status:
+            type: string
+          amount_minor:
+            type: integer
+            minimum: 1
+          currency:
+            type: string
+            minLength: 3
+            maxLength: 3
+          needs_reconciliation:
+            type: boolean
+    commerce.refund.settled.v1:
+      name: commerce.refund.settled.v1
+      x-consumer-cells:
+      - crm
+      x-ordering-key: commerce-order:{order_id}
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+        - order_id
+        - refund_id
+        - refund_status
+        - amount_minor
+        - currency
+        properties:
+          order_id:
+            type: string
+            format: uuid
+          refund_id:
+            type: string
+            format: uuid
+          refund_status:
+            type: string
+          amount_minor:
+            type: integer
+            minimum: 1
+          currency:
+            type: string
+            minLength: 3
+            maxLength: 3

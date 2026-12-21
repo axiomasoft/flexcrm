@@ -5030,6 +5030,40 @@ paths:
                 required:
                   - "orders"
                 type: "object"
+  "/api/v1/commerce/orders/{id}/payments":
+    post:
+      operationId: "commerce.orders.payments.start"
+      summary: "Start an order payment attempt with durable intent and short-lived redirect."
+      responses:
+        "201":
+          description: "Payment attempt initiated."
+  "/api/v1/commerce/orders/{id}/payments/{attemptId}":
+    get:
+      operationId: "commerce.orders.payments.show"
+      summary: "Read order payment attempt and separate goods/money/stock statuses."
+      responses:
+        "200":
+          description: "Payment attempt status."
+  "/api/v1/commerce/orders/{id}/returns":
+    get:
+      operationId: "commerce.orders.returns.index"
+      summary: "List order returns and remaining returnable quantities per line."
+      responses:
+        "200":
+          description: "Order returns."
+    post:
+      operationId: "commerce.orders.returns.store"
+      summary: "Request partial or full order line return and optional refund intent."
+      responses:
+        "201":
+          description: "Return requested."
+  "/api/v1/commerce/orders/{id}/returns/{returnId}/receive":
+    post:
+      operationId: "commerce.orders.returns.receive"
+      summary: "Receive returned order lines into inspection or restock."
+      responses:
+        "200":
+          description: "Return received."
   "/api/v1/commerce/orders/from-quote":
     post:
       operationId: "commerce.orders.issue_from_quote"

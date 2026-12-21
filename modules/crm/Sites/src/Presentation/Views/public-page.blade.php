@@ -49,6 +49,7 @@
             @elseif (($block['type'] ?? '') === 'cart')
                 <section data-block="cart" data-block-id="{{ $block['id'] ?? '' }}" data-quote-endpoint="/api/v1/public/store/cart/quote" data-checkout-endpoint="/api/v1/public/store/checkout">
                     <h2>{{ $block['props']['title'] ?? 'Cart' }}</h2>
+                    <p data-payment-return-state="awaiting_server_confirmation" hidden>Payment return received; awaiting server confirmation.</p>
                 </section>
             @else
                 <section data-block="{{ $block['type'] ?? 'section' }}" data-block-id="{{ $block['id'] ?? '' }}">

@@ -1548,6 +1548,102 @@
           "receipt"
         ]
       }
+    },
+    "crm.commerce.apply_payment_receipt": {
+      "method": "POST",
+      "path": "/internal/v1/commerce/apply-payment-receipt",
+      "callers": [
+        "payment-simulator"
+      ],
+      "mutation": true,
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "receiptKind": {
+            "type": "string",
+            "enum": [
+              "payment",
+              "refund"
+            ]
+          },
+          "gateway": {
+            "type": "string",
+            "minLength": 1
+          },
+          "externalEventId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "storeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventType": {
+            "type": "string",
+            "enum": [
+              "authorized",
+              "captured",
+              "failed",
+              "cancelled",
+              "succeeded"
+            ]
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3
+          },
+          "attemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentReference": {
+            "type": "string"
+          },
+          "externalPaymentId": {
+            "type": "string"
+          },
+          "refundId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "refundReference": {
+            "type": "string"
+          },
+          "externalRefundId": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receiptKind",
+          "gateway",
+          "externalEventId",
+          "orderId",
+          "storeId",
+          "eventType",
+          "amountMinor",
+          "currency"
+        ]
+      },
+      "response": {
+        "type": "object"
+      }
     }
   }
 }
