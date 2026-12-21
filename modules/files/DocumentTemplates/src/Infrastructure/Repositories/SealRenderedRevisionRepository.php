@@ -109,7 +109,7 @@ final readonly class SealRenderedRevisionRepository
 
                 $isFile = $node->kind === 'file';
                 $revTable = $isFile ? 'files.v_file_revisions' : 'files.v_document_revisions';
-                $versionCol = $isFile ? 'revision_number' : 'state_version';
+                $versionCol = $isFile ? 'number' : 'state_version';
                 $revision = $db->table($revTable)
                     ->where('tenant_id', $scope->scopeId)
                     ->where('id', $job->output_revision_id)

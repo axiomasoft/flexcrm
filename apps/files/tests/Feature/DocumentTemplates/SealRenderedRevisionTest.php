@@ -70,9 +70,9 @@ final class SealRenderedRevisionTest extends TestCase
 
     public function test_action_requires_idempotency_key_before_repository_call(): void
     {
-        $db = $this->createMock(DatabaseManager::class);
-        $tx = $this->createMock(OfficeFilesTransactionContext::class);
-        $access = $this->createMock(OperationGuard::class);
+        $db = $this->createStub(DatabaseManager::class);
+        $tx = (new \ReflectionClass(OfficeFilesTransactionContext::class))->newInstanceWithoutConstructor();
+        $access = (new \ReflectionClass(OperationGuard::class))->newInstanceWithoutConstructor();
         $jobs = new PgRenderJobs($db, $tx, new \FlexChassis\Wire\Jcs\JcsCanonicalizer());
         $repo = new SealRenderedRevisionRepository($db, $tx, $jobs, new JcsCanonicalizer(), $access);
         $entitlements = $this->createMock(RenderEntitlements::class);
@@ -87,9 +87,9 @@ final class SealRenderedRevisionTest extends TestCase
             public function getRememberToken(): ?string { return null; }
             public function setRememberToken($value): void {}
         };
-        $guard = $this->createMock(Guard::class);
+        $guard = $this->createStub(Guard::class);
         $guard->method('user')->willReturn($actor);
-        $auth = $this->createMock(AuthFactory::class);
+        $auth = $this->createStub(AuthFactory::class);
         $auth->method('guard')->willReturn($guard);
         $scope = new ScopeContext(
             gucPrefix: 'flexcrm',
@@ -138,9 +138,9 @@ final class SealRenderedRevisionTest extends TestCase
 
     public function test_action_denies_caller_without_seal_permission(): void
     {
-        $db = $this->createMock(DatabaseManager::class);
-        $tx = $this->createMock(OfficeFilesTransactionContext::class);
-        $access = $this->createMock(OperationGuard::class);
+        $db = $this->createStub(DatabaseManager::class);
+        $tx = (new \ReflectionClass(OfficeFilesTransactionContext::class))->newInstanceWithoutConstructor();
+        $access = (new \ReflectionClass(OperationGuard::class))->newInstanceWithoutConstructor();
         $jobs = new PgRenderJobs($db, $tx, new \FlexChassis\Wire\Jcs\JcsCanonicalizer());
         $repo = new SealRenderedRevisionRepository($db, $tx, $jobs, new JcsCanonicalizer(), $access);
         $entitlements = $this->createMock(RenderEntitlements::class);
@@ -155,9 +155,9 @@ final class SealRenderedRevisionTest extends TestCase
             public function getRememberToken(): ?string { return null; }
             public function setRememberToken($value): void {}
         };
-        $guard = $this->createMock(Guard::class);
+        $guard = $this->createStub(Guard::class);
         $guard->method('user')->willReturn($actor);
-        $auth = $this->createMock(AuthFactory::class);
+        $auth = $this->createStub(AuthFactory::class);
         $auth->method('guard')->willReturn($guard);
         $scope = new ScopeContext(
             gucPrefix: 'flexcrm',
