@@ -2632,6 +2632,25 @@
       "depends_on": [
         "crm:2026_04_09_000001_create_crm_marketing_consent"
       ]
+    },
+    {
+      "seq": 132,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001073_read_commerce_order_return",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001073_read_commerce_order_return.php",
+      "checksum_sha256": "10c6bfd2ef2f7eacc32d32ca0717a0370582d2beb91de77e61598f722524519c",
+      "target_schemas": [
+        "crm"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001011_create_crm_operation_intents"
+      ]
     }
   ]
 }

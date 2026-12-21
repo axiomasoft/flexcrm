@@ -28,6 +28,8 @@ Route::prefix('api/v1/commerce')->name('commerce.')
         }
         Route::post('orders/{id}/changes', [CommerceController::class, 'orders'])->whereUuid('id')
             ->middleware('throttle:api-write')->name('orders.changes.store');
+        Route::post('orders/{id}/reconcile-stock', [\FlexCrm\Modules\Commerce\Application\Actions\ReconcileStockOrderAction::class, '__invoke'])->whereUuid('id')
+            ->middleware('throttle:api-write')->name('orders.reconcile_stock');
 
         Route::get('stock-documents', [CommerceController::class, 'inventory'])->middleware('throttle:api-read')->name('stock_documents.list');
         Route::post('stock-documents', [CommerceController::class, 'inventory'])->middleware('throttle:api-write')->name('stock_documents.create');

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Presentation\Manifest;
 
 use Closure;
-use FlexCrm\Modules\Commerce\Application\Actions\{AutoIssueOrderOnDealWonAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
+use FlexCrm\Modules\Commerce\Application\Actions\{AutoIssueOrderOnDealWonAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, ReconcileStockOrderAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
 use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrdersQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
@@ -55,6 +55,7 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
             SyncDealQuoteItemsAction::class,
             SubmitQuoteForApprovalAction::class,
             IssueOrderFromQuoteAction::class,
+            ReconcileStockOrderAction::class,
             GenerateInvoicePdfAction::class,
             UpdateCustomerSubscriptionAction::class,
         ];
@@ -95,6 +96,7 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
                 ['commerce.quote.submit', 'Submit B2B quotes for approval'],
                 ['commerce.quote.convert', 'Issue commercial orders from quotes'],
                 ['commerce.order.view', 'View commercial orders'],
+                ['commerce.order.reconcile', 'Reserve, fulfill, ship and reconcile order stock and returns'],
                 ['commerce.invoice.issue', 'Issue invoices and export Typst PDFs'],
                 ['commerce.subscription.manage', 'Manage B2B customer subscriptions'],
             ],
