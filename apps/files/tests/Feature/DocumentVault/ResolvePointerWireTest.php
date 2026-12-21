@@ -151,6 +151,7 @@ final class ResolvePointerWireTest extends RevisionWireCase
             ['messenger', 'feed', $body, 403],
             ['crm', 'files', $body, 403],
             ['feed', 'files', $body, 403],
+            ['feed', 'files', ['purpose' => 'feed_post_subject', 'mode' => 'pin'] + $body, 403],
             ['messenger', 'files', ['purpose' => 'task_result'] + $body, 403],
             ['messenger', 'files', $body + ['actorId' => UuidV7::generate()], 422],
             ['messenger', 'files', $body + ['revisionId' => null], 422],
@@ -164,6 +165,11 @@ final class ResolvePointerWireTest extends RevisionWireCase
                 self::assertSame($status, $error->status);
             }
         }
+        $feedBody = ['nodeId' => UuidV7::generate(), 'purpose' => 'feed_post_subject', 'mode' => 'live'];
+        [, $feedReceiver, $feedWire] = $this->signRevision($operation, $feedBody, 'feed');
+        $feedInput = ResolvePointerWireHandler::validate($feedReceiver->verifyRequest($feedWire, $operation));
+        self::assertSame($feedBody['nodeId'], $feedInput->node);
+        self::assertSame('live', $feedInput->mode);
         [$sender, $receiver, $wire] = $this->signRevision($operation, $body, 'messenger');
         $request = Request::create('https://files.local'.$operation->path, 'POST', content: $wire->body);
         $request->headers->add($wire->headers);

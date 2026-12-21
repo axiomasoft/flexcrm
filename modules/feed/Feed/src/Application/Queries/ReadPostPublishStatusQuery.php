@@ -34,7 +34,14 @@ final readonly class ReadPostPublishStatusQuery
 
         $status = $this->transaction->run(
             $access->scope,
-            fn (): ?array => $this->intents->readStatus($operationId),
+            function () use ($access, $operationId): ?array {
+                $this->intents->bindPublicationContext(
+                    $access->scope->binding->incarnation,
+                    $access->scope->binding->recoveryGeneration,
+                );
+
+                return $this->intents->readStatus($operationId);
+            },
         );
 
         if ($status === null) {

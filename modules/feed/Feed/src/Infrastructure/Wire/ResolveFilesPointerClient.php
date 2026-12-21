@@ -29,7 +29,7 @@ final readonly class ResolveFilesPointerClient
         $op = new WireOperation(self::OPERATION, 'POST', self::PATH, mutation: false);
         $body = [
             'nodeId' => $nodeId,
-            'mode' => $revisionId !== null ? 'pin' : 'latest',
+            'mode' => $revisionId !== null ? 'pin' : 'live',
             'purpose' => self::PURPOSE,
         ];
         if ($revisionId !== null) {

@@ -15,6 +15,15 @@ final readonly class PgPostPublishIntentRepository
 {
     public function __construct(private FeedDatabase $database) {}
 
+    public function bindPublicationContext(string $incarnation, string $recoveryGeneration): void
+    {
+        $this->database->connection()->selectOne(
+            "SELECT set_config('feed.publication_incarnation', ?, true), set_config('feed.publication_recovery_generation', ?, true)",
+            [$incarnation, $recoveryGeneration],
+            false,
+        );
+    }
+
     /**
      * @return array{operation_id:string,post_id:string,state:string}
      */

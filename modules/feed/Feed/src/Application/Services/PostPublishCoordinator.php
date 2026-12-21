@@ -94,18 +94,33 @@ final readonly class PostPublishCoordinator
             inputDigestHex: $inputDigestHex,
         );
 
-        $saved = $this->transaction->run($access->scope, fn (): array => $this->intents->enqueue(
-            companyId: $targetCompanyId,
-            idempotencyKey: $key,
-            postId: $post->id,
-            inputDigestHex: $inputDigestHex,
-            ciphertext: $encrypted['ciphertext'],
-            keyVersion: $encrypted['key_version'],
-            operationId: $operationId,
-            surfaceKind: $post->surface,
-            surfaceTargetId: $post->target,
-            departmentPath: $post->departmentPath,
-        ));
+        $saved = $this->transaction->run($access->scope, function () use (
+            $access,
+            $targetCompanyId,
+            $key,
+            $post,
+            $inputDigestHex,
+            $encrypted,
+            $operationId,
+        ): array {
+            $this->intents->bindPublicationContext(
+                $access->scope->binding->incarnation,
+                $access->scope->binding->recoveryGeneration,
+            );
+
+            return $this->intents->enqueue(
+                companyId: $targetCompanyId,
+                idempotencyKey: $key,
+                postId: $post->id,
+                inputDigestHex: $inputDigestHex,
+                ciphertext: $encrypted['ciphertext'],
+                keyVersion: $encrypted['key_version'],
+                operationId: $operationId,
+                surfaceKind: $post->surface,
+                surfaceTargetId: $post->target,
+                departmentPath: $post->departmentPath,
+            );
+        });
 
         return [
             'operation_id' => $saved['operation_id'],
