@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Presentation\Manifest;
 
 use Closure;
-use FlexCrm\Modules\Commerce\Application\Actions\{AutoIssueOrderOnDealWonAction, CheckoutTenantCartAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, QuoteTenantCartAction, ReconcileStockOrderAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
-use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrdersQuery, ReadPublicOrderReceiptQuery, ReadPublicStoreCatalogQuery, ReadPublicStoreProductQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
+use FlexCrm\Modules\Commerce\Application\Actions\{ApplyPaymentReceiptAction, AutoIssueOrderOnDealWonAction, CheckoutTenantCartAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, QuoteTenantCartAction, ReceiveOrderReturnAction, ReconcileStockOrderAction, ReturnOrderLinesAction, StartOrderPaymentAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
+use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrderReturnsQuery, ListOrdersQuery, ReadOrderPaymentAttemptQuery, ReadPublicOrderReceiptQuery, ReadPublicStoreCatalogQuery, ReadPublicStoreProductQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
@@ -63,6 +63,12 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
             QuoteTenantCartAction::class,
             CheckoutTenantCartAction::class,
             ReadPublicOrderReceiptQuery::class,
+            StartOrderPaymentAction::class,
+            ReadOrderPaymentAttemptQuery::class,
+            ApplyPaymentReceiptAction::class,
+            ReturnOrderLinesAction::class,
+            ReceiveOrderReturnAction::class,
+            ListOrderReturnsQuery::class,
         ];
     }
 
@@ -102,6 +108,9 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
                 ['commerce.quote.convert', 'Issue commercial orders from quotes'],
                 ['commerce.order.view', 'View commercial orders'],
                 ['commerce.order.reconcile', 'Reserve, fulfill, ship and reconcile order stock and returns'],
+                ['commerce.payment.initiate', 'Initiate order payment attempts'],
+                ['commerce.payment.reconcile', 'Reconcile payment and refund receipts'],
+                ['commerce.refund.issue', 'Issue partial or full order refunds'],
                 ['commerce.invoice.issue', 'Issue invoices and export Typst PDFs'],
                 ['commerce.subscription.manage', 'Manage B2B customer subscriptions'],
             ],

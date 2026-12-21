@@ -27,12 +27,17 @@ use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StockModePolicy;
 use FlexCrm\Modules\Commerce\Infrastructure\Checkout\CheckoutSnapshotCipher;
 use FlexCrm\Modules\Commerce\Infrastructure\Checkout\QuoteReceiptCodec;
+use FlexCrm\Modules\Commerce\Infrastructure\Payment\SimulatedPaymentGateway;
 use FlexCrm\Modules\Commerce\Infrastructure\Queue\CheckoutOrderWorker;
+use FlexCrm\Modules\Commerce\Infrastructure\Queue\OrderPaymentWorker;
+use FlexCrm\Modules\Commerce\Infrastructure\Repositories\ApplyPaymentReceiptRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CheckoutTenantCartRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CommerzOrderRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CrmQuoteDealSyncRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\OrderFxSnapshotRepository;
+use FlexCrm\Modules\Commerce\Infrastructure\Repositories\ReturnOrderLinesRepository;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\TenantStoreRepository;
+use FlexCrm\Modules\Commerce\Presentation\Wire\ApplyPaymentReceiptWireHandler;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
 
@@ -105,6 +110,11 @@ final class TenantCommerceServiceProvider extends ServiceProvider
         $this->app->singleton(CheckoutSnapshotCipher::class);
         $this->app->scoped(CheckoutTenantCartRepository::class);
         $this->app->scoped(CheckoutOrderWorker::class);
+        $this->app->singleton(SimulatedPaymentGateway::class);
+        $this->app->scoped(ApplyPaymentReceiptRepository::class);
+        $this->app->scoped(ReturnOrderLinesRepository::class);
+        $this->app->scoped(OrderPaymentWorker::class);
+        $this->app->scoped(ApplyPaymentReceiptWireHandler::class);
     }
 
     public function boot(TenantSqlGuard $guard): void
