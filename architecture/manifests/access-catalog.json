@@ -4595,6 +4595,42 @@
             "risk_tier": "high",
             "sensitive": true,
             "title": "Reconcile signing attempts"
+        },
+        "workflows.signing.registry.export": {
+            "description": "Export authorized signing registry rows as CSV without exposing files or evidence receipts.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.registry.export",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "high",
+            "sensitive": true,
+            "title": "Export signing registry"
+        },
+        "workflows.signing.registry.register": {
+            "description": "Assign a sequential registration number to a signing envelope within its legal entity scope and series.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.registry.register",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "high",
+            "sensitive": true,
+            "title": "Register signing envelope"
+        },
+        "workflows.signing.registry.view": {
+            "description": "List, filter, and count authorized signing envelopes in the signing registry.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.registry.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "medium",
+            "sensitive": false,
+            "title": "View signing registry"
         }
     },
     "presets": {

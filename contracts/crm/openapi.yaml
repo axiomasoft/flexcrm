@@ -12466,6 +12466,32 @@ paths:
     $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1companies~1%7Bid%7D~1members"
   "/api/v1/org/users":
     $ref: "../api/v1/paths/org.yaml#/paths/~1api~1v1~1org~1users"
+  "/api/v1/processes/signing/envelopes/{id}/register":
+    post:
+      operationId: "workflows.signing.registry.register"
+      summary: "Assign a sequential registration number to a signing envelope within its legal entity scope"
+      responses:
+        "200":
+          description: "Registration receipt with series, year, registrationNumber, and version"
+        "403":
+          description: "Missing workflows.signing.registry.register permission"
+        "404":
+          description: "Signing envelope not found"
+        "409":
+          description: "Version conflict or already registered under another series"
+        "422":
+          description: "Invalid series for subject type or forbidden registrationScopeId override"
+  "/api/v1/processes/signing/registry/export":
+    get:
+      operationId: "workflows.signing.registry.export"
+      summary: "Export authorized signing registry rows as CSV without exposing files or evidence receipts"
+      responses:
+        "200":
+          description: "RFC 4180 CSV export with formula sanitization and Cache-Control no-store"
+        "403":
+          description: "Missing workflows.signing.registry.export permission"
+        "422":
+          description: "Forbidden or invalid export column"
   "/api/v1/processes/signing/envelopes/{id}":
     get:
       operationId: workflows.signing.envelopes.read
@@ -12570,6 +12596,14 @@ paths:
         '409':
           description: Version, idempotency, or locked profile revision conflict
   "/api/v1/processes/signing/envelopes":
+    get:
+      operationId: "workflows.signing.envelopes.list"
+      summary: "List, filter, and count authorized signing envelopes in list or board view"
+      responses:
+        "200":
+          description: "Signing registry page with scoped count and tenant-bound cursor"
+        "403":
+          description: "Missing workflows.signing.registry.view permission"
     post:
       operationId: "workflows.signing.envelopes.create"
       summary: "Create an immutable signing envelope bound to a verified Files sealed revision"

@@ -17,13 +17,27 @@ export interface SigningQueueProps {
   refusalReason?: string | null
   vaultDeepLink?: string | null
   canRecreateVersion?: boolean
+  viewMode?: 'list' | 'board'
+  allowDragToSigned?: false
 }
 
-const props = defineProps<SigningQueueProps>()
+const props = withDefaults(defineProps<SigningQueueProps>(), {
+  viewMode: 'list',
+  allowDragToSigned: false,
+})
 const emit = defineEmits<{
   startAttempt: [partyId: string]
   recreateVersion: []
+  'update:viewMode': [mode: 'list' | 'board']
+  openRegisterSettings: []
 }>()
+
+function onDropStage(targetStage: string): void {
+  // Dragging into "Подписано" (complete) is strictly forbidden; status comes only from verified evidence.
+  if (targetStage === 'complete') {
+    return
+  }
+}
 </script>
 
 <template>
@@ -31,6 +45,31 @@ const emit = defineEmits<{
     <header class="signing-queue__header">
       <h3>Очередь подписания</h3>
       <span data-testid="envelope-state">{{ props.envelopeState }}</span>
+      <div class="signing-queue__controls">
+        <button
+          type="button"
+          data-testid="view-mode-list"
+          :aria-pressed="props.viewMode === 'list'"
+          @click="emit('update:viewMode', 'list')"
+        >
+          Список
+        </button>
+        <button
+          type="button"
+          data-testid="view-mode-board"
+          :aria-pressed="props.viewMode === 'board'"
+          @click="emit('update:viewMode', 'board')"
+        >
+          Доска
+        </button>
+        <button
+          type="button"
+          data-testid="open-register-settings"
+          @click="emit('openRegisterSettings')"
+        >
+          Настройки колонок
+        </button>
+      </div>
     </header>
 
     <p v-if="props.envelopeState === 'refused'" role="alert" data-testid="refusal-banner">

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Presentation\Manifest;
 
-use FlexCrm\Modules\Workflows\Application\Actions\{CancelSigningAttemptAction, CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DecidePersonnelDraftAction, DispatchAutomationEventAction, PreparePersonnelCaseAction, ReconcileSigningAttemptAction, SavePersonnelDraftAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartSigningAttemptAction, StartWorkflowAction, StopPersonnelBatchAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
-use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListPersonnelCasesQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery, ReadPersonnelBatchQuery, ReadPersonnelCaseQuery, ReadSigningAttemptQuery, ReadSigningEnvelopeQuery};
+use FlexCrm\Modules\Workflows\Application\Actions\{CancelSigningAttemptAction, CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DecidePersonnelDraftAction, DispatchAutomationEventAction, PreparePersonnelCaseAction, ReconcileSigningAttemptAction, RegisterSigningEnvelopeAction, SavePersonnelDraftAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartSigningAttemptAction, StartWorkflowAction, StopPersonnelBatchAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
+use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, ExportSigningRegistryQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListPersonnelCasesQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery, ReadPersonnelBatchQuery, ReadPersonnelCaseQuery, ReadSigningAttemptQuery, ReadSigningEnvelopeQuery, ReadSigningRegistryQuery};
 use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
@@ -60,6 +60,9 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
             SavePersonnelDraftAction::class,
             DecidePersonnelDraftAction::class,
             StopPersonnelBatchAction::class,
+            ReadSigningRegistryQuery::class,
+            ExportSigningRegistryQuery::class,
+            RegisterSigningEnvelopeAction::class,
         ];
     }
 
@@ -104,6 +107,9 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
                 ['workflows.signing.personnel.draft', 'Manage own personnel draft', false],
                 ['workflows.signing.profile.view', 'View signing profiles', false],
                 ['workflows.signing.profile.manage', 'Manage signing profiles', true],
+                ['workflows.signing.registry.view', 'View signing registry', false],
+                ['workflows.signing.registry.register', 'Register signing envelope', true],
+                ['workflows.signing.registry.export', 'Export signing registry', true],
             ],
         );
     }

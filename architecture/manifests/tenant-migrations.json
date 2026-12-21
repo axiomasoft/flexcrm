@@ -2860,6 +2860,24 @@
       "depends_on": [
         "crm:2026_12_18_001091_expand_signing_envelopes"
       ]
+    },
+    {
+      "seq": 144,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001096_create_signing_register_view",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001096_create_signing_register_view.php",
+      "checksum_sha256": "ee3f12a45b970d5c03480ee66ac0db50f585a1fdfadfef23f202032940dd0983",
+      "target_schemas": [
+        "workflows"
+      ],
+      "ddl_phase": "expand",
+      "owner_role": "crm_core_owner",
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001091_expand_signing_envelopes"
+      ]
     }
   ]
 }

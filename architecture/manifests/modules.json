@@ -422,6 +422,7 @@
                 "signing_envelopes",
                 "signing_parties",
                 "signing_attempts",
+                "signing_register",
                 "personnel_batches",
                 "personnel_cases"
             ]
