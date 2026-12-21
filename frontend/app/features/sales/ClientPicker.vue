@@ -116,6 +116,53 @@ export interface CounterpartyCompany {
   domain_root?: string | null
 }
 
+export interface ContactCompanyLink {
+  id: string
+  crm_contact_id: string
+  crm_company_id: string
+  role_label?: string | null
+  position_title?: string | null
+  department_name?: string | null
+  is_primary?: boolean
+  is_active?: boolean
+}
+
+export interface CompanyRequisite {
+  id: string
+  crm_company_id: string
+  preset_type: 'rf_org' | 'rf_ip' | 'foreign'
+  label?: string | null
+  full_legal_name: string
+  inn?: string | null
+  kpp?: string | null
+  ogrn?: string | null
+  is_primary?: boolean
+}
+
+export interface MergePreviewField {
+  field: string
+  survivor_value: string | null
+  victim_value: string | null
+  default_source: 'survivor' | 'victim'
+  allowed_sources: ('survivor' | 'victim')[]
+}
+
+export interface MergePreviewResult {
+  entity_type: 'contact' | 'company'
+  survivor_id: string
+  victim_id: string
+  expected_versions: Record<string, number>
+  fields: MergePreviewField[]
+  transferable_links: Record<string, number>
+}
+
+export interface MergeEntityPayload {
+  survivor_id: string
+  victim_id: string
+  expected_versions?: Record<string, number>
+  selection?: Record<string, 'survivor' | 'victim'>
+}
+
 export interface DuplicateMatch {
   visibility: 'visible' | 'restricted'
   entity_id?: string
@@ -180,7 +227,7 @@ export interface SalesApiError extends Error {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const IDEMPOTENCY_KEY_RE = /^[!-~]{1,128}$/
 const SALES_PATH_RE =
-  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates)?|companies(?:\/duplicates)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/execute)?)?)$/i
+  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/execute)?)?)$/i
 
 export function isValidUuid(value: string | null | undefined): value is string {
   return typeof value === 'string' && UUID_RE.test(value)
@@ -568,6 +615,70 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
         signal,
       })
       return unwrapList<DuplicateMatch>(res.data).data
+    },
+    async getContact(id: string, signal?: AbortSignal): Promise<CounterpartyContact> {
+      const res = await sendRequest<unknown>('GET', `/api/v1/crm/contacts/${encodeURIComponent(id)}`, { signal })
+      return unwrapData<CounterpartyContact>(res.data)
+    },
+    async getCompany(id: string, signal?: AbortSignal): Promise<CounterpartyCompany> {
+      const res = await sendRequest<unknown>('GET', `/api/v1/crm/companies/${encodeURIComponent(id)}`, { signal })
+      return unwrapData<CounterpartyCompany>(res.data)
+    },
+    async listContactCompanies(contactId: string, signal?: AbortSignal): Promise<ContactCompanyLink[]> {
+      const res = await sendRequest<unknown>(
+        'GET',
+        `/api/v1/crm/contacts/${encodeURIComponent(contactId)}/companies`,
+        { signal },
+      )
+      return unwrapList<ContactCompanyLink>(res.data).data
+    },
+    async createContactCompanyLink(
+      contactId: string,
+      body: { crm_company_id: string; role_label?: string; position_title?: string; is_primary?: boolean },
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<ContactCompanyLink> {
+      const res = await sendRequest<unknown>(
+        'POST',
+        `/api/v1/crm/contacts/${encodeURIComponent(contactId)}/companies`,
+        { body, idempotencyKey, signal },
+      )
+      return unwrapData<ContactCompanyLink>(res.data)
+    },
+    async listCompanyRequisites(companyId: string, signal?: AbortSignal): Promise<CompanyRequisite[]> {
+      const res = await sendRequest<unknown>(
+        'GET',
+        `/api/v1/crm/companies/${encodeURIComponent(companyId)}/requisites`,
+        { signal },
+      )
+      return unwrapList<CompanyRequisite>(res.data).data
+    },
+    async mergePreview(
+      entityType: 'contact' | 'company',
+      survivorId: string,
+      victimId: string,
+      signal?: AbortSignal,
+    ): Promise<MergePreviewResult> {
+      const segment = entityType === 'contact' ? 'contacts' : 'companies'
+      const res = await sendRequest<unknown>('POST', `/api/v1/crm/${segment}/merge-preview`, {
+        body: { survivor_id: survivorId, victim_id: victimId },
+        signal,
+      })
+      return unwrapData<MergePreviewResult>(res.data)
+    },
+    async mergeEntities(
+      entityType: 'contact' | 'company',
+      payload: MergeEntityPayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<void> {
+      const segment = entityType === 'contact' ? 'contacts' : 'companies'
+      await sendRequest<void>('POST', `/api/v1/crm/${segment}/merge`, {
+        body: payload,
+        idempotencyKey,
+        signal,
+        expectNoContent: true,
+      })
     },
     async listSavedViews(entityType: string, signal?: AbortSignal): Promise<SavedViewItem[]> {
       const qs = new URLSearchParams({ entityType }).toString()

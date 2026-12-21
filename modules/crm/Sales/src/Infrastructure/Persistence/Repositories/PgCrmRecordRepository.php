@@ -63,11 +63,11 @@ final readonly class PgCrmRecordRepository implements CrmRecordRepository
     public function hasOpenDeals(string $company, string $counterpartyId): bool
     {
         $db = $this->database->connection();
-        if ($db->scalar("SELECT pg_catalog.to_regclass('crm.crm_deals')", [], false) === null) {
+        if ($db->scalar("SELECT pg_catalog.to_regclass('sales.deals')", [], false) === null) {
             return false;
         }
 
-        return $db->table('crm.crm_deals')->useWritePdo()->where('company_id', $company)
+        return $db->table('sales.deals')->useWritePdo()->where('company_id', $company)
             ->where('crm_company_id', $counterpartyId)->where('status', 'open')->whereNull('archived_at')->exists();
     }
 
@@ -93,15 +93,15 @@ final readonly class PgCrmRecordRepository implements CrmRecordRepository
     private function query(RecordType $type): Builder
     {
         return $this->database->connection()->table(match ($type) {
-            RecordType::Company => 'crm.crm_companies',
-            RecordType::Contact => 'crm.crm_contacts',
-            RecordType::Pipeline => 'crm.crm_pipelines',
-            RecordType::Stage => 'crm.crm_stages',
-            RecordType::Source => 'crm.crm_sources',
-            RecordType::LostReason => 'crm.crm_lost_reasons',
-            RecordType::Requisite => 'crm.crm_company_requisites',
-            RecordType::BankAccount => 'crm.crm_company_bank_accounts',
-            RecordType::CompanyLink => 'crm.crm_contact_company',
+            RecordType::Company => 'sales.companies',
+            RecordType::Contact => 'sales.contacts',
+            RecordType::Pipeline => 'sales.pipelines',
+            RecordType::Stage => 'sales.stages',
+            RecordType::Source => 'sales.sources',
+            RecordType::LostReason => 'sales.lost_reasons',
+            RecordType::Requisite => 'sales.company_requisites',
+            RecordType::BankAccount => 'sales.company_bank_accounts',
+            RecordType::CompanyLink => 'sales.contact_company',
         });
     }
 
@@ -134,13 +134,13 @@ final readonly class PgCrmRecordRepository implements CrmRecordRepository
             }
             $value = $fields[$field];
             $db->update(<<<'SQL'
-                UPDATE crm.crm_contact_channels SET is_primary = false, archived_at = pg_catalog.clock_timestamp()
+                UPDATE sales.contact_channels SET is_primary = false, archived_at = pg_catalog.clock_timestamp()
                 WHERE company_id = ? AND owner_type = ? AND owner_id = ? AND channel_type = ?
                   AND is_primary AND archived_at IS NULL AND normalized_value IS DISTINCT FROM ?
                 SQL, [$company, $type->value, $id, $channel, $value]);
             if ($value !== null) {
                 $db->insert(<<<'SQL'
-                    INSERT INTO crm.crm_contact_channels
+                    INSERT INTO sales.contact_channels
                         (company_id, owner_type, owner_id, channel_type, raw_value, normalized_value, is_primary)
                     VALUES (?, ?, ?, ?, ?, ?, true)
                     ON CONFLICT (company_id, owner_type, owner_id, channel_type, normalized_value)

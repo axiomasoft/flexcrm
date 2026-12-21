@@ -44,10 +44,15 @@ final readonly class DuplicateMatcher
             query: ['filter' => $probe],
             collection: true,
         );
-        $normalized = $this->normalizeProbe($probe, $nameField);
+        $hiddenFields = self::hiddenFields($authorization, $allowed);
+        $visibleProbe = array_diff_key($probe, array_flip($hiddenFields));
+        if ($visibleProbe === []) {
+            return [];
+        }
+        $normalized = $this->normalizeProbe($visibleProbe, $nameField);
         $scope = self::visibilityScope($authorization);
 
-        return $this->access->execute($authorization, function () use ($type, $authorization, $normalized, $scope): array {
+        return $this->access->execute($authorization, function () use ($type, $authorization, $normalized, $scope, $hiddenFields): array {
             $hits = $this->search->search($type, $authorization->companyId, $normalized);
             if ($hits === []) {
                 return [];
@@ -56,12 +61,16 @@ final readonly class DuplicateMatcher
             $visible = $this->visibility->visibleIds($type, $records, $scope);
             $matches = [];
             foreach ($hits as $hit) {
+                $signals = self::filterSignals($hit['signals'], $hiddenFields);
+                if ($signals === []) {
+                    continue;
+                }
                 $id = (string) $hit['record']['id'];
                 $isVisible = ($visible[$id] ?? false) === true;
                 $match = [
                     'visibility' => $isVisible ? 'visible' : 'restricted',
                     'match_score' => $hit['score'],
-                    'matched_signals' => $hit['signals'],
+                    'matched_signals' => $signals,
                     'owner_department_name' => $hit['owner_department_name'] ?? null,
                 ];
                 if ($isVisible) {
@@ -72,6 +81,47 @@ final readonly class DuplicateMatcher
 
             return $matches;
         });
+    }
+
+    /** @param list<string> $allowed @return list<string> */
+    private static function hiddenFields(PreparedAuthorization $authorization, array $allowed): array
+    {
+        if ($authorization->fields->rules === []) {
+            return [];
+        }
+        $hidden = [];
+        foreach ($allowed as $field) {
+            if ($authorization->fields->mode($field) === FieldPolicyMode::Hidden) {
+                $hidden[] = $field;
+            }
+        }
+
+        return $hidden;
+    }
+
+    /** @param list<string> $signals @param list<string> $hiddenFields @return list<string> */
+    private static function filterSignals(array $signals, array $hiddenFields): array
+    {
+        if ($hiddenFields === []) {
+            return $signals;
+        }
+        $signalToField = [
+            'primary_phone' => 'primary_phone', 'exact_phone' => 'primary_phone', 'phone' => 'primary_phone',
+            'primary_email' => 'primary_email', 'exact_email' => 'primary_email', 'email' => 'primary_email',
+            'inn' => 'inn', 'exact_inn' => 'inn',
+            'kpp' => 'kpp', 'ogrn' => 'ogrn', 'domain_root' => 'domain_root',
+            'name' => 'name', 'full_name' => 'full_name', 'fuzzy_name' => 'name',
+        ];
+        $hiddenMap = array_flip($hiddenFields);
+
+        return array_values(array_filter(
+            $signals,
+            static function (string $signal) use ($signalToField, $hiddenMap): bool {
+                $field = $signalToField[$signal] ?? $signal;
+
+                return !isset($hiddenMap[$field]) && !($field === 'name' && isset($hiddenMap['full_name']));
+            },
+        ));
     }
 
     /** @param array<string, string> $probe @return array<string, string> */

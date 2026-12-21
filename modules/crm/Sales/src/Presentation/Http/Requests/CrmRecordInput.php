@@ -145,12 +145,80 @@ final class CrmRecordInput
     }
 
     /** @return array{survivor_id: string, victim_id: string} */
-    public static function merge(Request $request): array
+    public static function mergePreview(Request $request): array
     {
         return self::validated($request, [
             'survivor_id' => 'required|'.self::UUID,
             'victim_id' => 'required|different:survivor_id|'.self::UUID,
         ]);
+    }
+
+    /**
+     * @return array{
+     *     survivor_id: string,
+     *     victim_id: string,
+     *     expected_versions: array<string, int>|null,
+     *     selection: array<string, 'survivor'|'victim'>
+     * }
+     */
+    public static function merge(Request $request, ?RecordType $type = null): array
+    {
+        if (!$request->isJson()) {
+            throw SalesProblems::fromCode('invalid_content_type', 415, 'CRM writes require JSON.');
+        }
+        $raw = CrmJsonDecoder::decode($request->getContent());
+        $allowedTop = ['survivor_id', 'victim_id', 'expected_versions', 'expectedVersions', 'selection'];
+        if (array_diff_key($raw, array_flip($allowedTop)) !== []) {
+            throw SalesProblems::invalidInput();
+        }
+        $validator = Validator::make($raw, [
+            'survivor_id' => 'required|'.self::UUID,
+            'victim_id' => 'required|different:survivor_id|'.self::UUID,
+            'expected_versions' => 'sometimes|array',
+            'expectedVersions' => 'sometimes|array',
+            'selection' => 'sometimes|array',
+        ]);
+        if ($validator->fails()) {
+            throw SalesProblems::invalidInput();
+        }
+        $survivorId = (string) $raw['survivor_id'];
+        $victimId = (string) $raw['victim_id'];
+
+        $expectedVersions = null;
+        $rawVersions = $raw['expected_versions'] ?? $raw['expectedVersions'] ?? null;
+        if ($rawVersions !== null) {
+            if (!is_array($rawVersions) || count($rawVersions) !== 2
+                || !array_key_exists($survivorId, $rawVersions) || !array_key_exists($victimId, $rawVersions)
+                || !is_int($rawVersions[$survivorId]) || $rawVersions[$survivorId] < 1
+                || !is_int($rawVersions[$victimId]) || $rawVersions[$victimId] < 1) {
+                throw SalesProblems::invalidInput();
+            }
+            $expectedVersions = [
+                $survivorId => $rawVersions[$survivorId],
+                $victimId => $rawVersions[$victimId],
+            ];
+        }
+
+        $selection = [];
+        if (isset($raw['selection'])) {
+            $allowedFields = $type !== null
+                ? \FlexCrm\Modules\Sales\Application\Merge\Services\EntityMergeService::mergeableFields($type)
+                : [];
+            foreach ($raw['selection'] as $field => $source) {
+                if (!is_string($field) || ($allowedFields !== [] && !in_array($field, $allowedFields, true))
+                    || !in_array($source, ['survivor', 'victim'], true)) {
+                    throw SalesProblems::invalidInput();
+                }
+                $selection[$field] = $source;
+            }
+        }
+
+        return [
+            'survivor_id' => $survivorId,
+            'victim_id' => $victimId,
+            'expected_versions' => $expectedVersions,
+            'selection' => $selection,
+        ];
     }
 
     /** @param array<string, mixed> $payload @return array{key: string, hash: string}|null */
