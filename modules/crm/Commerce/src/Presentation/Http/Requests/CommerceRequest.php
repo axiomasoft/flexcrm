@@ -96,7 +96,8 @@ final class CommerceRequest extends FormRequest
     {
         return match ($operation) {
             'request' => [
-                'deal_id' => ['required', 'uuid'], 'business_unit_id' => ['required', 'uuid'], 'buyer_id' => ['required', 'uuid'],
+                'deal_id' => ['required', 'uuid'], 'deal_version' => ['sometimes', 'integer:strict', 'min:1'],
+                'business_unit_id' => ['required', 'uuid'], 'buyer_id' => ['required', 'uuid'],
                 'currency' => ['sometimes', 'regex:/\A[A-Z]{3}\z/'], 'note' => ['sometimes', 'string', 'max:2000'],
                 'lines' => ['required', 'array', 'list', 'min:1', 'max:100'],
                 'lines.*' => ['required', 'array:line_id,variant_id,quantity,unit_price_minor'],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
+use DateTimeImmutable;
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexCrm\Modules\Commerce\Contracts\FxSnapshotStore;
 use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
@@ -24,8 +25,15 @@ final readonly class ConvertQuoteToOrderHandler
         private SyncQuoteToDealHandler $sync,
     ) {}
 
-    public function execute(array $store, string $id): array
+    public function execute(array $store, string $id, ?string $ifMatch = null): array
     {
+        if ($ifMatch !== null) {
+            $token = trim($ifMatch, "\" \t");
+            if ($token !== '' && strtolower($token) !== strtolower($id)) {
+                throw CommerceProblems::fromCode('precondition_failed', 412);
+            }
+        }
+
         $this->scope->requireRecord($store, 'negotiated_quote', $id);
         $this->commerce->lockConversion($store, $id);
         $quote = $this->scope->requireRecord($store, 'negotiated_quote', $id, lock: true);
@@ -37,6 +45,10 @@ final readonly class ConvertQuoteToOrderHandler
             }
 
             return $order;
+        }
+
+        if (($quote['valid_until'] ?? null) !== null && new DateTimeImmutable((string) $quote['valid_until']) <= new DateTimeImmutable('now')) {
+            throw CommerceProblems::fromCode('quote_expired', 409);
         }
 
         $terms = $this->deals->fxTerms($store, $deal);
