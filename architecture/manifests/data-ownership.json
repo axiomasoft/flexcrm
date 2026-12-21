@@ -1067,7 +1067,9 @@
                         "feed_poll_ephemeral_keys",
                         "feed_post_discussions",
                         "project_group_scopes",
-                        "activity_stream_entries"
+                        "activity_stream_entries",
+                        "publication_intents",
+                        "post_subjects"
                     ]
                 },
                 {

@@ -38,6 +38,34 @@ final readonly class PgFeedPublication implements FeedPublication
             [$post->id, $driver, $post->company($access), $externalId]);
     }
 
+    public function addSubjects(FeedContext $access, FeedPost $post, array $subjects): void
+    {
+        if ($subjects === []) {
+            return;
+        }
+        $db = $this->database->connection();
+        $companyId = $post->company($access);
+        $ordinal = 1;
+        foreach ($subjects as $subject) {
+            $db->insert(
+                <<<'SQL'
+                INSERT INTO feed.post_subjects (company_id, post_id, subject_company_id, subject_type, subject_id, ordinal)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::text, ?::uuid, ?)
+                ON CONFLICT (post_id, subject_company_id, subject_type, subject_id) DO NOTHING
+                SQL,
+                [
+                    $companyId,
+                    $post->id,
+                    $subject['subject_company_id'],
+                    $subject['subject_type'],
+                    $subject['subject_id'],
+                    $ordinal,
+                ],
+            );
+            $ordinal++;
+        }
+    }
+
     public function enrollTargets(string $postId): void
     {
         $this->database->connection()->insert(<<<'SQL'

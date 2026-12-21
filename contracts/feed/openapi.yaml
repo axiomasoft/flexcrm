@@ -780,6 +780,10 @@ paths:
       responses:
         '200':
           description: OK
+        '201':
+          description: Created
+        '202':
+          description: Accepted (durable publication intent enqueued)
         '403':
           description: Denied
           content:
@@ -792,6 +796,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '409':
+          description: Idempotency conflict or publication in progress
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '422':
           description: Invalid input or forbidden destination
           content:
@@ -800,6 +810,67 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           description: Dependency unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/feed/posts/preview-audience:
+    post:
+      operationId: previewPostAudience
+      responses:
+        '200':
+          description: OK
+        '403':
+          description: Denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid audience specification
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/feed/posts/publish-status/{operation}:
+    get:
+      operationId: readPostPublishStatus
+      parameters:
+        - name: operation
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+        '403':
+          description: Denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Publication intent not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/feed/posts/subjects/resolve:
+    post:
+      operationId: resolvePostSubjects
+      responses:
+        '200':
+          description: OK
+        '403':
+          description: Denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid post IDs
           content:
             application/problem+json:
               schema:

@@ -28,17 +28,28 @@ final readonly class PgFeedEvents implements FeedEvents
 
     public function published(FeedAccess $access, FeedPost $post): void
     {
-        $this->publish($access->scope, 'soc.post.published', Uuid::uuid7()->toString(), 'human', [
-            'post_id' => $post->id,
-            'kind' => $post->kind,
-            'requires_ack' => $post->requiresAck,
-            'is_mandatory_immediate' => $post->requiresAck,
-        ], orderingKey: 'soc:post:'.$post->id);
+        $targetCompanyId = $post->company($access);
+        $this->publish(
+            $access->scope,
+            $targetCompanyId,
+            'soc.post.published',
+            Uuid::uuid7()->toString(),
+            'human',
+            [
+                'post_id' => $post->id,
+                'kind' => $post->kind,
+                'requires_ack' => $post->requiresAck,
+                'is_mandatory_immediate' => $post->requiresAck,
+            ],
+            originScopeType: $targetCompanyId === null ? 'account' : 'company',
+            originScopeId: $targetCompanyId ?? $access->scope->accountId,
+            orderingKey: 'soc:post:'.$post->id,
+        );
     }
 
     public function acknowledged(FeedAccess $access, string $postId, string $at): void
     {
-        $this->publish($access->scope, 'soc.post.acknowledged', Uuid::uuid7()->toString(), 'human', [
+        $this->publish($access->scope, $access->scope->scopeId, 'soc.post.acknowledged', Uuid::uuid7()->toString(), 'human', [
             'post_id' => $postId,
             'acknowledged_at' => $at,
         ], orderingKey: 'soc:post:'.$postId);
@@ -50,7 +61,7 @@ final readonly class PgFeedEvents implements FeedEvents
             $at = $at->setTimezone(new DateTimeZone('UTC'));
             $at = $at->setTime((int) $at->format('G'), 0);
         }
-        $this->publish($access->scope, 'soc.poll.voted', Uuid::uuid7($at)->toString(), $anonymous ? 'anonymous' : 'human', [
+        $this->publish($access->scope, $access->scope->scopeId, 'soc.poll.voted', Uuid::uuid7($at)->toString(), $anonymous ? 'anonymous' : 'human', [
             'poll_id' => $pollId,
             'company_id' => $access->scope->scopeId,
             'is_anonymous' => $anonymous,
@@ -61,7 +72,7 @@ final readonly class PgFeedEvents implements FeedEvents
     public function reminderDue(ScopeContext $scope, string $postId, string $recipientId, int $count): void
     {
         $source = AckReminder::sourceId($postId, $count);
-        $this->publish($scope, 'soc.post.ack_reminder_due', Uuid::uuid7()->toString(), 'system', [
+        $this->publish($scope, $scope->scopeId, 'soc.post.ack_reminder_due', Uuid::uuid7()->toString(), 'system', [
             'source_event_id' => $source,
             'post_id' => $postId,
             'recipient_id' => $recipientId,
@@ -73,6 +84,7 @@ final readonly class PgFeedEvents implements FeedEvents
     /** @param array<string,mixed> $payload */
     private function publish(
         ScopeContext $scope,
+        ?string $targetScopeId,
         string $type,
         string $id,
         string $actorType,
@@ -83,15 +95,15 @@ final readonly class PgFeedEvents implements FeedEvents
         ?string $orderingKey = null,
     ): void {
         $human = $actorType === 'human';
-        $resolvedOriginType = $originScopeType ?? ($scope->scopeId === null ? 'account' : 'company');
-        $resolvedOriginId = $originScopeId ?? ($scope->scopeId ?? $scope->accountId);
+        $resolvedOriginType = $originScopeType ?? ($targetScopeId === null ? 'account' : 'company');
+        $resolvedOriginId = $originScopeId ?? ($targetScopeId ?? $scope->accountId);
         $envelope = $this->outbox->buildEnvelope(
             eventId: $id,
             eventType: $type,
             producerCell: 'feed',
             routingScope: 'intra_account',
             accountId: $scope->accountId,
-            scopeId: $scope->scopeId,
+            scopeId: $targetScopeId,
             originScopeType: $resolvedOriginType,
             originScopeId: $resolvedOriginId,
             actorType: $actorType,

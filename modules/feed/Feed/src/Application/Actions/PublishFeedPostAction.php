@@ -11,6 +11,7 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedPublication;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
+use FlexCrm\Modules\Feed\Application\Services\PostPublishCoordinator;
 use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
@@ -28,11 +29,21 @@ final readonly class PublishFeedPostAction
         private AnnouncementReminders $reminders,
         private FeedEvents $events,
         private ?ConnectionResolverInterface $connections = null,
+        private ?PostPublishCoordinator $coordinator = null,
     ) {}
 
-    /** @return array{post_id:string,reminders_scheduled?:bool} */
-    public function handle(FeedAccess $access, FeedPost $post, array $attachments = []): array
-    {
+    /**
+     * @param list<array<string,mixed>> $attachments
+     * @param list<array{subject_company_id:string,subject_type:string,subject_id:string}> $subjects
+     * @return array<string,mixed>
+     */
+    public function handle(
+        FeedAccess $access,
+        FeedPost $post,
+        array $attachments = [],
+        array $subjects = [],
+        ?string $idempotencyKey = null,
+    ): array {
         $access->require('soc.post.publish_company');
         $this->entitlements->requireFeature($access, 'soc.feed.enabled');
         if ($attachments !== []) {
@@ -60,13 +71,21 @@ final readonly class PublishFeedPostAction
             throw new LogicException('PublishFeedPostAction must start outside any open database transaction.');
         }
 
+        // Durable async intent path when an Idempotency-Key and coordinator are provided.
+        if ($idempotencyKey !== null && $this->coordinator !== null) {
+            return $this->coordinator->enqueue($access, $post, $idempotencyKey, $subjects);
+        }
+
         // Tx1: Execute SocKit post publication strictly outside any outer database transaction.
         $externalId = $this->store->publish($access, $post);
         $document = $post->body === null ? null : FeedRichDocument::fromPlainText($post->body)->toArray();
 
-        // Tx2: Idempotent host projection + announcement target enrollment + outbox event.
-        $this->transaction->run($access->scope, function () use ($access, $post, $externalId, $document): void {
+        // Tx2: Idempotent host projection + subject refs + announcement target enrollment + outbox event.
+        $this->transaction->run($access->scope, function () use ($access, $post, $externalId, $document, $subjects): void {
             $this->publication->add($access, $post, $this->store->driver(), $externalId, $document);
+            if ($subjects !== []) {
+                $this->publication->addSubjects($access, $post, $subjects);
+            }
             if ($post->requiresAck) {
                 $this->publication->enrollTargets($post->id);
             }

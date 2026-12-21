@@ -2593,7 +2593,8 @@
       "path": "/internal/v1/files/nodes/resolve-pointer",
       "callers": [
         "crm",
-        "messenger"
+        "messenger",
+        "feed"
       ],
       "request": {
         "$ref": "wire-schemas/resolve-pointer.json"
