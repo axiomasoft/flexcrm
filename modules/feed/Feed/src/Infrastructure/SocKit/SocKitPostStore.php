@@ -69,11 +69,41 @@ final readonly class SocKitPostStore implements CompanyFeedStore
         );
 
         $result = $this->posts->create($handle, $command, $envelope);
-        if (!$result->operation->isSuccess() || $result->resource === null) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'feed.sockit_publish_failed', 'SocKit publication failed.');
+
+        return $this->extractPublishedPostId($result);
+    }
+
+    public function lookup(FeedContext $access, FeedPost $post): ?string
+    {
+        if ($this->database->connection('pgsql')->transactionLevel() !== 0) {
+            throw new LogicException('SocKitPostStore::lookup() must be called outside any open database transaction.');
         }
 
-        return $result->resource->id;
+        $surface = $this->surfaceRef($access, $post);
+        $handle = $this->handles->forSurface($surface);
+        $namespace = new CommandNamespace($handle->actor->installation, $surface->panel, 'feed.posts', 'posts.create');
+        $result = $this->posts->lookup($handle, $namespace, new CommandKey($post->id));
+        if ($result === null) {
+            return null;
+        }
+
+        return $this->extractPublishedPostId($result);
+    }
+
+    private function extractPublishedPostId(\SocKit\Posts\Data\PostResult $result): string
+    {
+        $resource = $result->operation->resource;
+        $revision = $result->operation->revision;
+        if (!$result->operation->isSuccess()
+            || !$result->isPublished()
+            || $resource === null
+            || $resource->kind !== 'post'
+            || $resource->panel->value !== FeedPanelProvider::ID
+            || $revision === null) {
+            throw new DomainProblem(ProblemCategory::Unavailable, 'feed.sockit_publish_failed', 'SocKit publication did not return a confirmed published revision.');
+        }
+
+        return $resource->id;
     }
 
     public function readMany(FeedContext $access, array $postIds): array

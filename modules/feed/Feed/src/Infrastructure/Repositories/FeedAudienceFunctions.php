@@ -142,9 +142,9 @@ final class FeedAudienceFunctions
                 feed.feed_department_matches_v1(uuid, uuid, ext.ltree) FROM PUBLIC;
             GRANT EXECUTE ON FUNCTION feed.can_read_feed_audience_v1(uuid, text, ext.ltree, uuid)
                 TO feed_runtime, feed_worker;
-            GRANT EXECUTE ON FUNCTION feed.feed_announcement_audience_v1(uuid) TO feed_runtime;
+            GRANT EXECUTE ON FUNCTION feed.feed_announcement_audience_v1(uuid) TO feed_runtime, feed_worker;
             GRANT EXECUTE ON FUNCTION feed.search_feed_ids_v1(text, integer) TO feed_runtime;
-            GRANT EXECUTE ON FUNCTION feed.feed_department_matches_v1(uuid, uuid, ext.ltree) TO feed_runtime;
+            GRANT EXECUTE ON FUNCTION feed.feed_department_matches_v1(uuid, uuid, ext.ltree) TO feed_runtime, feed_owner, feed_worker;
             SQL);
         if (!$deferDefinerOwnership) {
             $db->unprepared(<<<'SQL'

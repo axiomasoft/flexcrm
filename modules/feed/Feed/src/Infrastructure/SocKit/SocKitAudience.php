@@ -30,6 +30,7 @@ final readonly class SocKitAudience implements ContourResolver, GroupMembershipR
         $allowed = $access !== null && $level === $contour->type && match ($level) {
             'company' => in_array($contour->value, $access->scope->visibleScopeIds, true),
             'holding' => $access->isHoldingAll() && $contour->value === $access->accountId(),
+            'department' => $this->isDepartmentMember($access, $contour->value),
             default => false,
         };
 
@@ -64,6 +65,7 @@ final readonly class SocKitAudience implements ContourResolver, GroupMembershipR
         $allowed = match ($surface->kind->value) {
             'flexcrm.company-feed', 'flexcrm.announcements' => $this->membership($viewer, 'company', $host) === ContourMembership::Live,
             'flexcrm.holding-feed' => $this->membership($viewer, 'holding', $host) === ContourMembership::Live,
+            'flexcrm.department-feed' => $this->membership($viewer, 'department', $host) === ContourMembership::Live,
             'flexcrm.group-feed' => $host->type === 'group'
                 && ($access = $this->access($viewer)) !== null
                 && str_starts_with($host->value, $access->companyId().':')
@@ -89,6 +91,20 @@ final readonly class SocKitAudience implements ContourResolver, GroupMembershipR
         return $contained && $this->admit($actor, $surface)->canWrite()
             ? AuthorizationDecision::allow('verified feed audience')
             : AuthorizationDecision::deny('unverified feed audience');
+    }
+
+    private function isDepartmentMember(FeedAccess $access, string $departmentId): bool
+    {
+        $path = $this->actors->departmentPath();
+        if ($path === null || !FeedUuid::isCanonicalLower($departmentId)) {
+            return false;
+        }
+
+        return $this->transaction->run($access->scope, fn (): bool => $this->database->connection()->scalar(
+            "SELECT feed.feed_department_matches_v1(?::uuid, ?::uuid, ?::ext.ltree) AND feed.can_read_feed_audience_v1(?::uuid, 'dept.feed', ?::ext.ltree, NULL)",
+            [$access->companyId(), $departmentId, $path, $access->companyId(), $path],
+            false,
+        ) === true);
     }
 
     private function access(ActorContext $actor): ?FeedAccess

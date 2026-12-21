@@ -23,10 +23,11 @@ final readonly class TariffGatedActionAuthorizer implements ActionAuthorizer
 
     public function decide(ActionRequest $request): AuthorizationDecision
     {
-        if ($request->action !== 'sockit.events.deliver' || $this->actors->reading()) {
+        $delegated = $this->actors->reading() || $this->actors->publishing() || $this->actors->provisioning();
+        if ($request->action !== 'sockit.events.deliver' || $delegated) {
             try {
                 $access = $this->actors->access();
-                if ($this->actors->reading() && $request->actor->generation !== $access->scope->activeRoleId) {
+                if ($delegated && $request->actor->generation !== $access->scope->activeRoleId) {
                     return AuthorizationDecision::deny('role_mismatch');
                 }
                 $this->entitlements->requireFeature($access, 'soc.feed.enabled');

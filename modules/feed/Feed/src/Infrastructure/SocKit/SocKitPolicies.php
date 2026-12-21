@@ -33,7 +33,7 @@ final class SocKitPolicies
             THEN split_part({$key}, ':', 1)::uuid END)";
         $predicate = static function (string $type, string $key) use ($read, $company): string {
             $id = $company($key);
-            return "({$id} IS NOT NULL AND (".FeedPolicies::companyPredicate($id, $read)."))
+            return "({$type} IN ('company', 'group') AND {$id} IS NOT NULL AND (".FeedPolicies::companyPredicate($id, $read)."))
                 OR ({$type} = 'holding' AND {$key} = (SELECT current_setting('flexcrm.account_id', true))
                     AND ".FeedPolicies::MODE." = 'holding_all')";
         };

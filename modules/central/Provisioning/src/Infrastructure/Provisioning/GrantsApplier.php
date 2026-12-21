@@ -482,6 +482,8 @@ final readonly class GrantsApplier
                 $dbaPdo->exec('REVOKE ALL ON ROUTINE '.(string) $sig.' FROM PUBLIC');
             }
 
+            $this->hardenFeedAudienceDefinerFunctions($dbaPdo);
+
             $dbaPdo->commit();
         } catch (Throwable $e) {
             if ($dbaPdo->inTransaction()) {
@@ -517,6 +519,46 @@ final readonly class GrantsApplier
         $dbaPdo->exec("REVOKE ALL ON DATABASE {$qDb} FROM PUBLIC");
         $dbaPdo->exec("GRANT CONNECT ON DATABASE {$qDb} TO ".$this->quotedAllTenantRoles().', flexcrm_archiver, flexcrm_replicator');
         $this->applyCanonicalGrants($dbaPdo, 'account');
+    }
+
+    private function hardenFeedAudienceDefinerFunctions(PDO $dbaPdo): void
+    {
+        if (!$this->relationExists($dbaPdo, 'org', 'departments')) {
+            return;
+        }
+        $signatures = [
+            'feed.can_read_feed_audience_v1(uuid,text,ext.ltree,uuid)',
+            'feed.feed_department_matches_v1(uuid,uuid,ext.ltree)',
+            'feed.feed_announcement_audience_v1(uuid)',
+        ];
+        $stmt = $dbaPdo->prepare(<<<'SQL'
+            SELECT pg_catalog.pg_get_functiondef(p.oid)
+              FROM pg_catalog.pg_proc p
+             WHERE p.oid = to_regprocedure(?)
+               AND p.proowner = 'org_tree_reader'::regrole
+               AND p.prosecdef
+            SQL);
+        $updated = false;
+        foreach ($signatures as $sig) {
+            $stmt->execute([$sig]);
+            $ddl = $stmt->fetchColumn();
+            if (!is_string($ddl) || $ddl === '') {
+                continue;
+            }
+            $rewritten = str_replace(
+                ['org.org_department_members', 'org.org_departments', 'org.org_company_members', 'org.org_users'],
+                ['org.department_members', 'org.departments', 'org.company_members', 'org.users'],
+                $ddl,
+            );
+            if ($rewritten !== $ddl) {
+                $dbaPdo->exec($rewritten);
+            }
+            $updated = true;
+        }
+        if ($updated) {
+            $dbaPdo->exec('GRANT EXECUTE ON FUNCTION feed.feed_department_matches_v1(uuid, uuid, ext.ltree) TO feed_owner, feed_worker');
+            $dbaPdo->exec('GRANT EXECUTE ON FUNCTION feed.feed_announcement_audience_v1(uuid) TO feed_worker');
+        }
     }
 
     private function relationExists(PDO $pdo, string $schema, string $table): bool

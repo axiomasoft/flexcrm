@@ -23,6 +23,8 @@ use SocKit\Surfaces\Data\SurfaceRef;
 final readonly class SocKitActor implements ActorContextResolver
 {
     public const string READER = 'feed.sockit.verified_reader';
+    public const string PUBLISHER = 'feed.sockit.verified_publisher';
+    public const string PROVISIONER = 'feed.sockit.verified_provisioner';
 
     public function __construct(
         private Container $container,
@@ -33,6 +35,32 @@ final readonly class SocKitActor implements ActorContextResolver
 
     public function current(): ActorContext
     {
+        if ($this->provisioning()) {
+            $access = $this->provisioner()[0];
+
+            return new ActorContext(
+                new ActorRef('service', 'feed-surface-provisioner'),
+                ActorKind::Service,
+                new InstallationRef($access->accountId()),
+                AgeBand::Unknown,
+                ContextProvenance::Worker,
+                onBehalfOf: new ActorRef('user', $access->actorId()),
+                generation: (string) $access->scope->activeRoleId,
+            );
+        }
+        if ($this->publishing()) {
+            $access = $this->publisher()[0];
+
+            return new ActorContext(
+                new ActorRef('service', 'feed-publisher'),
+                ActorKind::Service,
+                new InstallationRef($access->accountId()),
+                AgeBand::Unknown,
+                ContextProvenance::Worker,
+                onBehalfOf: new ActorRef('user', $access->actorId()),
+                generation: (string) $access->scope->activeRoleId,
+            );
+        }
         if ($this->reading()) {
             $access = $this->access();
             if ($this->database->connection('pgsql')->getConfig('username') === 'feed_worker') {
@@ -66,7 +94,7 @@ final readonly class SocKitActor implements ActorContextResolver
 
     public function reResolve(ActorRef $actor, ContextProvenance $provenance): ActorContext
     {
-        if ($this->reading() || $provenance === ContextProvenance::Http) {
+        if ($this->provisioning() || $this->publishing() || $this->reading() || $provenance === ContextProvenance::Http) {
             $current = $this->current();
             if ($current->provenance === $provenance && $current->sameActor($actor)) {
                 return $current;
@@ -117,6 +145,16 @@ final readonly class SocKitActor implements ActorContextResolver
         return $this->container->bound(self::READER);
     }
 
+    public function publishing(): bool
+    {
+        return $this->container->bound(self::PUBLISHER);
+    }
+
+    public function provisioning(): bool
+    {
+        return $this->container->bound(self::PROVISIONER);
+    }
+
     public function canReadSurface(ActorContext $actor, SurfaceRef $surface): bool
     {
         return $this->reading()
@@ -125,6 +163,37 @@ final readonly class SocKitActor implements ActorContextResolver
             && $surface->host->type === 'company'
             && $surface->host->value === $this->access()->companyId()
             && $actor == $this->current();
+    }
+
+    public function canPublishSurface(ActorContext $actor, SurfaceRef $surface): bool
+    {
+        if (!$this->publishing() || $surface->panel->value !== FeedPanelProvider::ID || $actor != $this->current()) {
+            return false;
+        }
+        [, $meta] = $this->publisher();
+        $expectedKind = $meta['surface_kind'] ?? null;
+        $expectedHostType = $meta['host_type'] ?? null;
+        $expectedHostValue = $meta['host_value'] ?? null;
+
+        return $surface->kind->value === $expectedKind
+            && $surface->host->type === $expectedHostType
+            && $surface->host->value === $expectedHostValue;
+    }
+
+    public function canProvisionSurface(ActorContext $actor, SurfaceRef $surface): bool
+    {
+        if (!$this->provisioning() || $surface->panel->value !== FeedPanelProvider::ID || $actor != $this->current()) {
+            return false;
+        }
+        [, $meta] = $this->provisioner();
+        $expectedKind = $meta['surface_kind'] ?? null;
+        $expectedHostType = $meta['host_type'] ?? null;
+        $expectedHostValue = $meta['host_value'] ?? null;
+
+        return $surface->kind->value === $expectedKind
+            && $surface->host->type === $expectedHostType
+            && $surface->host->value === $expectedHostValue
+            && $surface->incarnation->value === 1;
     }
 
     /** @return array{FeedAccess, array<string, mixed>} */
@@ -139,8 +208,54 @@ final readonly class SocKitActor implements ActorContextResolver
         return $verified;
     }
 
+    /** @return array{FeedAccess, array<string, mixed>} */
+    public function publisher(bool $refresh = false): array
+    {
+        $publisher = $this->publishing() ? $this->container->make(self::PUBLISHER) : null;
+        $verified = $publisher instanceof \Closure ? $publisher($refresh) : null;
+        if (!is_array($verified) || !($verified[0] ?? null) instanceof FeedAccess || !is_array($verified[1] ?? null)) {
+            throw new UnresolvedActorException('Expired or unverified SocKit publisher.');
+        }
+
+        return $verified;
+    }
+
+    /** @return array{FeedAccess, array<string, mixed>} */
+    public function provisioner(bool $refresh = false): array
+    {
+        $provisioner = $this->provisioning() ? $this->container->make(self::PROVISIONER) : null;
+        $verified = $provisioner instanceof \Closure ? $provisioner($refresh) : null;
+        if (!is_array($verified) || !($verified[0] ?? null) instanceof FeedAccess || !is_array($verified[1] ?? null)) {
+            throw new UnresolvedActorException('Expired or unverified SocKit provisioner.');
+        }
+
+        return $verified;
+    }
+
+    public function departmentPath(): ?string
+    {
+        if ($this->provisioning()) {
+            $path = $this->provisioner()[1]['department_path'] ?? null;
+
+            return is_string($path) && $path !== '' ? $path : null;
+        }
+        if ($this->publishing()) {
+            $path = $this->publisher()[1]['department_path'] ?? null;
+
+            return is_string($path) && $path !== '' ? $path : null;
+        }
+
+        return null;
+    }
+
     public function access(): FeedAccess
     {
+        if ($this->provisioning()) {
+            return $this->provisioner()[0];
+        }
+        if ($this->publishing()) {
+            return $this->publisher()[0];
+        }
         if ($this->reading()) {
             return $this->reader()[0];
         }

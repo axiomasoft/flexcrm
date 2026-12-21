@@ -23,15 +23,49 @@ final readonly class SocKitActionAuthorizer implements ActionAuthorizer
     {
         $denied = AuthorizationDecision::deny('unverified feed action');
         try {
+            if ($this->actors->provisioning() || $request->action === 'sockit.surfaces.create') {
+                if ($request->action !== 'sockit.surfaces.create'
+                    || !$this->actors->canProvisionSurface($request->actor, $request->surface)
+                    || !$this->audience->admit($request->actor, $request->surface)->canWrite()) {
+                    return $denied;
+                }
+                $access = $this->actors->access();
+                $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+                $access->require('soc.post.publish_company');
+
+                return AuthorizationDecision::allow('verified feed surface provisioner');
+            }
             if ($this->actors->reading() || $request->action === 'sockit.surfaces.get') {
                 if ($request->action !== 'sockit.surfaces.get' || $request->resource !== null || $request->author !== null
-                    || !$this->actors->canReadSurface($request->actor, $request->surface)
+                    || !($this->actors->canReadSurface($request->actor, $request->surface)
+                        || $this->actors->canPublishSurface($request->actor, $request->surface)
+                        || $this->actors->canProvisionSurface($request->actor, $request->surface))
                     || !$this->audience->admit($request->actor, $request->surface)->canRead()) {
                     return $denied;
                 }
                 $this->entitlements->requireFeature($this->actors->access(), 'soc.feed.enabled');
 
                 return AuthorizationDecision::allow('verified company surface reader');
+            }
+            if ($this->actors->publishing()) {
+                if (!$this->actors->canPublishSurface($request->actor, $request->surface)
+                    || !$this->audience->admit($request->actor, $request->surface)->canWrite()) {
+                    return $denied;
+                }
+                $access = $this->actors->access();
+                $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+                if ($request->action === 'posts.read') {
+                    return AuthorizationDecision::allow('verified feed publisher reader');
+                }
+                if ($request->action !== 'posts.create') {
+                    return $denied;
+                }
+                $access->require('soc.post.publish_company');
+                if ($request->surface->host->type === 'holding') {
+                    $access->require('soc.post.publish_holding');
+                }
+
+                return AuthorizationDecision::allow('verified feed publisher');
             }
             if ($request->action === 'sockit.events.deliver') {
                 if ($request->actor->provenance !== ContextProvenance::Worker || $request->actor->actor === null) {
