@@ -97,7 +97,7 @@ final class SavePageRevisionTest extends TestCase
         self::assertCount(2, $inserts);
         self::assertStringContainsString('INSERT INTO sites.pages', $inserts[0][0]);
         self::assertStringContainsString("decode(?, 'hex')", $inserts[1][0]);
-        self::assertSame($result['digest'], $inserts[1][1][7]);
+        self::assertSame($result['digest'], $inserts[1][1][6]);
         self::assertCount(1, $updates);
         self::assertStringContainsString('SET draft_no = 1', $updates[0][0]);
     }
@@ -178,6 +178,80 @@ final class SavePageRevisionTest extends TestCase
                 self::assertSame('sites.title_invalid', $error->errorCode);
             }
         }
+    }
+
+    public function testSaveRestoresAndCopiesFromSourceRevision(): void
+    {
+        $inserted = [];
+        $updated = [];
+        $db = $this->createMock(ConnectionInterface::class);
+        $db->method('transaction')->willReturnCallback(static fn (Closure $callback): mixed => $callback($db));
+        $db->method('selectOne')->willReturnOnConsecutiveCalls(
+            (object) ['version' => 2],
+            (object) [
+                'title' => 'Archived Landing',
+                'blocks' => json_encode([['id' => 'blk-old', 'type' => 'hero', 'props' => ['text' => 'Restored']]], JSON_THROW_ON_ERROR),
+                'schemaVersion' => 1,
+            ],
+            (object) ['version' => 3],
+            (object) [
+                'title' => 'Other Page',
+                'blocks' => json_encode([['id' => 'blk-copy', 'type' => 'text', 'props' => ['text' => 'Copied']]], JSON_THROW_ON_ERROR),
+                'schemaVersion' => 1,
+            ],
+        );
+        $db->method('scalar')->willReturnOnConsecutiveCalls(2, 3);
+        $db->method('insert')->willReturnCallback(static function (string $sql, array $bindings) use (&$inserted): bool {
+            $inserted[] = [$sql, $bindings];
+
+            return true;
+        });
+        $db->method('update')->willReturnCallback(static function (string $sql, array $bindings) use (&$updated): int {
+            $updated[] = [$sql, $bindings];
+
+            return 1;
+        });
+
+        $repo = new SavePageRevisionRepository($db);
+        $restored = $repo->save(
+            '01950000-0000-7000-8000-000000000010',
+            '01950000-0000-7000-8000-000000000020',
+            new SavePageRevisionInput(
+                siteId: '01950000-0000-7000-8000-000000000001',
+                pageId: '01950000-0000-7000-8000-000000000002',
+                expectedVersion: 2,
+                schemaVersion: 1,
+                title: '',
+                blocks: [],
+                restoreFromRevision: '01950000-0000-7000-8000-000000000099',
+            ),
+        );
+
+        self::assertSame(3, $restored['revisionNo']);
+        self::assertSame(3, $restored['version']);
+        self::assertSame('Archived Landing', $restored['title']);
+        self::assertSame('blk-old', $restored['blocks'][0]['id']);
+
+        $copied = $repo->save(
+            '01950000-0000-7000-8000-000000000010',
+            '01950000-0000-7000-8000-000000000020',
+            new SavePageRevisionInput(
+                siteId: '01950000-0000-7000-8000-000000000001',
+                pageId: '01950000-0000-7000-8000-000000000002',
+                expectedVersion: 3,
+                schemaVersion: 1,
+                title: 'Custom Copy Title',
+                blocks: [],
+                copyFromRevision: '01950000-0000-7000-8000-000000000088',
+            ),
+        );
+
+        self::assertSame(4, $copied['revisionNo']);
+        self::assertSame(4, $copied['version']);
+        self::assertSame('Custom Copy Title', $copied['title']);
+        self::assertSame('blk-copy', $copied['blocks'][0]['id']);
+        self::assertCount(2, $inserted);
+        self::assertCount(2, $updated);
     }
 
     public function testSitesModuleManifestIsNotRegisteredAsServiceProvider(): void

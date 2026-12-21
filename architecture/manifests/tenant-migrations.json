@@ -2583,7 +2583,7 @@
             "cell": "crm",
             "phase": "core_cells",
             "path": "apps/crm/database/migrations/2026_12_18_001081_expand_sites.php",
-            "checksum_sha256": "be32f4bcb30fe12ea804bd48501a57cadad41350e906f50c0eb73adbd4264e4a",
+            "checksum_sha256": "145cfe400f54c534f098362ba1aad58819642b7c3ed22b2088849df4804b4d02",
             "target_schemas": [
                 "sites"
             ],

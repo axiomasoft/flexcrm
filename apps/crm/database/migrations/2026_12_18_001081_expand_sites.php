@@ -90,8 +90,10 @@ return new class extends FlexTenantMigration
             ALTER TABLE sites.page_versions FORCE ROW LEVEL SECURITY;
 
             REVOKE ALL ON ALL TABLES IN SCHEMA sites FROM PUBLIC, crm_core_runtime, crm_core_worker, crm_core_maintenance;
-            GRANT SELECT, INSERT, UPDATE ON sites.sites, sites.pages, sites.page_versions TO crm_core_runtime;
-            GRANT SELECT, UPDATE, DELETE, MAINTAIN ON sites.sites, sites.pages, sites.page_versions TO crm_core_maintenance;
+            GRANT SELECT, INSERT, UPDATE ON sites.sites, sites.pages TO crm_core_runtime;
+            GRANT SELECT, INSERT ON sites.page_versions TO crm_core_runtime;
+            GRANT SELECT, UPDATE, DELETE, MAINTAIN ON sites.sites, sites.pages TO crm_core_maintenance;
+            GRANT SELECT, DELETE, MAINTAIN ON sites.page_versions TO crm_core_maintenance;
             SQL);
 
         $scope = <<<'SQL'
@@ -104,6 +106,23 @@ return new class extends FlexTenantMigration
             SQL;
 
         foreach (['sites', 'pages', 'page_versions'] as $table) {
+            $updatePolicies = $table === 'page_versions'
+                ? ''
+                : <<<SQL
+                CREATE POLICY sites_{$table}_local_update ON sites.{$table}
+                    FOR UPDATE TO crm_core_runtime
+                    USING (
+                        {$scope}
+                    )
+                    WITH CHECK (
+                        {$scope}
+                    );
+                CREATE POLICY sites_{$table}_system_update ON sites.{$table}
+                    AS PERMISSIVE FOR UPDATE TO crm_core_maintenance
+                    USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
+                    WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
+                SQL;
+
             $db->unprepared(<<<SQL
                 CREATE POLICY sites_{$table}_local_select ON sites.{$table}
                     FOR SELECT TO crm_core_runtime USING (
@@ -113,24 +132,13 @@ return new class extends FlexTenantMigration
                     FOR INSERT TO crm_core_runtime WITH CHECK (
                         {$scope}
                     );
-                CREATE POLICY sites_{$table}_local_update ON sites.{$table}
-                    FOR UPDATE TO crm_core_runtime
-                    USING (
-                        {$scope}
-                    )
-                    WITH CHECK (
-                        {$scope}
-                    );
                 CREATE POLICY sites_{$table}_system_select ON sites.{$table}
                     AS PERMISSIVE FOR SELECT TO crm_core_maintenance
                     USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
                 CREATE POLICY sites_{$table}_system_insert ON sites.{$table}
                     AS PERMISSIVE FOR INSERT TO crm_core_maintenance
                     WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
-                CREATE POLICY sites_{$table}_system_update ON sites.{$table}
-                    AS PERMISSIVE FOR UPDATE TO crm_core_maintenance
-                    USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system')
-                    WITH CHECK ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');
+                {$updatePolicies}
                 CREATE POLICY sites_{$table}_system_delete ON sites.{$table}
                     AS PERMISSIVE FOR DELETE TO crm_core_maintenance
                     USING ((SELECT pg_catalog.current_setting('flexcrm.company_mode', true)) = 'system');

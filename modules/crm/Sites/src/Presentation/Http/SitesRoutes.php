@@ -163,14 +163,16 @@ final class SitesRoutes
                         $payload = self::payload($r);
                         $expectedVersion = $payload['expectedVersion'] ?? null;
                         $schemaVersion = $payload['schemaVersion'] ?? 1;
-                        $title = $payload['title'] ?? null;
-                        $blocks = $payload['blocks'] ?? [];
                         $copyFrom = $payload['copyFromRevision'] ?? null;
                         $restoreFrom = $payload['restoreFromRevision'] ?? null;
+                        $hasSourceRevision = $copyFrom !== null || $restoreFrom !== null;
+                        $title = $payload['title'] ?? ($hasSourceRevision ? '' : null);
+                        $blocks = $payload['blocks'] ?? [];
 
                         if (!is_int($expectedVersion) || !is_int($schemaVersion) || !is_string($title) || !is_array($blocks)
-                            || ($copyFrom !== null && !is_string($copyFrom))
-                            || ($restoreFrom !== null && !is_string($restoreFrom))) {
+                            || ($copyFrom !== null && (!is_string($copyFrom) || preg_match(self::UUID_PATTERN, $copyFrom) !== 1))
+                            || ($restoreFrom !== null && (!is_string($restoreFrom) || preg_match(self::UUID_PATTERN, $restoreFrom) !== 1))
+                            || ($copyFrom !== null && $restoreFrom !== null)) {
                             throw new DomainProblem(ProblemCategory::Validation, 'sites.validation_failed', 'Invalid page revision payload.');
                         }
 
@@ -307,7 +309,10 @@ final class SitesRoutes
     private static function validateIdempotencyKey(Request $request): void
     {
         $key = $request->header('idempotency-key');
-        if ($key !== null && (!is_string($key) || !OperationContext::isValidIdempotencyKey($key))) {
+        if ($key === null || $key === '') {
+            throw new DomainProblem(ProblemCategory::Validation, 'sites.idempotency_key_required', 'Idempotency-Key header is required.');
+        }
+        if (!is_string($key) || !OperationContext::isValidIdempotencyKey($key)) {
             throw new DomainProblem(ProblemCategory::Validation, 'sites.idempotency_key_invalid', 'Invalid Idempotency-Key header.');
         }
     }

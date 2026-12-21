@@ -103,14 +103,32 @@ final readonly class SavePageRevisionRepository
         if ($input->expectedVersion <= 0) {
             throw new DomainProblem(ProblemCategory::Validation, 'sites.version_invalid', 'Expected version must be positive.');
         }
-        $this->assertSchemaVersion($input->schemaVersion);
-        $cleanTitle = $this->normalizeTitle($input->title);
-        $sanitized = $this->sanitizeBlocks($input->blocks);
-        $blocksJson = $this->encodeBlocks($sanitized);
-        $digestHex = $this->digestHex($input->schemaVersion, $cleanTitle, $sanitized);
+        if ($input->copyFromRevision !== null && $input->restoreFromRevision !== null) {
+            throw new DomainProblem(ProblemCategory::Validation, 'sites.validation_failed', 'Specify at most one of copyFromRevision or restoreFromRevision.');
+        }
+        $sourceRevisionId = $input->restoreFromRevision ?? $input->copyFromRevision;
+        $isRestore = $input->restoreFromRevision !== null;
+        if ($sourceRevisionId !== null && preg_match(self::UUID_PATTERN, $sourceRevisionId) !== 1) {
+            throw new DomainProblem(ProblemCategory::Validation, 'sites.validation_failed', 'Invalid source revision ID.');
+        }
+
+        if ($sourceRevisionId === null) {
+            $this->assertSchemaVersion($input->schemaVersion);
+            $cleanTitle = $this->normalizeTitle($input->title);
+            $sanitized = $this->sanitizeBlocks($input->blocks);
+            $blocksJson = $this->encodeBlocks($sanitized);
+            $digestHex = $this->digestHex($input->schemaVersion, $cleanTitle, $sanitized);
+            $schemaVersion = $input->schemaVersion;
+        } else {
+            $cleanTitle = null;
+            $sanitized = null;
+            $blocksJson = null;
+            $digestHex = null;
+            $schemaVersion = null;
+        }
         $db = $connection ?? $this->resolveConnection();
 
-        return $db->transaction(static function () use ($db, $companyId, $actorId, $input, $cleanTitle, $sanitized, $blocksJson, $digestHex, $operationId): array {
+        return $db->transaction(function () use ($db, $companyId, $actorId, $input, $sourceRevisionId, $isRestore, $cleanTitle, $sanitized, $blocksJson, $digestHex, $schemaVersion, $operationId): array {
             $page = $db->selectOne(
                 'SELECT * FROM sites.pages WHERE company_id = ?::uuid AND site_id = ?::uuid AND id = ?::uuid FOR UPDATE',
                 [$companyId, $input->siteId, $input->pageId],
@@ -127,6 +145,35 @@ final readonly class SavePageRevisionRepository
                 );
             }
 
+            if ($sourceRevisionId !== null) {
+                $source = $isRestore
+                    ? $db->selectOne(
+                        'SELECT title, blocks, schema_version AS "schemaVersion" FROM sites.page_versions'
+                        .' WHERE company_id = ?::uuid AND site_id = ?::uuid AND page_id = ?::uuid AND id = ?::uuid',
+                        [$companyId, $input->siteId, $input->pageId, $sourceRevisionId],
+                    )
+                    : $db->selectOne(
+                        'SELECT title, blocks, schema_version AS "schemaVersion" FROM sites.page_versions'
+                        .' WHERE company_id = ?::uuid AND site_id = ?::uuid AND id = ?::uuid',
+                        [$companyId, $input->siteId, $sourceRevisionId],
+                    );
+                if ($source === null) {
+                    throw new DomainProblem(ProblemCategory::NotFound, 'sites.revision_not_found', 'Source page revision not found.');
+                }
+                $rawBlocks = is_string($source->blocks)
+                    ? json_decode($source->blocks, true, 16, JSON_THROW_ON_ERROR)
+                    : $source->blocks;
+                if (!is_array($rawBlocks)) {
+                    throw new DomainProblem(ProblemCategory::Validation, 'sites.blocks_invalid', 'Source revision blocks are invalid.');
+                }
+                $schemaVersion = (int) $source->schemaVersion;
+                $this->assertSchemaVersion($schemaVersion);
+                $cleanTitle = $this->normalizeTitle(trim($input->title) !== '' ? $input->title : (string) $source->title);
+                $sanitized = $this->sanitizeBlocks($rawBlocks);
+                $blocksJson = $this->encodeBlocks($sanitized);
+                $digestHex = $this->digestHex($schemaVersion, $cleanTitle, $sanitized);
+            }
+
             $revisionNo = ((int) ($db->scalar(
                 'SELECT COALESCE(max(revision_no), 0) FROM sites.page_versions'
                 .' WHERE company_id = ?::uuid AND site_id = ?::uuid AND page_id = ?::uuid',
@@ -137,7 +184,7 @@ final readonly class SavePageRevisionRepository
             $db->insert(
                 'INSERT INTO sites.page_versions (company_id, id, site_id, page_id, revision_no, title, blocks, digest, schema_version)'
                 .' VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?::jsonb, decode(?, \'hex\'), ?)',
-                [$companyId, $revisionId, $input->siteId, $input->pageId, $revisionNo, $cleanTitle, $blocksJson, $digestHex, $input->schemaVersion],
+                [$companyId, $revisionId, $input->siteId, $input->pageId, $revisionNo, $cleanTitle, $blocksJson, $digestHex, $schemaVersion],
             );
             $updated = $db->update(
                 'UPDATE sites.pages SET draft_no = ?, version = version + 1, editor_id = ?::uuid, updated_at = pg_catalog.clock_timestamp()'
@@ -154,7 +201,7 @@ final readonly class SavePageRevisionRepository
                 'pageId' => $input->pageId,
                 'revisionNo' => $revisionNo,
                 'title' => $cleanTitle,
-                'schemaVersion' => $input->schemaVersion,
+                'schemaVersion' => $schemaVersion,
                 'blocks' => $sanitized,
                 'version' => $input->expectedVersion + 1,
                 'digest' => $digestHex,
