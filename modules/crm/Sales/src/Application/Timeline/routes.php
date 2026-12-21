@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Modules\Sales\Application\Actions\ReadDealActivityAction;
 use FlexCrm\Modules\Sales\Application\Activity\Services\CreateActivityService;
 use FlexCrm\Modules\Sales\Application\Analytics\Actions\ReadCrmAnalyticsAction;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ClaimConversationAction;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ListConversationsAction;
+use FlexCrm\Modules\Sales\Application\Dtos\ReadDealActivityInput;
 use FlexCrm\Modules\Sales\Application\Health\Actions\CreateHealthOverrideAction;
 use FlexCrm\Modules\Sales\Application\Health\Actions\ReadAccountHealthAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\AddTimelineNoteAction;
@@ -51,15 +53,17 @@ $json = static fn (array $data, int $status = 200): JsonResponse => new JsonResp
 Route::prefix('api/v1/crm')->middleware(['api', CrmHttpBoundary::class])->group(static function () use (
     $validate, $body, $command, $targetRules, $target, $datetime, $json,
 ): void {
-    Route::get('timeline', static function (Request $request, ReadTimelineAction $read) use ($validate, $targetRules, $target, $datetime, $json): JsonResponse {
+    Route::get('timeline', static function (Request $request, ReadDealActivityAction $read) use ($validate, $targetRules, $datetime, $json): JsonResponse {
         $input = $validate($request->query(), $targetRules + [
-            'after_id' => ['required_with:after_at', 'uuid'], 'after_at' => ['required_with:after_id', $datetime],
+            'after_id' => ['required_with:after_at', 'uuid'],
+            'after_at' => ['required_with:after_id', $datetime],
             'include_related' => ['sometimes', 'string', 'regex:/\A(?:contacts|company)(?:,(?:contacts|company))?\z/'],
+            'actionable' => ['sometimes', 'in:true,false,1,0'],
+            'source' => ['sometimes', 'string', 'in:crm,calendar,tasks,commerce,messenger,files,system'],
+            'limit' => ['sometimes', 'integer', 'between:1,100'],
         ]);
-        $include = str_replace('contacts', 'contact', $input['include_related'] ?? '');
-        $cursor = isset($input['after_id']) ? new TimelineCursor(strtolower($input['after_id']), new DateTimeImmutable($input['after_at'])) : null;
 
-        return $json($read->execute($target($input), $cursor, $include === '' ? [] : array_unique(explode(',', $include))));
+        return $json($read->execute(ReadDealActivityInput::fromQuery($input)));
     })->middleware('throttle:api-read');
 
     Route::post('timeline', static function (Request $request, AddTimelineNoteAction $add) use ($validate, $body, $command, $targetRules, $target, $json): JsonResponse {

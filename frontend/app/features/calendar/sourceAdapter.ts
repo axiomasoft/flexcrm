@@ -715,7 +715,7 @@ export function createCalendarSourceAdapter(options?: { signal?: AbortSignal; on
     }
   }
 
-  const CALENDAR_PATH_RE = /^\/api\/v1\/(?:calendars|calendar\/(?:workspace-window|events(?:\/[0-9a-f-]{36}(?:\/rsvp)?)?|free-busy|resources|personal-reminders(?:\/[0-9a-f-]{36})?))$/i
+  const CALENDAR_PATH_RE = /^\/api\/v1\/(?:calendars|calendar\/(?:workspace-window|events(?:\/[0-9a-f-]{36}(?:\/rsvp)?)?|free-busy|resources|personal-reminders(?:\/[0-9a-f-]{36})?)|crm\/activities(?:\/[0-9a-f-]{36})?)$/i
 
   const authenticatedFetch: typeof fetch = async (input, init = {}) => {
     assertCurrent()
