@@ -71,6 +71,7 @@ export interface WorkspaceExtensions {
   taskExtensions: TaskExtension[]
   EmbeddedRail: Component
   Conversation: Component<ConversationProps>
+  BoardView?: Component
   discussions: DiscussionExtension
   panels: Partial<Record<PanelDescriptor['kind'], { view: Component<PanelProps>; access: PanelAccess }>>
 }

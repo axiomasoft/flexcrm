@@ -51,7 +51,8 @@ final readonly class RebalanceColumnWindowAction
         $boardId = strtolower(trim($in->boardId));
         $columnId = strtolower(trim($in->columnId));
 
-        $result = $this->positions->rebalanceColumnWindowSkipLocked(
+        /** @var array{rebalancedCount: int, maxKeyLengthAfter: int} $result */
+        $result = $this->positions->withColumnFence($boardId, [$columnId], fn (): array => $this->positions->rebalanceColumnWindowSkipLocked(
             boardId: $boardId,
             columnId: $columnId,
             windowSize: $in->windowSize,
@@ -68,7 +69,7 @@ final readonly class RebalanceColumnWindowAction
                 );
             },
             aroundRankKey: $in->aroundRankKey,
-        );
+        ));
 
         return new RebalanceColumnWindowOutput(
             boardId: $boardId,

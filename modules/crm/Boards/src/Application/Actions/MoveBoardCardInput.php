@@ -19,5 +19,6 @@ final readonly class MoveBoardCardInput
         public ?string $fromStageId = null,
         public ?string $sprintId = null,
         public int $causationDepth = 0,
+        public ?string $expectedVersion = null,
     ) {}
 }

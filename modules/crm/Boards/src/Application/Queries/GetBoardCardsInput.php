@@ -20,5 +20,7 @@ final readonly class GetBoardCardsInput
         public array $candidateEntityIds = [],
         #[FromQuery('limit')]
         public int $limit = 50,
+        #[FromQuery('cursor')]
+        public ?string $cursor = null,
     ) {}
 }

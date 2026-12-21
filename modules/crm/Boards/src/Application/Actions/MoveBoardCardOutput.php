@@ -16,5 +16,6 @@ final readonly class MoveBoardCardOutput
         public bool $rebalanceScheduled,
         public int $automationsTriggered,
         public int $notificationsEmitted,
+        public ?string $positionVersion = null,
     ) {}
 }

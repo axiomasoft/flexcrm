@@ -15,5 +15,8 @@ final readonly class GetBoardCardsOutput
         public string $columnMode,
         public array $columns,
         public array $cards,
+        public ?string $nextCursor = null,
+        public ?string $positionVersion = null,
+        public int $policyEpoch = 1,
     ) {}
 }

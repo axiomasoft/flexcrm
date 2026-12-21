@@ -3441,6 +3441,13 @@ paths:
             type:
               - "string"
               - "null"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
         - name: "limit"
           in: "query"
           required: false
@@ -3484,6 +3491,16 @@ paths:
                           - type: "null"
                       type: "object"
                     type: "array"
+                  nextCursor:
+                    type:
+                      - "string"
+                      - "null"
+                  policyEpoch:
+                    type: "integer"
+                  positionVersion:
+                    type:
+                      - "string"
+                      - "null"
                 required:
                   - "boardId"
                   - "columnMode"
@@ -3513,6 +3530,10 @@ paths:
                   type: "string"
                 entityType:
                   type: "string"
+                expectedVersion:
+                  type:
+                    - "string"
+                    - "null"
                 fromStageId:
                   type:
                     - "string"
@@ -3558,6 +3579,10 @@ paths:
                     type: "string"
                   notificationsEmitted:
                     type: "integer"
+                  positionVersion:
+                    type:
+                      - "string"
+                      - "null"
                   rankKey:
                     type: "string"
                   rebalanceScheduled:

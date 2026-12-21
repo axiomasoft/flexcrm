@@ -63,6 +63,10 @@ final readonly class ListBoardsQuery
                 'sprint_id' => $board->sprintId,
                 'sub_group_by_field' => $board->subGroupByField,
                 'version' => $board->version,
+                'allowed_operations' => [
+                    'boards.cards.get',
+                    'boards.cards.move',
+                ],
             ];
         }
 
