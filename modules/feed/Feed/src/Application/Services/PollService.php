@@ -37,11 +37,11 @@ final readonly class PollService
             throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll_post', 'Invalid poll post target or kind.');
         }
         $key = $poll->anonymous && $poll->changeable ? $this->encryption->encrypt(random_bytes(32)) : null;
-        return $this->transaction->run($access->scope, function () use ($access, $post, $poll, $key, $limit): string {
-            $poll->enforceLimit($limit);
-            if ($this->store->publish($access, $post) !== $post->id) {
-                throw new \LogicException('Feed backend returned a different canonical poll post ID.');
-            }
+        $poll->enforceLimit($limit);
+        if ($this->store->publish($access, $post) !== $post->id) {
+            throw new \LogicException('Feed backend returned a different canonical poll post ID.');
+        }
+        return $this->transaction->run($access->scope, function () use ($access, $post, $poll, $key): string {
             $this->polls->create($post->id, $post->company($access), $poll, $key);
             $this->events->published($access, $post);
 
@@ -104,6 +104,38 @@ final readonly class PollService
                 'results_suppressed' => false,
                 'vote_count' => $poll['total'],
                 'options' => $this->polls->tally($pollId, $poll['anonymous']),
+            ];
+        });
+    }
+
+    /** @return array{state:string,closed_at:string,transitioned:bool} */
+    public function close(FeedAccess $access, string $pollId): array
+    {
+        $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+
+        return $this->transaction->run($access->scope, function () use ($access, $pollId): array {
+            $poll = $this->polls->find($pollId, forVote: true);
+            if ($poll['company_id'] !== $access->scope->scopeId) {
+                throw new DomainProblem(ProblemCategory::Authorization, 'feed.access_denied', 'Poll belongs to another company.');
+            }
+            $isOwner = $poll['author_id'] === $access->actorId();
+            $canPublishCompany = in_array('soc.post.publish_company', $access->capabilities, true);
+            if (!$isOwner && !$canPublishCompany) {
+                throw new DomainProblem(ProblemCategory::Authorization, 'feed.poll_close_denied', 'Only poll owner can close the poll.');
+            }
+            if (!$poll['open']) {
+                throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_closed', 'Poll is already closed.');
+            }
+
+            $closed = $this->polls->close($pollId);
+            if (!$closed['transitioned']) {
+                throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_closed', 'Poll is already closed.');
+            }
+
+            return [
+                'state' => 'closed',
+                'closed_at' => $closed['closed_at'],
+                'transitioned' => true,
             ];
         });
     }

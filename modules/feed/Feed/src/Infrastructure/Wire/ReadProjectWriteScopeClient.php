@@ -40,4 +40,16 @@ final readonly class ReadProjectWriteScopeClient
 
         return $data->projectVersion;
     }
+
+    public function authorizePollVote(
+        FeedAccess $access, string $project, string $group, int $epoch, WireDeadlineBudget $deadline,
+    ): int {
+        return $this->authorize($access, $project, $group, $epoch, 'project.feed.vote', $deadline);
+    }
+
+    public function authorizeAnnouncementAck(
+        FeedAccess $access, string $project, string $group, int $epoch, WireDeadlineBudget $deadline,
+    ): int {
+        return $this->authorize($access, $project, $group, $epoch, 'project.feed.ack', $deadline);
+    }
 }

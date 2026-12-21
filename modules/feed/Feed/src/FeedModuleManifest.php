@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed;
 
 use FlexCrm\Modules\Feed\Application\Actions\{
     AcknowledgeAnnouncementAction,
+    ClosePollAction,
     CreateFeedGroupAction,
     CreateFeedPollAction,
     CreateFeedPostAction,
@@ -13,6 +14,7 @@ use FlexCrm\Modules\Feed\Application\Actions\{
     ManageFeedGroupMemberAction,
     PreviewPostAudienceAction,
     PublishCompanyAnnouncementAction,
+    ReadPostOutcomeAction,
     ResolvePostSubjectsAction,
     VoteFeedPollAction,
 };
@@ -78,6 +80,8 @@ final readonly class FeedModuleManifest implements ModuleManifest
             PublishCompanyAnnouncementAction::class,
             CreateFeedPollAction::class,
             VoteFeedPollAction::class,
+            ClosePollAction::class,
+            ReadPostOutcomeAction::class,
             CreateFeedGroupAction::class,
             EnsureProjectFeedGroupAction::class,
             ManageFeedGroupMemberAction::class,

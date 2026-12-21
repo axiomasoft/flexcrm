@@ -14,7 +14,9 @@ use FlexCrm\Modules\Feed\Application\Actions\PublishFeedPostAction;
 use FlexCrm\Modules\Feed\Application\Actions\ReadAckReportAction;
 use FlexCrm\Modules\Feed\Application\Actions\ReadActivityStreamAction;
 use FlexCrm\Modules\Feed\Application\Actions\ReadFeedAction;
+use FlexCrm\Modules\Feed\Application\Actions\ReadPostOutcomeAction;
 use FlexCrm\Modules\Feed\Application\Actions\ResolvePostSubjectsAction;
+use FlexCrm\Modules\Feed\Application\Dtos\ReadPostOutcomeInput;
 use FlexCrm\Modules\Feed\Application\Dtos\ResolvePostSubjectsInput;
 use FlexCrm\Modules\Feed\Application\Queries\ReadPostPublishStatusQuery;
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
@@ -131,6 +133,18 @@ final readonly class FeedController
         $data = $request->validate(['cursor' => 'nullable|uuid', 'limit' => 'integer|min:1|max:100']);
 
         return new JsonResponse($report->handle($access, $post, $data['cursor'] ?? null, (int) ($data['limit'] ?? 20)));
+    }
+
+    #[RequiresEntitlement('soc.feed.enabled')]
+    public function outcome(string $post, Request $request, ReadPostOutcomeAction $outcome): JsonResponse
+    {
+        $access = $this->principal->resolve($request);
+        $data = $request->validate(['cursor' => 'nullable|uuid', 'limit' => 'integer|min:1|max:100']);
+
+        return new JsonResponse(
+            $outcome->handle($access, new ReadPostOutcomeInput($post, $data['cursor'] ?? null, (int) ($data['limit'] ?? 20))),
+            headers: ['Cache-Control' => 'no-store'],
+        );
     }
 
     #[RequiresPermission('soc.post.publish_company')]

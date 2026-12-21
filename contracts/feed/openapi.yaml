@@ -912,6 +912,49 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/v1/feed/posts/{post}/outcome:
+    get:
+      operationId: feed.posts.read_outcome
+      responses:
+        '200':
+          description: OK
+        '403':
+          description: Denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource or binding not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: post
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+      x-tariff-feature: soc.feed.enabled
   /api/v1/feed/posts/{post}/ack-report:
     get:
       operationId: getAcknowledgementReport
@@ -1113,6 +1156,45 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/v1/polls/{poll}/close:
+    post:
+      operationId: feed.polls.close
+      responses:
+        '200':
+          description: OK
+        '403':
+          description: Denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Resource or binding not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Poll already closed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Invalid expectedState
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      parameters:
+      - name: poll
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      x-required-capability: soc.post.create
+      x-tariff-feature: soc.feed.enabled
   /api/v1/polls/{poll}/results:
     get:
       operationId: getFeedPollResults

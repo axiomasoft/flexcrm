@@ -38,29 +38,12 @@ final readonly class VoteFeedPollAction
         if (!Uuid::isValid($input->pollId) || trim($input->optionId) === '') {
             throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_poll_vote', 'Invalid poll ID or option ID.');
         }
-        if ($this->polls === null) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'feed.polls_unavailable', 'Polls port is unavailable.');
+        if ($this->pollService === null) {
+            throw new DomainProblem(ProblemCategory::Unavailable, 'feed.poll_service_unavailable', 'PollService is required to vote.');
         }
 
         $access = FeedOperationScope::access($ctx, ['soc.poll.vote']);
-        if ($this->pollService !== null) {
-            $this->pollService->vote($access, $input->pollId, [$input->optionId]);
-        } else {
-            $poll = $this->polls->find($input->pollId, forVote: true);
-            if (!$poll['open']) {
-                throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_closed', 'Poll is already closed.');
-            }
-            $this->polls->requireOptions($input->pollId, [$input->optionId]);
-            $inserted = $this->polls->participate($input->pollId, $access->actorId(), $poll['company_id']);
-            if (!$inserted && !$poll['changeable']) {
-                throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_already_voted', 'Actor has already voted in this poll.');
-            }
-            if ($poll['anonymous']) {
-                $this->polls->replaceBallot($input->pollId, $poll['company_id'], [$input->optionId], null);
-            } else {
-                $this->polls->replacePublicVote($input->pollId, $poll['company_id'], [$input->optionId], $access->actorId());
-            }
-        }
+        $this->pollService->vote($access, $input->pollId, [$input->optionId]);
 
         return new VoteFeedPollOutput($input->pollId, $input->optionId, true);
     }

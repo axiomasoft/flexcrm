@@ -18,9 +18,12 @@ export interface AudiencePreview {
   recipient_count: number
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   companyId: string
-}>()
+  pollFeatureEnabled?: boolean
+}>(), {
+  pollFeatureEnabled: true,
+})
 
 const emit = defineEmits<{
   (e: 'published', payload: { id?: string; operation_id?: string; status: string }): void
@@ -31,13 +34,20 @@ const DRAFT_KEY = 'flexcrm:feed:composer:draft:v1'
 const session = useSessionStore()
 const extensions = inject(workspaceExtensions, null)
 
-const kind = ref<'post' | 'announcement'>('post')
+const kind = ref<'post' | 'announcement' | 'poll'>('post')
 const title = ref('')
 const body = ref('')
 const surface = ref<'company.feed' | 'dept.feed' | 'group.feed' | 'holding.feed'>('company.feed')
 const targetId = ref('')
 const departmentPath = ref('')
 const requiresAck = ref(false)
+const ackDeadlineAt = ref('')
+const pollOptions = ref<string[]>(['', ''])
+const pollAnonymous = ref(false)
+const pollMultiple = ref(false)
+const pollChangeable = ref(false)
+const pollClosesAt = ref('')
+const pollGatedNotice = ref<string | null>(null)
 const subjects = ref<DraftSubject[]>([])
 const newSubjectType = ref<DraftSubject['subject_type']>('file')
 const newSubjectId = ref('')
@@ -114,6 +124,27 @@ function addSubject() {
   newSubjectId.value = ''
 }
 
+function selectKind(next: 'post' | 'announcement' | 'poll') {
+  pollGatedNotice.value = null
+  if (next === 'poll' && !props.pollFeatureEnabled) {
+    pollGatedNotice.value = 'Опросы недоступны на текущем тарифе. Введённый текст сохранён.'
+    return
+  }
+  kind.value = next
+}
+
+function addPollOption() {
+  if (pollOptions.value.length < 50) {
+    pollOptions.value.push('')
+  }
+}
+
+function removePollOption(index: number) {
+  if (pollOptions.value.length > 2) {
+    pollOptions.value.splice(index, 1)
+  }
+}
+
 function removeSubject(index: number) {
   subjects.value.splice(index, 1)
 }
@@ -160,7 +191,47 @@ async function submit() {
   error.value = null
   statusMessage.value = null
   if (!title.value.trim()) {
-    error.value = 'Укажите заголовок записи'
+    error.value = kind.value === 'poll' ? 'Укажите вопрос опроса' : 'Укажите заголовок записи'
+    return
+  }
+  if (kind.value === 'poll') {
+    const cleanOptions = pollOptions.value.map(o => o.trim()).filter(Boolean)
+    if (cleanOptions.length < 2) {
+      error.value = 'Укажите минимум два варианта ответа'
+      return
+    }
+    busy.value = true
+    try {
+      const closesAt = pollClosesAt.value
+        ? new Date(pollClosesAt.value).toISOString()
+        : new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
+      const res = await fetch('/api/v1/polls', {
+        method: 'POST',
+        headers: authHeaders({ 'Idempotency-Key': crypto.randomUUID() }),
+        body: JSON.stringify({
+          question: title.value.trim(),
+          options: cleanOptions,
+          is_anonymous: pollAnonymous.value,
+          allow_multiple: pollMultiple.value,
+          allow_vote_change: pollChangeable.value,
+          closes_at: closesAt,
+        }),
+      })
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        error.value = payload.detail || payload.message || `Ошибка создания опроса (${res.status})`
+        return
+      }
+      clearDraft()
+      title.value = ''
+      body.value = ''
+      pollOptions.value = ['', '']
+      emit('published', { id: payload.post_id, status: 'published' })
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : 'Ошибка сети при создании опроса'
+    } finally {
+      busy.value = false
+    }
     return
   }
   if (needsTarget.value && !targetId.value.trim()) {
@@ -182,6 +253,7 @@ async function submit() {
         target_id: needsTarget.value ? targetId.value.trim() : null,
         department_path: surface.value === 'dept.feed' ? departmentPath.value.trim() || null : null,
         requires_ack: isHolding.value ? false : requiresAck.value,
+        ack_deadline_at: kind.value === 'announcement' && ackDeadlineAt.value ? new Date(ackDeadlineAt.value).toISOString() : null,
         subjects: subjects.value,
       }),
     })
@@ -226,14 +298,46 @@ function onKeydown(event: KeyboardEvent) {
     @keydown="onKeydown"
   >
     <FxAlert v-if="error" type="error" :title="error" data-feed-composer-error />
+    <FxAlert v-if="pollGatedNotice" type="warning" :title="pollGatedNotice" data-feed-composer-poll-gated />
     <FxAlert v-if="statusMessage" type="info" :title="statusMessage" data-feed-composer-status />
+
+    <div class="fx-post-composer__row" role="tablist" aria-label="Тип публикации">
+      <FxButton
+        size="small"
+        :type="kind === 'post' ? 'primary' : 'default'"
+        attr-type="button"
+        data-feed-kind-tab="post"
+        @click="selectKind('post')"
+      >
+        Сообщение
+      </FxButton>
+      <FxButton
+        size="small"
+        :type="kind === 'announcement' ? 'primary' : 'default'"
+        attr-type="button"
+        data-feed-kind-tab="announcement"
+        @click="selectKind('announcement')"
+      >
+        Объявление
+      </FxButton>
+      <FxButton
+        size="small"
+        :type="kind === 'poll' ? 'primary' : 'default'"
+        attr-type="button"
+        data-feed-kind-tab="poll"
+        @click="selectKind('poll')"
+      >
+        Опрос
+      </FxButton>
+    </div>
 
     <div class="fx-post-composer__row">
       <label class="fx-post-composer__label">
         Тип
-        <select v-model="kind" data-feed-composer-kind>
+        <select :value="kind" data-feed-composer-kind @change="selectKind(($event.target as HTMLSelectElement).value as 'post' | 'announcement' | 'poll')">
           <option value="post">Сообщение</option>
           <option value="announcement">Объявление</option>
+          <option value="poll">Опрос</option>
         </select>
       </label>
       <label class="fx-post-composer__label">
@@ -245,10 +349,48 @@ function onKeydown(event: KeyboardEvent) {
           <option value="holding.feed">Холдинг</option>
         </select>
       </label>
-      <label v-if="!isHolding" class="fx-post-composer__checkbox">
+      <label v-if="!isHolding && kind === 'announcement'" class="fx-post-composer__checkbox">
         <input v-model="requiresAck" type="checkbox" data-feed-composer-ack>
         Требовать ознакомление
       </label>
+      <label v-if="kind === 'announcement' && requiresAck" class="fx-post-composer__label">
+        Срок ознакомления
+        <input v-model="ackDeadlineAt" type="datetime-local" data-feed-composer-ack-deadline>
+      </label>
+    </div>
+
+    <div v-if="kind === 'poll'" class="fx-post-composer__poll" data-feed-composer-poll-form>
+      <div class="fx-post-composer__row">
+        <label class="fx-post-composer__checkbox">
+          <input v-model="pollAnonymous" type="checkbox" data-feed-poll-anonymous>
+          Анонимный опрос
+        </label>
+        <label class="fx-post-composer__checkbox">
+          <input v-model="pollMultiple" type="checkbox" data-feed-poll-multiple>
+          Несколько вариантов
+        </label>
+        <label class="fx-post-composer__checkbox">
+          <input v-model="pollChangeable" type="checkbox" data-feed-poll-changeable>
+          Разрешить смену голоса
+        </label>
+        <label class="fx-post-composer__label">
+          Закрыть до
+          <input v-model="pollClosesAt" type="datetime-local" data-feed-poll-closes-at>
+        </label>
+      </div>
+      <div v-for="(_, idx) in pollOptions" :key="idx" class="fx-post-composer__row">
+        <FxInput
+          v-model="pollOptions[idx]"
+          :placeholder="`Вариант ответа ${idx + 1}`"
+          :data-feed-poll-option="idx"
+        />
+        <FxButton v-if="pollOptions.length > 2" size="tiny" quaternary attr-type="button" @click="removePollOption(idx)">
+          Удалить
+        </FxButton>
+      </div>
+      <FxButton size="tiny" secondary attr-type="button" data-feed-poll-add-option @click="addPollOption">
+        Добавить вариант
+      </FxButton>
     </div>
 
     <div v-if="needsTarget" class="fx-post-composer__row">

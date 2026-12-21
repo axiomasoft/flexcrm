@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Feed\Presentation\Http;
 
 use DateTimeImmutable;
 use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
+use FlexCrm\Modules\Feed\Application\Actions\ClosePollAction;
 use FlexCrm\Modules\Feed\Application\Services\PollService;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Contracts\PollDefinition;
@@ -45,6 +46,22 @@ final readonly class PollController
     public function results(string $poll, Request $request): JsonResponse
     {
         return new JsonResponse($this->polls->results($this->principal->resolve($request), $poll), headers: ['Cache-Control' => 'no-store']);
+    }
+
+    #[RequiresPermission('soc.post.create')]
+    #[RequiresEntitlement('soc.feed.enabled')]
+    public function close(string $poll, Request $request, ClosePollAction $close): JsonResponse
+    {
+        $access = $this->principal->resolve($request);
+        $expectedState = (string) ($request->input('expectedState') ?? $request->input('expected_state') ?? 'open');
+        $idempotencyKey = $request->header('Idempotency-Key');
+
+        return new JsonResponse($close->handle(
+            $access,
+            $poll,
+            $expectedState,
+            is_string($idempotencyKey) && trim($idempotencyKey) !== '' ? $idempotencyKey : null,
+        ), headers: ['Cache-Control' => 'no-store']);
     }
 
     /** @return array<string,string> */
