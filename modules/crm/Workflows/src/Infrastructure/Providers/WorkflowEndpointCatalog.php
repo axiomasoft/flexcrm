@@ -8,16 +8,23 @@ use FlexChassis\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\Workflows\Application\Actions\CancelWorkflowInstanceAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateSigningEnvelopeAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateWorkflowCatalogItemAction;
+use FlexCrm\Modules\Workflows\Application\Actions\DecidePersonnelDraftAction;
+use FlexCrm\Modules\Workflows\Application\Actions\DecidePersonnelDraftInput;
 use FlexCrm\Modules\Workflows\Application\Actions\DecideWorkflowApprovalAction;
 use FlexCrm\Modules\Workflows\Application\Actions\DelegateWorkflowApprovalAction;
 use FlexCrm\Modules\Workflows\Application\Actions\DeleteWorkflowCatalogItemAction;
 use FlexCrm\Modules\Workflows\Application\Actions\InstallWorkflowTemplateAction;
+use FlexCrm\Modules\Workflows\Application\Actions\PreparePersonnelCaseAction;
 use FlexCrm\Modules\Workflows\Application\Actions\PublishWorkflowDefinitionAction;
 use FlexCrm\Modules\Workflows\Application\Actions\RecoverWorkflowIncidentAction;
+use FlexCrm\Modules\Workflows\Application\Actions\SavePersonnelDraftAction;
+use FlexCrm\Modules\Workflows\Application\Actions\SavePersonnelDraftInput;
 use FlexCrm\Modules\Workflows\Application\Actions\SaveSigningProfileAction;
 use FlexCrm\Modules\Workflows\Application\Actions\SaveSigningProfileInput;
 use FlexCrm\Modules\Workflows\Application\Actions\SaveWorkflowDraftAction;
 use FlexCrm\Modules\Workflows\Application\Actions\StartWorkflowInstanceAction;
+use FlexCrm\Modules\Workflows\Application\Actions\StopPersonnelBatchAction;
+use FlexCrm\Modules\Workflows\Application\Actions\StopPersonnelBatchInput;
 use FlexCrm\Modules\Workflows\Application\Actions\UpdateWorkflowCatalogItemAction;
 use FlexCrm\Modules\Workflows\Application\Dtos\CancelWorkflowInstanceInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\CreateSigningEnvelopeInput;
@@ -31,13 +38,21 @@ use FlexCrm\Modules\Workflows\Application\Dtos\InstallWorkflowTemplateInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\ListWorkflowApprovalsInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\ListWorkflowCatalogInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\ListWorkflowIncidentsInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\PersonnelCasePreviewInput;
+use FlexCrm\Modules\Workflows\Application\Dtos\PreparePersonnelCaseInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\PublishWorkflowDefinitionInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\RecoverWorkflowIncidentInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\SaveWorkflowDraftInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\StartWorkflowInstanceInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\UpdateWorkflowCatalogItemInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ListPersonnelCasesInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ListPersonnelCasesQuery;
 use FlexCrm\Modules\Workflows\Application\Queries\ListSigningProfilesInput;
 use FlexCrm\Modules\Workflows\Application\Queries\ListSigningProfilesQuery;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadPersonnelBatchInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadPersonnelBatchQuery;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadPersonnelCaseInput;
+use FlexCrm\Modules\Workflows\Application\Queries\ReadPersonnelCaseQuery;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBoundary;
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
@@ -58,6 +73,13 @@ final class WorkflowEndpointCatalog
         // Ensure co-located input DTOs are autoloadable before route registration reflects them.
         class_exists(ListSigningProfilesQuery::class);
         class_exists(SaveSigningProfileAction::class);
+        class_exists(PreparePersonnelCaseInput::class);
+        class_exists(SavePersonnelDraftAction::class);
+        class_exists(DecidePersonnelDraftAction::class);
+        class_exists(StopPersonnelBatchAction::class);
+        class_exists(ReadPersonnelCaseQuery::class);
+        class_exists(ListPersonnelCasesQuery::class);
+        class_exists(ReadPersonnelBatchQuery::class);
 
         $readSpecs = [
             ['method' => 'GET', 'path' => 'approvals', 'handler' => \FlexCrm\Modules\Workflows\Application\Queries\ListWorkflowApprovalsQuery::class, 'input' => ListWorkflowApprovalsInput::class, 'operation_id' => 'workflows.approval.list', 'envelope_key' => 'data', 'route_name' => 'workflows.approval.list'],
@@ -68,6 +90,9 @@ final class WorkflowEndpointCatalog
         ];
         $signingReadSpecs = [
             ['method' => 'GET', 'path' => 'signing/profiles', 'handler' => ListSigningProfilesQuery::class, 'input' => ListSigningProfilesInput::class, 'operation_id' => 'workflows.signing.profiles.list', 'route_name' => 'workflows.signing.profiles.list'],
+            ['method' => 'GET', 'path' => 'signing/personnel-cases', 'handler' => ListPersonnelCasesQuery::class, 'input' => ListPersonnelCasesInput::class, 'operation_id' => 'workflows.signing.personnel.list', 'route_name' => 'workflows.signing.personnel.list'],
+            ['method' => 'GET', 'path' => 'signing/personnel-cases/{id}', 'handler' => ReadPersonnelCaseQuery::class, 'input' => ReadPersonnelCaseInput::class, 'operation_id' => 'workflows.signing.personnel.read', 'where_uuid' => ['id'], 'route_name' => 'workflows.signing.personnel.read'],
+            ['method' => 'GET', 'path' => 'signing/personnel-batches/{batch}', 'handler' => ReadPersonnelBatchQuery::class, 'input' => ReadPersonnelBatchInput::class, 'operation_id' => 'workflows.signing.personnel.batch_status', 'where_uuid' => ['batch'], 'route_name' => 'workflows.signing.personnel.batch_status'],
         ];
         $noStoreResponder = static fn (mixed $output, Request $request, array $spec): \Symfony\Component\HttpFoundation\Response =>
             new \Illuminate\Http\JsonResponse($output, (int) ($spec['success_status'] ?? 200), ['Cache-Control' => 'no-store']);
@@ -86,6 +111,11 @@ final class WorkflowEndpointCatalog
             ['method' => 'POST', 'path' => 'incidents/{id}/{command}', 'handler' => RecoverWorkflowIncidentAction::class, 'input' => RecoverWorkflowIncidentInput::class, 'operation_id' => 'workflows.incident.recover', 'envelope_key' => 'data', 'where_uuid' => ['id'], 'where' => ['command' => '(?:retry|skip|cancel)'], 'route_name' => 'workflows.incident.recover'],
             ['method' => 'POST', 'path' => 'signing/envelopes', 'handler' => CreateSigningEnvelopeAction::class, 'input' => CreateSigningEnvelopeInput::class, 'operation_id' => 'workflows.signing.envelopes.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'route_name' => 'workflows.signing.envelopes.create'],
             ['method' => 'POST', 'path' => 'signing/profiles', 'handler' => SaveSigningProfileAction::class, 'input' => SaveSigningProfileInput::class, 'operation_id' => 'workflows.signing.profiles.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 201, 'route_name' => 'workflows.signing.profiles.create'],
+            ['method' => 'POST', 'path' => 'signing/personnel-cases/preview', 'handler' => PreparePersonnelCaseAction::class, 'handler_method' => 'preview', 'input' => PersonnelCasePreviewInput::class, 'operation_id' => 'workflows.signing.personnel.preview', 'success_status' => 200, 'route_name' => 'workflows.signing.personnel.preview'],
+            ['method' => 'POST', 'path' => 'signing/personnel-cases', 'handler' => PreparePersonnelCaseAction::class, 'input' => PreparePersonnelCaseInput::class, 'operation_id' => 'workflows.signing.personnel.create', 'mutation' => true, 'require_idempotency_key' => true, 'success_status' => 202, 'route_name' => 'workflows.signing.personnel.create'],
+            ['method' => 'PUT', 'path' => 'signing/personnel-drafts/{draft}', 'handler' => SavePersonnelDraftAction::class, 'input' => SavePersonnelDraftInput::class, 'operation_id' => 'workflows.signing.personnel.save_draft', 'mutation' => true, 'require_idempotency_key' => true, 'where_uuid' => ['draft'], 'route_name' => 'workflows.signing.personnel.save_draft'],
+            ['method' => 'POST', 'path' => 'signing/personnel-drafts/{draft}/decision', 'handler' => DecidePersonnelDraftAction::class, 'input' => DecidePersonnelDraftInput::class, 'operation_id' => 'workflows.signing.personnel.decide_draft', 'mutation' => true, 'require_idempotency_key' => true, 'where_uuid' => ['draft'], 'route_name' => 'workflows.signing.personnel.decide_draft'],
+            ['method' => 'POST', 'path' => 'signing/personnel-batches/{batch}/stop', 'handler' => StopPersonnelBatchAction::class, 'input' => StopPersonnelBatchInput::class, 'operation_id' => 'workflows.signing.personnel.stop_batch', 'mutation' => true, 'require_idempotency_key' => true, 'where_uuid' => ['batch'], 'route_name' => 'workflows.signing.personnel.stop_batch'],
         ];
 
         $contextFactory = static function (Request $request, array $spec): OperationContext {

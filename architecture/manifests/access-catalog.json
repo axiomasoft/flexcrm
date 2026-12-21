@@ -4405,6 +4405,82 @@
             "tariff_slot": "plan:base",
             "title": "Create signing envelope"
         },
+        "workflows.signing.personnel.draft": {
+            "description": "Save and confirm or cancel own employee personnel draft.",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.personnel.draft",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "medium",
+            "sensitive": false,
+            "supported_scopes": [
+                "own"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage own personnel draft"
+        },
+        "workflows.signing.personnel.manage": {
+            "description": "Create personnel signing batches, inspect batch progress, and stop remaining batch items.",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.personnel.manage",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "high",
+            "sensitive": true,
+            "supported_scopes": [
+                "department",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage personnel signing batches"
+        },
+        "workflows.signing.personnel.preview": {
+            "description": "Preview eligible personnel audience for a date and department set without creating cases.",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.personnel.preview",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "medium",
+            "sensitive": true,
+            "supported_scopes": [
+                "department",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Preview personnel signing audience"
+        },
+        "workflows.signing.personnel.view": {
+            "description": "View own or authorized personnel signing cases.",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.personnel.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "medium",
+            "sensitive": true,
+            "supported_scopes": [
+                "own",
+                "department",
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View personnel signing cases"
+        },
         "workflows.signing.profile.manage": {
             "description": "Create immutable versioned signing provider profiles in simulator mode.",
             "domain": "workflows",

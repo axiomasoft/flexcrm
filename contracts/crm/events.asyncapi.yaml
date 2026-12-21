@@ -2639,3 +2639,51 @@ components:
             type: string
             minLength: 3
             maxLength: 3
+    workflows.personnel.case_prepared.v1:
+      name: workflows.personnel.case_prepared.v1
+      x-consumer-cells:
+      - crm
+      x-ordering-key: workflows-personnel-batch:{batch_id}
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+        - batch_id
+        - case_id
+        - employee_id
+        - instance_id
+        - state
+        properties:
+          batch_id:
+            type: string
+            format: uuid
+          case_id:
+            type: string
+            format: uuid
+          employee_id:
+            type: string
+            format: uuid
+          instance_id:
+            type: string
+            format: uuid
+          state:
+            type: string
+            enum: [prepared]
+    workflows.personnel.batch_stopped.v1:
+      name: workflows.personnel.batch_stopped.v1
+      x-consumer-cells:
+      - crm
+      x-ordering-key: workflows-personnel-batch:{batch_id}
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+        - batch_id
+        - version
+        properties:
+          batch_id:
+            type: string
+            format: uuid
+          version:
+            type: integer
+            minimum: 1
