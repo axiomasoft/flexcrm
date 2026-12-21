@@ -48,6 +48,7 @@ use FlexCrm\Modules\Workflows\Infrastructure\Automation\TarifflerQuotaPacer;
 use FlexCrm\Modules\Workflows\Infrastructure\Outbox\EntityUpdateConsumer;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgAutomationRuleRepository;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgAutomationRunRepository;
+use FlexCrm\Modules\Workflows\Infrastructure\Queue\PreparePersonnelCaseWorker;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Routing\Router;
@@ -92,7 +93,8 @@ final class OperationServiceProvider extends ServiceProvider
         $this->app->alias(ReceiveSiteRequestAction::class, ReceiveSiteRequest::class);
         $this->app->scoped(AcceptFormSubmissionRepository::class);
         $this->app->scoped(DeliverSiteSubmissionWorker::class);
-        $this->app->tag([RemoveCompanyMemberWorker::class, ReconcileStockOrderAction::class, CampaignDeliveryWorker::class, OrderPaymentWorker::class], CrmOperationIntentHandler::class);
+        $this->app->scoped(PreparePersonnelCaseWorker::class);
+        $this->app->tag([RemoveCompanyMemberWorker::class, ReconcileStockOrderAction::class, CampaignDeliveryWorker::class, OrderPaymentWorker::class, PreparePersonnelCaseWorker::class], CrmOperationIntentHandler::class);
         $this->app->scoped(CrmOperationIntentDispatcher::class);
         $this->app->when(CrmOperationIntentDispatcher::class)->needs('$handlers')->giveTagged(CrmOperationIntentHandler::class);
         $this->app->when(CrmOperationIntentDispatcher::class)->needs('$trustedKeys')

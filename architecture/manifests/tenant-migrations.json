@@ -2823,6 +2823,25 @@
       "depends_on": [
         "crm:2026_12_18_001042_expand_personal_reminders"
       ]
+    },
+    {
+      "seq": 142,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001093_expand_personnel_batches",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001093_expand_personnel_batches.php",
+      "checksum_sha256": "c8f1f7e80fba0cbcb424fd84946119a1127f27806736de7bb7128eb5abe41b4b",
+      "target_schemas": [
+        "workflows"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001091_expand_signing_envelopes"
+      ]
     }
   ]
 }

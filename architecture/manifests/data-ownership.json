@@ -1349,7 +1349,9 @@
                         "approval_steps",
                         "signing_profiles",
                         "signing_envelopes",
-                        "signing_parties"
+                        "signing_parties",
+                        "personnel_batches",
+                        "personnel_cases"
                     ]
                 },
                 {

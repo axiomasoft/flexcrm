@@ -12572,6 +12572,160 @@ paths:
           description: "Conflict"
         "422":
           description: "Validation failed"
+  "/api/v1/processes/signing/personnel-cases/preview":
+    post:
+      operationId: "workflows.signing.personnel.preview"
+      summary: "Preview eligible personnel audience without creating cases"
+      responses:
+        "200":
+          description: "Safe audience preview"
+        "403":
+          description: "Forbidden"
+        "404":
+          description: "Not found"
+        "422":
+          description: "Validation failed"
+  "/api/v1/processes/signing/personnel-cases":
+    get:
+      operationId: "workflows.signing.personnel.list"
+      summary: "List personnel signing cases for own inbox or authorized HR batch"
+      parameters:
+        - name: "scope"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum: ["own", "batch"]
+        - name: "batchRef"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: "Personnel case page"
+        "403":
+          description: "Forbidden"
+    post:
+      operationId: "workflows.signing.personnel.create"
+      summary: "Create a personnel signing batch from a closed audience snapshot"
+      responses:
+        "202":
+          description: "Personnel batch queued"
+        "403":
+          description: "Forbidden"
+        "409":
+          description: "Conflict"
+        "422":
+          description: "Validation failed"
+  "/api/v1/processes/signing/personnel-cases/{id}":
+    get:
+      operationId: "workflows.signing.personnel.read"
+      summary: "Read a single personnel signing case"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Personnel case"
+        "404":
+          description: "Not found"
+  "/api/v1/processes/signing/personnel-batches/{batch}":
+    get:
+      operationId: "workflows.signing.personnel.batch_status"
+      summary: "Read personnel batch status and aggregate counts"
+      parameters:
+        - name: "batch"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Personnel batch status"
+        "404":
+          description: "Not found"
+  "/api/v1/processes/signing/personnel-batches/{batch}/stop":
+    post:
+      operationId: "workflows.signing.personnel.stop_batch"
+      summary: "Stop remaining unstarted items in a personnel signing batch"
+      parameters:
+        - name: "batch"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Personnel batch stop requested"
+        "404":
+          description: "Not found"
+        "409":
+          description: "Conflict"
+  "/api/v1/processes/signing/personnel-drafts/{draft}":
+    put:
+      operationId: "workflows.signing.personnel.save_draft"
+      summary: "Save or update an employee personal personnel draft"
+      parameters:
+        - name: "draft"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Personnel draft saved"
+        "403":
+          description: "Forbidden"
+        "404":
+          description: "Not found"
+        "409":
+          description: "Conflict"
+  "/api/v1/processes/signing/personnel-drafts/{draft}/decision":
+    post:
+      operationId: "workflows.signing.personnel.decide_draft"
+      summary: "Confirm or cancel an employee personal personnel draft"
+      parameters:
+        - name: "draft"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Personnel draft decided"
+        "403":
+          description: "Forbidden"
+        "404":
+          description: "Not found"
+        "409":
+          description: "Conflict"
   "/api/v1/processes/signing/profiles":
     get:
       operationId: "workflows.signing.profiles.list"

@@ -893,6 +893,112 @@ paths:
         '422': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/personnel-cases/preview:
+    post:
+      operationId: workflows.signing.personnel.preview
+      summary: Preview eligible personnel audience without creating cases
+      x-azguard: {permissions: [workflows.signing.personnel.preview], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      responses:
+        '200': {description: Safe audience preview}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/personnel-cases:
+    get:
+      operationId: workflows.signing.personnel.list
+      summary: List personnel signing cases for own inbox or authorized HR batch
+      x-azguard: {permissions: [workflows.signing.personnel.view], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      responses:
+        '200': {description: Personnel case page}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: workflows.signing.personnel.create
+      summary: Create a personnel signing batch from a closed audience snapshot
+      x-azguard: {permissions: [workflows.signing.personnel.manage], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      responses:
+        '202': {description: Personnel batch queued}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/personnel-cases/{id}:
+    get:
+      operationId: workflows.signing.personnel.read
+      summary: Read a single personnel signing case
+      x-azguard: {permissions: [workflows.signing.personnel.view], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Personnel case}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/personnel-batches/{batch}:
+    get:
+      operationId: workflows.signing.personnel.batch_status
+      summary: Read personnel batch status and aggregate counts
+      x-azguard: {permissions: [workflows.signing.personnel.manage], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: batch, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Personnel batch status}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/personnel-batches/{batch}/stop:
+    post:
+      operationId: workflows.signing.personnel.stop_batch
+      summary: Stop remaining unstarted items in a personnel signing batch
+      x-azguard: {permissions: [workflows.signing.personnel.manage], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: batch, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Personnel batch stop requested}
+        '401': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/personnel-drafts/{draft}:
+    put:
+      operationId: workflows.signing.personnel.save_draft
+      summary: Save or update an employee personal personnel draft
+      x-azguard: {permissions: [workflows.signing.personnel.draft], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Personnel draft saved}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/personnel-drafts/{draft}/decision:
+    post:
+      operationId: workflows.signing.personnel.decide_draft
+      summary: Confirm or cancel an employee personal personnel draft
+      x-azguard: {permissions: [workflows.signing.personnel.draft], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Personnel draft decided}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
   /api/v1/processes/signing/profiles:
     get:
       operationId: workflows.signing.profiles.list
