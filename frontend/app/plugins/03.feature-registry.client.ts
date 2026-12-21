@@ -243,6 +243,9 @@ export default defineNuxtPlugin({
       Conversation: defineAsyncComponent(() =>
         messenger().then((m) => m.loadConversation()),
       ),
+      BoardView: defineAsyncComponent(() =>
+        import('~/features/boards').then((m) => m.loadBoardView()),
+      ),
     })
   },
 })

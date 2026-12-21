@@ -127,6 +127,42 @@ final readonly class PgBoardCardPositionRepository implements BoardCardPositionR
         return (int) ($data['cnt'] ?? 0);
     }
 
+    public function withColumnFence(string $boardId, array $columnIds, callable $callback): mixed
+    {
+        $unique = [];
+        foreach ($columnIds as $id) {
+            $trimmed = strtolower(trim($id));
+            if ($trimmed !== '') {
+                $unique[$trimmed] = $trimmed;
+            }
+        }
+        $sortedIds = array_values($unique);
+        sort($sortedIds, SORT_STRING);
+
+        $conn = $this->connection();
+
+        $work = static function (ConnectionInterface $tx) use ($boardId, $sortedIds, $callback): mixed {
+            if ($sortedIds !== []) {
+                $idsJson = json_encode($sortedIds, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+                $tx->select(
+                    'SELECT id FROM boards.board_columns
+                     WHERE board_id = ?::uuid
+                       AND id IN (SELECT value::uuid FROM pg_catalog.jsonb_array_elements_text(?::jsonb))
+                     ORDER BY id ASC
+                     FOR UPDATE',
+                    [$boardId, $idsJson],
+                    false,
+                );
+            }
+
+            return $callback();
+        };
+
+        return TransactionState::isOpen($conn)
+            ? $work($conn)
+            : $conn->transaction(static fn (ConnectionInterface $tx): mixed => $work($tx));
+    }
+
     public function upsertPosition(BoardCardPosition $position, ?callable $beforeUpsertInTx = null): BoardCardPosition
     {
         $conn = $this->connection();
@@ -192,6 +228,13 @@ final readonly class PgBoardCardPositionRepository implements BoardCardPositionR
         $conn = $this->connection();
 
         $work = static function (ConnectionInterface $tx) use ($boardId, $companyId, $columnId, $sprintId, $json, $payload): int {
+            $tx->select(
+                'SELECT id FROM boards.board_columns
+                 WHERE board_id = ?::uuid AND id = ?::uuid
+                 FOR UPDATE',
+                [$boardId, $columnId],
+                false,
+            );
             $tx->statement(
                 'INSERT INTO boards.board_card_positions (
                     board_id, entity_type, entity_id, company_id, column_id, sprint_id, rank_key
@@ -236,6 +279,13 @@ final readonly class PgBoardCardPositionRepository implements BoardCardPositionR
         $conn = $this->connection();
 
         $work = function (ConnectionInterface $tx) use ($boardId, $columnId, $clampedWindow, $rebalanceCallback, $aroundRankKey): array {
+            $tx->select(
+                'SELECT id FROM boards.board_columns
+                 WHERE board_id = ?::uuid AND id = ?::uuid
+                 FOR UPDATE',
+                [$boardId, $columnId],
+                false,
+            );
             if ($aroundRankKey !== null && $aroundRankKey !== '') {
                 $halfWindow = max(1, intdiv($clampedWindow, 2));
                 $tailWindow = max(1, $clampedWindow - $halfWindow);

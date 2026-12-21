@@ -75,38 +75,40 @@ final readonly class PlanSprintAction
             throw new DomainProblem(ProblemCategory::Validation, 'boards.empty_sprint_cards', 'At least one entityId is required to plan a sprint.');
         }
 
-        if ($board->isBoardCustom() && $column->wipLimitHard !== null) {
-            $existingCount = $this->positions->countByColumn($board->id, $column->id);
-            if ($existingCount + count($entityIdList) > $column->wipLimitHard) {
-                throw new DomainProblem(
-                    ProblemCategory::Conflict,
-                    'boards.wip_hard_limit_exceeded',
-                    'Sprint batch exceeds target column wip_limit_hard.',
-                );
+        $assigned = $this->positions->withColumnFence($board->id, [$column->id], function () use ($board, $column, $entityType, $entityIdList, $sprintId): int {
+            if ($board->isBoardCustom() && $column->wipLimitHard !== null) {
+                $existingCount = $this->positions->countByColumn($board->id, $column->id);
+                if ($existingCount + count($entityIdList) > $column->wipLimitHard) {
+                    throw new DomainProblem(
+                        ProblemCategory::Conflict,
+                        'boards.wip_hard_limit_exceeded',
+                        'Sprint batch exceeds target column wip_limit_hard.',
+                    );
+                }
             }
-        }
 
-        $existingCards = $this->positions->listByBoard($board->id, $column->id, null, 200);
-        $lastRank = $existingCards !== [] ? $existingCards[array_key_last($existingCards)]->rankKey : null;
+            $existingCards = $this->positions->listByBoard($board->id, $column->id, null, 200);
+            $lastRank = $existingCards !== [] ? $existingCards[array_key_last($existingCards)]->rankKey : null;
 
-        $batch = [];
-        foreach ($entityIdList as $entityId) {
-            $nextRank = $this->rankAllocator->allocate($lastRank, null, true);
-            $batch[] = [
-                'entityType' => $entityType,
-                'entityId' => $entityId,
-                'rankKey' => $nextRank,
-            ];
-            $lastRank = $nextRank;
-        }
+            $batch = [];
+            foreach ($entityIdList as $entityId) {
+                $nextRank = $this->rankAllocator->allocate($lastRank, null, true);
+                $batch[] = [
+                    'entityType' => $entityType,
+                    'entityId' => $entityId,
+                    'rankKey' => $nextRank,
+                ];
+                $lastRank = $nextRank;
+            }
 
-        $assigned = $this->positions->assignSprintBatch(
-            boardId: $board->id,
-            companyId: $board->companyId,
-            columnId: $column->id,
-            sprintId: $sprintId,
-            cards: $batch,
-        );
+            return $this->positions->assignSprintBatch(
+                boardId: $board->id,
+                companyId: $board->companyId,
+                columnId: $column->id,
+                sprintId: $sprintId,
+                cards: $batch,
+            );
+        });
 
         return new PlanSprintOutput(
             boardId: $board->id,

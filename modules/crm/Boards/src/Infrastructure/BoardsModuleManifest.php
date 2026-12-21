@@ -19,6 +19,7 @@ use FlexCrm\Modules\Boards\Application\Services\BoardAutomationTriggerBridge;
 use FlexCrm\Modules\Boards\Application\Services\StageBackedMoveCoordinator;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardAggregatePolicyResolver;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardPositionRepository;
+use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardVisibility;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardColumnRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\ColumnAggregateCalculator;
@@ -29,11 +30,13 @@ use FlexCrm\Modules\Boards\Domain\Entities\Board;
 use FlexCrm\Modules\Boards\Domain\Services\BoardColumnResolver;
 use FlexCrm\Modules\Boards\Domain\Services\DependencyCycleGuard;
 use FlexCrm\Modules\Boards\Domain\Services\FractionalRankAllocator;
+use FlexCrm\Modules\Boards\Infrastructure\Persistence\BoardCardVisibilityAdapter;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardCardPositionRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardColumnRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgColumnAggregateQuery;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgEntityDependencyRepository;
+use FlexCrm\Modules\Boards\Presentation\Http\BoardsEndpointCatalog;
 use FlexCrm\Modules\Boards\Presentation\Projection\BoardColumnSummaryProjector;
 use FlexCrm\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\Access\PermissionDefinition;
@@ -42,6 +45,7 @@ use FlexCrm\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
 final class BoardsModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor
@@ -51,6 +55,8 @@ final class BoardsModuleManifest extends ServiceProvider implements ModuleManife
     public const string CALENDAR_EXCEPTIONS_BINDING = 'flexcrm.calendar.work_calendar_exceptions';
 
     public const string AGGREGATE_POLICY_RESOLVER_BINDING = 'flexcrm.boards.aggregate_policy_resolver';
+
+    public const string CARD_VISIBILITY_RESOLVER_BINDING = 'flexcrm.boards.card_visibility_resolver';
 
     public function __construct(mixed $app = null)
     {
@@ -66,6 +72,17 @@ final class BoardsModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(BoardRepository::class, static fn (Application $c): BoardRepository => new PgBoardRepository($dbResolver($c)));
         $this->app->singleton(BoardColumnRepository::class, static fn (Application $c): BoardColumnRepository => new PgBoardColumnRepository($dbResolver($c)));
         $this->app->singleton(BoardCardPositionRepository::class, static fn (Application $c): BoardCardPositionRepository => new PgBoardCardPositionRepository($dbResolver($c)));
+        $this->app->singleton(BoardCardVisibility::class, static function (Application $c) use ($dbResolver): BoardCardVisibility {
+            $bound = $c->bound(self::CARD_VISIBILITY_RESOLVER_BINDING) ? $c->make(self::CARD_VISIBILITY_RESOLVER_BINDING) : null;
+            if ($bound instanceof BoardCardVisibility) {
+                return $bound;
+            }
+
+            return new BoardCardVisibilityAdapter(
+                db: $dbResolver($c),
+                customFilter: $bound instanceof Closure ? $bound : null,
+            );
+        });
         $this->app->singleton(EntityDependencyRepository::class, static fn (Application $c): EntityDependencyRepository => new PgEntityDependencyRepository($dbResolver($c)));
         $this->app->singleton(ColumnAggregateCalculator::class, static fn (Application $c): ColumnAggregateCalculator => new PgColumnAggregateQuery(
             db: static fn (): ?ConnectionInterface => $c->bound(DatabaseManager::class) ? $c->make(DatabaseManager::class)->connection('tenant') : null,
@@ -238,6 +255,13 @@ final class BoardsModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(LinkEntityDependencyAction::class);
         $this->app->singleton(ListBoardsQuery::class);
         $this->app->singleton(GetBoardCardsQuery::class);
+    }
+
+    public function boot(): void
+    {
+        if ($this->app->bound(Router::class)) {
+            BoardsEndpointCatalog::register($this->app->make(Router::class), $this->app);
+        }
     }
 
     public function moduleSlug(): string

@@ -23,6 +23,18 @@ interface BoardCardPositionRepository
     public function countByColumn(string $boardId, string $columnId): int;
 
     /**
+     * Executes `$callback` inside a single local database transaction while holding row-level `FOR UPDATE`
+     * fences on the sorted distinct `$columnIds` in `boards.board_columns`.
+     * All board writers (card move, sprint batch plan, column rebalance) share this fence.
+     *
+     * @template T
+     * @param list<string> $columnIds
+     * @param callable(): T $callback
+     * @return T
+     */
+    public function withColumnFence(string $boardId, array $columnIds, callable $callback): mixed;
+
+    /**
      * @param (callable(): void)|null $beforeUpsertInTx Optional pre-mutation executed atomically in the same transaction
      */
     public function upsertPosition(BoardCardPosition $position, ?callable $beforeUpsertInTx = null): BoardCardPosition;
