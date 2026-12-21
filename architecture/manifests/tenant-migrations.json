@@ -2728,6 +2728,25 @@
       "depends_on": [
         "crm:2026_12_18_001078_index_campaign_attribution"
       ]
+    },
+    {
+      "seq": 137,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001081_expand_sites",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001081_expand_sites.php",
+      "checksum_sha256": "145cfe400f54c534f098362ba1aad58819642b7c3ed22b2088849df4804b4d02",
+      "target_schemas": [
+        "sites"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001042_expand_personal_reminders"
+      ]
     }
   ]
 }

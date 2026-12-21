@@ -8615,6 +8615,304 @@ paths:
                   - "deleted"
                   - "cacheEpoch"
                 type: "object"
+  "/api/v1/sites":
+    get:
+      operationId: "sites.sites.list"
+      summary: "List tenant sites."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      parameters:
+        - name: "q"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                additionalProperties: false
+                properties:
+                  sites:
+                    items:
+                      additionalProperties: true
+                      type: "object"
+                    type: "array"
+                required:
+                  - "sites"
+                type: "object"
+    post:
+      operationId: "sites.sites.create"
+      summary: "Create a tenant site."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              additionalProperties: false
+              properties:
+                hostname:
+                  type: "string"
+              required:
+                - "hostname"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                additionalProperties: false
+                properties:
+                  activeReleaseId:
+                    type:
+                      - "string"
+                      - "null"
+                  hostname:
+                    type: "string"
+                  id:
+                    type: "string"
+                    format: "uuid"
+                  state:
+                    type: "string"
+                    enum:
+                      - "draft"
+                      - "active"
+                      - "paused"
+                  version:
+                    type: "integer"
+                required:
+                  - "id"
+                  - "hostname"
+                  - "state"
+                  - "activeReleaseId"
+                  - "version"
+                type: "object"
+  "/api/v1/sites/{site}/pages":
+    get:
+      operationId: "sites.pages.list"
+      summary: "List site pages."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      parameters:
+        - name: "site"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "q"
+          in: "query"
+          required: false
+          schema:
+            type:
+              - "string"
+              - "null"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                additionalProperties: false
+                properties:
+                  pages:
+                    items:
+                      additionalProperties: true
+                      type: "object"
+                    type: "array"
+                required:
+                  - "pages"
+                type: "object"
+    post:
+      operationId: "sites.pages.create"
+      summary: "Create a site page with its initial revision."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      parameters:
+        - name: "site"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              additionalProperties: false
+              properties:
+                blocks:
+                  items:
+                    $ref: "#/components/schemas/SiteBlockInput"
+                  type: "array"
+                schemaVersion:
+                  type: "integer"
+                  minimum: 1
+                title:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 200
+              required:
+                - "title"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                additionalProperties: false
+                properties:
+                  revision:
+                    additionalProperties: true
+                    type: "object"
+                required:
+                  - "revision"
+                type: "object"
+  "/api/v1/sites/{site}/pages/{page}/preview":
+    get:
+      operationId: "sites.pages.preview"
+      summary: "Preview a private page revision."
+      x-idempotency-policy: "none"
+      x-hitl-policy: "none"
+      parameters:
+        - name: "site"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "page"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "width"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum:
+              - "wide"
+              - "narrow"
+      responses:
+        "200":
+          description: "Operation response"
+          headers:
+            Cache-Control:
+              schema:
+                type: "string"
+                const: "no-store"
+          content:
+            "application/json":
+              schema:
+                additionalProperties: false
+                properties:
+                  cache:
+                    type: "string"
+                  revision:
+                    additionalProperties: true
+                    type: "object"
+                  width:
+                    type: "string"
+                    enum:
+                      - "wide"
+                      - "narrow"
+                required:
+                  - "revision"
+                  - "width"
+                  - "cache"
+                type: "object"
+  "/api/v1/sites/{site}/pages/{page}/revisions":
+    post:
+      operationId: "sites.pages.save_revision"
+      summary: "Save a versioned site page revision."
+      x-idempotency-policy: "required_jcs_24h"
+      x-hitl-policy: "none"
+      parameters:
+        - name: "site"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "page"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              additionalProperties: false
+              properties:
+                blocks:
+                  items:
+                    $ref: "#/components/schemas/SiteBlockInput"
+                  type: "array"
+                copyFromRevision:
+                  type:
+                    - "string"
+                    - "null"
+                expectedVersion:
+                  type: "integer"
+                  minimum: 1
+                restoreFromRevision:
+                  type:
+                    - "string"
+                    - "null"
+                schemaVersion:
+                  type: "integer"
+                  minimum: 1
+                title:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 200
+              required:
+                - "expectedVersion"
+                - "schemaVersion"
+                - "title"
+              type: "object"
+      responses:
+        "201":
+          description: "Operation response"
+          content:
+            "application/json":
+              schema:
+                additionalProperties: false
+                properties:
+                  revision:
+                    additionalProperties: true
+                    type: "object"
+                required:
+                  - "revision"
+                type: "object"
   "/api/v1/smart-processes/types":
     get:
       operationId: "smart_process.types.list"
@@ -13210,6 +13508,29 @@ components:
       required:
         - "modulePrefix"
         - "definitionsCount"
+      type: "object"
+    SiteBlockInput:
+      additionalProperties: false
+      properties:
+        id:
+          type:
+            - "string"
+            - "null"
+        props:
+          additionalProperties: true
+          type: "object"
+        type:
+          type: "string"
+          enum:
+            - "hero"
+            - "text"
+            - "image"
+            - "button"
+            - "columns"
+            - "spacer"
+            - "form"
+      required:
+        - "type"
       type: "object"
     StageAnalyticsBucket:
       additionalProperties: false

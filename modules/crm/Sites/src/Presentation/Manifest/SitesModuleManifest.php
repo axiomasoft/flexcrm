@@ -1,0 +1,12 @@
+<?php
+declare(strict_types=1);
+namespace FlexCrm\Modules\Sites\Presentation\Manifest;
+use FlexCrm\Modules\Sites\Application\Actions\{CreateSiteAction,SavePageRevisionAction};
+use FlexCrm\Modules\Sites\Application\Queries\{ListSitePagesQuery,ListSitesQuery,PreviewPageRevisionQuery};
+use FlexCrm\Sdk\Access\{PermissionCatalogContributor,PermissionDefinition};
+use FlexCrm\Sdk\Attributes\Operation;
+use FlexCrm\Sdk\ModuleManifest;
+final readonly class SitesModuleManifest implements ModuleManifest,PermissionCatalogContributor
+{
+ public function moduleSlug():string{return 'sites';} public function cellId():string{return 'crm';} public function composerPackage():string{return 'flexcrm/mod-sites';} public function ownedSchemas():array{return ['sites'];} public function serviceProviderClass():?string{return \FlexCrm\Modules\Sites\Infrastructure\SitesServiceProvider::class;} public function entityTypeContributors():array{return [];} public function permissionCatalogContributors():array{return [self::class];} public function settingsContributors():array{return [];} public function placements():array{return [];} public function rolePresetGrants():array{return [];} public function operationClasses():array{return [ListSitesQuery::class,CreateSiteAction::class,ListSitePagesQuery::class,SavePageRevisionAction::class,PreviewPageRevisionQuery::class];} public function eventConsumers():array{return [];} public function permissions():array{return array_map(static fn(array $p)=>new PermissionDefinition($p[0],'sites',$p[1],$p[1]),[['sites.site.read','View tenant sites'],['sites.site.manage','Edit tenant sites'],['sites.site.preview','Preview private site pages']]);}
+}

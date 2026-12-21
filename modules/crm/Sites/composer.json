@@ -1,0 +1,1 @@
+{"name":"flexcrm/mod-sites","description":"Tenant Sites versioned block editor","type":"library","license":"proprietary","require":{"php":"^8.6","axiomasoft/flex-kernel":"^1.0","axiomasoft/flex-sdk":"^1.0","laravel/framework":"^13.44"},"autoload":{"psr-4":{"FlexCrm\\Modules\\Sites\\":"src/"}},"minimum-stability":"stable","prefer-stable":true}

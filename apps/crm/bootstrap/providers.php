@@ -27,6 +27,7 @@ use FlexCrm\Modules\Tasks\Infrastructure\Providers\TasksCoreServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\Providers\WakeupAndViewsServiceProvider;
 use FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest;
 use FlexCrm\Modules\Commerce\Infrastructure\TenantCommerceServiceProvider;
+use FlexCrm\Modules\Sites\Infrastructure\SitesServiceProvider;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\EntityDirectoryModuleManifest;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalHostServiceProvider;
 use FlexCrm\Verticals\Construction\Infrastructure\ConstructionServiceProvider;
@@ -60,6 +61,7 @@ return [
     CalendarServiceProvider::class,
     AttendanceModuleManifest::class,
     TenantCommerceServiceProvider::class,
+    SitesServiceProvider::class,
     ConstructionServiceProvider::class,
     VerticalHostServiceProvider::class,
     App\Operations\OperationServiceProvider::class,

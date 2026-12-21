@@ -35,6 +35,7 @@ final readonly class GrantsApplier
             'meta', 'org', 'access', 'settings', 'entities', 'views',
             'projects', 'boards', 'smart_process', 'workflows', 'sales', 'crm',
             'tasks', 'calendar', 'attendance', 'office_ops', 'commerce', 'mod',
+            'sites',
             'vert_construction', 'vert_hospitality',
         ],
         'office_files' => ['files'],
