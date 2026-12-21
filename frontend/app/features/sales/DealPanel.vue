@@ -91,6 +91,7 @@ const emit = defineEmits<{
   timelineLoadMore: []
   saveFields: [payload: { dealId: string; version: number; fields: Record<string, unknown>; idempotencyKey: string }]
   refresh: [dealId: string]
+  openQuote: [payload: { dealId: string; dealVersion: number }]
 }>()
 
 const pendingLostStageId = ref<string | null>(null)

@@ -19,7 +19,7 @@ final readonly class B2bQuoteWorkflowHandler
         private QuoteDealSync $deals,
     ) {}
 
-    public function execute(array $store, string $operation, ?string $id, array $input): array
+    public function execute(array $store, string $operation, ?string $id, array $input, ?string $ifMatch = null): array
     {
         if ($operation === 'list') {
             return $this->commerce->listRecords($store, $input['quote_kind'] ?? 'quote_request', $input['after'] ?? null);
@@ -28,6 +28,8 @@ final readonly class B2bQuoteWorkflowHandler
             foreach (['quote_request', 'staged_quote', 'negotiated_quote'] as $kind) {
                 $quote = $this->commerce->findRecord($store, $kind, $id);
                 if ($quote !== null) {
+                    $quote['revision_token'] = (string) $quote['id'];
+
                     return $quote;
                 }
             }
@@ -41,6 +43,12 @@ final readonly class B2bQuoteWorkflowHandler
             'request' => null,
             default => throw CommerceProblems::invalid(),
         };
+        if ($ifMatch !== null && $id !== null && in_array($operation, ['stage', 'update'], true)) {
+            $token = trim($ifMatch, "\" \t");
+            if ($token !== '' && strtolower($token) !== strtolower($id)) {
+                throw CommerceProblems::fromCode('precondition_failed', 412);
+            }
+        }
         $quote = $kind === null ? null : $this->scope->requireRecord($store, $kind, $id, lock: true);
         $deal = $kind === null ? $input['deal_id'] : $this->commerce->linkedDeal($store, $kind, $id);
         if ($deal === null) {

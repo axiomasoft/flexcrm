@@ -15,6 +15,7 @@ import { WorkspaceSchema } from '~/core/contracts/workspace'
 const drive = () => import('~/features/drive')
 const messenger = () => import('~/features/messenger')
 const inventory = () => import('~/features/inventory')
+const commerce = () => import('~/features/commerce')
 const documentPanels = import.meta.env.VITE_FLEXCRM_DOCUMENT_PANELS !== 'off'
 const DocumentLocation = v.object({ id: v.string(), parent: v.string() })
 
@@ -172,6 +173,7 @@ export default defineNuxtPlugin({
       import('~/features/notifications').then((module) => module.loadNotificationCenter()),
     ))
     vueApp.provide('flexcrm:inventory', inventory)
+    vueApp.provide('flexcrm:commerce', commerce)
     vueApp.provide(workspaceExtensions, {
       locateDrive: async node => (await drive()).locateDrive(node),
       DrivePicker: defineAsyncComponent(() => drive().then(m => m.DrivePicker)),

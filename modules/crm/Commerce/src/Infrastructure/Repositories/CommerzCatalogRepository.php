@@ -40,8 +40,9 @@ final readonly class CommerzCatalogRepository
         $row['description'] = $row['description'] === null ? null : json_decode($row['description'], true, flags: JSON_THROW_ON_ERROR);
         $row['variants'] = $this->table('variants')->where('product_id', $row['id'])->orderBy('id')->limit(100)
             ->get(['id', 'sku', 'status'])->map(fn ($variant): array => [
-                'id' => $variant->id, 'sku' => $this->localCode($store, $variant->sku), 'status' => $variant->status,
+                'id' => $variant->id, 'sku' => $this->localCode($store, $variant->sku), 'status' => $variant->status, 'unit' => 'pcs',
             ])->all();
+        $row['category_path'] = [];
 
         return $row;
     }

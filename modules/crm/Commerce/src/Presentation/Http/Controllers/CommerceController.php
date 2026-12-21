@@ -15,6 +15,8 @@ use FlexCrm\Modules\Commerce\Application\Actions\{SaveStockDocumentAction,PostSt
 use FlexCrm\Modules\Commerce\Application\Queries\{ListStockDocumentsQuery,ReadStockDocumentQuery,ReadInventoryOperationQuery};
 use FlexCrm\Modules\Commerce\Application\Actions\ConvertQuoteToOrderHandler;
 use FlexCrm\Modules\Commerce\Application\Actions\ManageCatalogHandler;
+use FlexCrm\Modules\Commerce\Application\Actions\PrepareDealQuoteAction;
+use FlexCrm\Modules\Commerce\Application\Dtos\PrepareDealQuoteInput;
 use FlexCrm\Modules\Commerce\Application\Services\B2bQuoteWorkflowHandler;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
 use FlexChassis\Kernel\Problem\DomainProblem;
@@ -44,6 +46,7 @@ final readonly class CommerceController
         private ListStockDocumentsQuery $listStock,
         private ReadStockDocumentQuery $readStock,
         private ReadInventoryOperationQuery $readInventoryOperation,
+        private PrepareDealQuoteAction $prepareQuote,
     ) {}
 
     #[RequiresEntitlement('commerce.catalog.enabled', self::SLOT)]
@@ -68,12 +71,25 @@ final readonly class CommerceController
         $permission = 'commerce.quote.'.match ($operation) {
             'list', 'show' => 'view', 'request' => 'create', 'approve', 'convert' => $operation, default => 'edit',
         };
-        $work = fn (array $store, array $input): array => $operation === 'convert'
-            ? $this->convert->execute($store, strtolower($id))
-            : $this->quotes->execute($store, $operation, $id === null ? null : strtolower($id), $input);
+        $ifMatch = $request->header('If-Match');
+        $idempotencyKey = $request->header('Idempotency-Key');
+        $work = fn (array $store, array $input): array => match ($operation) {
+            'convert' => $this->convert->execute($store, strtolower((string) $id), is_string($ifMatch) ? $ifMatch : null),
+            'request' => $this->prepareQuote->execute($store, PrepareDealQuoteInput::fromArray($input, is_string($idempotencyKey) ? $idempotencyKey : null)),
+            default => $this->quotes->execute($store, $operation, $id === null ? null : strtolower($id), $input, is_string($ifMatch) ? $ifMatch : null),
+        };
 
-        return $this->execute($request, 'quotes', $operation, $permission, 'commerce.b2b_quotes.enabled', $work,
+        $response = $this->execute($request, 'quotes', $operation, $permission, 'commerce.b2b_quotes.enabled', $work,
             in_array($operation, ['request', 'convert'], true) ? 'crm.deal.edit' : null);
+        if ($operation !== 'list' && $response->getStatusCode() < 300) {
+            $payload = json_decode((string) $response->getContent(), true);
+            $etagId = $payload['data']['revision_token'] ?? $payload['data']['id'] ?? null;
+            if (is_string($etagId) && $etagId !== '') {
+                $response->headers->set('ETag', '"'.$etagId.'"');
+            }
+        }
+
+        return $response;
     }
 
     public function orders(CommerceRequest $request, ?string $id = null): Response
