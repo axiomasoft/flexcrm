@@ -4,9 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Http\Routes;
 
+use FlexCrm\Modules\Sales\Application\Actions\EvaluateSegmentAction;
 use FlexCrm\Modules\Sales\Application\Actions\PreviewDealCloseAction;
+use FlexCrm\Modules\Sales\Application\Actions\RecordConsentEvidenceAction;
+use FlexCrm\Modules\Sales\Application\Actions\SaveSegmentAction;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\MarketingConsentStore;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\UnsubscribeTokenResolver;
+use FlexCrm\Modules\Sales\Application\Dtos\EvaluateSegmentInput;
+use FlexCrm\Modules\Sales\Application\Queries\ListSegmentsQuery;
+use FlexCrm\Modules\Sales\Application\Queries\ReadConsentHistoryQuery;
+use FlexCrm\Modules\Sales\Application\Queries\ReadSegmentQuery;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotStore;
 use FlexCrm\Modules\Sales\Infrastructure\Access\CrmHttpBoundary;
@@ -40,7 +49,7 @@ final class CrmApiServiceProvider extends ServiceProvider
         foreach (['marketing_consents', 'marketing_suppressions', 'marketing_delivery_intents', 'crm_quote_snapshots'] as $table) {
             $guard?->register('tenant', 'crm', $table, 'company_id');
         }
-        foreach (['activities', 'activity_targets', 'timeline', 'timeline_targets', 'deal_quotes'] as $table) {
+        foreach (['activities', 'activity_targets', 'timeline', 'timeline_targets', 'deal_quotes', 'segments', 'segment_members', 'consent_evidence', 'marketing_consents', 'marketing_suppressions', 'marketing_delivery_intents', 'contacts'] as $table) {
             $guard?->register('tenant', 'sales', $table, 'company_id');
         }
         if ($this->app->routesAreCached()) {
@@ -67,8 +76,157 @@ final class CrmApiServiceProvider extends ServiceProvider
                         ['Cache-Control' => 'no-store'],
                     );
                 })->whereUuid('id')->name('crm.deals.close_preview');
+                Route::get('marketing/segments', static function (Request $request, ListSegmentsQuery $query): JsonResponse {
+                    $cursor = $request->query('cursor');
+                    $limit = (int) $request->query('limit', 50);
+
+                    return new JsonResponse(
+                        ['data' => $query->execute(is_string($cursor) ? $cursor : null, $limit)],
+                        200,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->name('crm.marketing.segments.list');
+                Route::get('marketing/segments/{id}', static function (Request $request, string $id, ReadSegmentQuery $query): JsonResponse {
+                    $versionParam = $request->query('version');
+                    $version = is_numeric($versionParam) ? (int) $versionParam : null;
+
+                    return new JsonResponse(
+                        ['data' => $query->execute($id, $version)],
+                        200,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->whereUuid('id')->name('crm.marketing.segments.read');
+                Route::post('marketing/segments/{id}/evaluate', static function (Request $request, string $id, EvaluateSegmentAction $action): JsonResponse {
+                    $input = CrmEndpointInput::body($request, [
+                        'version' => ['required', 'integer', 'between:1,2147483647'],
+                        'channel' => ['required', 'string', 'in:email,sms,messenger,voice'],
+                        'purpose' => ['required', 'string', 'regex:/\A[a-z][a-z0-9_.-]{1,63}\z/'],
+                        'listId' => ['required', 'uuid'],
+                        'cursor' => ['nullable', 'uuid'],
+                        'limit' => ['nullable', 'integer', 'between:1,200'],
+                    ]);
+
+                    return new JsonResponse(
+                        ['data' => $action->execute(new EvaluateSegmentInput(
+                            segmentId: $id,
+                            version: (int) $input['version'],
+                            channel: (string) $input['channel'],
+                            purpose: (string) $input['purpose'],
+                            listId: (string) $input['listId'],
+                            cursor: isset($input['cursor']) ? (string) $input['cursor'] : null,
+                            limit: isset($input['limit']) ? (int) $input['limit'] : 100,
+                        ))],
+                        200,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->whereUuid('id')->name('crm.marketing.segments.evaluate');
+                Route::get('marketing/consents', static function (Request $request, ReadConsentHistoryQuery $query): JsonResponse {
+                    $recipientId = (string) $request->query('recipientId', '');
+                    $listId = (string) $request->query('listId', '');
+                    $channel = $request->query('channel');
+                    $purpose = $request->query('purpose');
+                    $cursor = $request->query('cursor');
+                    $limit = (int) $request->query('limit', 50);
+
+                    return new JsonResponse(
+                        ['data' => $query->execute(
+                            recipientId: $recipientId,
+                            listId: $listId,
+                            channel: is_string($channel) ? $channel : null,
+                            purpose: is_string($purpose) ? $purpose : null,
+                            cursor: is_string($cursor) ? $cursor : null,
+                            limit: $limit,
+                        )],
+                        200,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->name('crm.marketing.consents.history');
             });
             Route::middleware('throttle:api-write')->group(static function (): void {
+                Route::post('marketing/segments', static function (Request $request, SaveSegmentAction $action, ScopedDatabasePort $db): JsonResponse {
+                    $input = CrmEndpointInput::body($request, [
+                        'name' => ['required', 'string', 'max:200'],
+                        'mode' => ['required', 'string', 'in:rules,static'],
+                        'rule' => ['nullable', 'array'],
+                        'staticContactIds' => ['nullable', 'array'],
+                        'staticContactIds.*' => ['uuid'],
+                    ]);
+                    $actorId = $db->isActive() ? ($db->scope()->actorId ?? UuidV7::generate()) : UuidV7::generate();
+
+                    return new JsonResponse(
+                        ['data' => $action->create(
+                            name: (string) $input['name'],
+                            mode: (string) $input['mode'],
+                            ownerId: $actorId,
+                            rule: isset($input['rule']) && is_array($input['rule']) ? $input['rule'] : null,
+                            staticContactIds: isset($input['staticContactIds']) && is_array($input['staticContactIds'])
+                                ? array_values(array_map('strval', $input['staticContactIds']))
+                                : [],
+                        )],
+                        201,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->name('crm.marketing.segments.create');
+                Route::patch('marketing/segments/{id}', static function (Request $request, string $id, SaveSegmentAction $action, ScopedDatabasePort $db): JsonResponse {
+                    $input = CrmEndpointInput::body($request, [
+                        'expectedVersion' => ['required', 'integer', 'between:1,2147483647'],
+                        'name' => ['nullable', 'string', 'max:200'],
+                        'rule' => ['nullable', 'array'],
+                        'staticContactIds' => ['nullable', 'array'],
+                        'staticContactIds.*' => ['uuid'],
+                    ]);
+                    $actorId = $db->isActive() ? ($db->scope()->actorId ?? UuidV7::generate()) : UuidV7::generate();
+
+                    return new JsonResponse(
+                        ['data' => $action->update(
+                            segmentId: $id,
+                            expectedVersion: (int) $input['expectedVersion'],
+                            actorId: $actorId,
+                            name: isset($input['name']) ? (string) $input['name'] : null,
+                            rule: isset($input['rule']) && is_array($input['rule']) ? $input['rule'] : null,
+                            staticContactIds: isset($input['staticContactIds']) && is_array($input['staticContactIds'])
+                                ? array_values(array_map('strval', $input['staticContactIds']))
+                                : null,
+                        )],
+                        200,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->whereUuid('id')->name('crm.marketing.segments.update');
+                Route::post('marketing/consents', static function (Request $request, RecordConsentEvidenceAction $action): JsonResponse {
+                    $input = CrmEndpointInput::body($request, [
+                        'recipientId' => ['required', 'uuid'],
+                        'listId' => ['required', 'uuid'],
+                        'channel' => ['required', 'string', 'in:email,sms,messenger,voice'],
+                        'purpose' => ['required', 'string', 'regex:/\A[a-z][a-z0-9_.-]{1,63}\z/'],
+                        'action' => ['required', 'string', 'in:grant,revoke'],
+                        'policyVersion' => ['required', 'string', 'max:96'],
+                        'evidenceRef' => ['required', 'uuid'],
+                        'destinationAddress' => ['nullable', 'string', 'max:320'],
+                        'destinationKeyVersion' => ['nullable', 'integer', 'min:1'],
+                        'suppressionReason' => ['nullable', 'string', 'in:unsubscribe,hard_bounce,complaint'],
+                        'operationId' => ['nullable', 'uuid'],
+                        'effectiveAt' => ['nullable', 'string'],
+                    ]);
+
+                    return new JsonResponse(
+                        ['data' => $action->execute(
+                            recipientId: (string) $input['recipientId'],
+                            listId: (string) $input['listId'],
+                            channel: (string) $input['channel'],
+                            purpose: (string) $input['purpose'],
+                            action: (string) $input['action'],
+                            policyVersion: (string) $input['policyVersion'],
+                            evidenceRef: (string) $input['evidenceRef'],
+                            destinationAddress: isset($input['destinationAddress']) ? (string) $input['destinationAddress'] : null,
+                            destinationKeyVersion: isset($input['destinationKeyVersion']) ? (int) $input['destinationKeyVersion'] : 1,
+                            suppressionReason: isset($input['suppressionReason']) ? (string) $input['suppressionReason'] : null,
+                            operationId: isset($input['operationId']) ? (string) $input['operationId'] : null,
+                            effectiveAt: isset($input['effectiveAt']) ? (string) $input['effectiveAt'] : null,
+                        )],
+                        201,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->name('crm.marketing.consents.record');
                 Route::post('deals/{parent}/quotes', [DealQuoteController::class, 'write'])->whereUuid('parent');
                 Route::match(['PATCH', 'DELETE'], 'deals/{parent}/quotes/{id}', [DealQuoteController::class, 'write'])->whereUuid(['parent', 'id']);
                 Route::patch('activities/{id}', [ActivityController::class, 'update'])->whereUuid('id');

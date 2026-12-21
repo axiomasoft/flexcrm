@@ -30,4 +30,53 @@ interface MarketingConsentStore
 
     /** Write an idempotent local delivery intent. The caller must dispatch it only after commit. */
     public function stageDelivery(Connection $db, string $recipientId, string $listId, string $deliveryId): void;
+
+    /** Ensure a revoked marketing_consents row exists so consent_evidence FK is satisfied on direct revoke. */
+    public function ensureRevokedConsentRow(Connection $db, string $recipientId, string $listId): void;
+
+    /**
+     * Append a verified consent evidence record under the active recipient lock.
+     *
+     * @return array<string, mixed>
+     */
+    public function recordEvidence(
+        Connection $db,
+        string $recipientId,
+        string $listId,
+        string $channel,
+        string $purpose,
+        string $action,
+        string $policyVersion,
+        string $evidenceRef,
+        string $destinationKeyHex,
+        int $destinationKeyVersion,
+        string $operationId,
+        ?string $effectiveAt = null,
+    ): array;
+
+    /** Return latest evidence action ('grant'|'revoke') for the exact recipient, list, channel, purpose, and destination key. */
+    public function latestEvidenceAction(
+        Connection $db,
+        string $recipientId,
+        string $listId,
+        string $channel,
+        string $purpose,
+        string $destinationKeyHex,
+        int $destinationKeyVersion = 1,
+    ): ?string;
+
+    /**
+     * List consent evidence history without exposing raw addresses or private evidence bodies.
+     *
+     * @return array{items: list<array<string, mixed>>, nextCursor: ?string}
+     */
+    public function listEvidence(
+        Connection $db,
+        string $recipientId,
+        string $listId,
+        ?string $channel = null,
+        ?string $purpose = null,
+        ?string $cursor = null,
+        int $limit = 50,
+    ): array;
 }

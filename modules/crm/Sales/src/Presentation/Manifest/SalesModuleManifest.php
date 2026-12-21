@@ -62,6 +62,9 @@ final readonly class SalesModuleManifest implements ModuleManifest, PermissionCa
                 ['sales.pipeline.manage', 'Manage Sales pipelines and lead mode'],
                 ['sales.conversation.edit', 'Claim and convert Sales conversations'],
                 ['sales.analytics.view', 'View Sales pipeline analytics'], ['sales.consent.manage', 'Manage marketing consents'],
+                ['sales.consent.view', 'View marketing consent history'],
+                ['sales.segment.view', 'View marketing segments'],
+                ['sales.segment.manage', 'Create and update marketing segments'],
             ],
         );
     }
