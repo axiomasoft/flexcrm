@@ -205,6 +205,23 @@ echo "[dev-bootstrap] Bootstrapping Files directory projections & default compan
 PGPASSWORD="$PG_ADMIN_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ADMIN_USER" -d "$tenant_db" \
   -v ON_ERROR_STOP=1 -f /opt/flexcrm/dev-workspace/files-bootstrap.sql
 
+echo "[dev-bootstrap] Syncing canonical files field policies from access-catalog.json..."
+php -r '
+$catalogPath = "/opt/flexcrm/architecture/manifests/access-catalog.json";
+if (!is_file($catalogPath)) { exit(0); }
+$c = json_decode((string) file_get_contents($catalogPath), true, flags: JSON_THROW_ON_ERROR);
+$grants = $c["presets"]["system.account_owner"]["grants"] ?? [];
+$lines = ["BEGIN;", "SET LOCAL ROLE crm_core_maintenance;", "SELECT set_config(\x27flexcrm.company_mode\x27, \x27system\x27, true), set_config(\x27flexcrm.allow_system_seed\x27, \x27on\x27, true);"];
+foreach (["files.objects.read", "files.objects.write"] as $perm) {
+    if (!isset($grants[$perm]["field_policy"])) { continue; }
+    $json = str_replace("\x27", "\x27\x27", json_encode($grants[$perm]["field_policy"], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    $lines[] = "UPDATE access.role_permissions rp SET field_policy_json = \x27{$json}\x27::jsonb, fls_overrides = \x27{}\x27::jsonb FROM access.roles r WHERE r.id = rp.role_id AND r.code = \x27company_owner\x27 AND rp.permission_key = \x27{$perm}\x27;";
+}
+$lines[] = "UPDATE access.active_role_sessions s SET bound_role_revision = r.role_revision FROM access.roles r WHERE r.id = s.active_role_id AND s.invalidated_at IS NULL AND s.bound_role_revision <> r.role_revision;";
+$lines[] = "COMMIT;";
+echo implode("\n", $lines)."\n";
+' | PGPASSWORD="$PG_ADMIN_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ADMIN_USER" -d "$tenant_db" -v ON_ERROR_STOP=1
+
 chown -R 10001:10001 /run/secrets/central /run/secrets/crm /run/secrets/shared
 chmod -R a+rX /run/secrets/central /run/secrets/crm /run/secrets/shared
 

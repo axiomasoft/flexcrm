@@ -12,7 +12,6 @@ import { useListRoute } from '~/composables/useListRoute'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { useSessionStore } from '~/stores/session.store'
-import { CreatedSchema } from '~/core/contracts/workspace'
 import * as v from 'valibot'
 import DriveAddMenu from './DriveAddMenu.vue'
 import DriveSelection from './DriveSelection.vue'
@@ -24,7 +23,7 @@ const message = useMessage()
 const session = useSessionStore()
 const route = useRoute()
 const router = useRouter()
-const { api, scope, state, notify } = useWorkspace({ view: 'drive' })
+const { scope, state, notify } = useWorkspace({ view: 'drive' })
 const { search, q, field } = useListRoute()
 const collection = field('collection', 'folder', ['folder', 'starred', 'recent'])
 const mode = field('mode', 'grid', ['grid', 'list'])
@@ -236,13 +235,28 @@ function createDrive(name: string) {
     navigate(created.id, null)
   })
 }
+function nextDocumentName() {
+  const existing = new Set(items.value.map((node) => node.name.toLocaleLowerCase('ru')))
+  const base = 'Новый документ'
+  if (!existing.has(base.toLocaleLowerCase('ru'))) return base
+  for (let i = 2; i < 1000; i++) {
+    const candidate = `${base} ${i}`
+    if (!existing.has(candidate.toLocaleLowerCase('ru'))) return candidate
+  }
+  return `${base} ${crypto.randomUUID().slice(0, 8)}`
+}
 function createDocument() {
+  const client = adapter.value
   const drive = selectedDrive.value
   const location = folder.value ?? breadcrumbs.value.at(-1)?.id
   const url = route.fullPath
   if (!drive || !location || !canWrite.value || !documentEnabled.value) return
   void run(async (current) => {
-    const created = v.parse(CreatedSchema, await api('document', { parent: location }))
+    const created = await client.forMutation(crypto.randomUUID()).documents.create(drive, {
+      name: nextDocumentName(),
+      type: 'vaulter/rich-text',
+      parentId: location,
+    })
     if (!current()) return
     await refresh()
     if (current() && route.fullPath === url) navigate(drive, location, 'folder', created.id)

@@ -177,7 +177,7 @@ services:
         condition: service_completed_successfully
     environment:
       VAULTER_API_URL: http://crm-http:8080/internal/v1
-      VAULTER_COLLAB_ALLOWED_ORIGINS: http://127.0.0.1:${DEV_EDGE_PORT:-8088},http://localhost:${DEV_EDGE_PORT:-8088},https://app.flexcrm.ru
+      VAULTER_COLLAB_ALLOWED_ORIGINS: http://${FLEXCRM_SEED_ACCOUNT_SLUG:-buro-sever}.${FLEXCRM_BASE_DOMAIN:-flexcrm.localhost}:${DEV_EDGE_PORT:-8088},http://127.0.0.1:${DEV_EDGE_PORT:-8088},http://localhost:${DEV_EDGE_PORT:-8088},https://app.flexcrm.ru
       VAULTER_COLLAB_MODE: durable
       VAULTER_COLLAB_STRICT_PROFILE: "true"
       VAULTER_COLLAB_RENEW_BEFORE_MS: "10000"
@@ -274,6 +274,7 @@ services:
       DB_USERNAME: office_files_runtime
       DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
       TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+      VAULTER_COLLAB_URL: ws://${FLEXCRM_SEED_ACCOUNT_SLUG:-buro-sever}.${FLEXCRM_BASE_DOMAIN:-flexcrm.localhost}:${DEV_EDGE_PORT:-8088}/collaboration
       VAULTER_COLLAB_JWT_KEYS: '{"dev-k1":"dev-collab-jwt-signing-key-32-bytes-minimum!!"}'
       VAULTER_COLLAB_JWT_ACTIVE_KID: dev-k1
       VAULTER_ACTIVE_KEK: 00000000-0000-4000-8000-000000000001
