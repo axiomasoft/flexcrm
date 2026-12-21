@@ -25,7 +25,7 @@ final readonly class CalendarDirectoryService
 
     public function calendars(?string $id = null): array|object
     {
-        $grant = $this->access->prepare('cal.calendar.view', [], collection: $id === null);
+        $grant = $this->access->prepare('calendar.calendar.view', [], collection: $id === null);
 
         return $this->access->execute($grant, fn (Connection $db) => $id === null
             ? $this->queries->calendars($db, $this->database->scope(), Acl::VIEW)

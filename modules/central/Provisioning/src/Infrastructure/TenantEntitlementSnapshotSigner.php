@@ -75,6 +75,7 @@ final readonly class TenantEntitlementSnapshotSigner
             'features' => (object) [
                 'org.holding_mode' => true,
                 'ai.mcp.enabled' => true,
+                'comms.messenger.enabled' => true,
             ],
             'limits' => (object) [],
         ];

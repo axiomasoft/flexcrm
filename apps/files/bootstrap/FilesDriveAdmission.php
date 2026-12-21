@@ -864,15 +864,22 @@ final readonly class FilesDriveAdmission
     {
         $origin = getenv('FLEXCRM_CRM_WIRE_ORIGIN');
         $ca = getenv('FLEXCRM_CRM_WIRE_CA');
-        if (!is_string($origin) || preg_match('#\Ahttps://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z#', $origin) !== 1
-            || !is_string($ca) || !str_starts_with($ca, '/') || !is_file($ca)) {
+        $isLocalHttp = $this->app->environment('local')
+            && is_string($origin)
+            && preg_match('#\Ahttp://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z#', $origin) === 1;
+        if (!$isLocalHttp && (!is_string($origin) || preg_match('#\Ahttps://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z#', $origin) !== 1
+            || !is_string($ca) || !str_starts_with($ca, '/') || !is_file($ca))) {
             throw new ContextDenied();
         }
 
         // CurlWireTransport pins the peer, verifies the hostname and disallows proxies and redirects.
-        return new CurlWireTransport(['crm' => $origin], static function (string $url) use ($ca): CurlHandle {
+        return new CurlWireTransport(['crm' => $origin], static function (string $url) use ($ca, $isLocalHttp): CurlHandle {
             $handle = curl_init($url);
-            if (!$handle || !curl_setopt_array($handle, [CURLOPT_CAINFO => $ca, CURLOPT_MAXFILESIZE => 4096])) {
+            $opts = [CURLOPT_MAXFILESIZE => 4096];
+            if (!$isLocalHttp) {
+                $opts[CURLOPT_CAINFO] = $ca;
+            }
+            if (!$handle || !curl_setopt_array($handle, $opts)) {
                 throw new ContextDenied();
             }
 

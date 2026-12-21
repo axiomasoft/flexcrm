@@ -864,60 +864,6 @@
             "tariff_slot": "plan:base",
             "title": "Manage production calendar exceptions"
         },
-        "commerce.stock.manage": {
-            "description": "Create, post, receive and reverse warehouse stock documents.",
-            "domain": "commerce",
-            "fls_fields": [],
-            "grantable_to_custom_roles": true,
-            "is_system_capability": false,
-            "key": "commerce.stock.manage",
-            "legacy_aliases": [],
-            "owner_module": "Commerce",
-            "requires_app_seat": true,
-            "risk_class": "high",
-            "sensitive": true,
-            "supported_scopes": [
-                "company"
-            ],
-            "tariff_slot": "app:commerce",
-            "title": "Manage warehouse stock documents"
-        },
-        "commerce.stock.reverse": {
-            "description": "Reverse posted warehouse stock documents with compensating movements.",
-            "domain": "commerce",
-            "fls_fields": [],
-            "grantable_to_custom_roles": true,
-            "is_system_capability": false,
-            "key": "commerce.stock.reverse",
-            "legacy_aliases": [],
-            "owner_module": "Commerce",
-            "requires_app_seat": true,
-            "risk_class": "high",
-            "sensitive": true,
-            "supported_scopes": [
-                "company"
-            ],
-            "tariff_slot": "app:commerce",
-            "title": "Reverse warehouse stock documents"
-        },
-        "commerce.stock.writeoff": {
-            "description": "Post warehouse stock write-offs and inventory count adjustments.",
-            "domain": "commerce",
-            "fls_fields": [],
-            "grantable_to_custom_roles": true,
-            "is_system_capability": false,
-            "key": "commerce.stock.writeoff",
-            "legacy_aliases": [],
-            "owner_module": "Commerce",
-            "requires_app_seat": true,
-            "risk_class": "high",
-            "sensitive": true,
-            "supported_scopes": [
-                "company"
-            ],
-            "tariff_slot": "app:commerce",
-            "title": "Write off and adjust warehouse stock"
-        },
         "commerce.payment.initiate": {
             "description": "Initiate order payment attempts via allowed gateways.",
             "domain": "commerce",
@@ -971,6 +917,60 @@
             ],
             "tariff_slot": "app:commerce",
             "title": "Issue partial or full order refunds"
+        },
+        "commerce.stock.manage": {
+            "description": "Create, post, receive and reverse warehouse stock documents.",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.stock.manage",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "high",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Manage warehouse stock documents"
+        },
+        "commerce.stock.reverse": {
+            "description": "Reverse posted warehouse stock documents with compensating movements.",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.stock.reverse",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "high",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Reverse warehouse stock documents"
+        },
+        "commerce.stock.writeoff": {
+            "description": "Post warehouse stock write-offs and inventory count adjustments.",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.stock.writeoff",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "high",
+            "sensitive": true,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Write off and adjust warehouse stock"
         },
         "construction.contractors.manage": {
             "description": "Bind standalone app:construction_external users to specific sites and WBS subtrees.",
@@ -1284,6 +1284,60 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View work orders"
+        },
+        "crm.request.create": {
+            "description": "Create CRM requests",
+            "domain": "crm",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "crm.request.create",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create CRM requests"
+        },
+        "crm.request.edit": {
+            "description": "Edit CRM requests",
+            "domain": "crm",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "crm.request.edit",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit CRM requests"
+        },
+        "crm.request.view": {
+            "description": "View CRM requests",
+            "domain": "crm",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "crm.request.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "company"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View CRM requests"
         },
         "entities.record.view": {
             "description": "Allows global entity search filtered by the EntityAuthority.",
@@ -3166,6 +3220,38 @@
             "tariff_slot": "plan:base",
             "title": "Resolve effective settings"
         },
+        "sites.site.manage": {
+            "description": "Edit tenant sites",
+            "domain": "sites",
+            "fls_fields": [],
+            "key": "sites.site.manage",
+            "required_app_slot": "app:sites",
+            "title": "Edit tenant sites"
+        },
+        "sites.site.preview": {
+            "description": "Preview private site pages",
+            "domain": "sites",
+            "fls_fields": [],
+            "key": "sites.site.preview",
+            "required_app_slot": "app:sites",
+            "title": "Preview private site pages"
+        },
+        "sites.site.publish": {
+            "description": "Publish and roll back tenant site releases",
+            "domain": "sites",
+            "fls_fields": [],
+            "key": "sites.site.publish",
+            "required_app_slot": "app:sites",
+            "title": "Publish and roll back tenant site releases"
+        },
+        "sites.site.read": {
+            "description": "View tenant sites",
+            "domain": "sites",
+            "fls_fields": [],
+            "key": "sites.site.read",
+            "required_app_slot": "app:sites",
+            "title": "View tenant sites"
+        },
         "smart_process.blueprint.instantiate": {
             "description": "Allows instantiating task and project blueprints with work-calendar date calculations.",
             "domain": "smart_process",
@@ -4367,37 +4453,53 @@
             "tariff_slot": "plan:base",
             "title": "Schedule task wakeups via Wire"
         },
-        "sites.site.read": {
-            "description": "View tenant sites",
-            "domain": "sites",
-            "fls_fields": [],
-            "key": "sites.site.read",
-            "required_app_slot": "app:sites",
-            "title": "View tenant sites"
+        "workflows.signing.attempt.cancel": {
+            "description": "Request cancellation of an in-flight simulator signing attempt.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.attempt.cancel",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "high",
+            "sensitive": true,
+            "title": "Cancel signing attempts"
         },
-        "sites.site.manage": {
-            "description": "Edit tenant sites",
-            "domain": "sites",
-            "fls_fields": [],
-            "key": "sites.site.manage",
-            "required_app_slot": "app:sites",
-            "title": "Edit tenant sites"
+        "workflows.signing.attempt.reconcile": {
+            "description": "Reconcile an uncertain signing attempt by its original operationId without creating a new provider effect.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.attempt.reconcile",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "high",
+            "sensitive": true,
+            "title": "Reconcile signing attempts"
         },
-        "sites.site.preview": {
-            "description": "Preview private site pages",
-            "domain": "sites",
-            "fls_fields": [],
-            "key": "sites.site.preview",
-            "required_app_slot": "app:sites",
-            "title": "Preview private site pages"
+        "workflows.signing.attempt.start": {
+            "description": "Persist signing attempt intent and enqueue simulator dispatch for an envelope party.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.attempt.start",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "high",
+            "sensitive": true,
+            "title": "Start signing attempts"
         },
-        "sites.site.publish": {
-            "description": "Publish and roll back tenant site releases",
-            "domain": "sites",
-            "fls_fields": [],
-            "key": "sites.site.publish",
-            "required_app_slot": "app:sites",
-            "title": "Publish and roll back tenant site releases"
+        "workflows.signing.attempt.view": {
+            "description": "Read signing attempt status scoped to authorized party or envelope viewer.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.attempt.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "medium",
+            "sensitive": false,
+            "title": "View signing attempt status"
         },
         "workflows.signing.envelope.create": {
             "description": "Create an immutable signing envelope bound to a verified Files sealed revision and legal entity.",
@@ -4416,6 +4518,18 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Create signing envelope"
+        },
+        "workflows.signing.envelope.view": {
+            "description": "Read signing envelope party queue, attempt states, and allowed actions.",
+            "domain": "workflows",
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing.envelope.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "risk_tier": "medium",
+            "sensitive": false,
+            "title": "View signing envelopes and party queue"
         },
         "workflows.signing.personnel.draft": {
             "description": "Save and confirm or cancel own employee personnel draft.",
@@ -4535,66 +4649,6 @@
             ],
             "tariff_slot": "plan:base",
             "title": "View signing profiles"
-        },
-        "workflows.signing.envelope.view": {
-            "description": "Read signing envelope party queue, attempt states, and allowed actions.",
-            "domain": "workflows",
-            "grantable_to_custom_roles": true,
-            "is_system_capability": false,
-            "key": "workflows.signing.envelope.view",
-            "legacy_aliases": [],
-            "owner_module": "Workflows",
-            "risk_tier": "medium",
-            "sensitive": false,
-            "title": "View signing envelopes and party queue"
-        },
-        "workflows.signing.attempt.start": {
-            "description": "Persist signing attempt intent and enqueue simulator dispatch for an envelope party.",
-            "domain": "workflows",
-            "grantable_to_custom_roles": true,
-            "is_system_capability": false,
-            "key": "workflows.signing.attempt.start",
-            "legacy_aliases": [],
-            "owner_module": "Workflows",
-            "risk_tier": "high",
-            "sensitive": true,
-            "title": "Start signing attempts"
-        },
-        "workflows.signing.attempt.view": {
-            "description": "Read signing attempt status scoped to authorized party or envelope viewer.",
-            "domain": "workflows",
-            "grantable_to_custom_roles": true,
-            "is_system_capability": false,
-            "key": "workflows.signing.attempt.view",
-            "legacy_aliases": [],
-            "owner_module": "Workflows",
-            "risk_tier": "medium",
-            "sensitive": false,
-            "title": "View signing attempt status"
-        },
-        "workflows.signing.attempt.cancel": {
-            "description": "Request cancellation of an in-flight simulator signing attempt.",
-            "domain": "workflows",
-            "grantable_to_custom_roles": true,
-            "is_system_capability": false,
-            "key": "workflows.signing.attempt.cancel",
-            "legacy_aliases": [],
-            "owner_module": "Workflows",
-            "risk_tier": "high",
-            "sensitive": true,
-            "title": "Cancel signing attempts"
-        },
-        "workflows.signing.attempt.reconcile": {
-            "description": "Reconcile an uncertain signing attempt by its original operationId without creating a new provider effect.",
-            "domain": "workflows",
-            "grantable_to_custom_roles": true,
-            "is_system_capability": false,
-            "key": "workflows.signing.attempt.reconcile",
-            "legacy_aliases": [],
-            "owner_module": "Workflows",
-            "risk_tier": "high",
-            "sensitive": true,
-            "title": "Reconcile signing attempts"
         },
         "workflows.signing.registry.export": {
             "description": "Export authorized signing registry rows as CSV without exposing files or evidence receipts.",

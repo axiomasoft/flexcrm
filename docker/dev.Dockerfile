@@ -154,3 +154,31 @@ RUN rm -rf /app && ln -s /opt/flexcrm/apps/crm /app
 WORKDIR /app
 USER 10001:10001
 CMD ["/usr/local/bin/flexcrm-http-entrypoint"]
+
+FROM dev-base AS dev-files
+ENV FLEXCRM_CELL=files
+RUN rm -rf /app && ln -s /opt/flexcrm/apps/files /app
+WORKDIR /app
+USER 10001:10001
+CMD ["/usr/local/bin/flexcrm-http-entrypoint"]
+
+FROM dev-base AS dev-messenger
+ENV FLEXCRM_CELL=messenger
+RUN rm -rf /app && ln -s /opt/flexcrm/apps/messenger /app
+WORKDIR /app
+USER 10001:10001
+CMD ["/usr/local/bin/flexcrm-http-entrypoint"]
+
+FROM dev-base AS dev-feed
+ENV FLEXCRM_CELL=feed
+RUN rm -rf /app && ln -s /opt/flexcrm/apps/feed /app
+WORKDIR /app
+USER 10001:10001
+CMD ["/usr/local/bin/flexcrm-http-entrypoint"]
+
+FROM dev-base AS dev-ai
+ENV FLEXCRM_CELL=ai
+RUN rm -rf /app && ln -s /opt/flexcrm/apps/ai /app
+WORKDIR /app
+USER 10001:10001
+CMD ["/usr/local/bin/flexcrm-http-entrypoint"]

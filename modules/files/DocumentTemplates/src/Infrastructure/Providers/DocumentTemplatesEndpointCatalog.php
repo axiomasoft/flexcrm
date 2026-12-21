@@ -142,11 +142,12 @@ final class DocumentTemplatesEndpointCatalog
             return null;
         };
 
-        $router->prefix('api/v1/templates')
-            ->middleware(['api', 'auth', RequireFilesScope::class, $bindScope])
-            ->group(static function (Router $group) use ($app, $specs, $contextFactory, $errorMapper): void {
+        $router->group(
+            ['prefix' => 'api/v1/templates', 'middleware' => ['api', 'auth', RequireFilesScope::class, $bindScope]],
+            static function (Router $group) use ($app, $specs, $contextFactory, $errorMapper): void {
                 OperationRouteRegistrar::registerRoutes($group, $app, $specs, $contextFactory, $errorMapper);
-            });
+            },
+        );
 
         $noStoreResponder = static function (mixed $output, Request $request, array $spec): Response {
             $payload = is_object($output) && method_exists($output, 'toArray')
@@ -159,17 +160,19 @@ final class DocumentTemplatesEndpointCatalog
             return new \Illuminate\Http\JsonResponse($payload, $status, ['Cache-Control' => 'no-store']);
         };
 
-        $router->prefix('api/v1/files/signing/safe')
-            ->middleware(['api', 'auth', RequireFilesScope::class, $bindScope])
-            ->group(static function (Router $group) use ($app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder): void {
+        $router->group(
+            ['prefix' => 'api/v1/files/signing/safe', 'middleware' => ['api', 'auth', RequireFilesScope::class, $bindScope]],
+            static function (Router $group) use ($app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder): void {
                 OperationRouteRegistrar::registerRoutes($group, $app, $safeSpecs, $contextFactory, $errorMapper, $noStoreResponder);
-            });
+            },
+        );
 
-        $router->prefix('api/v1/files/signing/evidence')
-            ->middleware(['api', 'auth', RequireFilesScope::class, $bindScope])
-            ->group(static function (Router $group) use ($app, $evidenceSpecs, $contextFactory, $errorMapper, $noStoreResponder): void {
+        $router->group(
+            ['prefix' => 'api/v1/files/signing/evidence', 'middleware' => ['api', 'auth', RequireFilesScope::class, $bindScope]],
+            static function (Router $group) use ($app, $evidenceSpecs, $contextFactory, $errorMapper, $noStoreResponder): void {
                 OperationRouteRegistrar::registerRoutes($group, $app, $evidenceSpecs, $contextFactory, $errorMapper, $noStoreResponder);
-            });
+            },
+        );
 
         $router->post(RenderSnapshotWireHandler::PATH, RenderSnapshotWireHandler::class)
             ->middleware('api')

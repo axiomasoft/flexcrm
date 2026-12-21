@@ -194,7 +194,12 @@ final class SavedViewsModuleManifest extends ServiceProvider implements ModuleMa
             };
         });
 
-        $this->app->singleton(InMemoryEntityFieldCatalog::class);
+        $this->app->singleton(InMemoryEntityFieldCatalog::class, static function (): InMemoryEntityFieldCatalog {
+            $catalog = new InMemoryEntityFieldCatalog();
+            $catalog->registerEntity(EntityTypeKey::fromString('crm.request'), 'crm.requests', []);
+
+            return $catalog;
+        });
         $this->app->alias(InMemoryEntityFieldCatalog::class, EntityFieldCatalog::class);
 
         $this->app->singleton(SavedViewExecutorRegistry::class, static function (Application $c) use ($portResolver): SavedViewExecutorRegistry {

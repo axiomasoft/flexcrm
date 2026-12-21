@@ -14,7 +14,7 @@ use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 
 final readonly class PlanningRecordService
 {
-    private const string PERMISSION = 'tsk.project.manage';
+    private const string PERMISSION = 'tasks.project.manage';
 
     public function __construct(
         private ScopedDatabasePort $db,

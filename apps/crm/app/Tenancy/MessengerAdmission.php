@@ -55,7 +55,7 @@ final readonly class MessengerAdmission
         try {
             $body = $request->getContent();
             if ($request->getRealMethod() !== 'POST' || $request->method() !== 'POST'
-                || $request->getRequestUri() !== self::PATH || !$request->isSecure()
+                || $request->getRequestUri() !== self::PATH || (!$request->isSecure() && !$this->app->environment('local'))
                 || strlen($body) > 4096 || $this->jcs->canonicalize($body, zeroFloat: true) !== $body
                 || count($request->headers->all('Authorization')) !== 1
                 || count($request->headers->all('FlexCrm-Admission-Sig')) !== 1

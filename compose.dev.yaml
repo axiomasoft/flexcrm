@@ -104,6 +104,9 @@ services:
       FLEXCRM_DB_PASSWORD_CRM_CORE_MAINTENANCE: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
     volumes:
       - dev_secrets:/run/secrets:ro
+      - ./modules:/opt/flexcrm/modules:ro
+    tmpfs:
+      - /var/cache/opcache:uid=10001,gid=10001
     command:
       - /bin/sh
       - -ec
@@ -132,6 +135,23 @@ services:
       SANCTUM_STATEFUL_DOMAINS: 127.0.0.1:${DEV_EDGE_PORT:-8088},localhost:${DEV_EDGE_PORT:-8088},flexcrm.localhost:${DEV_EDGE_PORT:-8088},*.flexcrm.localhost:${DEV_EDGE_PORT:-8088},*.flexcrm.ru
     volumes:
       - dev_secrets:/run/secrets:ro
+      - ./modules:/opt/flexcrm/modules:ro
+      - ./packages:/opt/flexcrm/packages:ro
+      - ./contracts:/opt/flexcrm/contracts:ro
+      - ./architecture:/opt/flexcrm/architecture:ro
+      - ./.private-vendor:/opt/flexcrm/.private-vendor:ro
+      - ./apps/central/app:/opt/flexcrm/apps/central/app:ro
+      - ./apps/central/bootstrap:/opt/flexcrm/apps/central/bootstrap:ro
+      - ./apps/central/routes:/opt/flexcrm/apps/central/routes:ro
+    tmpfs:
+      - /opt/flexcrm/apps/central/bootstrap/cache:uid=10001,gid=10001
+      - /var/cache/opcache:uid=10001,gid=10001
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        composer dump-autoload -d /opt/flexcrm/apps/central --no-interaction -q 2>/dev/null || true
+        exec /usr/local/bin/flexcrm-http-entrypoint
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]
       interval: 10s
@@ -192,16 +212,20 @@ services:
       TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
     volumes:
       - dev_secrets:/run/secrets:ro
-      - ./apps/crm/app:/opt/flexcrm/apps/crm/app:ro
-      - ./apps/crm/routes:/opt/flexcrm/apps/crm/routes:ro
-      - ./modules/crm:/opt/flexcrm/modules/crm:ro
-      - ./modules/central/Provisioning/src/Infrastructure/Workspace:/opt/flexcrm/modules/central/Provisioning/src/Infrastructure/Workspace:ro
-      - ./modules/messenger/Messenger/src/Infrastructure/Workspace:/opt/flexcrm/modules/messenger/Messenger/src/Infrastructure/Workspace:ro
-      - ./modules/files/DocumentVault/src/Infrastructure/Workspace:/opt/flexcrm/modules/files/DocumentVault/src/Infrastructure/Workspace:ro
       - dev_collab_key:/key:ro
-      - ./modules/files/Collab/src/Infrastructure/Workspace:/opt/flexcrm/modules/files/Collab/src/Infrastructure/Workspace:ro
-      - ./.private-vendor/vaulter/packages:/opt/flexcrm/.private-vendor/vaulter/packages:ro
       - dev_workspace_files:/var/lib/flexcrm/storage/internal_files
+      - ./modules:/opt/flexcrm/modules:ro
+      - ./packages:/opt/flexcrm/packages:ro
+      - ./contracts:/opt/flexcrm/contracts:ro
+      - ./architecture:/opt/flexcrm/architecture:ro
+      - ./apps/crm/app:/opt/flexcrm/apps/crm/app:ro
+      - ./apps/crm/bootstrap:/opt/flexcrm/apps/crm/bootstrap:ro
+      - ./apps/crm/database:/opt/flexcrm/apps/crm/database:ro
+      - ./apps/crm/routes:/opt/flexcrm/apps/crm/routes:ro
+      - ./.private-vendor:/opt/flexcrm/.private-vendor:ro
+    tmpfs:
+      - /opt/flexcrm/apps/crm/bootstrap/cache:uid=10001,gid=10001
+      - /var/cache/opcache:uid=10001,gid=10001
     entrypoint:
       - /bin/sh
       - -c
@@ -209,6 +233,191 @@ services:
         if [ -f /run/secrets/shared/crm-runtime.env ]; then
           . /run/secrets/shared/crm-runtime.env
         fi
+        composer dump-autoload -d /opt/flexcrm/apps/crm --no-interaction -q 2>/dev/null || true
+        php /opt/flexcrm/apps/crm/artisan modules:compile >/dev/null 2>&1 || true
+        exec /usr/local/bin/flexcrm-http-entrypoint
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  files-http:
+    image: flexcrm-dev-files-http:latest
+    depends_on:
+      dev-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-php-env
+      FLEXCRM_CELL: files
+      DB_DATABASE: ${FLEXCRM_DEV_TENANT_DB:-acc_01a2976b4e6776f6b442aa5d29b6f154}
+      DB_USERNAME: office_files_runtime
+      DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+      TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+      VAULTER_COLLAB_JWT_KEYS: '{"dev-k1":"dev-collab-jwt-signing-key-32-bytes-minimum!!"}'
+      VAULTER_COLLAB_JWT_ACTIVE_KID: dev-k1
+      VAULTER_ACTIVE_KEK: 00000000-0000-4000-8000-000000000001
+      CELL_ACCOUNT_ID: ${FLEXCRM_DEV_ACCOUNT_ID:-01a2976b-4e67-76f6-b442-aa5d29b6f154}
+      CELL_TENANT_INCARNATION: ${FLEXCRM_DEV_TENANT_INCARNATION:-01a2976b-4e67-76f7-8c37-f524d892a6ee}
+      CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-account:01a2976b-4e67-76f6-b442-aa5d29b6f154}
+      CELL_TENANT_RECOVERY_GENERATION: ${FLEXCRM_DEV_TENANT_RECOVERY_GENERATION:-e30bbb0b1732721263f5a6fd506fa372}
+      FLEXCRM_CRM_WIRE_ORIGIN: http://crm-http:8080
+    volumes:
+      - dev_secrets:/run/secrets:ro
+      - dev_collab_key:/key:ro
+      - dev_workspace_files:/var/lib/flexcrm/storage/internal_files
+      - ./docker/dev/files-vaulter-collaboration.php:/opt/flexcrm/apps/files/config/vaulter-collaboration.php:ro
+      - ./modules:/opt/flexcrm/modules:ro
+      - ./packages:/opt/flexcrm/packages:ro
+      - ./contracts:/opt/flexcrm/contracts:ro
+      - ./architecture:/opt/flexcrm/architecture:ro
+      - ./apps/files/bootstrap:/opt/flexcrm/apps/files/bootstrap:ro
+      - ./apps/files/app:/opt/flexcrm/apps/files/app:ro
+      - ./apps/files/routes:/opt/flexcrm/apps/files/routes:ro
+      - ./.private-vendor:/opt/flexcrm/.private-vendor:ro
+    tmpfs:
+      - /opt/flexcrm/apps/files/bootstrap/cache:uid=10001,gid=10001
+      - /var/cache/opcache:uid=10001,gid=10001
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -f /run/secrets/shared/crm-runtime.env ]; then
+          . /run/secrets/shared/crm-runtime.env
+        fi
+        if [ -f /key/webhook ]; then
+          export VAULTER_COLLAB_WEBHOOK_SECRET="$$(cat /key/webhook)"
+        fi
+        composer dump-autoload -d /opt/flexcrm/apps/files --no-interaction -q 2>/dev/null || true
+        exec /usr/local/bin/flexcrm-http-entrypoint
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  messenger-http:
+    image: flexcrm-dev-messenger-http:latest
+    depends_on:
+      dev-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-php-env
+      FLEXCRM_CELL: messenger
+      DB_DATABASE: ${FLEXCRM_DEV_TENANT_DB:-acc_01a2976b4e6776f6b442aa5d29b6f154}
+      DB_USERNAME: messenger_runtime
+      DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+      TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+      CELL_ACCOUNT_ID: ${FLEXCRM_DEV_ACCOUNT_ID:-01a2976b-4e67-76f6-b442-aa5d29b6f154}
+      CELL_TENANT_INCARNATION: ${FLEXCRM_DEV_TENANT_INCARNATION:-01a2976b-4e67-76f7-8c37-f524d892a6ee}
+      CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-account:01a2976b-4e67-76f6-b442-aa5d29b6f154}
+      CELL_TENANT_RECOVERY_GENERATION: ${FLEXCRM_DEV_TENANT_RECOVERY_GENERATION:-e30bbb0b1732721263f5a6fd506fa372}
+      FLEXCRM_CRM_WIRE_ORIGIN: http://crm-http:8080
+    volumes:
+      - dev_secrets:/run/secrets:ro
+      - ./modules:/opt/flexcrm/modules:ro
+      - ./packages:/opt/flexcrm/packages:ro
+      - ./contracts:/opt/flexcrm/contracts:ro
+      - ./architecture:/opt/flexcrm/architecture:ro
+      - ./apps/messenger/bootstrap:/opt/flexcrm/apps/messenger/bootstrap:ro
+      - ./apps/messenger/app:/opt/flexcrm/apps/messenger/app:ro
+      - ./apps/messenger/routes:/opt/flexcrm/apps/messenger/routes:ro
+      - ./.private-vendor:/opt/flexcrm/.private-vendor:ro
+    tmpfs:
+      - /opt/flexcrm/apps/messenger/bootstrap/cache:uid=10001,gid=10001
+      - /var/cache/opcache:uid=10001,gid=10001
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -f /run/secrets/shared/crm-runtime.env ]; then
+          . /run/secrets/shared/crm-runtime.env
+        fi
+        composer dump-autoload -d /opt/flexcrm/apps/messenger --no-interaction -q 2>/dev/null || true
+        exec /usr/local/bin/flexcrm-http-entrypoint
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  feed-http:
+    image: flexcrm-dev-feed-http:latest
+    depends_on:
+      dev-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-php-env
+      FLEXCRM_CELL: feed
+      DB_DATABASE: postgres
+      DB_USERNAME: feed_runtime
+      DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+      TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+    volumes:
+      - dev_secrets:/run/secrets:ro
+      - ./modules:/opt/flexcrm/modules:ro
+      - ./packages:/opt/flexcrm/packages:ro
+      - ./contracts:/opt/flexcrm/contracts:ro
+      - ./architecture:/opt/flexcrm/architecture:ro
+      - ./apps/feed/bootstrap:/opt/flexcrm/apps/feed/bootstrap:ro
+      - ./apps/feed/app:/opt/flexcrm/apps/feed/app:ro
+      - ./apps/feed/routes:/opt/flexcrm/apps/feed/routes:ro
+      - ./.private-vendor:/opt/flexcrm/.private-vendor:ro
+    tmpfs:
+      - /opt/flexcrm/apps/feed/bootstrap/cache:uid=10001,gid=10001
+      - /var/cache/opcache:uid=10001,gid=10001
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -f /run/secrets/shared/crm-runtime.env ]; then
+          . /run/secrets/shared/crm-runtime.env
+        fi
+        composer dump-autoload -d /opt/flexcrm/apps/feed --no-interaction -q 2>/dev/null || true
+        exec /usr/local/bin/flexcrm-http-entrypoint
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  ai-http:
+    image: flexcrm-dev-ai-http:latest
+    depends_on:
+      dev-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-php-env
+      FLEXCRM_CELL: ai
+      DB_DATABASE: postgres
+      DB_USERNAME: ai_gateway_runtime
+      DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+      TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+    volumes:
+      - dev_secrets:/run/secrets:ro
+      - ./modules:/opt/flexcrm/modules:ro
+      - ./packages:/opt/flexcrm/packages:ro
+      - ./contracts:/opt/flexcrm/contracts:ro
+      - ./architecture:/opt/flexcrm/architecture:ro
+      - ./apps/ai/bootstrap:/opt/flexcrm/apps/ai/bootstrap:ro
+      - ./apps/ai/app:/opt/flexcrm/apps/ai/app:ro
+      - ./apps/ai/routes:/opt/flexcrm/apps/ai/routes:ro
+      - ./.private-vendor:/opt/flexcrm/.private-vendor:ro
+    tmpfs:
+      - /opt/flexcrm/apps/ai/bootstrap/cache:uid=10001,gid=10001
+      - /var/cache/opcache:uid=10001,gid=10001
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -f /run/secrets/shared/crm-runtime.env ]; then
+          . /run/secrets/shared/crm-runtime.env
+        fi
+        composer dump-autoload -d /opt/flexcrm/apps/ai --no-interaction -q 2>/dev/null || true
         exec /usr/local/bin/flexcrm-http-entrypoint
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]

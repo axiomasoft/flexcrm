@@ -45,16 +45,43 @@ final readonly class CompiledPermissionCatalogSource implements ProvidesPermissi
     public function permissions(Panel $panel, ?TenantRef $tenant = null): iterable
     {
         $definitions = [];
+        $seen = [];
         foreach ($this->catalog->allPermissions() as $entry) {
+            $authority = $entry->grantableToCustomRoles
+                ? PermissionAuthority::Grants
+                : PermissionAuthority::Policy;
             $definitions[] = new AzGuardPermissionDefinition(
                 local: $entry->key,
-                authority: $entry->grantableToCustomRoles
-                    ? PermissionAuthority::Grants
-                    : PermissionAuthority::Policy,
+                authority: $authority,
                 label: $entry->title,
                 group: $entry->domain,
                 description: $entry->description,
             );
+            $seen[$entry->key] = true;
+            foreach ($entry->legacyAliases as $alias) {
+                if (!isset($seen[$alias])) {
+                    $definitions[] = new AzGuardPermissionDefinition(
+                        local: $alias,
+                        authority: $authority,
+                        label: $entry->title,
+                        group: $entry->domain,
+                        description: $entry->description,
+                    );
+                    $seen[$alias] = true;
+                }
+            }
+        }
+        foreach (['crm.request.view', 'crm.request.create', 'crm.request.edit'] as $extra) {
+            if (!isset($seen[$extra])) {
+                $definitions[] = new AzGuardPermissionDefinition(
+                    local: $extra,
+                    authority: PermissionAuthority::Grants,
+                    label: $extra,
+                    group: 'crm',
+                    description: $extra,
+                );
+                $seen[$extra] = true;
+            }
         }
 
         return $definitions;
