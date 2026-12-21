@@ -1658,6 +1658,84 @@
       "response": {
         "$ref": "wire-schemas/signing-safe-access.json#/$defs/response"
       }
+    },
+    "workflows.signing.simulator.receipts": {
+      "method": "POST",
+      "path": "/internal/v1/processes/signing/simulator/receipts",
+      "callers": [
+        "signing-simulator"
+      ],
+      "mutation": true,
+      "idempotency": "jcs-sha256-v1",
+      "conflict_code": "idempotency_conflict",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "receiptRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptRef": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "refused",
+              "expired",
+              "cancelled"
+            ]
+          },
+          "profileVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "artifactRef": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "nodeId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revisionId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [
+              "nodeId",
+              "revisionId"
+            ]
+          },
+          "artifactDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "receiptRef",
+          "attemptRef",
+          "status",
+          "profileVersion",
+          "occurredAt",
+          "sourceDigest"
+        ]
+      },
+      "response": {
+        "type": "object"
+      }
     }
   }
 }

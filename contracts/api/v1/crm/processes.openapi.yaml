@@ -866,6 +866,42 @@ paths:
       responses:
         '200': { description: Signing attempt status }
         '404': { description: Signing attempt not found }
+  /api/v1/processes/signing/attempts/{attempt}/cancel:
+    post:
+      operationId: workflows.signing.attempts.cancel
+      summary: Request cancellation of an in-flight simulator signing attempt
+      parameters:
+        - name: attempt
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '202': { description: Signing attempt cancellation requested }
+        '403': { description: Actor lacks cancellation capability }
+        '404': { description: Signing attempt not found }
+        '409': { description: Version, idempotency, or already-confirmed conflict }
+  /api/v1/processes/signing/attempts/{attempt}/reconcile:
+    post:
+      operationId: workflows.signing.attempts.reconcile
+      summary: Reconcile an existing signing attempt by original operationId without new provider effect
+      parameters:
+        - name: attempt
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        '202': { description: Signing attempt reconciliation queued }
+        '403': { description: Actor lacks reconciliation capability }
+        '404': { description: Signing attempt not found }
+        '409': { description: Version, idempotency, or locked profile revision conflict }
   /api/v1/processes/signing/envelopes:
     post:
       operationId: workflows.signing.envelopes.create

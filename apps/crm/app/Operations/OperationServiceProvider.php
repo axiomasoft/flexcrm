@@ -50,6 +50,7 @@ use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgAutomationRuleRepo
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgAutomationRunRepository;
 use FlexCrm\Modules\Workflows\Infrastructure\Queue\PreparePersonnelCaseWorker;
 use FlexCrm\Modules\Workflows\Infrastructure\Queue\SigningAttemptWorker;
+use FlexCrm\Modules\Workflows\Infrastructure\Repositories\ReconcileSigningAttemptRepository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Routing\Router;
@@ -96,6 +97,7 @@ final class OperationServiceProvider extends ServiceProvider
         $this->app->scoped(DeliverSiteSubmissionWorker::class);
         $this->app->scoped(PreparePersonnelCaseWorker::class);
         $this->app->scoped(SigningAttemptWorker::class);
+        $this->app->scoped(ReconcileSigningAttemptRepository::class);
         $this->app->tag([RemoveCompanyMemberWorker::class, ReconcileStockOrderAction::class, CampaignDeliveryWorker::class, OrderPaymentWorker::class, PreparePersonnelCaseWorker::class, SigningAttemptWorker::class], CrmOperationIntentHandler::class);
         $this->app->scoped(CrmOperationIntentDispatcher::class);
         $this->app->when(CrmOperationIntentDispatcher::class)->needs('$handlers')->giveTagged(CrmOperationIntentHandler::class);

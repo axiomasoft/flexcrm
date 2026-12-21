@@ -21,7 +21,9 @@ use FlexCrm\Modules\Workflows\Domain\Expression\SafeExprEvaluator;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord;
 use FlexCrm\Modules\Workflows\Domain\Template\DefaultVerticalRegistry;
 use FlexCrm\Modules\Workflows\Infrastructure\ApproverResolution\AttendanceAbsenceLookup;
+use FlexCrm\Modules\Workflows\Application\Actions\ReceiveSimulatedSigningReceiptAction;
 use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
+use FlexCrm\Modules\Workflows\Infrastructure\Repositories\ReconcileSigningAttemptRepository;
 use FlexCrm\Modules\Workflows\Infrastructure\Outbox\{DeactivationWakeupPublisher, OutboxWorkflowEvents};
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Repositories\{PgApproverDirectory, PgWorkflowRepository, PgWorkflowWakeups};
 use FlexCrm\Modules\Workflows\Infrastructure\StateMachine\WorkflowStateMachine;
@@ -57,6 +59,8 @@ final class WorkflowsServiceProvider extends ServiceProvider
                 $app->make(DatabaseManager::class)->getConnections(...));
         });
         $this->app->singleton(SigningEvidenceConsumer::class);
+        $this->app->singleton(ReconcileSigningAttemptRepository::class);
+        $this->app->singleton(ReceiveSimulatedSigningReceiptAction::class);
         foreach ([Wakeup::ApprovalSla, Wakeup::ApprovalEscalate, Wakeup::IncidentRetry, Wakeup::TimerFire, Wakeup::DeactivatedReroute, Wakeup::StepResume] as $type) {
             $key = WorkflowWakeupHandler::class.':'.$type->value;
             $this->app->bind($key, static fn ($app) => $app->makeWith(WorkflowWakeupHandler::class, ['registeredType' => $type]));

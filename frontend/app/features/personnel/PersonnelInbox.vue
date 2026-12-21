@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import PersonnelWizard from './PersonnelWizard.vue'
+import ProviderSettings from './ProviderSettings.vue'
 
 export interface PersonnelCaseItem {
   id: string
@@ -17,6 +18,7 @@ const loading = ref(false)
 const errorMessage = ref<string | null>(null)
 const wizardOpen = ref(false)
 const wizardMode = ref<'company' | 'draft'>('company')
+const providerSettingsOpen = ref(false)
 const lastTriggerEl = ref<HTMLElement | null>(null)
 
 const apiBase = '/api/v1/processes/signing/personnel-cases'
@@ -68,6 +70,18 @@ function closeWizard(): void {
   }
 }
 
+function openProviderSettings(event: Event): void {
+  lastTriggerEl.value = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  providerSettingsOpen.value = true
+}
+
+function closeProviderSettings(): void {
+  providerSettingsOpen.value = false
+  if (lastTriggerEl.value) {
+    lastTriggerEl.value.focus()
+  }
+}
+
 onMounted(() => {
   void loadCases()
 })
@@ -83,6 +97,14 @@ onMounted(() => {
         </p>
       </div>
       <div class="flex gap-2">
+        <button
+          type="button"
+          data-provider-settings-open
+          class="rounded border px-3 py-1.5 text-sm"
+          @click="openProviderSettings($event)"
+        >
+          Настройки провайдера
+        </button>
         <button
           type="button"
           data-personnel-open="draft"
@@ -168,6 +190,11 @@ onMounted(() => {
       :mode="wizardMode"
       @close="closeWizard"
       @submitted="closeWizard(); void loadCases()"
+    />
+
+    <ProviderSettings
+      v-if="providerSettingsOpen"
+      @close="closeProviderSettings"
     />
   </section>
 </template>
