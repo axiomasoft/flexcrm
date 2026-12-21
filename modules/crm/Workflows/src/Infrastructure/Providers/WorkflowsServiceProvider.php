@@ -21,10 +21,11 @@ use FlexCrm\Modules\Workflows\Domain\Expression\SafeExprEvaluator;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord;
 use FlexCrm\Modules\Workflows\Domain\Template\DefaultVerticalRegistry;
 use FlexCrm\Modules\Workflows\Infrastructure\ApproverResolution\AttendanceAbsenceLookup;
+use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
 use FlexCrm\Modules\Workflows\Infrastructure\Outbox\{DeactivationWakeupPublisher, OutboxWorkflowEvents};
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Repositories\{PgApproverDirectory, PgWorkflowRepository, PgWorkflowWakeups};
 use FlexCrm\Modules\Workflows\Infrastructure\StateMachine\WorkflowStateMachine;
-use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
+use FlexCrm\Modules\Workflows\Infrastructure\Wire\{FilesSigningEvidenceClient, SigningWireAdmission};
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
@@ -49,12 +50,13 @@ final class WorkflowsServiceProvider extends ServiceProvider
             $this->app->bind($port, $adapter);
         }
         $this->app->bindIf(SmartProcessVerticalRegistry::class, DefaultVerticalRegistry::class);
-        $this->app->when(SigningWireAdmission::class)->needs(WireClient::class)->give(static function ($app): WireClient {
+        $this->app->when([SigningWireAdmission::class, FilesSigningEvidenceClient::class])->needs(WireClient::class)->give(static function ($app): WireClient {
             $origin = getenv('FLEXCRM_FILES_WIRE_ORIGIN') ?: $app['config']->get('verticals.files_wire_origin', '');
             $origins = is_string($origin) && str_starts_with($origin, 'https://') ? ['files' => $origin] : [];
             return new WireClient($app->make(WireProtocol::class), new CurlWireTransport($origins, curl_init(...), curl_exec(...)),
                 $app->make(DatabaseManager::class)->getConnections(...));
         });
+        $this->app->singleton(SigningEvidenceConsumer::class);
         foreach ([Wakeup::ApprovalSla, Wakeup::ApprovalEscalate, Wakeup::IncidentRetry, Wakeup::TimerFire, Wakeup::DeactivatedReroute, Wakeup::StepResume] as $type) {
             $key = WorkflowWakeupHandler::class.':'.$type->value;
             $this->app->bind($key, static fn ($app) => $app->makeWith(WorkflowWakeupHandler::class, ['registeredType' => $type]));

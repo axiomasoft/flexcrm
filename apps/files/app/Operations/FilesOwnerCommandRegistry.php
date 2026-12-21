@@ -23,6 +23,8 @@ use FlexChassis\Wire\WireRequest;
 use FlexChassis\Wire\WireResponse;
 use FlexChassis\Wire\WireResult;
 use FlexCrm\Files\FilesHttpTenantResolver;
+use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\ReadSigningEvidenceWireHandler;
+use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\RecordSigningEvidenceWireHandler;
 use FlexCrm\Modules\DocumentVault\Application\Actions\EnsureEntityDriveAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\EnsureEntityDriveInput;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgSubjectDirectory;
@@ -45,9 +47,17 @@ final readonly class FilesOwnerCommandRegistry implements AuthorizerInterface, E
 {
     public const string ENSURE = '/internal/v1/files/drives/ensure-entity-drive';
     public const string FENCE = '/internal/v1/files/projects/fence';
+    public const string SIGNING_EVIDENCE_RECORD = RecordSigningEvidenceWireHandler::PATH;
+    public const string SIGNING_EVIDENCE_STATUS = ReadSigningEvidenceWireHandler::PATH;
     public const array ROUTES = [
         self::ENSURE => 'files.drives.ensure_entity_drive',
         self::FENCE => 'files.projects.fence',
+        self::SIGNING_EVIDENCE_RECORD => RecordSigningEvidenceWireHandler::OPERATION,
+        self::SIGNING_EVIDENCE_STATUS => ReadSigningEvidenceWireHandler::OPERATION,
+    ];
+    public const array WORKER_ROUTES = [
+        self::FENCE => true,
+        self::SIGNING_EVIDENCE_RECORD => true,
     ];
     private const array SERVICE_GRANTS = [
         'files.drives.ensure_entity_drive' => [
@@ -59,7 +69,9 @@ final readonly class FilesOwnerCommandRegistry implements AuthorizerInterface, E
 
     public static function operation(string $path): WireOperation
     {
-        return new WireOperation(self::ROUTES[$path] ?? throw self::denied(), 'POST', $path);
+        $name = self::ROUTES[$path] ?? throw self::denied();
+
+        return new WireOperation($name, 'POST', $path, mutation: $path !== self::SIGNING_EVIDENCE_STATUS);
     }
 
     /** Issuer, company and purpose are established before entering a Selection, also on replay. */
@@ -76,6 +88,16 @@ final readonly class FilesOwnerCommandRegistry implements AuthorizerInterface, E
         }
         if ($call->operation->path === self::FENCE) {
             ApplyProjectFenceHandler::validate($call);
+
+            return;
+        }
+        if ($call->operation->path === self::SIGNING_EVIDENCE_RECORD) {
+            RecordSigningEvidenceWireHandler::validate($call);
+
+            return;
+        }
+        if ($call->operation->path === self::SIGNING_EVIDENCE_STATUS) {
+            ReadSigningEvidenceWireHandler::validate($call);
 
             return;
         }
@@ -137,15 +159,21 @@ final readonly class FilesOwnerCommandRegistry implements AuthorizerInterface, E
     {
         $operation = self::operation($request->path);
         $db = $this->app->make('db')->connection('pgsql');
-        $worker = $operation->path === self::FENCE;
+        $worker = isset(self::WORKER_ROUTES[$operation->path]);
         $login = $worker ? 'office_files_worker' : 'office_files_runtime';
         PostgresIdentity::verify($db->getPdo(), $db->getDatabaseName(), $login, restricted: true);
         $store = new WireCommandStore('files', 'files_wire_commands', false);
         $protocol = FilesWireReceiver::protocol($this->app);
+        $preVerification = null;
         $kernel = new WireKernel($protocol, $db, $store, $this, $this,
-            function (WireCall $call) use ($db, $expiresMs, $store): ScopeContext {
+            function (WireCall $call) use ($db, $expiresMs, $store, &$preVerification): ScopeContext {
                 $scope = self::scope($this->app, $call);
                 $this->checkDeadline($call, $expiresMs);
+                if ($call->operation->path === self::SIGNING_EVIDENCE_RECORD) {
+                    $preVerification = $this->app->make(RecordSigningEvidenceWireHandler::class)
+                        ->verifyOutsideTransaction($db, $call);
+                    $this->checkDeadline($call, $expiresMs);
+                }
                 if ($call->operation->path === self::ENSURE) {
                     $this->requireDriveEntitlement($scope, $call->context->policyEpoch);
                     $this->checkDeadline($call, $expiresMs);
@@ -179,10 +207,18 @@ final readonly class FilesOwnerCommandRegistry implements AuthorizerInterface, E
             },
         );
 
-        return $kernel->handle($request, $operation, function (WireCall $call, Connection $db) use ($worker, $expiresMs): WireResult {
+        return $kernel->handle($request, $operation, function (WireCall $call, Connection $db) use ($worker, $expiresMs, &$preVerification): WireResult {
             $scope = self::scope($this->app, $call);
-            $result = $this->app->make(TenantSqlGuard::class)->within($db, $scope, function () use ($call, $scope, $worker, $db): WireResult {
+            $result = $this->app->make(TenantSqlGuard::class)->within($db, $scope, function () use ($call, $scope, $worker, $db, $preVerification): WireResult {
                 try {
+                    if ($call->operation->path === self::SIGNING_EVIDENCE_RECORD) {
+                        return $this->app->make(RecordSigningEvidenceWireHandler::class)
+                            ->execute($call, $db, $scope, $preVerification ?? ['ok' => false, 'reasonCode' => 'artifact_unavailable']);
+                    }
+                    if ($call->operation->path === self::SIGNING_EVIDENCE_STATUS) {
+                        return $this->app->make(ReadSigningEvidenceWireHandler::class)->execute($call, $db, $scope);
+                    }
+
                     return $worker
                         ? $this->app->make(ApplyProjectFenceHandler::class)->execute($call, $db, $scope)
                         : $this->ensure($call, $scope);

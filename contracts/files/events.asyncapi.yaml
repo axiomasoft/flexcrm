@@ -498,3 +498,73 @@ components:
           recovery_generation:
             type: string
             pattern: ^[a-f0-9]{32}$
+    files.signing.evidence_recorded.v1:
+      name: files.signing.evidence_recorded.v1
+      title: Signing evidence recorded
+      summary: Verified signing evidence recorded in Files without file bytes or personal fields.
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+          - envelopeRef
+          - evidenceRef
+          - attemptRef
+          - receiptRef
+          - partyRef
+          - profileRef
+          - profileVersion
+          - operationId
+          - sourceRef
+          - sourceDigest
+          - artifactRef
+          - artifactDigest
+          - verdict
+        properties:
+          envelopeRef:
+            type: string
+            format: uuid
+          evidenceRef:
+            type: string
+            format: uuid
+          attemptRef:
+            type: string
+            format: uuid
+          receiptRef:
+            type: string
+            format: uuid
+          partyRef:
+            type: string
+            format: uuid
+          profileRef:
+            type: string
+            format: uuid
+          profileVersion:
+            type: integer
+            minimum: 1
+          operationId:
+            type: string
+            format: uuid
+          sourceRef:
+            type: object
+            additionalProperties: false
+            required: [nodeId, revisionKind, revisionId]
+            properties:
+              nodeId: {type: string, format: uuid}
+              revisionKind: {type: string, enum: [file, document]}
+              revisionId: {type: string, format: uuid}
+          sourceDigest:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          artifactRef:
+            type: object
+            additionalProperties: false
+            required: [nodeId, revisionId]
+            properties:
+              nodeId: {type: string, format: uuid}
+              revisionId: {type: string, format: uuid}
+          artifactDigest:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          verdict:
+            type: string
+            enum: [valid, invalid]

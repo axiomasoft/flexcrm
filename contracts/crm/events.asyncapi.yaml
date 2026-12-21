@@ -2687,3 +2687,35 @@ components:
           version:
             type: integer
             minimum: 1
+    files.signing.evidence_recorded.v1:
+      name: files.signing.evidence_recorded.v1
+      title: Signing evidence recorded (consumed by Workflows)
+      payload:
+        type: object
+        additionalProperties: false
+        required:
+          - envelopeRef
+          - evidenceRef
+          - attemptRef
+          - receiptRef
+          - partyRef
+          - profileVersion
+          - operationId
+          - sourceRef
+          - sourceDigest
+          - artifactRef
+          - artifactDigest
+          - verdict
+        properties:
+          envelopeRef: {type: string, format: uuid}
+          evidenceRef: {type: string, format: uuid}
+          attemptRef: {type: string, format: uuid}
+          receiptRef: {type: string, format: uuid}
+          partyRef: {type: string, format: uuid}
+          profileVersion: {type: integer, minimum: 1}
+          operationId: {type: string, format: uuid}
+          sourceRef: {type: object}
+          sourceDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
+          artifactRef: {type: object}
+          artifactDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
+          verdict: {type: string, enum: [valid, invalid]}
