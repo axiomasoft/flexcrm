@@ -73,6 +73,26 @@ final class PgRecurrenceRepository implements RecurrenceRepository
             ->increment('version', 1, $template);
     }
 
+    /**
+     * Detach a single existing non-completed occurrence by its occurrence_key.
+     * Completed and already-detached occurrences are preserved untouched.
+     *
+     * @param array<string, mixed> $changes
+     */
+    public function detachOccurrence(ConnectionInterface $db, RecurrenceRule $rule, string $occurrenceKey, array $changes): int
+    {
+        $template = array_intersect_key($changes, ['title' => true, 'description' => true]);
+
+        return $db->table('tasks.tsk_tasks')
+            ->where('company_id', $rule->companyId)
+            ->where('recurrence_rule_id', $rule->id)
+            ->where('occurrence_key', $occurrenceKey)
+            ->whereNull('deleted_at')
+            ->whereNull('completed_at')
+            ->where('recurrence_detached', false)
+            ->increment('version', 1, ['recurrence_detached' => true] + $template);
+    }
+
     public function advance(ConnectionInterface $db, RecurrenceRule $rule, DateTimeImmutable $through): void
     {
         $this->rules($db, $rule->companyId)->where('id', $rule->id)

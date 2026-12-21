@@ -53,8 +53,15 @@ final readonly class UpdateTaskRecurrenceAction
             $changes['status'] = $in->status;
         }
 
+        if (!in_array($in->scope, ['future', 'existing_occurrence'], true)) {
+            throw PlanningInputMapper::invalid();
+        }
+        if ($in->scope === 'existing_occurrence' && ($in->occurrenceKey === null || trim($in->occurrenceKey) === '')) {
+            throw PlanningInputMapper::invalid();
+        }
+
         $id = strtolower($in->id);
-        $version = $this->rules->update($id, $in->ruleVersion, $changes);
+        $version = $this->rules->update($id, $in->ruleVersion, $changes, $in->scope, $in->occurrenceKey);
 
         return new TasksPayloadOutput(['id' => $id, 'rule_version' => $version]);
     }

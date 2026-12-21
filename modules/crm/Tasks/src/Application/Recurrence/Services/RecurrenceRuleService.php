@@ -99,8 +99,13 @@ final readonly class RecurrenceRuleService
     }
 
     /** @param array{title?: string, description?: ?string, status?: string} $changes */
-    public function update(string $id, int $version, array $changes): int
-    {
+    public function update(
+        string $id,
+        int $version,
+        array $changes,
+        string $scope = 'future',
+        ?string $occurrenceKey = null,
+    ): int {
         $rule = $this->snapshot($id);
         $grant = $this->access->prepare(
             'tsk.task.edit', array_keys($changes), feature: TaskDependencyService::FEATURE, input: $changes,
@@ -118,10 +123,20 @@ final readonly class RecurrenceRuleService
         }
         $status = $changes['status'] ?? $rule->status;
 
-        return $this->access->execute($grant, function (ConnectionInterface $db) use ($rule, $changes, $status): int {
+        return $this->access->execute($grant, function (ConnectionInterface $db) use ($rule, $changes, $status, $scope, $occurrenceKey): int {
             $current = $this->rules->find($db, $rule->companyId, $rule->id, lock: true);
             if ($current === null || $current->version !== $rule->version) {
                 throw self::stale();
+            }
+            if ($scope === 'existing_occurrence') {
+                if ($occurrenceKey === null || trim($occurrenceKey) === '') {
+                    throw TaskRuleViolation::invalidInput('occurrenceKey is required for existing_occurrence scope.', 'validation_failed');
+                }
+                if ($this->rules instanceof \FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories\PgRecurrenceRepository) {
+                    $this->rules->detachOccurrence($db, $current, trim($occurrenceKey), $changes);
+                }
+
+                return $current->version;
             }
             $this->rules->update($db, $current, $changes);
             $nextVersion = $rule->version + 1;

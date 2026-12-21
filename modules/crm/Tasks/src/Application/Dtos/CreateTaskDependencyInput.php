@@ -11,5 +11,7 @@ final readonly class CreateTaskDependencyInput
         public string $successorTaskId,
         public string $dependencyType,
         public int $lagMinutes = 0,
+        public ?int $predecessorExpectedVersion = null,
+        public ?int $successorExpectedVersion = null,
     ) {}
 }
