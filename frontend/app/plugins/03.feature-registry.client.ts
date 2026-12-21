@@ -182,6 +182,10 @@ export default defineNuxtPlugin({
           void usePanelStackStore().open({ kind: 'project', id: payload.source.id }, trigger)
           return
         }
+        if (payload.source?.kind === 'deal' && payload.mode !== 'create') {
+          void usePanelStackStore().open({ kind: 'deal', id: payload.source.id }, trigger)
+          return
+        }
         const query: Record<string, string> = {}
         if (payload.start) {
           const day = payload.start.slice(0, 10)

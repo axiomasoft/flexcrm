@@ -45,11 +45,41 @@ final readonly class ManageActivities
         private PairedCalendarEvent $calendar,
     ) {}
 
-    public function page(?string $after): array
+    /**
+     * @param array{
+     *   status?: string,
+     *   due_from?: string,
+     *   due_until?: string,
+     *   owner_id?: string,
+     *   target_type?: string,
+     *   target_id?: string
+     * } $filters
+     */
+    public function page(?string $after, array $filters = []): array
     {
-        $ids = $this->database->run(fn (): array => $this->activities($this->database->connection())
-            ->when($after !== null, static fn ($query) => $query->where('id', '>', $after))
-            ->orderBy('id')->limit(100)->pluck('id')->all());
+        $ids = $this->database->run(function () use ($after, $filters): array {
+            $companyId = $this->database->scope()->scopeId;
+            $db = $this->database->connection();
+            $query = $this->activities($db)
+                ->when($after !== null, static fn ($q) => $q->where('id', '>', $after))
+                ->when(isset($filters['status']), static fn ($q) => $q->where('status', $filters['status']))
+                ->when(isset($filters['owner_id']), static fn ($q) => $q->where('owner_id', $filters['owner_id']))
+                ->when(isset($filters['due_from']), static fn ($q) => $q->whereRaw('COALESCE(due_at, scheduled_at) >= ?', [$filters['due_from']]))
+                ->when(isset($filters['due_until']), static fn ($q) => $q->whereRaw('COALESCE(due_at, scheduled_at) <= ?', [$filters['due_until']]));
+
+            if (isset($filters['target_type']) || isset($filters['target_id'])) {
+                $query->whereExists(static function (Builder $sub) use ($companyId, $filters): void {
+                    $sub->selectRaw('1')
+                        ->from('sales.activity_targets as t')
+                        ->whereColumn('t.activity_id', 'sales.activities.id')
+                        ->where('t.company_id', $companyId)
+                        ->when(isset($filters['target_type']), static fn ($q) => $q->where('t.entity_type', $filters['target_type']))
+                        ->when(isset($filters['target_id']), static fn ($q) => $q->where('t.entity_id', $filters['target_id']));
+                });
+            }
+
+            return $query->orderBy('id')->limit(100)->pluck('id')->all();
+        });
         $items = [];
         foreach ($ids as $id) {
             try {
@@ -66,6 +96,12 @@ final readonly class ManageActivities
 
     public function read(string $id): array
     {
+        return $this->readWithEtag($id)['data'];
+    }
+
+    /** @return array{data: array<string, mixed>, etag: string} */
+    public function readWithEtag(string $id): array
+    {
         [$activity, $targets] = $this->snapshot($id);
         $proofs = $this->proofs($targets, null);
         [$target, $grant] = $proofs[0];
@@ -76,11 +112,20 @@ final readonly class ManageActivities
                 throw self::changed();
             }
 
-            return $this->project($activity, $targets, $proofs);
+            return [
+                'data' => $this->project($activity, $targets, $proofs),
+                'etag' => self::computeEtag($activity, $targets),
+            ];
         });
     }
 
-    public function write(string $id, array $input, array $command, bool $archive): array
+    public function write(string $id, array $input, array $command, bool $archive, ?string $ifMatch = null): array
+    {
+        return $this->writeWithEtag($id, $input, $command, $archive, $ifMatch)['data'];
+    }
+
+    /** @return array{data: array<string, mixed>, etag: string} */
+    public function writeWithEtag(string $id, array $input, array $command, bool $archive, ?string $ifMatch = null): array
     {
         [$activity, $targets] = $this->snapshot($id, includeArchived: true);
         $newTargets = $input['targets'] ?? $targets;
@@ -88,10 +133,10 @@ final readonly class ManageActivities
         $allProofs = $newTargets === $targets ? $proofs : [...$proofs, ...$this->proofs($newTargets, $input)];
         [, $grant] = $proofs[0];
 
-        return $this->access->execute($grant, function (Connection $db) use ($activity, $targets, $newTargets, $proofs, $allProofs, $grant, $id, $input, $command, $archive): array {
+        return $this->access->execute($grant, function (Connection $db) use ($activity, $targets, $newTargets, $proofs, $allProofs, $grant, $id, $input, $command, $archive, $ifMatch): array {
             $this->recheck($allProofs);
-            $result = $this->replay->execute($grant->companyId, 'activity:edit:'.$grant->actorId.':'.$grant->activeRoleId, $command,
-                function () use ($db, $activity, $targets, $newTargets, $grant, $id, $input, $archive): array {
+            $result = $this->replay->execute($grant->companyId, 'activity:edit:'.$grant->actorId, $command,
+                function () use ($db, $activity, $targets, $newTargets, $grant, $id, $input, $archive, $ifMatch): array {
                     $event = $activity['calendar_event_id'] === null ? null
                         : $this->calendar->lockForActivity($db, $grant->companyId, $activity['calendar_event_id'], $id);
                     if ($this->snapshot($id, $db, true, true) !== [$activity, $targets]) {
@@ -99,6 +144,16 @@ final readonly class ManageActivities
                     }
                     if ($activity['archived_at'] !== null) {
                         throw self::missing();
+                    }
+                    if ($ifMatch !== null && !self::etagMatches($ifMatch, self::computeEtag($activity, $targets))) {
+                        throw SalesProblems::fromCode('precondition_failed', 412, 'The activity was modified by another request.');
+                    }
+                    $effectiveStartsAt = array_key_exists('starts_at', $input) ? $input['starts_at'] : $activity['scheduled_at'];
+                    $effectiveEndsAt = array_key_exists('ends_at', $input) ? $input['ends_at'] : $activity['due_at'];
+                    if ($effectiveStartsAt !== null && $effectiveEndsAt !== null) {
+                        if (new DateTimeImmutable((string) $effectiveEndsAt) < new DateTimeImmutable((string) $effectiveStartsAt)) {
+                            throw SalesProblems::invalidInput();
+                        }
                     }
                     $now = $db->raw('pg_catalog.clock_timestamp()');
                     $changes = ['updated_at' => $now];
@@ -120,39 +175,92 @@ final readonly class ManageActivities
                     $targetModels = self::targets($newTargets);
                     if ($newTargets !== $targets) {
                         $this->targetsQuery($db, $id)->delete();
-                        $db->table('crm.crm_activity_targets')->insert(array_map(static fn (array $target): array =>
+                        $db->table('sales.activity_targets')->insert(array_map(static fn (array $target): array =>
                             ['company_id' => $grant->companyId, 'activity_id' => $id] + $target, $newTargets));
                     }
-                    $this->hideTimeline($db, $grant->companyId, $grant->actorId, $id, $now);
-                    $this->rollups->refreshTargets($db, $grant->companyId, self::targets([...$targets, ...$newTargets]));
+                    $rescheduleOnly = !$archive
+                        && $newTargets === $targets
+                        && array_diff(array_keys($input), ['starts_at', 'ends_at']) === [];
+                    if (!$rescheduleOnly) {
+                        $this->hideTimeline($db, $grant->companyId, $grant->actorId, $id, $now);
+                    }
                     if ($archive) {
-                        return [];
+                        return ['activity' => [], 'targets' => []];
                     }
                     [$updated, $edges] = $this->snapshot($id, $db);
-                    $entry = $this->timeline->append($db, new TimelineEntryDto(
-                        $grant->companyId, new DateTimeImmutable($updated['completed_at'] ?? 'now'), 'activity.'.$updated['activity_type'],
-                        $updated['is_private'] ? TimelineVisibility::PrivateAuthor : TimelineVisibility::Record, 'crm',
-                        $targetModels, $grant->actorId, sourceRefType: 'activity', sourceRefId: $id,
-                        title: $updated['subject'], body: $updated['description'],
-                    ));
-                    if ($entry->id === '') {
-                        throw self::changed();
+                    if (!$rescheduleOnly) {
+                        $occurredAt = (new DateTimeImmutable($updated['completed_at'] ?? 'now'))->format('Y-m-d H:i:s.uP');
+                        $visibility = $updated['is_private'] ? TimelineVisibility::PrivateAuthor->value : TimelineVisibility::Record->value;
+                        $timelineId = (string) $db->table('sales.timeline')->insertGetId([
+                            'company_id' => $grant->companyId,
+                            'occurred_at' => $occurredAt,
+                            'entry_type' => 'activity.'.$updated['activity_type'],
+                            'visibility_scope' => $visibility,
+                            'source_module' => 'crm',
+                            'author_id' => $grant->actorId,
+                            'source_ref_type' => 'activity',
+                            'source_ref_id' => $id,
+                            'title' => $updated['subject'],
+                            'body' => $updated['description'],
+                        ]);
+                        foreach ($targetModels as $tm) {
+                            $db->table('sales.timeline_targets')->insert([
+                                'company_id' => $grant->companyId,
+                                'timeline_id' => $timelineId,
+                                'occurred_at' => $occurredAt,
+                                'entity_type' => $tm->type,
+                                'entity_id' => $tm->id,
+                                'visibility_scope' => $visibility,
+                                'author_id' => $grant->actorId,
+                                'is_hidden' => $db->raw('false'),
+                            ]);
+                        }
                     }
 
                     return ['activity' => $updated, 'targets' => $edges];
                 });
 
-            return $archive ? [] : $this->project($result['activity'], $result['targets'], $allProofs);
+            if ($archive) {
+                return ['data' => [], 'etag' => ''];
+            }
+
+            return [
+                'data' => $this->project($result['activity'], $result['targets'], $allProofs),
+                'etag' => self::computeEtag($result['activity'], $result['targets']),
+            ];
         });
+    }
+
+    /** @param array<string, mixed> $activity @param list<array<string, mixed>> $targets */
+    public static function computeEtag(array $activity, array $targets): string
+    {
+        $stamp = (string) ($activity['updated_at'] ?? $activity['created_at'] ?? '');
+        $payload = json_encode(['id' => $activity['id'] ?? '', 'updated_at' => $stamp, 'targets' => $targets], JSON_THROW_ON_ERROR);
+
+        return '"activity-'.substr(hash('sha256', $payload), 0, 16).'"';
+    }
+
+    private static function etagMatches(string $header, string $current): bool
+    {
+        $normalize = static fn (string $v): string => trim(preg_replace('/^W\//', '', trim($v)) ?? '');
+        $expected = $normalize($current);
+        foreach (explode(',', $header) as $candidate) {
+            $token = $normalize($candidate);
+            if ($token === '*' || ($token !== '' && hash_equals($expected, $token))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function hideTimeline(Connection $db, string $company, string $actor, string $id, mixed $now): void
     {
-        $entries = $db->table('crm.crm_timeline')->useWritePdo()->where([
+        $entries = $db->table('sales.timeline')->useWritePdo()->where([
             'company_id' => $company, 'source_ref_type' => 'activity', 'source_ref_id' => $id,
         ])->whereNull('hidden_at');
         foreach ((clone $entries)->get(['id', 'occurred_at']) as $entry) {
-            $db->table('crm.crm_timeline_targets')->where([
+            $db->table('sales.timeline_targets')->where([
                 'company_id' => $company, 'timeline_id' => $entry->id, 'occurred_at' => $entry->occurred_at,
             ])->update(['is_hidden' => true]);
         }
@@ -232,13 +340,13 @@ final readonly class ManageActivities
 
     private function activities(Connection $db, bool $includeArchived = false): Builder
     {
-        return $db->table('crm.crm_activities')->useWritePdo()->where('company_id', $this->database->scope()->scopeId)
+        return $db->table('sales.activities')->useWritePdo()->where('company_id', $this->database->scope()->scopeId)
             ->when(!$includeArchived, static fn ($query) => $query->whereNull('archived_at'));
     }
 
     private function targetsQuery(Connection $db, string $id): Builder
     {
-        return $db->table('crm.crm_activity_targets')->useWritePdo()->where([
+        return $db->table('sales.activity_targets')->useWritePdo()->where([
             'company_id' => $this->database->scope()->scopeId, 'activity_id' => $id,
         ]);
     }

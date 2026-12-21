@@ -19,14 +19,32 @@ final readonly class ActivityController
 
     public function index(Request $request): JsonResponse
     {
-        $query = CrmEndpointInput::validate($request->query(), ['after' => ['sometimes', 'uuid']]);
+        $query = CrmEndpointInput::validate($request->query(), [
+            'after' => ['sometimes', 'uuid'],
+            'status' => ['sometimes', 'in:planned,done,canceled,missed'],
+            'due_from' => ['sometimes', ...self::DATE],
+            'due_until' => ['sometimes', ...self::DATE],
+            'owner_id' => ['sometimes', 'uuid'],
+            'target_type' => ['sometimes', 'in:company,contact,request,lead,deal'],
+            'target_id' => ['sometimes', 'uuid'],
+        ]);
+        $filters = array_filter([
+            'status' => $query['status'] ?? null,
+            'due_from' => $query['due_from'] ?? null,
+            'due_until' => $query['due_until'] ?? null,
+            'owner_id' => isset($query['owner_id']) ? strtolower($query['owner_id']) : null,
+            'target_type' => $query['target_type'] ?? null,
+            'target_id' => isset($query['target_id']) ? strtolower($query['target_id']) : null,
+        ], static fn (mixed $v): bool => $v !== null);
 
-        return CrmEndpointInput::json($this->activities->page($query['after'] ?? null));
+        return CrmEndpointInput::json($this->activities->page($query['after'] ?? null, $filters));
     }
 
     public function show(string $id): JsonResponse
     {
-        return CrmEndpointInput::json($this->activities->read(strtolower($id)));
+        $result = $this->activities->readWithEtag(strtolower($id));
+
+        return CrmEndpointInput::json($result['data'])->header('ETag', $result['etag']);
     }
 
     public function update(Request $request, string $id): Response
@@ -62,8 +80,18 @@ final readonly class ActivityController
             $input['targets'] = array_values($targets);
         }
 
-        return CrmEndpointInput::json($this->activities->write(strtolower($id), $input,
-            CrmEndpointInput::command($request, [$id, $input]), false));
+        $ifMatch = $request->header('If-Match');
+        $ifMatch = is_string($ifMatch) && trim($ifMatch) !== '' ? trim($ifMatch) : null;
+
+        $result = $this->activities->writeWithEtag(
+            strtolower($id),
+            $input,
+            CrmEndpointInput::command($request, [$id, $input]),
+            false,
+            $ifMatch,
+        );
+
+        return CrmEndpointInput::json($result['data'])->header('ETag', $result['etag']);
     }
 
     public function delete(Request $request, string $id): Response

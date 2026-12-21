@@ -4,7 +4,21 @@ import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxSurface from '~/components/ui/FxSurface.vue'
 import { FxFlex, FxInput, FxSelect, FxTag, FxText } from '~/components/ui/controls'
+import ActivityTimeline, { type DealTimelineEntry } from './ActivityTimeline.vue'
 import { formatMinorAmount, newSalesIdempotencyKey } from './ClientPicker.vue'
+import NextActivity from './NextActivity.vue'
+
+export interface DealClosePreview {
+  dealId: string
+  targetStageId: string
+  currentVersion: number
+  canClose: boolean
+  partial: boolean
+  blockers: Array<{ kind: string; [key: string]: unknown }>
+  openTasks: Array<{ id: string; title: string; status: string; version: number }>
+  activeQuotes: Array<{ id: string; quote_id: string; kind: string; status: string }>
+  openActivities: Array<{ id: string; subject: string; status: string }>
+}
 
 export interface DealStageSummary {
   id: string
@@ -59,6 +73,10 @@ const props = defineProps<{
   lostReasons: LostReasonOption[]
   canMoveStage: boolean
   canEditDeal: boolean
+  timeline?: DealTimelineEntry[]
+  timelineHasMore?: boolean
+  closePreview?: DealClosePreview | null
+  showNextActivityPrompt?: boolean
   busy?: boolean
   error?: string | null
 }>()
@@ -66,6 +84,11 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   moveStage: [payload: { dealId: string; stageId: string; version: number; lostReasonId?: string; idempotencyKey: string }]
+  previewClose: [payload: { dealId: string; targetStageId: string; expectedVersion: number }]
+  createNextActivity: [payload: { dealId: string; activityType: 'call' | 'meeting' | 'email'; subject: string; startsAt: string; endsAt: string; idempotencyKey: string }]
+  dismissNextActivity: []
+  timelineFilterChange: [payload: { actionable: boolean | null; source: string | null }]
+  timelineLoadMore: []
   saveFields: [payload: { dealId: string; version: number; fields: Record<string, unknown>; idempotencyKey: string }]
   refresh: [dealId: string]
 }>()
@@ -105,6 +128,14 @@ const stageNameById = computed(() => {
 function onStageClick(stage: DealStageSummary) {
   if (!props.deal || !props.canMoveStage || props.busy) return
   if (stage.id === props.deal.stage_id) return
+  if (stage.semantics === 'won') {
+    emit('previewClose', {
+      dealId: props.deal.id,
+      targetStageId: stage.id,
+      expectedVersion: props.deal.version,
+    })
+    return
+  }
   if (stage.semantics === 'lost') {
     pendingLostStageId.value = stage.id
     return
@@ -218,6 +249,35 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       <FxText size="xs" muted>Связанный чат Chatom: {{ deal.sourceRef.id }}</FxText>
     </div>
 
+    <NextActivity
+      v-if="showNextActivityPrompt"
+      :deal-id="deal.id"
+      :stage-name="stageNameById.get(deal.stage_id)"
+      :busy="busy"
+      @create="emit('createNextActivity', $event)"
+      @cancel="emit('dismissNextActivity')"
+    />
+
+    <FxSurface v-if="closePreview" padding="sm" data-testid="deal-close-preview">
+      <FxFlex direction="column" gap="xs">
+        <FxText size="sm" weight="semibold">Предпросмотр закрытия сделки</FxText>
+        <FxAlert v-if="closePreview.partial" type="warning" title="Часть источников недоступна: показан неполный предпросмотр." />
+        <FxText v-if="closePreview.blockers.length > 0" size="xs" muted>
+          Причины запрета: {{ closePreview.blockers.length }} (задач: {{ closePreview.openTasks.length }}, предложений: {{ closePreview.activeQuotes.length }}, дел: {{ closePreview.openActivities.length }})
+        </FxText>
+        <FxFlex gap="xs">
+          <FxButton
+            size="sm"
+            :disabled="!closePreview.canClose || busy"
+            data-testid="deal-close-confirm"
+            @click="emit('moveStage', { dealId: deal.id, stageId: closePreview.targetStageId, version: closePreview.currentVersion, idempotencyKey: newSalesIdempotencyKey('deal-close') })"
+          >
+            Закрыть сделку
+          </FxButton>
+        </FxFlex>
+      </FxFlex>
+    </FxSurface>
+
     <div class="deal-history" data-testid="deal-stage-history">
       <FxText as="h3" size="sm" weight="semibold">Хронология стадий</FxText>
       <ul v-if="deal.stage_history && deal.stage_history.length > 0">
@@ -228,6 +288,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </ul>
       <FxText v-else size="xs" muted>История переходов пуста.</FxText>
     </div>
+
+    <ActivityTimeline
+      v-if="timeline"
+      :entries="timeline"
+      :has-more="timelineHasMore"
+      :busy="busy"
+      @filter-change="emit('timelineFilterChange', $event)"
+      @load-more="emit('timelineLoadMore')"
+    />
   </FxSurface>
 </template>
 

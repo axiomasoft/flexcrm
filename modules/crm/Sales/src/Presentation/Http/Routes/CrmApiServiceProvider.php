@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Http\Routes;
 
+use FlexCrm\Modules\Sales\Application\Actions\PreviewDealCloseAction;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\MarketingConsentStore;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\UnsubscribeTokenResolver;
 use FlexChassis\Runtime\TenantSqlGuard;
@@ -14,10 +15,13 @@ use FlexCrm\Modules\Sales\Infrastructure\Consent\PgMarketingConsentStore;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgQuoteSnapshotRepository;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\ActivityController;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\ConvertConversationController;
+use FlexCrm\Modules\Sales\Presentation\Http\Controllers\CrmEndpointInput;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\DealQuoteController;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\RelationController;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeController;
 use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
@@ -36,6 +40,9 @@ final class CrmApiServiceProvider extends ServiceProvider
         foreach (['marketing_consents', 'marketing_suppressions', 'marketing_delivery_intents', 'crm_quote_snapshots'] as $table) {
             $guard?->register('tenant', 'crm', $table, 'company_id');
         }
+        foreach (['activities', 'activity_targets', 'timeline', 'timeline_targets', 'deal_quotes'] as $table) {
+            $guard?->register('tenant', 'sales', $table, 'company_id');
+        }
         if ($this->app->routesAreCached()) {
             return;
         }
@@ -48,6 +55,18 @@ final class CrmApiServiceProvider extends ServiceProvider
                 Route::get('activities/{id}', [ActivityController::class, 'show'])->whereUuid('id');
                 Route::get('relations', [RelationController::class, 'index']);
                 Route::get('relations/{id}', [RelationController::class, 'show'])->whereUuid('id');
+                Route::post('deals/{id}/close-preview', static function (Request $request, string $id, PreviewDealCloseAction $preview): JsonResponse {
+                    $input = CrmEndpointInput::body($request, [
+                        'targetStageId' => ['required', 'uuid'],
+                        'expectedVersion' => ['required', 'integer', 'between:1,2147483647'],
+                    ]);
+
+                    return new JsonResponse(
+                        $preview->execute(strtolower($id), strtolower((string) $input['targetStageId']), (int) $input['expectedVersion']),
+                        200,
+                        ['Cache-Control' => 'no-store'],
+                    );
+                })->whereUuid('id')->name('crm.deals.close_preview');
             });
             Route::middleware('throttle:api-write')->group(static function (): void {
                 Route::post('deals/{parent}/quotes', [DealQuoteController::class, 'write'])->whereUuid('parent');
