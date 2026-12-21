@@ -218,6 +218,33 @@ paths:
         '422': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/crm/companies/merge-preview:
+    post:
+      operationId: crm.companies.merge_preview
+      summary: Preview company merge
+      description: Authorizes both companies and returns allowed field pairs, expected versions, and transferable links.
+      x-azguard: {permissions: [sales.company.edit, sales.company.delete], transaction_level: 0}
+      x-rls: {required: true, schema: crm}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                survivor_id: {type: string, format: uuid}
+                victim_id: {type: string, format: uuid}
+              additionalProperties: false
+              required: [survivor_id, victim_id]
+      responses:
+        '200': {description: Merge preview}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
   /api/v1/crm/companies/merge:
     post:
       operationId: mergeCompany
@@ -236,6 +263,9 @@ paths:
               properties:
                 survivor_id: {type: string, format: uuid}
                 victim_id: {type: string, format: uuid}
+                expected_versions: {type: object, additionalProperties: {type: integer, minimum: 1}}
+                expectedVersions: {type: object, additionalProperties: {type: integer, minimum: 1}}
+                selection: {type: object, additionalProperties: {type: string, enum: [survivor, victim]}}
               additionalProperties: false
               required: [survivor_id, victim_id]
       responses:
@@ -485,6 +515,33 @@ paths:
         '422': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/crm/contacts/merge-preview:
+    post:
+      operationId: crm.contacts.merge_preview
+      summary: Preview contact merge
+      description: Authorizes both contacts and returns allowed field pairs, expected versions, and transferable links.
+      x-azguard: {permissions: [sales.contact.edit, sales.contact.delete], transaction_level: 0}
+      x-rls: {required: true, schema: crm}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                survivor_id: {type: string, format: uuid}
+                victim_id: {type: string, format: uuid}
+              additionalProperties: false
+              required: [survivor_id, victim_id]
+      responses:
+        '200': {description: Merge preview}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
   /api/v1/crm/contacts/merge:
     post:
       operationId: mergeContact
@@ -503,6 +560,9 @@ paths:
               properties:
                 survivor_id: {type: string, format: uuid}
                 victim_id: {type: string, format: uuid}
+                expected_versions: {type: object, additionalProperties: {type: integer, minimum: 1}}
+                expectedVersions: {type: object, additionalProperties: {type: integer, minimum: 1}}
+                selection: {type: object, additionalProperties: {type: string, enum: [survivor, victim]}}
               additionalProperties: false
               required: [survivor_id, victim_id]
       responses:

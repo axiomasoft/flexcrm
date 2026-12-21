@@ -24,6 +24,7 @@ final class CrmRoutes
                 'contacts/{parent}/companies' => RecordType::CompanyLink,
             ] as $path => $type) {
                 if (in_array($type, [RecordType::Company, RecordType::Contact], true)) {
+                    Route::post($path.'/merge-preview', [CrmRecordRequest::class, 'mergePreview'])->defaults('crmType', $type->value)->middleware('throttle:api-read');
                     Route::post($path.'/merge', [CrmRecordRequest::class, 'merge'])->defaults('crmType', $type->value)->middleware('throttle:api-write');
                     Route::post($path.'/duplicates', [CrmRecordRequest::class, 'checkDuplicates'])->defaults('crmType', $type->value)->middleware('throttle:api-read');
                 }

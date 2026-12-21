@@ -33,8 +33,8 @@ final readonly class AzGuardDuplicateVisibility implements DuplicateVisibility
         }
 
         $table = match ($type) {
-            RecordType::Company => 'crm.crm_companies',
-            RecordType::Contact => 'crm.crm_contacts',
+            RecordType::Company => 'sales.companies',
+            RecordType::Contact => 'sales.contacts',
             default => throw new InvalidArgumentException('Unsupported duplicate entity.'),
         };
         $bindings = [self::pgUuidArray($ids), self::pgUuidArray($companies)];

@@ -98,15 +98,41 @@ final readonly class CrmRecordRequest
             200, ['Cache-Control' => 'no-store']);
     }
 
+    public function mergePreview(Request $request): Response
+    {
+        $type = $this->type($request);
+        $input = CrmRecordInput::mergePreview($request);
+
+        return new JsonResponse(
+            ['data' => $this->merge->preview($type, $input['survivor_id'], $input['victim_id'])],
+            200,
+            ['Cache-Control' => 'no-store'],
+        );
+    }
+
     public function merge(Request $request): Response
     {
         $type = $this->type($request);
-        $input = CrmRecordInput::merge($request);
-        $idempotency = CrmRecordInput::idempotency($request, [
+        $input = CrmRecordInput::merge($request, $type);
+        $payload = [
             'action' => 'merge', 'type' => $type->value,
             'survivor_id' => $input['survivor_id'], 'victim_id' => $input['victim_id'],
-        ]);
-        $this->merge->merge($type, $input['survivor_id'], $input['victim_id'], $idempotency);
+        ];
+        if ($input['expected_versions'] !== null) {
+            $payload['expected_versions'] = $input['expected_versions'];
+        }
+        if ($input['selection'] !== []) {
+            $payload['selection'] = $input['selection'];
+        }
+        $idempotency = CrmRecordInput::idempotency($request, $payload);
+        $this->merge->merge(
+            $type,
+            $input['survivor_id'],
+            $input['victim_id'],
+            $idempotency,
+            $input['expected_versions'],
+            $input['selection'],
+        );
 
         return new Response(status: 204);
     }
