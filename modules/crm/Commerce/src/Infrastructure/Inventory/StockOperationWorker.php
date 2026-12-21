@@ -11,7 +11,7 @@ readonly class StockOperationWorker implements CrmOperationIntentHandler {
  public function kind():string{return 'commerce.stock';}
  public function maxReconciliationAttempts():int{return 8;}
  public function authorize(ScopeContext $scope,string $actorId,string $subjectId,string $action):void {if($scope->scopeId===null||$scope->actorId!==$actorId||$subjectId==='')throw CommerceProblems::denied();$this->repo->find($subjectId);}
- public function reconcile(array $command,int $deadlineNs):?array {$p=$command['payload'];$d=$this->repo->find($p['document_id']);$field=$p['phase']==='receive'?'receive_state':'dispatch_state';if(($d[$field]??null)!=='confirmed')return null;$digest=$this->canonical->canonicalizeValue([$command['operation_id'],$command['input_digest'],$p['phase'],'reconciled'],zeroFloat:true);return ['state'=>'succeeded','result_ref'=>$d['id'],'receipt_digest'=>JcsDigest::ofCanonical($digest)->value];}
+ public function reconcile(array $command,int $deadlineNs):?array {$p=$command['payload'];if(($p['document_id']??null)===null){return null;}$d=$this->repo->find($p['document_id']);$field=$p['phase']==='receive'?'receive_state':'dispatch_state';if(($d[$field]??null)!=='confirmed')return null;$digest=$this->canonical->canonicalizeValue([$command['operation_id'],$command['input_digest'],$p['phase'],'reconciled'],zeroFloat:true);return ['state'=>'succeeded','result_ref'=>$d['id'],'receipt_digest'=>JcsDigest::ofCanonical($digest)->value];}
  public function submit(array $command,int $deadlineNs):array {
   $payload=$command['payload'];$doc=$this->repo->find($payload['document_id']);
   try{$result=$this->commerz->apply($doc,$payload['phase']);}catch(\Throwable){return ['state'=>'uncertain','error_code'=>'operation.unconfirmed'];}

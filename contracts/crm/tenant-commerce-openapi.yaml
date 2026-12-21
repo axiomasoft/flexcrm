@@ -3584,6 +3584,10 @@ paths:
     post:
       operationId: commerce.stock_documents.preview_variance
       responses: { '200': { description: Stock variance preview } }
+  /api/v1/commerce/orders/{id}/reconcile-stock:
+    post:
+      operationId: commerce.orders.reconcile_stock
+      responses: { '200': { description: Reconcile order stock, reservation, fulfillment or release } }
   /api/v1/commerce/inventory-operations/{id}:
     get:
       operationId: commerce.inventory.operation_status

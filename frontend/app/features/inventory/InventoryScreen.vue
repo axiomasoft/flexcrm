@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import StockCount from './StockCount.vue'
+import ReservationSheet from './ReservationSheet.vue'
 
 const props = withDefaults(defineProps<{ storeId?: string; channelId?: string }>(), { storeId: '', channelId: '' })
 const documents = ref<any[]>([])
 const loading = ref(false)
 const error = ref('')
 const activeCount = ref<any | null>(null)
+const activeReservationOrder = ref<{ orderId: string; warehouseId: string; expectedVersion: number } | null>(null)
 
 async function load() {
   loading.value = true
@@ -70,6 +72,16 @@ onMounted(load)
       :lines="(activeCount.lines ?? []).map((l: any) => ({ lineNo: l.line_no, variantId: l.item_id, unit: l.unit, expectedOnHand: Number(l.expected_on_hand ?? 0), counted: String(l.quantity_units ?? '') }))"
       @posted="activeCount = null; load()"
       @close="activeCount = null"
+    />
+    <ReservationSheet
+      v-if="activeReservationOrder"
+      :store-id="props.storeId"
+      :channel-id="props.channelId"
+      :order-id="activeReservationOrder.orderId"
+      :warehouse-id="activeReservationOrder.warehouseId"
+      :expected-version="activeReservationOrder.expectedVersion"
+      @reconciled="activeReservationOrder = null; load()"
+      @close="activeReservationOrder = null"
     />
     <p v-if="loading">Загрузка…</p>
     <ul v-else>

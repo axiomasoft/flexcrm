@@ -20,6 +20,8 @@ paths:
     $ref: ./tenant-commerce-openapi.yaml#/paths/~1api~1v1~1commerce~1stock-documents~1{id}~1reverse
   /api/v1/commerce/stock-documents/{id}/preview-variance:
     $ref: ./tenant-commerce-openapi.yaml#/paths/~1api~1v1~1commerce~1stock-documents~1{id}~1preview-variance
+  /api/v1/commerce/orders/{id}/reconcile-stock:
+    $ref: ./tenant-commerce-openapi.yaml#/paths/~1api~1v1~1commerce~1orders~1{id}~1reconcile-stock
   /api/v1/commerce/inventory-operations/{id}:
     $ref: ./tenant-commerce-openapi.yaml#/paths/~1api~1v1~1commerce~1inventory-operations~1{id}
   "/api/v1/tasks/{id}/start":
