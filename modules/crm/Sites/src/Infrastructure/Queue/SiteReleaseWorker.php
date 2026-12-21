@@ -97,6 +97,14 @@ final readonly class SiteReleaseWorker
 
         $result['mediaGrants'] = $mediaGrants;
 
+        if ($db !== null) {
+            $binding = (new \FlexCrm\Modules\Sites\Application\Actions\BindStoreToReleaseAction())
+                ->findForRelease($db, $companyId, $siteId, $releaseId);
+            if ($binding !== null) {
+                $result['storeBinding'] = $binding;
+            }
+        }
+
         return $result;
     }
 }

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Presentation\Manifest;
-use FlexCrm\Modules\Sites\Application\Actions\{AcceptFormSubmissionAction,ActivateSiteReleaseAction,BindSiteDomainAction,CreateSiteAction,PreviewSiteReleaseAction,PublishSiteAction,SavePageRevisionAction,SaveSiteFormRevisionAction};
+use FlexCrm\Modules\Sites\Application\Actions\{AcceptFormSubmissionAction,ActivateSiteReleaseAction,BindSiteDomainAction,BindStoreToReleaseAction,CreateSiteAction,PreviewSiteReleaseAction,PublishSiteAction,SavePageRevisionAction,SaveSiteFormRevisionAction};
 use FlexCrm\Modules\Sites\Application\Queries\{ListSitePagesQuery,ListSitesQuery,PreviewPageRevisionQuery,ReadPublicFormReceiptQuery,ReadSiteReleaseOperationQuery,ResolvePublicSiteQuery};
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor,PermissionDefinition};
 use FlexCrm\Sdk\Attributes\Operation;
