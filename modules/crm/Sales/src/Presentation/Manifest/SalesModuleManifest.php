@@ -59,6 +59,8 @@ final readonly class SalesModuleManifest implements ModuleManifest, PermissionCa
                 ['sales.contact.edit', 'Upsert Sales contacts'], ['sales.deal.view', 'View Sales deals'],
                 ['sales.deal.create', 'Create Sales deals'], ['sales.deal.edit', 'Edit Sales deals'],
                 ['sales.deal.move_stage', 'Move Sales deal stages'], ['sales.pipeline.view', 'View Sales pipelines'],
+                ['sales.pipeline.manage', 'Manage Sales pipelines and lead mode'],
+                ['sales.conversation.edit', 'Claim and convert Sales conversations'],
                 ['sales.analytics.view', 'View Sales pipeline analytics'], ['sales.consent.manage', 'Manage marketing consents'],
             ],
         );

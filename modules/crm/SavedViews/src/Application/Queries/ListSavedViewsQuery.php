@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\SavedViews\Application\Queries;
 
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
@@ -40,8 +41,11 @@ use InvalidArgumentException;
 #[RequiresEntitlement(featureKey: 'ai.mcp.enabled', appSlot: 'plan:base')]
 final readonly class ListSavedViewsQuery
 {
+    private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
+
     public function __construct(
         private SavedViewRepository $views,
+        private ?EntityFieldCatalog $fieldCatalog = null,
     ) {}
 
     #[\NoDiscard]
@@ -60,14 +64,65 @@ final readonly class ListSavedViewsQuery
                     previous: $e,
                 );
             }
+
+            if ($this->fieldCatalog !== null && $this->fieldCatalog->tableFor($entityType) === null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'views.unregistered_entity_type',
+                    detail: sprintf('Entity type "%s" is not registered for SavedViews.', $entityType->value),
+                );
+            }
         }
 
-        $fetchedRecords = $this->views->listVisible($entityType, $input->cursor, $limit + 1);
-        $hasMore = count($fetchedRecords) > $limit;
-        $slice = array_map(
-            static fn (array $record): SavedView => SavedView::fromRecord($record),
-            array_slice($fetchedRecords, 0, $limit),
-        );
+        $cursor = $input->cursor !== null && $input->cursor !== '' ? $input->cursor : null;
+        if ($cursor !== null && preg_match(self::UUID_PATTERN, $cursor) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'views.invalid_cursor',
+                detail: 'Cursor must be a valid UUID.',
+            );
+        }
+
+        $visibleCompanies = array_map(strtolower(...), $ctx->visibleCompanyIds);
+        if ($ctx->activeCompanyId !== null) {
+            $activeCompany = strtolower($ctx->activeCompanyId->value);
+            if (! in_array($activeCompany, $visibleCompanies, true)) {
+                $visibleCompanies[] = $activeCompany;
+            }
+        }
+        $actorId = $ctx->actorUserId->value;
+
+        /** @var list<SavedView> $visible */
+        $visible = [];
+        $pageCursor = $cursor;
+        $batchSize = $limit + 1;
+        for ($iteration = 0; $iteration < 10; ++$iteration) {
+            $batch = $this->views->listVisible($entityType, $pageCursor, $batchSize);
+            foreach ($batch as $record) {
+                $view = SavedView::fromRecord($record);
+                if (! in_array(strtolower($view->companyId), $visibleCompanies, true)) {
+                    continue;
+                }
+                if (! $view->isShared() && ! $view->isOwnedBy($actorId)) {
+                    continue;
+                }
+                $visible[] = $view;
+                if (count($visible) > $limit) {
+                    break 2;
+                }
+            }
+            if (count($batch) < $batchSize) {
+                break;
+            }
+            $last = $batch[count($batch) - 1]['id'];
+            if ($last === $pageCursor) {
+                break;
+            }
+            $pageCursor = $last;
+        }
+
+        $hasMore = count($visible) > $limit;
+        $slice = array_slice($visible, 0, $limit);
 
         $items = array_map(
             static fn (SavedView $view): array => [

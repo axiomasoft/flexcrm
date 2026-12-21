@@ -36,7 +36,7 @@ final readonly class OutboxSalesEventPublisher implements SalesEventPublisher
             orderingKey: 'crm:'.$entity.':'.$id,
             orderingSeq: $version,
             revision: $version,
-            traceparent: null,
+            traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
             payload: ['entity_type' => $entity, 'entity_id' => $id, 'company_id' => $company] + $payload,
         );
         if ($this->writer->write($this->database->connection(), $envelope)->eventId !== $envelope->eventId) {

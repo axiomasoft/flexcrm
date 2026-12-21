@@ -7,6 +7,8 @@ namespace FlexCrm\Modules\SavedViews\Application\Services;
 use Closure;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FieldPolicyResolver;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterAstCompiler;
@@ -20,6 +22,7 @@ use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
 use FlexCrm\Sdk\Attributes\ExposeWire;
+use FlexCrm\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Sdk\Operations\OperationContext;
 
 /**
@@ -39,6 +42,7 @@ final readonly class SavedViewExecutionService
         private FilterAstCompiler $compiler,
         private SavedViewExecutorRegistry $executors,
         private ?Closure $monotonicClockNs = null,
+        private ?AccessPipeline $access = null,
     ) {}
 
     /**
@@ -82,15 +86,23 @@ final readonly class SavedViewExecutionService
         // Enforce FLS AST sanitization strictly BEFORE compiling SQL
         $sanitized = $this->sanitizer->sanitize($spec, $fieldModes, $mode);
         $clampedPage = $page->clampLimit(50);
+        $authorization = $this->prepareEntityAuthorization($view->entityType);
         $compiled = $this->compiler->compile(
             $view->entityType,
             $sanitized,
             $clampedPage,
             companyIds: [$view->companyId],
         );
+        $compiled = new \FlexCrm\Modules\SavedViews\Domain\Contracts\CompiledFilterQuery(
+            $compiled->sql, $compiled->whereClause, $compiled->orderByClause,
+            $compiled->bindings, $compiled->selectColumns, $compiled->maskedFields, $authorization,
+        );
 
         $executor = $this->executors->resolve($view->entityType);
-        $result = $executor->execute($view->entityType, $compiled, $clampedPage, $ctx);
+        $result = $this->access->execute(
+            $authorization,
+            fn (): array => $executor->execute($view->entityType, $compiled, $clampedPage, $ctx),
+        );
 
         $maskedLookup = array_fill_keys($sanitized->maskedFields, true);
         $hiddenLookup = array_fill_keys($sanitized->strippedHiddenFields, true);
@@ -114,6 +126,34 @@ final readonly class SavedViewExecutionService
             'masked_fields' => $sanitized->maskedFields,
             'stripped_hidden_fields' => $sanitized->strippedHiddenFields,
         ];
+    }
+
+    private function prepareEntityAuthorization(EntityTypeKey $entityType): PreparedAuthorization
+    {
+        if ($this->access === null || !str_starts_with($entityType->value, 'sales.')) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'views.access_denied',
+                detail: 'The saved view entity authorization is unavailable.',
+            );
+        }
+
+        $entity = substr($entityType->value, 6);
+        foreach (['crm.'.$entity.'.view', $entityType->value.'.view'] as $permission) {
+            try {
+                return $this->access->prepare($permission, [], collection: true);
+            } catch (\Throwable $error) {
+                if ($error instanceof DomainProblem && !in_array($error->httpStatus(), [403, 404], true)) {
+                    throw $error;
+                }
+            }
+        }
+
+        throw new DomainProblem(
+            category: ProblemCategory::Authorization,
+            errorCode: 'views.access_denied',
+            detail: 'The saved view entity authorization is unavailable.',
+        );
     }
 
     private function assertViewReadable(SavedView $view, OperationContext $ctx): void

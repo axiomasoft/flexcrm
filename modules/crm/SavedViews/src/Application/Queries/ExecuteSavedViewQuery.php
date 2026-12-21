@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Application\Queries;
 
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Application\Services\SavedViewExecutionService;
 use FlexCrm\Modules\SavedViews\Application\Services\StrictJsonAstDecoder;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
+use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Sdk\Attributes\ExposeMcp;
 use FlexCrm\Sdk\Attributes\ExposeRest;
@@ -38,17 +41,37 @@ use FlexCrm\Sdk\Operations\OperationContext;
 #[RequiresEntitlement(featureKey: 'ai.mcp.enabled', appSlot: 'plan:base')]
 final readonly class ExecuteSavedViewQuery
 {
+    private const string UUID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
+
     public function __construct(
         private SavedViewExecutionService $executionService,
+        private ?EntityFieldCatalog $fieldCatalog = null,
     ) {}
 
     #[\NoDiscard]
     public function execute(ExecuteSavedViewInput $input, OperationContext $ctx): ExecuteSavedViewOutput
     {
+        if (preg_match(self::UUID_PATTERN, $input->viewId) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'views.invalid_view_id',
+                detail: 'viewId must be a valid UUID.',
+            );
+        }
+
+        $cursorId = $input->cursorId !== null && $input->cursorId !== '' ? $input->cursorId : null;
+        if ($cursorId !== null && preg_match(self::UUID_PATTERN, $cursorId) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'views.invalid_cursor',
+                detail: 'cursorId must be a valid UUID.',
+            );
+        }
+
         $clampedLimit = max(1, min(50, $input->limit));
         $page = new CursorPage(
             limit: $clampedLimit,
-            afterId: $input->cursorId,
+            afterId: $cursorId,
             sortValues: $input->sortValues,
         );
 
@@ -80,6 +103,22 @@ final readonly class ExecuteSavedViewQuery
             adHocOverride: $adHocOverride,
         );
 
+        $view = $result['view'];
+        if (! $view->isShared() && ! $view->isOwnedBy($ctx->actorUserId->value)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'views.access_denied',
+                detail: 'Private saved view is only accessible to its owner.',
+            );
+        }
+        if ($this->fieldCatalog !== null && $this->fieldCatalog->tableFor($view->entityType) === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'views.unregistered_entity_type',
+                detail: sprintf('Entity type "%s" is not registered for SavedViews.', $view->entityType->value),
+            );
+        }
+
         $normalizedRows = [];
         foreach ($result['rows'] as $row) {
             $normalizedRow = [];
@@ -95,9 +134,9 @@ final readonly class ExecuteSavedViewQuery
         }
 
         return new ExecuteSavedViewOutput(
-            viewId: $result['view']->id,
-            entityType: $result['view']->entityType->value,
-            viewType: $result['view']->viewType->value,
+            viewId: $view->id,
+            entityType: $view->entityType->value,
+            viewType: $view->viewType->value,
             rows: $normalizedRows,
             _fls_masked_fields: $result['masked_fields'],
             nextCursor: $result['next_cursor'],

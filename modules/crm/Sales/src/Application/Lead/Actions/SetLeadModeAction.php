@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Lead\Actions;
 
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
-use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 
 final readonly class SetLeadModeAction
@@ -27,7 +27,11 @@ final readonly class SetLeadModeAction
         if (!in_array($mode, ['enabled', 'graceful_drain', 'batch_convert_to_deals'], true)) {
             throw SalesProblems::invalidInput();
         }
-        $auth = $this->access->prepare('crm.pipeline.manage', ['mode'], input: ['mode' => $mode]);
+        try {
+            $auth = $this->access->prepare('crm.pipeline.manage', ['mode'], input: ['mode' => $mode]);
+        } catch (WireError $error) {
+            throw SalesProblems::fromCode($error->errorCode, $error->status, $error->getMessage(), $error->retryable);
+        }
 
         $write = function () use ($mode): array {
             $enabled = $mode === 'enabled';
@@ -41,7 +45,11 @@ final readonly class SetLeadModeAction
             return ['enabled' => $enabled, 'open_legacy_leads_count' => $count];
         };
 
-        return $this->access->execute($auth,
-            fn (): array => $this->replay->execute($auth->companyId, 'crm.settings.lead_mode', $command, $write));
+        try {
+            return $this->access->execute($auth,
+                fn (): array => $this->replay->execute($auth->companyId, 'crm.settings.lead_mode', $command, $write));
+        } catch (WireError $error) {
+            throw SalesProblems::fromCode($error->errorCode, $error->status, $error->getMessage(), $error->retryable);
+        }
     }
 }

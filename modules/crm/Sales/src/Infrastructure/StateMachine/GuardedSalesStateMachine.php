@@ -21,7 +21,10 @@ final readonly class GuardedSalesStateMachine implements SalesStateMachine
 
     public function fire(SalesEntity $entity, string $from, string $to, Closure $write): array
     {
-        $machine = new StateMachine(TransitionGraph::fromArray($entity->transitions()), $this->guard, $this->database->connection(), gucName: 'flexcrm.fsm_guard_token');
+        $db = $this->database->connection();
+        $hasV2 = (bool) $db->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
+        $table = $hasV2 ? 'sales.'.$entity->value.'s' : $entity->table();
+        $machine = new StateMachine(TransitionGraph::fromArray($entity->transitions()), $this->guard, [$table], $db, gucName: 'flexcrm.fsm_guard_token');
         try {
             return $machine->fire((object) ['status' => $from], $to, static fn (): array => $write());
         } catch (InvalidTransitionException) {

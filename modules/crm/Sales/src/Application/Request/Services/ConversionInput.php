@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Request\Services;
 
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use InvalidArgumentException;
@@ -37,9 +36,12 @@ final readonly class ConversionInput
             throw SalesProblems::invalidInput();
         }
         foreach (['pipeline_id', 'crm_company_id', 'contact_id'] as $field) {
-            if (isset($fields[$field]) && (!is_string($fields[$field])
-                || preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/', $fields[$field]) !== 1)) {
-                throw SalesProblems::invalidInput();
+            if (isset($fields[$field])) {
+                if (!is_string($fields[$field])
+                    || preg_match('/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i', $fields[$field]) !== 1) {
+                    throw SalesProblems::invalidInput();
+                }
+                $fields[$field] = strtolower($fields[$field]);
             }
         }
         foreach (['company_name' => 255, 'contact_name' => 380, 'title' => 255] as $field => $limit) {

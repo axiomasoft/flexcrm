@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+
 /**
  * Parameterized PostgreSQL query produced by `PgFilterAstCompiler` (`$1, $2, ...` bindings).
  */
@@ -21,5 +23,6 @@ final readonly class CompiledFilterQuery
         public array $bindings,
         public array $selectColumns,
         public array $maskedFields = [],
+        public ?PreparedAuthorization $authorization = null,
     ) {}
 }

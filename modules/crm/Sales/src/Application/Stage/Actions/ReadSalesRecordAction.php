@@ -83,16 +83,59 @@ final readonly class ReadSalesRecordAction
         $id = $snapshot['id'];
         $facts = StageTransitioner::facts($snapshot);
         $auth = $this->access->prepare('crm.'.$entity->value.'.view', SalesRecordFields::readable($entity), resource: $facts);
-        $record = $this->access->execute($auth, function () use ($entity, $id, $facts): array {
+        $sourceFacts = null;
+        $sourceAdmission = false;
+        if ($entity === SalesEntity::Request && isset($snapshot['conversation_id'])
+            && is_string($snapshot['conversation_id']) && $snapshot['conversation_id'] !== '') {
+            $source = $this->database->run(fn (): ?object => $this->database->connection()->table($this->conversationsTable())
+                ->useWritePdo()->where('company_id', $auth->companyId)->where('id', $snapshot['conversation_id'])
+                ->first(['company_id', 'assigned_user_id', 'queue_department_id']));
+            if ($source !== null) {
+                $sourceFacts = [
+                    'company_id' => (string) $source->company_id,
+                    'owner_id' => $source->assigned_user_id !== null ? (string) $source->assigned_user_id : null,
+                    'department_id' => $source->queue_department_id !== null ? (string) $source->queue_department_id : null,
+                ];
+                try {
+                    $this->access->prepare('crm.conversation.edit', [], resource: $sourceFacts);
+                    $sourceAdmission = true;
+                } catch (WireError|DomainProblem $error) {
+                    if (!self::hidden($error)) {
+                        throw $error;
+                    }
+                }
+            }
+        }
+
+        [$record, $sourceRef] = $this->access->execute($auth, function () use ($auth, $entity, $id, $facts, $sourceFacts, $sourceAdmission): array {
             $record = $this->records->findVisible($entity, $id);
             if (StageTransitioner::facts($record) !== $facts) {
                 throw SalesProblems::fromCode('authorization_changed', 409, 'The CRM record changed. Refresh and retry.');
             }
+            $sourceRef = null;
+            if ($entity === SalesEntity::Request && $sourceAdmission && $sourceFacts !== null
+                && isset($record['conversation_id']) && is_string($record['conversation_id'])
+                && $record['conversation_id'] !== '') {
+                $visible = $this->database->connection()->table($this->conversationsTable())->useWritePdo()
+                    ->where('company_id', $auth->companyId)->where('id', $record['conversation_id'])
+                    ->first(['company_id', 'assigned_user_id', 'queue_department_id']);
+                if ($visible !== null
+                    && (string) $visible->company_id === $sourceFacts['company_id']
+                    && ($visible->assigned_user_id !== null ? (string) $visible->assigned_user_id : null) === $sourceFacts['owner_id']
+                    && ($visible->queue_department_id !== null ? (string) $visible->queue_department_id : null) === $sourceFacts['department_id']) {
+                    $sourceRef = ['type' => 'conversation', 'id' => $record['conversation_id']];
+                }
+            }
 
-            return $record;
+            return [$record, $sourceRef];
         });
 
-        return $this->fields->projectRead($auth->fields, SalesRecordFields::project($entity, $record));
+        $projected = $this->fields->projectRead($auth->fields, SalesRecordFields::project($entity, $record));
+        if ($entity === SalesEntity::Request) {
+            $projected['sourceRef'] = $sourceRef;
+        }
+
+        return $projected;
     }
 
     private static function hidden(WireError|DomainProblem $error): bool
@@ -100,5 +143,12 @@ final readonly class ReadSalesRecordAction
         $code = $error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode;
 
         return in_array($code, ['authorization_denied', 'resource_not_found'], true);
+    }
+
+    private function conversationsTable(): string
+    {
+        $hasV2 = (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
+
+        return $hasV2 ? 'sales.conversations' : 'crm.crm_conversations';
     }
 }

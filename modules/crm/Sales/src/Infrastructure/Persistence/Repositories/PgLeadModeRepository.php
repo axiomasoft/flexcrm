@@ -21,7 +21,7 @@ final readonly class PgLeadModeRepository implements LeadModeRepository
             $this->lock(false);
         }
 
-        return $this->database->connection()->table('crm.crm_settings')->useWritePdo()
+        return $this->database->connection()->table($this->settingsTable()[0])->useWritePdo()
             ->where('company_id', $this->company())->where('setting_key', 'crm.lead_mode')->value('setting_value') === 'true';
     }
 
@@ -30,12 +30,13 @@ final readonly class PgLeadModeRepository implements LeadModeRepository
         $this->lock(true);
         $scope = $this->database->scope();
         $db = $this->database->connection();
-        $changed = $db->affectingStatement(<<<'SQL'
-            INSERT INTO crm.crm_settings (company_id, setting_key, setting_value, updated_by)
+        [$table, $short] = $this->settingsTable();
+        $changed = $db->affectingStatement(<<<SQL
+            INSERT INTO {$table} (company_id, setting_key, setting_value, updated_by)
             VALUES (?, 'crm.lead_mode', to_jsonb(?::boolean), ?)
             ON CONFLICT (company_id, setting_key) DO UPDATE
                 SET setting_value = EXCLUDED.setting_value, updated_by = EXCLUDED.updated_by,
-                    updated_at = GREATEST(clock_timestamp(), crm_settings.updated_at + interval '1 microsecond')
+                    updated_at = GREATEST(clock_timestamp(), {$short}.updated_at + interval '1 microsecond')
             SQL, [$this->company(), $enabled ? 'true' : 'false', $scope->actorId]);
 
         if ($changed !== 1) {
@@ -57,8 +58,21 @@ final readonly class PgLeadModeRepository implements LeadModeRepository
 
     private function openLeads(): Builder
     {
-        return $this->database->connection()->table('crm.crm_leads')->useWritePdo()
+        $leads = $this->hasV2Sales() ? 'sales.leads' : 'crm.crm_leads';
+
+        return $this->database->connection()->table($leads)->useWritePdo()
             ->where('company_id', $this->company())->where('status', 'open')->whereNull('archived_at');
+    }
+
+    /** @return array{0: string, 1: string} */
+    private function settingsTable(): array
+    {
+        return $this->hasV2Sales() ? ['sales.settings', 'settings'] : ['crm.crm_settings', 'crm_settings'];
+    }
+
+    private function hasV2Sales(): bool
+    {
+        return (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
     }
 
     private function lock(bool $exclusive): void

@@ -25,8 +25,9 @@ final readonly class PgConversionRepository implements ConversionRepository
 
     public function linkContact(string $companyId, string $counterpartyId, string $contactId): void
     {
-        $link = $this->database->connection()->selectOne(<<<'SQL'
-            INSERT INTO crm.crm_contact_company (company_id, crm_company_id, crm_contact_id)
+        $table = $this->table('contact_company', 'crm_contact_company');
+        $link = $this->database->connection()->selectOne(<<<SQL
+            INSERT INTO {$table} (company_id, crm_company_id, crm_contact_id)
             VALUES (?, ?, ?)
             ON CONFLICT (company_id, crm_contact_id, crm_company_id) WHERE archived_at IS NULL
             DO SELECT FOR UPDATE
@@ -39,8 +40,15 @@ final readonly class PgConversionRepository implements ConversionRepository
 
     public function linkDealContact(string $companyId, string $dealId, string $contactId): void
     {
-        $this->database->connection()->table('crm.crm_deal_contacts')->insert([
+        $this->database->connection()->table($this->table('deal_contacts', 'crm_deal_contacts'))->insert([
             'company_id' => $companyId, 'deal_id' => $dealId, 'crm_contact_id' => $contactId, 'is_primary' => true,
         ]);
+    }
+
+    private function table(string $salesName, string $legacyName): string
+    {
+        $hasV2 = (bool) $this->database->connection()->scalar("SELECT pg_catalog.to_regclass('sales.stages') IS NOT NULL", [], false);
+
+        return $hasV2 ? 'sales.'.$salesName : 'crm.'.$legacyName;
     }
 }

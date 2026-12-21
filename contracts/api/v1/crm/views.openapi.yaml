@@ -147,6 +147,147 @@ paths:
         '422': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/views/saved-views:
+    get:
+      operationId: views.saved_views.list
+      summary: List visible saved views
+      x-azguard:
+        permissions: [core.view.read]
+        transaction_level: 0
+      x-rls: {required: true, schema: crm}
+      parameters:
+      - {name: entityType, in: query, required: false, schema: {type: string, pattern: '^[a-z][a-z0-9_]{1,23}\.[a-z][a-z0-9_]{1,39}$'}}
+      - {name: cursor, in: query, required: false, schema: {type: string, format: uuid}}
+      - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 50}}
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/SavedViewSummary'}
+                    maxItems: 50
+                  nextCursor:
+                    anyOf:
+                    - {type: string, format: uuid}
+                    - {type: 'null'}
+                required: [items]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: views.saved_views.create
+      summary: Create a saved view with FLS AST verification
+      x-azguard:
+        permissions: [core.view.create]
+        transaction_level: 0
+      x-rls: {required: true, schema: crm}
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                entityType: {type: string, pattern: '^[a-z][a-z0-9_]{1,23}\.[a-z][a-z0-9_]{1,39}$'}
+                title: {type: string, minLength: 1, maxLength: 200}
+                viewType:
+                  type: string
+                  enum: [board, list, gantt, calendar, scrum_backlog]
+                visibility:
+                  type: string
+                  enum: [private, shared]
+                creatorTimezone: {type: string, minLength: 1, maxLength: 64}
+                filterAstJson: {type: string, maxLength: 65536}
+                sortSpecJson: {type: string, maxLength: 16384}
+                displayFields:
+                  type: array
+                  items: {type: string, minLength: 1, maxLength: 128}
+                  maxItems: 100
+              required: [entityType, title]
+      responses:
+        '201':
+          description: Saved view created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SavedViewOutput'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/views/saved-views/{viewId}/execute:
+    post:
+      operationId: views.saved_views.execute
+      summary: Execute a saved view with pre-SQL FLS enforcement
+      x-azguard:
+        permissions: [core.view.execute]
+        transaction_level: 0
+      x-rls: {required: true, schema: crm}
+      parameters:
+      - {name: viewId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                limit: {type: integer, minimum: 1, maximum: 50}
+                cursorId:
+                  anyOf:
+                  - {type: string, format: uuid}
+                  - {type: 'null'}
+                sortValues:
+                  type: array
+                  items: {type: string, maxLength: 256}
+                  maxItems: 20
+                adHocFilterAstJson:
+                  anyOf:
+                  - {type: string, maxLength: 65536}
+                  - {type: 'null'}
+                adHocSortSpecJson:
+                  anyOf:
+                  - {type: string, maxLength: 16384}
+                  - {type: 'null'}
+                adHocDisplayFields:
+                  anyOf:
+                  - type: array
+                    items: {type: string, minLength: 1, maxLength: 128}
+                    maxItems: 100
+                  - {type: 'null'}
+                creatorTimezone:
+                  anyOf:
+                  - {type: string, minLength: 1, maxLength: 64}
+                  - {type: 'null'}
+      responses:
+        '200':
+          description: Successful execution
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExecuteSavedViewOutput'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     BearerAuth: {type: http, scheme: bearer}
@@ -268,6 +409,71 @@ components:
         revision: {type: string, pattern: '^[1-9][0-9]*$'}
         is_default: {type: boolean}
       required: [id, entity_handle, kind, shared, revision, is_default]
+    SavedViewSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        view_id: {type: string, format: uuid}
+        entity_type: {type: string, minLength: 3, maxLength: 64}
+        title: {type: string, minLength: 1, maxLength: 200}
+        view_type:
+          type: string
+          enum: [board, list, gantt, calendar, scrum_backlog]
+        visibility:
+          type: string
+          enum: [private, shared]
+        owner_user_id: {type: string, format: uuid}
+        creator_timezone: {type: string, minLength: 1, maxLength: 64}
+        version: {type: integer, minimum: 1}
+      required: [view_id, entity_type, title, view_type, visibility, owner_user_id, creator_timezone, version]
+    SavedViewOutput:
+      type: object
+      additionalProperties: false
+      properties:
+        viewId: {type: string, format: uuid}
+        entityType: {type: string, minLength: 3, maxLength: 64}
+        title: {type: string, minLength: 1, maxLength: 200}
+        viewType:
+          type: string
+          enum: [board, list, gantt, calendar, scrum_backlog]
+        visibility:
+          type: string
+          enum: [private, shared]
+        creatorTimezone: {type: string, minLength: 1, maxLength: 64}
+        filterAstJson: {type: string}
+        sortSpecJson: {type: string}
+        displayFields:
+          type: array
+          items: {type: string}
+        version: {type: integer, minimum: 1}
+      required: [viewId, entityType, title, viewType, visibility, creatorTimezone, filterAstJson, sortSpecJson, displayFields, version]
+    ExecuteSavedViewOutput:
+      type: object
+      additionalProperties: false
+      properties:
+        viewId: {type: string, format: uuid}
+        entityType: {type: string, minLength: 3, maxLength: 64}
+        viewType:
+          type: string
+          enum: [board, list, gantt, calendar, scrum_backlog]
+        rows:
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              anyOf:
+              - {type: string}
+              - {type: integer}
+              - {type: boolean}
+              - {type: 'null'}
+        _fls_masked_fields:
+          type: array
+          items: {type: string}
+        nextCursor:
+          anyOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
+      required: [viewId, entityType, viewType, rows, _fls_masked_fields]
   responses:
     Problem:
       description: RFC 9457 problem details
