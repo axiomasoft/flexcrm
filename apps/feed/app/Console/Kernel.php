@@ -95,6 +95,12 @@ final class Kernel extends ConsoleKernel
             ->onOneServer()
             ->withoutOverlapping(5);
 
+        $schedule->command('feed:posts:publish-pending')
+            ->name('feed:posts:publish-pending')
+            ->everyMinute()
+            ->onOneServer()
+            ->withoutOverlapping(5);
+
         $schedule->call(static function () use ($container): void {
             if ($container !== null && $container->bound(ReconciliationSweeper::class)) {
                 $_ = $container->make(ReconciliationSweeper::class)->sweepOnce();

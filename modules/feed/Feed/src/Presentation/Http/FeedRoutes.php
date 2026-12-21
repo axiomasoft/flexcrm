@@ -13,6 +13,9 @@ final class FeedRoutes
         $router->group(['prefix' => 'api/v1', 'middleware' => ['api']], static function (Router $router): void {
             $router->get('feed/posts', [FeedController::class, 'index'])->name('feed.posts.index');
             $router->post('feed/posts', [FeedController::class, 'store'])->name('feed.posts.store');
+            $router->post('feed/posts/preview-audience', [FeedController::class, 'previewAudience'])->name('feed.posts.preview_audience');
+            $router->get('feed/posts/publish-status/{operation}', [FeedController::class, 'publishStatus'])->whereUuid('operation')->name('feed.posts.publish_status');
+            $router->post('feed/posts/subjects/resolve', [FeedController::class, 'resolveSubjects'])->name('feed.posts.subjects.resolve');
             $router->post('feed/posts/{post}/ack', [FeedController::class, 'acknowledge'])->whereUuid('post')->name('feed.posts.ack');
             $router->get('feed/posts/{post}/ack-report', [FeedController::class, 'ackReport'])->whereUuid('post')->name('feed.posts.ack_report');
             $router->post('feed/posts/{post}/reminders/reconcile', [FeedController::class, 'reconcileReminders'])->whereUuid('post');

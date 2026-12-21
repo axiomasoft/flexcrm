@@ -37,11 +37,44 @@ final readonly class FeedOwnerTransactionRunner implements OwnerTransactionRunne
 
     private function run(Connection $connection, OperationHandle $handle, ?CommandNamespace $namespace, Closure $work): mixed
     {
-        // Surface lookup is unnamespaced. No lifecycle, receipt or publication command is admitted.
         $pdo = $connection->getRawPdo();
-        if ($namespace !== null || !$pdo instanceof PDO || $connection !== $this->database->connection('pgsql')
-            || $connection->transactionLevel() !== 0 || $pdo->inTransaction()
-            || !$this->actors->canReadSurface($handle->actor, $handle->surface)) {
+        if (!$pdo instanceof PDO || $connection !== $this->database->connection('pgsql')
+            || $connection->transactionLevel() !== 0 || $pdo->inTransaction()) {
+            throw new LogicException('SocKit requires an idle, verified Feed owner connection.');
+        }
+
+        if ($this->actors->provisioning()) {
+            if ($namespace !== null && $namespace->action !== 'sockit.surfaces.create') {
+                throw new LogicException('Feed surface provisioner cannot execute non-lifecycle commands.');
+            }
+            if (!$this->actors->canProvisionSurface($handle->actor, $handle->surface)) {
+                throw new LogicException('SocKit surface provisioner authority mismatch.');
+            }
+            [$access, $meta] = $this->actors->provisioner(refresh: true);
+            $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+            $gucs = is_array($meta['extension_gucs'] ?? null) ? $meta['extension_gucs'] : [];
+            $scope = $access->scope->withExtensionGucs($gucs);
+
+            return $this->executeInRuntime($connection, $pdo, $scope, $work);
+        }
+
+        if ($this->actors->publishing()) {
+            if ($namespace !== null && $namespace->action !== 'posts.create') {
+                throw new LogicException('Feed publisher cannot execute non-publication commands.');
+            }
+            if (!$this->actors->canPublishSurface($handle->actor, $handle->surface)) {
+                throw new LogicException('SocKit publisher authority mismatch.');
+            }
+            [$access, $meta] = $this->actors->publisher(refresh: true);
+            $this->entitlements->requireFeature($access, 'soc.feed.enabled');
+            $gucs = is_array($meta['extension_gucs'] ?? null) ? $meta['extension_gucs'] : [];
+            $scope = $access->scope->withExtensionGucs($gucs);
+
+            return $this->executeInRuntime($connection, $pdo, $scope, $work);
+        }
+
+        // Surface lookup is unnamespaced. No lifecycle, receipt or publication command is admitted.
+        if ($namespace !== null || !$this->actors->canReadSurface($handle->actor, $handle->surface)) {
             throw new LogicException('SocKit requires an idle, verified Feed owner connection.');
         }
         [$access, $versions] = $this->actors->reader(refresh: true);
@@ -61,6 +94,22 @@ final readonly class FeedOwnerTransactionRunner implements OwnerTransactionRunne
                 false,
             ) !== true) {
                 throw new LogicException('Feed surface authority is stale.');
+            }
+            $result = $work();
+            if ($result instanceof Closure || $result instanceof Traversable || $result instanceof \PDOStatement) {
+                throw new LogicException('Owner SQL results must be materialized.');
+            }
+
+            return $result;
+        });
+    }
+
+    private function executeInRuntime(Connection $connection, PDO $pdo, \FlexChassis\Kernel\Scope\ScopeContext $scope, Closure $work): mixed
+    {
+        return $this->runtime->run($connection, $scope, function (Connection $db) use ($connection, $pdo, $work) {
+            if ($db !== $connection || $db->getRawPdo() !== $pdo || $db->transactionLevel() !== 1 || !$pdo->inTransaction()
+                || $db->scalar('SHOW transaction_isolation', useReadPdo: false) !== 'read committed') {
+                throw new LogicException('SocKit requires READ COMMITTED on the verified owner PDO.');
             }
             $result = $work();
             if ($result instanceof Closure || $result instanceof Traversable || $result instanceof \PDOStatement) {

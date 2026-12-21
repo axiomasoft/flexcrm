@@ -33,7 +33,7 @@ use Vaulter\Drive\Exceptions\Nodes\NodeNotFoundException;
 use Vaulter\Drive\Exceptions\Profiles\ProfileRestrictionException;
 
 #[Operation(id: 'files.nodes.resolve_pointer_wire', transactional: false, summary: 'Recheck the signed reader and resolve a published revision.')]
-#[ExposeWire(path: '/internal/v1/files/nodes/resolve-pointer', allowedCallers: ['crm', 'messenger'], mutation: false)]
+#[ExposeWire(path: '/internal/v1/files/nodes/resolve-pointer', allowedCallers: ['crm', 'messenger', 'feed'], mutation: false)]
 final readonly class ResolvePointerWireHandler
 {
     public const string PATH = '/internal/v1/files/nodes/resolve-pointer';
@@ -128,6 +128,7 @@ final readonly class ResolvePointerWireHandler
         $purpose = match ($identity->issuerCell) {
             'crm' => 'task_result',
             'messenger' => 'message_attachment',
+            'feed' => $retain ? null : 'feed_post_subject',
             default => null,
         };
         if ($identity->audienceCell !== 'files' || $identity->scopeMode !== ScopeMode::Scoped || $identity->scopeId === null

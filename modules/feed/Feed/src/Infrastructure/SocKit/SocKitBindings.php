@@ -25,5 +25,7 @@ final class SocKitBindings extends ServiceProvider
         $this->app->register(PostsServiceProvider::class);
         $this->app->register(ReactionsServiceProvider::class);
         $this->app->scoped(MediaResolver::class, SocKitResourceAuthority::class);
+        $this->app->scoped(EnsureFeedSurface::class);
+        $this->app->singleton(FeedPublicationMissingReceiptPolicy::class);
     }
 }
