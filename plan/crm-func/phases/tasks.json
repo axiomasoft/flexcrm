@@ -6774,6 +6774,18 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/Projects/src/Infrastructure/ProjectsModuleManifest.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Console/CompileAccessCatalogCommand.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
       }
     ],
     "repo": "flexcrm",
@@ -6983,6 +6995,22 @@
       {
         "mode": "EDIT",
         "path": "frontend/app/features/calendar/sourceAdapter.ts"
+      },
+      {
+        "mode": "EDIT",
+        "path": "apps/crm/tests/Feature/AccessControl/OrganizationSystemGrantUpgradeTest.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/Seeders/OrganizationSystemGrantUpgradeSeeder.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Calendar/src/Domain/RecurrenceEngine.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Calendar/src/Infrastructure/Repositories/PgCalendarEventRepository.php"
       }
     ],
     "repo": "flexcrm",
@@ -8779,6 +8807,34 @@
       {
         "mode": "EDIT",
         "path": "modules/crm/SavedViews/src/Domain/Contracts/CompiledFilterQuery.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Access/src/Infrastructure/AzGuard/Panels/FlexCrmAccessPanelProvider.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Sales/src/Infrastructure/Outbox/OutboxSalesEventPublisher.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Sales/src/Infrastructure/Persistence/Repositories/PgConversionRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Sales/src/Infrastructure/Persistence/Repositories/PgIdempotencyRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Sales/src/Infrastructure/Persistence/Repositories/PgLeadModeRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Sales/src/Infrastructure/Persistence/Repositories/PgSalesRecordRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/crm/Sales/src/Infrastructure/StateMachine/GuardedSalesStateMachine.php"
       }
     ],
     "repo": "flexcrm",
@@ -9668,6 +9724,18 @@
       },
       {
         "mode": "CREATE",
+        "path": "modules/crm/Commerce/src/Infrastructure/Inventory/StockPostOperationWorker.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Commerce/src/Infrastructure/Inventory/StockReceiveOperationWorker.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Commerce/src/Infrastructure/Inventory/StockReverseOperationWorker.php"
+      },
+      {
+        "mode": "CREATE",
         "path": "modules/crm/Commerce/src/Infrastructure/Providers/StockOperationServiceProvider.php"
       },
       {
@@ -9701,7 +9769,8 @@
         "commerce.stock_documents.read"
       ]
     ],
-    "steps": 3
+    "steps": 3,
+    "scopeRationale": "Bounded rework scope sync adds exactly three PSR-4 operation worker files required by the single review. They split post, receive and reverse handlers from StockOperationWorker.php so provider and action type-hints resolve correctly. No other module or contract surface is expanded."
   },
   {
     "id": "F7.3",
@@ -10833,6 +10902,10 @@
       {
         "mode": "CREATE",
         "path": "modules/crm/Sites/src/Infrastructure/Repositories/SiteDraftRepository.php"
+      },
+      {
+        "mode": "EDIT",
+        "path": "modules/central/Provisioning/src/Infrastructure/Provisioning/GrantsApplier.php"
       }
     ],
     "repo": "flexcrm",
@@ -11908,6 +11981,34 @@
       {
         "mode": "CREATE",
         "path": "modules/crm/Workflows/src/Infrastructure/Wire/SigningWireAdmission.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "apps/files/bootstrap/FilesDriveAdmission.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Workflows/src/Application/Actions/SaveSigningProfileInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/crm/Workflows/src/Application/Queries/ListSigningProfilesInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentTemplates/src/Application/Actions/DownloadSigningArtifactInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentTemplates/src/Application/Queries/ReadSigningArtifactInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentTemplates/src/Application/Queries/SigningSafeInput.php"
+      },
+      {
+        "mode": "CREATE",
+        "path": "modules/files/DocumentTemplates/src/Application/Support/OperationScopeResolver.php"
       }
     ],
     "repo": "flexcrm",

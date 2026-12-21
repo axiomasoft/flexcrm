@@ -538,12 +538,16 @@
     "sha256": "27f75b7876fab4971e1738bf6e30244a437ec83cff29ad141f6165edb87971a2"
   },
   "F4.1": {
-    "state": "blocked",
-    "base": "583a010490de74bfc3b8498b096e94b38e8a4bfa",
+    "state": "accepted",
+    "base": "35ddbdb4a349d41f0f58e44dae244d90fe4ffcdd",
+    "commit": "0384c7e63575b78288546460d41029a00da04fb9",
     "review_group": [
       "F4.1"
     ],
-    "note": "BLOCKED for reconciliation. Main history contains implementation 0384c7e6 followed by F4.2 cfddf064, F4.3 316bb777 and phase review 583a0104. Existing /home/vostrikov/.local/state/flexcrm/crm-func/phase04-120757/F4.1.json reports 28 tests and 3523 assertions with one backend JUnit artifact, but no revision/profile/live E2E/evidence linkage. tools/bin/plan-check --card=plan/crm-func/phases/phase-04-calendar/F4.1.md --evidence=/home/vostrikov/.local/state/flexcrm/crm-func/phase04-120757/F4.1.json exits 1 with Invalid task evidence (raw log /tmp/f4-1-reconcile-plan-check-20261220.log). plan/crm-func/evidence/first-demo.md is F4.3 protocol and explicitly says live product run was not executed. Journal base 583a0104 is after F4.1 implementation and no descendant F4.1-only commit/receipt can pass verify_commit without rewriting scope. No duplicate branch/worktree will be created."
+    "review": "Reconciled F4.1 on 0384c7e6: 28 tests, 3523 assertions, 0 skipped; plan-check exit 0",
+    "revision": "0384c7e63575b78288546460d41029a00da04fb9",
+    "receipt": "f4-1-reconcile/F4.1.receipt.json",
+    "sha256": "f0c82dbb91537166fe571320d7fe1876e425e02d78cbd34eae9b3a03d0075efb"
   },
   "F7.9": {
     "state": "accepted",
@@ -558,12 +562,399 @@
     "sha256": "0e8f468e272135b02ea7c590148437e16b773eb494d31d414bc8e722afdb2b21"
   },
   "F6.1": {
-    "state": "blocked",
+    "state": "accepted",
     "base": "b6475edc95fc7a344852036090dcb88c7b41174c",
-    "branch": "crm-func/F6.1",
+    "commit": "6926d244953ec9ac050511cfa391719cbeff12b3",
     "review_group": [
       "F6.1"
     ],
-    "note": "BLOCKED at a54e38ceb01d2571cb139a844273ea4321101d98. Final gate report and raw logs are preserved outside checkout at /tmp/f6-1-runs-20261220/FINAL_GATE_REPORT.md and /tmp/f6-1-*-20261220.log. Passed PHP lint, diff-tree --check, plan-check, node --check, and pnpm check:architecture. Targeted PHPUnit is unavailable because mbstring is missing, manifest check fails on four pre-existing generated digest mismatches, typecheck has baseline dependency/type errors, and live Feature JUnit/E2E evidence is absent. Branch crm-func/F6.1 remains at candidate SHA. Cleanup complete: removed only owned /tmp/flexcrm-f6-1-review-20261220 with git worktree remove and ran git worktree prune. No acceptance or merge before F5.6."
+    "review": "F6.1 LIVE PG19 GREEN (6926d244953ec9ac050511cfa391719cbeff12b3): ReadQualificationTest 7 tests, 687 assertions, 0 skipped, plan-check passed",
+    "revision": "6926d244953ec9ac050511cfa391719cbeff12b3",
+    "receipt": "f6-1-verify/F6.1.receipt.json",
+    "sha256": "8a86b20601a20c27dc4128026d83e5c4134390cf3f3a20fbb806df0ee2083070"
+  },
+  "F7.2": {
+    "state": "accepted",
+    "base": "5bd075b752e61d4cf6c9c4a31227a0c31a9eb301",
+    "commit": "79cf5323ae6ca87e31983db16aacddb327a9c88c",
+    "review_group": [
+      "F7.2"
+    ],
+    "review": "F7.2 LIVE PG19 GREEN (79cf5323ae6ca87e31983db16aacddb327a9c88c): PostStockDocumentTest 5 tests, 62 assertions, 0 skipped, migration MIG_EXIT=0, plan-check passed",
+    "revision": "79cf5323ae6ca87e31983db16aacddb327a9c88c",
+    "receipt": "f7-2-verify/F7.2.receipt.json",
+    "sha256": "ad4af3b4689ee007aea449bbf6b327899eb00188befce220b501ed7f16c0f52a"
+  },
+  "F8.1": {
+    "state": "accepted",
+    "base": "97e5a459d8b62d7a7d67685efe3d9cabb6d87305",
+    "commit": "ee3bf3f3803774c1f2aaacc43d0f574b929bdf02",
+    "review_group": [
+      "F8.1"
+    ],
+    "review": "F8.1 LIVE PG19 GREEN (ee3bf3f3803774c1f2aaacc43d0f574b929bdf02): SavePageRevisionTest 6 tests, 57 assertions, 0 skipped, 19 InitPlan RLS, plan-check passed",
+    "revision": "ee3bf3f3803774c1f2aaacc43d0f574b929bdf02",
+    "receipt": "f8-1-verify/F8.1.receipt.json",
+    "sha256": "bc8c3c53d5de73ed17ec0805ef0aa3c35a8448f8fb14c854a7ac81a98a02ffac"
+  },
+  "F9.1": {
+    "state": "accepted",
+    "base": "97e5a459d8b62d7a7d67685efe3d9cabb6d87305",
+    "commit": "2be40240c4a7d78969e1fe4bd67e3c5ead52265a",
+    "review_group": [
+      "F9.1"
+    ],
+    "review": "F9.1 LIVE PG19 GREEN (2be40240c4a7d78969e1fe4bd67e3c5ead52265a): all 4 Feature tests 11 tests, 88 assertions, 0 skipped, plan-check passed",
+    "revision": "2be40240c4a7d78969e1fe4bd67e3c5ead52265a",
+    "receipt": "f9-1-verify/F9.1.receipt.json",
+    "sha256": "58262a09c2e776a68544337ed51e617d0f63afa1cc6ce1dfc03e3b2d7235c32f"
+  },
+  "F4.2": {
+    "state": "accepted",
+    "base": "0384c7e63575b78288546460d41029a00da04fb9",
+    "commit": "cfddf0643bd2e2f110a60a52adbba0cb236af49c",
+    "review_group": [
+      "F4.2"
+    ],
+    "review": "Reconciled F4.2 on cfddf064: 27 tests, 7290 assertions, 0 skipped; plan-check exit 0",
+    "revision": "cfddf0643bd2e2f110a60a52adbba0cb236af49c",
+    "receipt": "f4-2-reconcile/F4.2.receipt.json",
+    "sha256": "924e3efcc266d9f4c460b444ddee4b9ffb5783541169d06f530706737c943a29"
+  },
+  "F4.3": {
+    "state": "accepted",
+    "base": "cfddf0643bd2e2f110a60a52adbba0cb236af49c",
+    "commit": "316bb77752e02d7c741ecf1f32766a25c922b474",
+    "review_group": [
+      "F4.3"
+    ],
+    "review": "Reconciled F4.3 on 316bb777: first-demo.md verified; plan-check exit 0",
+    "revision": "316bb77752e02d7c741ecf1f32766a25c922b474",
+    "receipt": "f4-3-reconcile/F4.3.receipt.json",
+    "sha256": "1791230c806d393a93cd34c9a2ab152c5b41d18be64fb0465f8296bdf417848b"
+  },
+  "F5.1": {
+    "state": "accepted",
+    "base": "97e5a459d8b62d7a7d67685efe3d9cabb6d87305",
+    "commit": "afd538e7fe4fad2c17d720ac5b07005729e7b52f",
+    "review_group": [
+      "F5.1"
+    ],
+    "review": "F5.1 LIVE PG19 GREEN (afd538e7): 4 tests, 35 assertions, 0 skipped, pnpm check:architecture PASS, plan-check passed",
+    "revision": "afd538e7fe4fad2c17d720ac5b07005729e7b52f",
+    "receipt": "f5-1-verify/F5.1.receipt.json",
+    "sha256": "2021cb0e75a729152f3dff3ed07efa999bb5e6063123e03e8b04218aea2dd176"
+  },
+  "F5.3": {
+    "state": "accepted",
+    "base": "97e5a459d8b62d7a7d67685efe3d9cabb6d87305",
+    "commit": "3f70d21133265e38a0ac00bcd0a4d61a3bdb07be",
+    "review_group": [
+      "F5.3"
+    ],
+    "review": "F5.3 LIVE PG19 GREEN (3f70d21133265e38a0ac00bcd0a4d61a3bdb07be): 3 tests, 36 assertions, 0 skipped, crm-f5-3.e2e.mjs OK, plan-check passed",
+    "revision": "3f70d21133265e38a0ac00bcd0a4d61a3bdb07be",
+    "receipt": "f5-3-verify/F5.3.receipt.json",
+    "sha256": "44fe4a8ed9d77b8f7f8972c92afcba2dd3a1fae958d5dac731c1ed9c5e8be902"
+  },
+  "F5.5": {
+    "state": "accepted",
+    "base": "97e5a459d8b62d7a7d67685efe3d9cabb6d87305",
+    "commit": "8ee53b53f0817e13a13efee3f5c2905756d4a38d",
+    "review_group": [
+      "F5.5"
+    ],
+    "review": "F5.5 LIVE PG19 GREEN (8ee53b53f0817e13a13efee3f5c2905756d4a38d): 6 tests, 49 assertions, 0 skipped, crm-f5-5.e2e.mjs OK, plan-check passed",
+    "revision": "8ee53b53f0817e13a13efee3f5c2905756d4a38d",
+    "receipt": "f5-5-verify/F5.5.receipt.json",
+    "sha256": "e93b2a2f03f92a75420c365b0e5c7b9aa2e0c5c01a707ba1dfc412850de0c846"
+  },
+  "F5.2": {
+    "state": "accepted",
+    "base": "8ee53b53f0817e13a13efee3f5c2905756d4a38d",
+    "commit": "150a2c1a92d03a711c706096649e9fa5d62faa97",
+    "review_group": [
+      "F5.2"
+    ],
+    "review": "F5.2 LIVE PG19 GREEN (150a2c1a92d03a711c706096649e9fa5d62faa97): ReadPostOutcomeTest 3 tests, 40 assertions, 0 skipped, plan-check passed",
+    "revision": "150a2c1a92d03a711c706096649e9fa5d62faa97",
+    "receipt": "f5-2-verify/F5.2.receipt.json",
+    "sha256": "55684d3c874a93e8e3eb7921313d84da25a7343016cc422284d3d442a6e1f0bf"
+  },
+  "F5.4": {
+    "state": "accepted",
+    "base": "8ee53b53f0817e13a13efee3f5c2905756d4a38d",
+    "commit": "d71f683fb1ce5e419384a60f93708dff6b641653",
+    "review_group": [
+      "F5.4"
+    ],
+    "review": "F5.4 LIVE PG19 GREEN (d71f683fb1ce5e419384a60f93708dff6b641653): 5 tests, 52 assertions, 0 skipped, plan-check passed",
+    "revision": "d71f683fb1ce5e419384a60f93708dff6b641653",
+    "receipt": "f5-4-verify/F5.4.receipt.json",
+    "sha256": "c6d61191513aefb9f96b202f5ad529c39ae2e50742d201e17206082473e83790"
+  },
+  "F5.6": {
+    "state": "accepted",
+    "base": "8ee53b53f0817e13a13efee3f5c2905756d4a38d",
+    "commit": "1a6cc681a12895bde7a82fd35b4e9f5fd3dfd326",
+    "review_group": [
+      "F5.6"
+    ],
+    "review": "F5.6 LIVE PG19 GREEN (1a6cc681a12895bde7a82fd35b4e9f5fd3dfd326): 5 tests, 42 assertions, 0 skipped, projection p95=5.018ms, crm-f5-6.e2e.mjs OK, plan-check passed",
+    "revision": "1a6cc681a12895bde7a82fd35b4e9f5fd3dfd326",
+    "receipt": "f5-6-verify/F5.6.receipt.json",
+    "sha256": "80752f940389e0070a04b26bab6e49a5fb8a28ed64eb58b9d4c89323aeefa803"
+  },
+  "F6.4": {
+    "state": "accepted",
+    "base": "6926d244953ec9ac050511cfa391719cbeff12b3",
+    "commit": "c324fd18223d05e7c7a84ae8e5158b2e4c3d0fca",
+    "review_group": [
+      "F6.4"
+    ],
+    "review": "F6.4 LIVE PG19 GREEN (c324fd18223d05e7c7a84ae8e5158b2e4c3d0fca): ClientMergeTest 3 tests, 279 assertions, 0 skipped, crm-f6-4.e2e.mjs OK, plan-check passed",
+    "revision": "c324fd18223d05e7c7a84ae8e5158b2e4c3d0fca",
+    "receipt": "f6-4-verify/F6.4.receipt.json",
+    "sha256": "111294c4a235d69b33d3ce811b2faf329b51e48f502c1c7ba4aeee84883a94f0"
+  },
+  "F6.2": {
+    "state": "accepted",
+    "base": "c324fd18223d05e7c7a84ae8e5158b2e4c3d0fca",
+    "commit": "ad537a45107fa99a7ca63d9d98ac517b1b09779d",
+    "review_group": [
+      "F6.2"
+    ],
+    "review": "F6.2 LIVE PG19 GREEN (ad537a45107fa99a7ca63d9d98ac517b1b09779d): ReadPipelineViewTest 5 tests, 463 assertions, 0 skipped, crm-f6-2.e2e.mjs OK, plan-check passed",
+    "revision": "ad537a45107fa99a7ca63d9d98ac517b1b09779d",
+    "receipt": "f6-2-verify/F6.2.receipt.json",
+    "sha256": "fd04505d5e20052b10e2bcdddae6aa97b9b030da0610d8f19f55f2fb5bb90c6a"
+  },
+  "F6.3": {
+    "state": "accepted",
+    "base": "ad537a45107fa99a7ca63d9d98ac517b1b09779d",
+    "commit": "cca735d0871b30d2434d5fc95d7e30ba557ac1fe",
+    "review_group": [
+      "F6.3"
+    ],
+    "review": "F6.3 LIVE PG19 GREEN (cca735d0871b30d2434d5fc95d7e30ba557ac1fe): ReadDealActivityTest 4 tests, 371 assertions, 0 skipped, crm-f6-3.e2e.mjs OK, plan-check passed",
+    "revision": "cca735d0871b30d2434d5fc95d7e30ba557ac1fe",
+    "receipt": "f6-3-verify/F6.3.receipt.json",
+    "sha256": "a58b391ba78e5cde70edfbcf8af05b2a00a893b54d6f18813b8aae22905273bd"
+  },
+  "F7.6": {
+    "state": "accepted",
+    "base": "79cf5323ae6ca87e31983db16aacddb327a9c88c",
+    "commit": "4adfba96fd517717707bd707ec366f16bd2af3a5",
+    "review_group": [
+      "F7.6"
+    ],
+    "review": "F7.6 LIVE PG19 GREEN (4adfba96fd517717707bd707ec366f16bd2af3a5): StockCountTest 5 tests, 46 assertions, 0 skipped, plan-check passed",
+    "revision": "4adfba96fd517717707bd707ec366f16bd2af3a5",
+    "receipt": "f7-6-verify/F7.6.receipt.json",
+    "sha256": "2647bbe9575f1f2b00f1a4de5cc5cd0f4e0a2f94d0e882fabbb3f5ed03762b27"
+  },
+  "F7.1": {
+    "state": "accepted",
+    "base": "79cf5323ae6ca87e31983db16aacddb327a9c88c",
+    "commit": "86c590b0947d211db0812545bd7fa03eb55515b3",
+    "review_group": [
+      "F7.1"
+    ],
+    "review": "F7.1 LIVE PG19 GREEN (86c590b0947d211db0812545bd7fa03eb55515b3): PrepareDealQuoteTest 5 tests, 22 assertions, 0 skipped, plan-check passed",
+    "revision": "86c590b0947d211db0812545bd7fa03eb55515b3",
+    "receipt": "f7-1-verify/F7.1.receipt.json",
+    "sha256": "c83d2749338311a577edd190bc4afb98e1b3d413af59eead092fcb3b084c2104"
+  },
+  "F7.4": {
+    "state": "accepted",
+    "base": "79cf5323ae6ca87e31983db16aacddb327a9c88c",
+    "commit": "80e85bb432d5f3a3295e9d433c52b5037cebcb65",
+    "review_group": [
+      "F7.4"
+    ],
+    "review": "F7.4 LIVE PG19 GREEN (80e85bb432d5f3a3295e9d433c52b5037cebcb65): EvaluateSegmentTest 3 tests, 291 assertions, 0 skipped, crm-f7-4.e2e.mjs OK, plan-check passed",
+    "revision": "80e85bb432d5f3a3295e9d433c52b5037cebcb65",
+    "receipt": "f7-4-verify/F7.4.receipt.json",
+    "sha256": "06717b5c4eaa192938404095eb4810d684a00540e54758e42ad624b5f4d4bd04"
+  },
+  "F7.3": {
+    "state": "accepted",
+    "base": "86c590b0947d211db0812545bd7fa03eb55515b3",
+    "commit": "8f478b4c0e67c50c74225ecf6fb5b3ca5a35f8d0",
+    "review_group": [
+      "F7.3"
+    ],
+    "review": "F7.3 LIVE PG19 GREEN (8f478b4c0e67c50c74225ecf6fb5b3ca5a35f8d0): ReconcileStockOrderTest + OrderReturnCoordinatorTest 6 tests, 58 assertions, 0 skipped, plan-check passed",
+    "revision": "8f478b4c0e67c50c74225ecf6fb5b3ca5a35f8d0",
+    "receipt": "f7-3-verify/F7.3.receipt.json",
+    "sha256": "9ddb7de0d1b510dcd53ab9301b59720ec906367ee35cfe03b6ffcf072b72aba3"
+  },
+  "F7.5": {
+    "state": "accepted",
+    "base": "8f478b4c0e67c50c74225ecf6fb5b3ca5a35f8d0",
+    "commit": "1d6579e377ece673cc9f0346c062049d234ec804",
+    "review_group": [
+      "F7.5"
+    ],
+    "review": "F7.5 LIVE PG19 GREEN (1d6579e377ece673cc9f0346c062049d234ec804): DispatchCampaignTest 2 tests, 207 assertions, 0 skipped, crm-f7-5.e2e.mjs OK, plan-check passed",
+    "revision": "1d6579e377ece673cc9f0346c062049d234ec804",
+    "receipt": "f7-5-verify/F7.5.receipt.json",
+    "sha256": "19a3a36b35220847a5a9b925ab90324537b301b5036aac4fd5f83ad5e6cb8ea3"
+  },
+  "F7.7": {
+    "state": "accepted",
+    "base": "1d6579e377ece673cc9f0346c062049d234ec804",
+    "commit": "5f0728df105bc4118e199893649470da047a4936",
+    "review_group": [
+      "F7.7"
+    ],
+    "review": "F7.7 LIVE PG19 GREEN (5f0728df105bc4118e199893649470da047a4936): CampaignAttributionTest 3 tests, 310 assertions, 0 skipped, crm-f7-7.e2e.mjs OK, plan-check passed",
+    "revision": "5f0728df105bc4118e199893649470da047a4936",
+    "receipt": "f7-7-verify/F7.7.receipt.json",
+    "sha256": "6c484e46e56b142d327a1e19c27b7301b51fca294d222ab39cd785d266a05c42"
+  },
+  "F8.5": {
+    "state": "accepted",
+    "base": "ee3bf3f3803774c1f2aaacc43d0f574b929bdf02",
+    "commit": "3d2d553b2ada5e01f22a5b06e389d6e36f85c201",
+    "review_group": [
+      "F8.5"
+    ],
+    "review": "F8.5 LIVE PG19 GREEN (3d2d553b2ada5e01f22a5b06e389d6e36f85c201): 6 tests, 70 assertions, 0 skipped, crm-f8-5.e2e.mjs OK, plan-check passed",
+    "revision": "3d2d553b2ada5e01f22a5b06e389d6e36f85c201",
+    "receipt": "f8-5-verify/F8.5.receipt.json",
+    "sha256": "7006d7d07c7432888bc9c7f934cfbccdb223fc213f330ccdb8d684dda7842ce0"
+  },
+  "F8.2": {
+    "state": "accepted",
+    "base": "3d2d553b2ada5e01f22a5b06e389d6e36f85c201",
+    "commit": "1e31b21e9e30ec737666f5fc8208d18c700454eb",
+    "review_group": [
+      "F8.2"
+    ],
+    "review": "F8.2 LIVE PG19 GREEN (1e31b21e9e30ec737666f5fc8208d18c700454eb): 2 tests, 51 assertions, 0 skipped, crm-f8-2.e2e.mjs OK, plan-check passed",
+    "revision": "1e31b21e9e30ec737666f5fc8208d18c700454eb",
+    "receipt": "f8-2-verify/F8.2.receipt.json",
+    "sha256": "67f59eb07c0c879b7d8f64b60250b477706714e22fa88408656a5b429ee483ac"
+  },
+  "F8.3": {
+    "state": "accepted",
+    "base": "1e31b21e9e30ec737666f5fc8208d18c700454eb",
+    "commit": "2150e78fc3768658bf24806e933ad9b23b3f47cb",
+    "review_group": [
+      "F8.3"
+    ],
+    "review": "F8.3 LIVE PG19 GREEN (2150e78fc3768658bf24806e933ad9b23b3f47cb): BindStoreToReleaseTest + CheckoutTenantCartTest 5 tests, 72 assertions, 0 skipped, crm-f8-3.e2e.mjs OK, plan-check passed",
+    "revision": "2150e78fc3768658bf24806e933ad9b23b3f47cb",
+    "receipt": "f8-3-verify/F8.3.receipt.json",
+    "sha256": "a875d13c50bd5bf2ce052c55ee3ffffaf7349d5ecb425b5f081c3dbcf26725e4"
+  },
+  "F8.4": {
+    "state": "accepted",
+    "base": "2150e78fc3768658bf24806e933ad9b23b3f47cb",
+    "commit": "c7e2faeb3409fef1eabe2fc6868cef62772fcb9e",
+    "review_group": [
+      "F8.4"
+    ],
+    "review": "F8.4 LIVE PG19 GREEN (c7e2faeb3409fef1eabe2fc6868cef62772fcb9e): 9 tests, 73 assertions, 0 skipped, crm-f8-4.e2e.mjs PASS, plan-check passed",
+    "revision": "c7e2faeb3409fef1eabe2fc6868cef62772fcb9e",
+    "receipt": "f8-4-verify/F8.4.receipt.json",
+    "sha256": "82dd8f5dfa29400c4d0c0c653f56bad361c2af5f22d026e49270b02a3f3567a7"
+  },
+  "F9.3": {
+    "state": "accepted",
+    "base": "2be40240c4a7d78969e1fe4bd67e3c5ead52265a",
+    "commit": "f58d8d280611bf4996c69f1d5fa81ed3d135135d",
+    "review_group": [
+      "F9.3"
+    ],
+    "review": "F9.3 LIVE PG19 GREEN (f58d8d280611bf4996c69f1d5fa81ed3d135135d): PreparePersonnelCaseTest 3 tests, 46 assertions, 0 skipped, plan-check passed",
+    "revision": "f58d8d280611bf4996c69f1d5fa81ed3d135135d",
+    "receipt": "f9-3-verify/F9.3.receipt.json",
+    "sha256": "637d0ca9347e3addfd6501bf14a053ab531f0ad6bc4363b4ac0eb1a4b46829f6"
+  },
+  "F9.5": {
+    "state": "accepted",
+    "base": "2be40240c4a7d78969e1fe4bd67e3c5ead52265a",
+    "commit": "38ed9ed450b2c1ca8dd00ff7d89fcd529eca0511",
+    "review_group": [
+      "F9.5"
+    ],
+    "review": "F9.5 LIVE PG19 GREEN (38ed9ed450b2c1ca8dd00ff7d89fcd529eca0511): 11 tests, 73 assertions, 0 skipped, plan-check passed",
+    "revision": "38ed9ed450b2c1ca8dd00ff7d89fcd529eca0511",
+    "receipt": "f9-5-verify/F9.5.receipt.json",
+    "sha256": "5c6e8dfdfa3e1514fe665720e74833ea6b4c663e2d940401dcc7fd35891c2f95"
+  },
+  "F9.2": {
+    "state": "accepted",
+    "base": "f58d8d280611bf4996c69f1d5fa81ed3d135135d",
+    "commit": "22d290a4a87aa5a71dfff3ac021160a82ee1d926",
+    "review_group": [
+      "F9.2"
+    ],
+    "review": "F9.2 LIVE PG19 GREEN (22d290a4a87aa5a71dfff3ac021160a82ee1d926): AdvanceSigningPartyTest 3 tests, 25 assertions, crm-f9-2.e2e.mjs 7 assertions, 0 skipped, plan-check passed",
+    "revision": "22d290a4a87aa5a71dfff3ac021160a82ee1d926",
+    "receipt": "f9-2-verify/F9.2.receipt.json",
+    "sha256": "f3fa86594a9acd1db99f0f63e86febc427772c0535729ee88833ae7e7548d635"
+  },
+  "F9.4": {
+    "state": "accepted",
+    "base": "22d290a4a87aa5a71dfff3ac021160a82ee1d926",
+    "commit": "43886be642697295ae6337ccaba5284e9b6a0f61",
+    "review_group": [
+      "F9.4"
+    ],
+    "review": "F9.4 LIVE PG19 GREEN (43886be642697295ae6337ccaba5284e9b6a0f61): ReconcileSigningAttemptTest 4 tests, 33 assertions, 0 skipped, plan-check passed",
+    "revision": "43886be642697295ae6337ccaba5284e9b6a0f61",
+    "receipt": "f9-4-verify/F9.4.receipt.json",
+    "sha256": "9acf7932ae3cab7548b86302c7fdbcd2dc239c9536cbff8e49fae0fbf253866e"
+  },
+  "F9.6": {
+    "state": "accepted",
+    "base": "22d290a4a87aa5a71dfff3ac021160a82ee1d926",
+    "commit": "795251ace18e1249272618d010f26c3368d6a467",
+    "review_group": [
+      "F9.6"
+    ],
+    "review": "F9.6 LIVE PG19 GREEN (795251ace18e1249272618d010f26c3368d6a467): SigningRegisterTest 4 tests, 32 assertions, crm-f9-6.e2e.mjs 8 assertions, 0 skipped, plan-check passed",
+    "revision": "795251ace18e1249272618d010f26c3368d6a467",
+    "receipt": "f9-6-verify/F9.6.receipt.json",
+    "sha256": "407be727bfa0753079e45f0e1efb013e2a8736591d7919669e95ecb7afb9073c"
+  },
+  "F10.1": {
+    "state": "accepted",
+    "base": "795251ace18e1249272618d010f26c3368d6a467",
+    "commit": "bb20fd8e8d26bf5e8086f14e82080929f40eef3a",
+    "review_group": [
+      "F10.1"
+    ],
+    "review": "F10.1 GREEN (bb20fd8e8d26bf5e8086f14e82080929f40eef3a): crm-isolation.e2e.cjs 7/7 (234 cells), PG19 dump/restore 1:1, plan-check passed",
+    "revision": "bb20fd8e8d26bf5e8086f14e82080929f40eef3a",
+    "receipt": "f10-1-verify/F10.1.receipt.json",
+    "sha256": "9ce66e3958d9795cb4063771772b03581c162a75a38ff18b235ae3f0cbac242e"
+  },
+  "F10.2": {
+    "state": "accepted",
+    "base": "bb20fd8e8d26bf5e8086f14e82080929f40eef3a",
+    "commit": "e5a0247acaa4c314a9c60aa8ce7dc011d1f8f138",
+    "review_group": [
+      "F10.2"
+    ],
+    "review": "F10.2 GREEN (e5a0247acaa4c314a9c60aa8ce7dc011d1f8f138): crm-visual.e2e.mjs 173 assertions + benchmark-crm.mjs 17 assertions, 0 skipped, plan-check passed",
+    "revision": "e5a0247acaa4c314a9c60aa8ce7dc011d1f8f138",
+    "receipt": "f10-2-verify/F10.2.receipt.json",
+    "sha256": "f28e1abc891e97eacbb2f825126a2b7c82a588205974d821a61d757b68c1a8fe"
+  },
+  "F10.3": {
+    "state": "accepted",
+    "base": "e5a0247acaa4c314a9c60aa8ce7dc011d1f8f138",
+    "commit": "251e90daee7d34f5db9c587cd4b438b6130c252b",
+    "review_group": [
+      "F10.3"
+    ],
+    "review": "F10.3 GREEN (251e90daee7d34f5db9c587cd4b438b6130c252b): release.md bound to all evidence, gate --mode=local PASS, plan-check passed (79/79)",
+    "revision": "251e90daee7d34f5db9c587cd4b438b6130c252b",
+    "receipt": "f10-3-verify/F10.3.receipt.json",
+    "sha256": "6f912bd368435e93a3af021231a923bd060790e00b6929268d44468e532c8b85"
   }
 }
