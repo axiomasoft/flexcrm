@@ -21,6 +21,7 @@ use FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox\EntityLifecycleOutboxP
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityRelationRepository;
 use FlexCrm\Modules\Organization\Contracts\DepartmentImpact;
 use FlexCrm\Modules\Organization\Infrastructure\Queue\RemoveCompanyMemberWorker;
+use FlexCrm\Modules\Commerce\Infrastructure\Providers\StockOperationServiceProvider;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\TransitionTaskStatusAction;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStatusEvents;
@@ -55,6 +56,7 @@ final class OperationServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->register(StockOperationServiceProvider::class);
         $this->commands([ConsumeEntityUpdatesCommand::class]);
         $this->registerOperationSpecs();
         $this->app->scoped(DepartmentImpact::class, DepartmentImpactProjection::class);

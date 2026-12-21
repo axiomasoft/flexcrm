@@ -3550,6 +3550,40 @@ paths:
                     required: []
                 required:
                 - data
+  /api/v1/commerce/stock-documents:
+    get:
+      operationId: commerce.stock_documents.list
+      responses: { '200': { description: Stock document page } }
+    post:
+      operationId: commerce.stock_documents.create
+      responses: { '201': { description: Draft stock document } }
+  /api/v1/commerce/stock-documents/{id}:
+    get:
+      operationId: commerce.stock_documents.read
+      responses: { '200': { description: Stock document } }
+    patch:
+      operationId: commerce.stock_documents.update
+      responses: { '200': { description: Updated stock document } }
+  /api/v1/commerce/stock-documents/{id}/post:
+    post:
+      operationId: commerce.stock_documents.post
+      responses: { '202': { description: Queued stock operation } }
+  /api/v1/commerce/stock-documents/{id}/receive:
+    post:
+      operationId: commerce.stock_documents.receive
+      responses: { '202': { description: Queued receipt } }
+  /api/v1/commerce/stock-documents/{id}/cancel:
+    post:
+      operationId: commerce.stock_documents.cancel
+      responses: { '200': { description: Cancelled draft } }
+  /api/v1/commerce/stock-documents/{id}/reverse:
+    post:
+      operationId: commerce.stock_documents.reverse
+      responses: { '202': { description: Queued compensation } }
+  /api/v1/commerce/inventory-operations/{id}:
+    get:
+      operationId: commerce.inventory.operation_status
+      responses: { '200': { description: Operation status } }
 components:
   schemas:
     P86Problem:

@@ -13,7 +13,7 @@ final class CommerceResource extends JsonResource
         'id', 'kind', 'store_id', 'channel_id', 'handle', 'name', 'description', 'status', 'code', 'currency', 'priority',
         'variants', 'variants.id', 'variants.sku', 'variants.status', 'number', 'revision', 'quote_request_id',
         'staged_quote_id', 'converted_order_ref', 'valid_until', 'total_minor', 'state', 'payment_state', 'fulfillment_state',
-        'paid_at', 'placed_at', 'version', 'created_at', 'updated_at', 'next_billing_at', 'expires_at',
+        'paid_at', 'placed_at', 'version', 'source_location_id', 'target_location_id', 'source_ref', 'kind', 'occurred_at', 'dispatch_state', 'receive_state', 'operation_id', 'dispatch_operation_id', 'receive_operation_id', 'posted_at', 'reversal_reason', 'lines', 'state', 'created_at', 'updated_at', 'next_billing_at', 'expires_at',
     ];
 
     public static function project(array $record): array

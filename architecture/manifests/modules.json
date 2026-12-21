@@ -509,7 +509,8 @@
             ],
             "owns_prefixes": [
                 "cmz_",
-                "tcom_"
+                "tcom_",
+                "stock_"
             ]
         },
         {
