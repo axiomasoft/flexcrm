@@ -28,7 +28,7 @@ CREATE TABLE commerce.stock_documents (
  receive_state text CHECK (receive_state IN ('pending','confirmed','uncertain','failed')),
  dispatched_at timestamptz, received_at timestamptz, reversal_reason text, posted_at timestamptz,
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(), version bigint NOT NULL DEFAULT 1 CHECK (version > 0),
- updated_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY (company_id,id), UNIQUE(company_id,store_id,number),
+ updated_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY (company_id,id), UNIQUE(company_id,store_id,id), UNIQUE(company_id,store_id,number),
  UNIQUE(company_id,operation_id), UNIQUE(company_id,dispatch_operation_id), UNIQUE(company_id,receive_operation_id),
  FOREIGN KEY(company_id,store_id,reversed_document_id) REFERENCES commerce.stock_documents(company_id,store_id,id),
  CHECK ((kind='reversal')=(reversed_document_id IS NOT NULL)), CHECK (id IS DISTINCT FROM reversed_document_id),
@@ -58,9 +58,9 @@ ALTER TABLE commerce.stock_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE commerce.stock_documents FORCE ROW LEVEL SECURITY;
 ALTER TABLE commerce.stock_document_lines ENABLE ROW LEVEL SECURITY;
 ALTER TABLE commerce.stock_document_lines FORCE ROW LEVEL SECURITY;
-GRANT SELECT,INSERT,UPDATE,DELETE ON commerce.stock_documents,commerce.stock_document_lines TO crm_core_runtime,crm_core_worker;
-CREATE POLICY stock_documents_scope ON commerce.stock_documents FOR ALL TO crm_core_runtime,crm_core_worker USING (company_id=(NULLIF(current_setting('flexcrm.company_id',true),'')::uuid) AND company_id=ANY(COALESCE(NULLIF(current_setting('flexcrm.visible_company_ids',true),''),'{}')::uuid[])) WITH CHECK (company_id=(NULLIF(current_setting('flexcrm.company_id',true),'')::uuid));
-CREATE POLICY stock_document_lines_scope ON commerce.stock_document_lines FOR ALL TO crm_core_runtime,crm_core_worker USING (company_id=(NULLIF(current_setting('flexcrm.company_id',true),'')::uuid) AND company_id=ANY(COALESCE(NULLIF(current_setting('flexcrm.visible_company_ids',true),''),'{}')::uuid[])) WITH CHECK (company_id=(NULLIF(current_setting('flexcrm.company_id',true),'')::uuid));
+GRANT SELECT,INSERT,UPDATE ON commerce.stock_documents,commerce.stock_document_lines TO crm_core_runtime,crm_core_worker;
+CREATE POLICY stock_documents_scope ON commerce.stock_documents FOR ALL TO crm_core_runtime,crm_core_worker USING (company_id=(SELECT NULLIF(current_setting('flexcrm.company_id',true),'')::uuid) AND company_id=ANY((SELECT COALESCE(NULLIF(current_setting('flexcrm.visible_company_ids',true),''),'{}')::uuid[])::uuid[])) WITH CHECK (company_id=(SELECT NULLIF(current_setting('flexcrm.company_id',true),'')::uuid));
+CREATE POLICY stock_document_lines_scope ON commerce.stock_document_lines FOR ALL TO crm_core_runtime,crm_core_worker USING (company_id=(SELECT NULLIF(current_setting('flexcrm.company_id',true),'')::uuid) AND company_id=ANY((SELECT COALESCE(NULLIF(current_setting('flexcrm.visible_company_ids',true),''),'{}')::uuid[])::uuid[])) WITH CHECK (company_id=(SELECT NULLIF(current_setting('flexcrm.company_id',true),'')::uuid));
 SQL);
     }
 

@@ -2583,7 +2583,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001072_expand_stock_documents.php",
-      "checksum_sha256": "5c87f4818bef4a96ff31d8a24ca36976e7215af3a1e658ff2aafee0b3a0e07bb",
+      "checksum_sha256": "37722e135bbea7abdb7a2c2a96654d971d6e9105471e3cba7043979697bacaf3",
       "target_schemas": [
         "commerce"
       ],
