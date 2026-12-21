@@ -37,6 +37,7 @@ use FlexCrm\Modules\Collab\Application\Queries\ListDocumentCommentsQuery;
 use FlexCrm\Modules\Collab\Application\Queries\ListDocumentSuggestionsQuery;
 use FlexCrm\Modules\Collab\Application\Queries\ListRevisionPinsQuery;
 use FlexCrm\Modules\Collab\Presentation\Streaming\DocxStreamingRoutes;
+use FlexCrm\Modules\Collab\Presentation\Streaming\DownloadSceneExportController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
 use FlexCrm\Sdk\Operations\OperationContext;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
@@ -76,6 +77,7 @@ final class EditorProEndpointCatalog
             ->middleware(['api', 'auth', RequireFilesScope::class])
             ->where(['id' => '[0-9a-f-]{36}'])
             ->group(static function (Router $group) use ($app, $specs, $contextFactory, $responder): void {
+                $group->get('export', DownloadSceneExportController::class)->name('scenes.export');
                 OperationRouteRegistrar::registerRoutes($group, $app, $specs, $contextFactory, null, $responder);
             });
     }

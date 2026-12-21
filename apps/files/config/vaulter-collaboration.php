@@ -28,4 +28,14 @@ return [
         'lease_ttl' => (int) env('VAULTER_COLLAB_COMPACTION_LEASE_TTL', 60),
     ],
     'drain' => ['cache_store' => 'redis', 'max_append_tx' => 5],
+    'projections' => [
+        'allowlist' => [
+            'flexcrm/canvas' => [
+                'schema_version' => 1,
+                'state_format' => 'yjs-update-v2',
+                'protocol' => 'yjs',
+                'require_cold_probe' => true,
+            ],
+        ],
+    ],
 ];

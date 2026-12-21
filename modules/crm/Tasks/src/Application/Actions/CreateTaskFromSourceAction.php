@@ -85,9 +85,12 @@ final readonly class CreateTaskFromSourceAction
                     $this->events->publish($event, $task->id, $task->version, ['assignee_id' => $task->assigneeId]);
                 }
                 $this->deadlines->schedule($task, $now);
+                $origin = ($confirmed['source']['kind'] ?? null) === 'canvas'
+                    ? ['kind' => 'canvas', 'nodeId' => $confirmed['source']['nodeId'], 'objectId' => $confirmed['source']['objectId']]
+                    : ['kind' => 'message', 'space' => $confirmed['source']['space']];
                 $output = [
                     'id' => $task->id, 'version' => $task->version,
-                    'origin' => ['kind' => 'message', 'space' => $confirmed['source']['space']],
+                    'origin' => $origin,
                 ];
                 $this->origins->store($db, $grant, $ctx, $digest, $confirmed['source'], $output);
                 if (!$budget->remainingMs()) {

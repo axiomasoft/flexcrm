@@ -28,6 +28,8 @@ ENV NODE_ENV=production \
 COPY --chown=node:node --from=deps /app/node_modules ./node_modules
 COPY --chown=node:node .private-vendor/vaulter-collaboration/packages/hub/package.json ./
 COPY --chown=node:node .private-vendor/vaulter-collaboration/packages/hub/src ./src
+COPY --chown=node:node docker/sidecars/canvas-projection.mjs ./canvas-projection.mjs
+COPY --chown=node:node docker/sidecars/hub-main.mjs ./hub-main.mjs
 
 USER node
 EXPOSE 1234 1235
@@ -36,5 +38,5 @@ STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.VAULTER_COLLAB_MANAGEMENT_PORT||1235)+'/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-ENTRYPOINT ["node", "src/cli.js"]
+ENTRYPOINT ["node", "hub-main.mjs"]
 CMD ["serve"]

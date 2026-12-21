@@ -33,9 +33,29 @@ final readonly class CreateTaskFromSourceInput
 
     public static function validReference(array $source): bool
     {
-        return count($source) === 4 && ($source['kind'] ?? null) === 'message'
-            && in_array($source['space'] ?? null, ['messenger', 'entity_discussions'], true)
-            && self::uuid($source['channelId'] ?? null) && self::uuid($source['messageId'] ?? null);
+        $kind = $source['kind'] ?? null;
+        if ($kind === 'message') {
+            return count($source) === 4
+                && in_array($source['space'] ?? null, ['messenger', 'entity_discussions'], true)
+                && self::uuid($source['channelId'] ?? null)
+                && self::uuid($source['messageId'] ?? null);
+        }
+        if ($kind === 'canvas') {
+            $allowed = ['kind', 'nodeId', 'objectId', 'revisionId'];
+            if (array_diff(array_keys($source), $allowed) !== []) {
+                return false;
+            }
+            if (!self::uuid($source['nodeId'] ?? null) || !self::uuid($source['objectId'] ?? null)) {
+                return false;
+            }
+            if (array_key_exists('revisionId', $source) && !self::uuid($source['revisionId'])) {
+                return false;
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     private static function uuid(mixed $id): bool

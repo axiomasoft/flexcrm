@@ -2620,6 +2620,21 @@
           "$ref": "wire-schemas/retain-revision.json#/$defs/receipt"
         }
       }
+    },
+    "files.scenes.read_source": {
+      "method": "POST",
+      "path": "/internal/v1/collab/scenes/read-source",
+      "callers": [
+        "crm"
+      ],
+      "request": {
+        "$ref": "wire-schemas/read-scene-source.json#/properties/request"
+      },
+      "responses": {
+        "200": {
+          "$ref": "wire-schemas/read-scene-source.json#/properties/response"
+        }
+      }
     }
   }
 }

@@ -1,6 +1,11 @@
 export type CanvasObjectKind = 'frame' | 'sticky' | 'rect' | 'ellipse' | 'text' | 'line' | 'connector'
 export type CanvasTemplateId = 'blank' | 'kanban-sketch' | 'bpmn-flow' | 'retro-board'
 
+export interface CanvasObjectLink {
+  kind: 'task'
+  taskId: string
+}
+
 export interface CanvasObject {
   id: string
   kind: CanvasObjectKind
