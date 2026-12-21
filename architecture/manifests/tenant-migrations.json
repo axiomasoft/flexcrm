@@ -2804,6 +2804,25 @@
       "depends_on": [
         "crm:2026_12_18_001082_expand_releases"
       ]
+    },
+    {
+      "seq": 141,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001091_expand_signing_envelopes",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001091_expand_signing_envelopes.php",
+      "checksum_sha256": "8c4aacda3cb1206751043cbfeb37b1314ab6949f2943347bd7e62b2e6a807812",
+      "target_schemas": [
+        "workflows"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001042_expand_personal_reminders"
+      ]
     }
   ]
 }

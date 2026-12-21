@@ -416,6 +416,190 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/templates/jobs/{job}/seal:
+    parameters:
+    - name: job
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: files.templates.seal_rendered_revision
+      x-acl:
+        permissions:
+        - files.template.seal
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - plan:base
+        exempts_super_admin: false
+        feature_key: files.templates.enabled
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                renderVersion: {type: integer, minimum: 1}
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+                retentionClass: {type: string, minLength: 1, maxLength: 64}
+              required: [renderVersion, digest, retentionClass]
+      responses:
+        '201':
+          description: Sealed revision reference
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  nodeId: {type: string, format: uuid}
+                  revisionKind: {type: string, enum: [file, document]}
+                  revisionRef: {type: string, format: uuid}
+                  digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+                  state: {const: sealed}
+                required: [nodeId, revisionKind, revisionRef, digest, state]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/files/signing/safe:
+    get:
+      operationId: files.signing.safe.list
+      x-acl:
+        permissions:
+        - files.signing.safe.view
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - plan:base
+        exempts_super_admin: false
+        feature_key: files.templates.enabled
+      parameters:
+      - {name: partyId, in: query, required: false, schema: {type: string, format: uuid}}
+      - {name: state, in: query, required: false, schema: {type: string, enum: [sealed, held]}}
+      - {name: from, in: query, required: false, schema: {type: string, format: date-time}}
+      - {name: until, in: query, required: false, schema: {type: string, format: date-time}}
+      - {name: cursor, in: query, required: false, schema: {type: string, maxLength: 512}}
+      - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 50}}
+      responses:
+        '200':
+          description: Authorized signing safe page
+          headers:
+            Cache-Control: {schema: {const: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items: {type: array, items: {type: object}}
+                  nextCursor: {type: [string, 'null']}
+                required: [items, nextCursor]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/files/signing/safe/{artifact}:
+    parameters:
+    - name: artifact
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    get:
+      operationId: files.signing.safe.read
+      x-acl:
+        permissions:
+        - files.signing.safe.view
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - plan:base
+        exempts_super_admin: false
+        feature_key: files.templates.enabled
+      responses:
+        '200':
+          description: Authorized signing artifact metadata
+          headers:
+            Cache-Control: {schema: {const: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: {type: string}
+                  hold: {type: boolean}
+                  capabilities: {type: array, items: {type: string}}
+                  artifactDigest: {type: string, pattern: '^[0-9a-f]{64}$'}
+                required: [state, hold, capabilities]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/files/signing/safe/{artifact}/download-grant:
+    parameters:
+    - name: artifact
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      operationId: files.signing.safe.download
+      x-acl:
+        permissions:
+        - files.signing.safe.download
+        active_role_required: true
+        scope: company
+        schema: files
+      x-tariff:
+        slots:
+        - plan:base
+        exempts_super_admin: false
+        feature_key: files.templates.enabled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                revisionRef: {type: string, format: uuid}
+                envelopeRef: {type: string, format: uuid}
+              required: [revisionRef, envelopeRef]
+      responses:
+        '200':
+          description: Short-lived signing stream grant
+          headers:
+            Cache-Control: {schema: {const: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  downloadPath: {type: string, pattern: '^/api/v1/files/stream/'}
+                  method: {const: GET}
+                  expiresIn: {type: integer, minimum: 1, maximum: 300}
+                required: [downloadPath, method, expiresIn]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     bearerAuth:

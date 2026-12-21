@@ -107,6 +107,36 @@ final readonly class PgRenderJobs implements RenderJobStore
             ->where('requested_by_user_id', $scope->actorId)->where('requested_active_role', $scope->activeRoleId);
     }
 
+    public function findCompletedForSeal(Connection $db, ScopeContext $scope, string $job, bool $lock = false): ?object
+    {
+        $query = self::forPrincipal($db, $scope)
+            ->where('id', $job)
+            ->where('status', 'completed')
+            ->whereNotNull('output_node_id')
+            ->whereNotNull('output_revision_id')
+            ->whereNotNull('output_sha256');
+        if ($lock) {
+            $query->lock('FOR UPDATE NOWAIT');
+        }
+
+        return $query->first();
+    }
+
+    public function findCompletedByRevision(Connection $db, ScopeContext $scope, string $nodeId, string $revisionId, bool $lock = false): ?object
+    {
+        $query = $db->table(self::TABLE)
+            ->where('company_id', $scope->scopeId)
+            ->where('status', 'completed')
+            ->where('output_node_id', $nodeId)
+            ->where('output_revision_id', $revisionId)
+            ->whereNotNull('output_sha256');
+        if ($lock) {
+            $query->lock('FOR SHARE NOWAIT');
+        }
+
+        return $query->first();
+    }
+
     public static function version(object $row): TemplateVersion
     {
         return new TemplateVersion($row->id, $row->template_id, $row->code, TemplateEngine::from($row->engine),

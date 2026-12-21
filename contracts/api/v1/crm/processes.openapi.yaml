@@ -826,6 +826,146 @@ paths:
         '422': {$ref: '#/components/responses/Problem'}
         '429': {$ref: '#/components/responses/Problem'}
         '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/envelopes:
+    post:
+      operationId: workflows.signing.envelopes.create
+      summary: Create an immutable signing envelope bound to a verified Files sealed revision
+      x-azguard: {permissions: [workflows.signing.envelope.create], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                workflowInstanceId: {type: string, format: uuid}
+                legalEntityRef: {type: string, format: uuid}
+                nodeId: {type: string, format: uuid}
+                revisionKind: {type: string, enum: [file, document]}
+                revisionRef: {type: string, format: uuid}
+                digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+                routeVersion: {type: integer, minimum: 1}
+                supersedesId: {type: [string, 'null'], format: uuid}
+                subjectRef:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    kind: {type: string, enum: [contract, personnel_case]}
+                    id: {type: string, format: uuid}
+                  required: [kind, id]
+                parties:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      identityRef: {type: string, format: uuid}
+                      ordinal: {type: integer, minimum: 1}
+                      authorityRef: {type: string, minLength: 1, maxLength: 256}
+                      required: {type: boolean}
+                    required: [identityRef, ordinal, authorityRef]
+              required: [workflowInstanceId, legalEntityRef, nodeId, revisionKind, revisionRef, digest, routeVersion, parties, subjectRef]
+      responses:
+        '201':
+          description: Created signing envelope
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  envelopeRef: {type: string, format: uuid}
+                  state: {const: draft}
+                  version: {type: integer, minimum: 1}
+                  legalEntityRef: {type: string, format: uuid}
+                required: [envelopeRef, state, version, legalEntityRef]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+  /api/v1/processes/signing/profiles:
+    get:
+      operationId: workflows.signing.profiles.list
+      summary: List signing provider profiles without exposing config references
+      x-azguard: {permissions: [workflows.signing.profile.view], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {name: legalEntityRef, in: query, required: false, schema: {type: string, format: uuid}}
+      - {name: provider, in: query, required: false, schema: {type: string, pattern: '^[a-z][a-z0-9_.-]{1,63}$'}}
+      - {name: state, in: query, required: false, schema: {type: string, enum: [active, retired]}}
+      - {name: cursor, in: query, required: false, schema: {type: string, maxLength: 512}}
+      - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 50}}
+      responses:
+        '200':
+          description: Signing profile page
+          headers:
+            Cache-Control: {schema: {const: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  items: {type: array, items: {type: object}}
+                  nextCursor: {type: [string, 'null']}
+                required: [items, nextCursor]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
+    post:
+      operationId: workflows.signing.profiles.create
+      summary: Create an immutable versioned signing simulator profile
+      x-azguard: {permissions: [workflows.signing.profile.manage], transaction_level: 0}
+      x-rls: {required: true, schema: workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      parameters:
+      - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                legalEntityRef: {type: string, format: uuid}
+                provider: {const: simulator}
+                simulatorScenario: {type: string, minLength: 1, maxLength: 128}
+                validFrom: {type: string, format: date-time}
+                expectedVersion: {type: integer, minimum: 0}
+              required: [legalEntityRef, provider, simulatorScenario, validFrom, expectedVersion]
+      responses:
+        '201':
+          description: Created signing profile version
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  profileRef: {type: string, format: uuid}
+                  legalEntityRef: {type: string, format: uuid}
+                  provider: {type: string}
+                  profileVersion: {type: integer, minimum: 1}
+                required: [profileRef, legalEntityRef, provider, profileVersion]
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+        '503': {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     BearerAuth: {type: http, scheme: bearer}

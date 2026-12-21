@@ -1346,7 +1346,10 @@
                         "definitions",
                         "versions",
                         "instances",
-                        "approval_steps"
+                        "approval_steps",
+                        "signing_profiles",
+                        "signing_envelopes",
+                        "signing_parties"
                     ]
                 },
                 {

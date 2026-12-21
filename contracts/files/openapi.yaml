@@ -2592,6 +2592,227 @@ paths:
                   - "variablesSchema"
                   - "entityMapping"
                 type: "object"
+  "/api/v1/templates/jobs/{job}/seal":
+    post:
+      operationId: "files.templates.seal_rendered_revision"
+      summary: "Seal a completed rendered revision with verified SHA-256 digest"
+      parameters:
+        - name: "job"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "Idempotency-Key"
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                renderVersion:
+                  type: "integer"
+                  minimum: 1
+                digest:
+                  type: "string"
+                  pattern: "^[0-9a-f]{64}$"
+                retentionClass:
+                  type: "string"
+                  minLength: 1
+                  maxLength: 64
+              required:
+                - "renderVersion"
+                - "digest"
+                - "retentionClass"
+      responses:
+        "201":
+          description: "Sealed revision reference"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                properties:
+                  nodeId:
+                    type: "string"
+                    format: "uuid"
+                  revisionKind:
+                    type: "string"
+                    enum: ["file", "document"]
+                  revisionRef:
+                    type: "string"
+                    format: "uuid"
+                  digest:
+                    type: "string"
+                    pattern: "^[0-9a-f]{64}$"
+                  state:
+                    const: "sealed"
+                required: ["nodeId", "revisionKind", "revisionRef", "digest", "state"]
+        "403":
+          description: "Forbidden"
+        "404":
+          description: "Not found"
+        "409":
+          description: "Conflict"
+        "422":
+          description: "Validation failed"
+  "/api/v1/files/signing/safe":
+    get:
+      operationId: "files.signing.safe.list"
+      summary: "List authorized sealed signing safe artifacts"
+      parameters:
+        - name: "partyId"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "state"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum: ["sealed", "held"]
+        - name: "from"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "until"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "date-time"
+        - name: "cursor"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: "Authorized signing safe page"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: ["items", "nextCursor"]
+                properties:
+                  items:
+                    type: "array"
+                    items:
+                      type: "object"
+                  nextCursor:
+                    type: ["string", "null"]
+        "403":
+          description: "Forbidden"
+        "503":
+          description: "Unavailable"
+  "/api/v1/files/signing/safe/{artifact}":
+    get:
+      operationId: "files.signing.safe.read"
+      summary: "Read metadata and permissions for an authorized signing artifact"
+      parameters:
+        - name: "artifact"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "Authorized artifact metadata"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: ["state", "hold", "capabilities"]
+                properties:
+                  state:
+                    type: "string"
+                  hold:
+                    type: "boolean"
+                  capabilities:
+                    type: "array"
+                    items:
+                      type: "string"
+                  artifactDigest:
+                    type: "string"
+                    pattern: "^[0-9a-f]{64}$"
+        "403":
+          description: "Forbidden"
+        "404":
+          description: "Not found"
+        "503":
+          description: "Unavailable"
+  "/api/v1/files/signing/safe/{artifact}/download-grant":
+    post:
+      operationId: "files.signing.safe.download"
+      summary: "Issue a short-lived stream grant for a sealed signing revision"
+      parameters:
+        - name: "artifact"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              properties:
+                revisionRef:
+                  type: "string"
+                  format: "uuid"
+                envelopeRef:
+                  type: "string"
+                  format: "uuid"
+              required: ["revisionRef", "envelopeRef"]
+      responses:
+        "200":
+          description: "Short-lived download grant"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                required: ["downloadPath", "method", "expiresIn"]
+                properties:
+                  downloadPath:
+                    type: "string"
+                  method:
+                    const: "GET"
+                  expiresIn:
+                    type: "integer"
+                    minimum: 1
+                    maximum: 300
+        "403":
+          description: "Forbidden"
+        "404":
+          description: "Not found"
+        "422":
+          description: "Validation failed"
+        "503":
+          description: "Unavailable"
 components:
   schemas:
     InspectorSection:

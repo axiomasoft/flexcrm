@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "workflows.signing.safe_access.check_batch",
+  "$defs": {
+    "sourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nodeId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revisionKind": {
+          "type": "string",
+          "enum": [
+            "file",
+            "document"
+          ]
+        },
+        "revisionId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "nodeId",
+        "revisionKind",
+        "revisionId"
+      ]
+    },
+    "checkItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "checkRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "sourceRef": {
+          "$ref": "#/$defs/sourceRef"
+        },
+        "sourceDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "envelopeRef": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "partyId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "checkRef",
+        "sourceRef",
+        "sourceDigest"
+      ]
+    },
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "checkRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "allowed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "checkRef",
+              "allowed"
+            ]
+          }
+        }
+      },
+      "required": [
+        "checks"
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "read",
+        "verify",
+        "download"
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "$ref": "#/$defs/checkItem"
+      }
+    }
+  },
+  "required": [
+    "action",
+    "checks"
+  ]
+}

@@ -77,6 +77,7 @@ final class FilesHttpTenantResolver
         '/internal/v1/files/nodes/search' => false,
         '/internal/v1/files/nodes/update-grant' => true,
         '/internal/v1/files/revisions/commit-rendered' => true,
+        '/internal/v1/files/signing/sealed-revisions/read' => false,
         '/internal/v1/files/sites/release-media/grant' => true,
         '/internal/v1/files/templates/render-from-snapshot' => true,
         '/internal/v1/files/templates/render-to-folder' => true,

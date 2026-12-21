@@ -25,7 +25,14 @@ use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\Pg
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\SignedRenderEntitlements;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActorGuard;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultRenderArtifactStore;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultTemplateSourceReader;
+use FlexCrm\Modules\DocumentTemplates\Infrastructure\Wire\WorkflowsSigningSafeAccessClient;
+use FlexCrm\Modules\DocumentVault\Application\Stream\Services\StreamGrant;
+use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
+use FlexCrm\Modules\DocumentVault\Contracts\DownloadRepository;
+use FlexCrm\Modules\DocumentVault\Presentation\Streaming\StreamVaultFileController;
+use Illuminate\Database\DatabaseManager;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
@@ -50,6 +57,13 @@ final class DocumentTemplatesServiceProvider extends ServiceProvider
         $this->app->bind(RenderEntitlements::class, SignedRenderEntitlements::class);
         $this->app->when(SignedRenderEntitlements::class)->needs(FileSecrets::class)
             ->give(static fn () => new FileSecrets('/run/secrets/files/tariffler-ed25519'));
+        $this->app->bind(StreamVaultFileController::class, static fn ($app): StreamVaultFileController => new StreamVaultFileController(
+            $app->make(StreamGrant::class),
+            $app->make(DownloadRepository::class),
+            $app->make(BlobReader::class),
+            $app->make(DatabaseManager::class),
+            static fn (ScopeContext $scope, array $inspected): bool => $app->make(WorkflowsSigningSafeAccessClient::class)->checkDownload($scope, $inspected),
+        ));
     }
 
     public function boot(Router $router, QueueRegistry $queue): void

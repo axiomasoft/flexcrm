@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Presentation\Manifest;
 
-use FlexCrm\Modules\Workflows\Application\Actions\{CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateWorkflowDraftAction, DispatchAutomationEventAction, SignalWorkflowExecutionAction, StartWorkflowAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
-use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListWorkflowDefinitionsQuery};
+use FlexCrm\Modules\Workflows\Application\Actions\{CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DispatchAutomationEventAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartWorkflowAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
+use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery};
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\ModuleManifest;
@@ -44,6 +44,9 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
             ExplainAutomationRunQuery::class,
             CreateAutomationRuleAction::class,
             UpdateAutomationRuleAction::class,
+            CreateSigningEnvelopeAction::class,
+            ListSigningProfilesQuery::class,
+            SaveSigningProfileAction::class,
         ];
     }
 
@@ -75,6 +78,9 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
                 ['workflows.approval.delegate', 'Configure OOO approval delegations', true],
                 ['workflows.automation.view', 'View and dry-run automation rules', false],
                 ['workflows.automation.manage', 'Create and update automation rules', true],
+                ['workflows.signing.envelope.create', 'Create signing envelopes', true],
+                ['workflows.signing.profile.view', 'View signing profiles', false],
+                ['workflows.signing.profile.manage', 'Manage signing profiles', true],
             ],
         );
     }
