@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Manifest;
 
-use FlexCrm\Modules\Sales\Application\Actions\{ConvertLeadAction, CreateDealAction, CreateLeadAction, CreateRequestAction, FinalizeDealWonAction, IngestOmnichannelConversationAction, LinkSalesEntitiesAction, LogActivityAction, MergeSalesEntitiesAction, MoveDealStageAction, QualifyRequestAction, RecordMarketingConsentAction, SyncDealQuoteSnapshotAction, UpdateDealAction, UpsertCompanyAction, UpsertContactAction};
+use FlexCrm\Modules\Sales\Application\Actions\{ConvertLeadAction, CreateDealAction, CreateLeadAction, CreateRequestAction, FinalizeDealWonAction, IngestOmnichannelConversationAction, LinkSalesEntitiesAction, LogActivityAction, MergeSalesEntitiesAction, MoveDealStageAction, QualifyRequestAction, ReceiveSiteRequestAction, RecordMarketingConsentAction, SyncDealQuoteSnapshotAction, UpdateDealAction, UpsertCompanyAction, UpsertContactAction};
 use FlexCrm\Modules\Sales\Application\Queries\{FindDuplicateCounterpartiesQuery, GetPipelineAnalyticsQuery, GetSalesEntityCardQuery, ListPipelinesQuery, ListTimelineQuery, SearchCounterpartiesQuery, SearchDealsQuery, SearchLeadsQuery, SearchRequestsQuery};
 use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use FlexCrm\Sdk\Events\ConsumerRegistration;
@@ -35,6 +35,7 @@ final readonly class SalesModuleManifest implements ModuleManifest, PermissionCa
             UpdateDealAction::class, MoveDealStageAction::class, LogActivityAction::class,
             LinkSalesEntitiesAction::class, IngestOmnichannelConversationAction::class,
             ConvertLeadAction::class, RecordMarketingConsentAction::class, MergeSalesEntitiesAction::class,
+            ReceiveSiteRequestAction::class,
         ];
     }
 

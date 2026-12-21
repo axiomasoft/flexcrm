@@ -2766,6 +2766,25 @@
       "depends_on": [
         "crm:2026_12_18_001081_expand_sites"
       ]
+    },
+    {
+      "seq": 139,
+      "wave": 6,
+      "migration_id": "crm:2026_12_18_001083_expand_forms",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_18_001083_expand_forms.php",
+      "checksum_sha256": "f7cce8e253f6dec9b3b9a4b14480b3ba0ae996d1821e47b8a7324cb04d94b72d",
+      "target_schemas": [
+        "sites"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001082_expand_releases"
+      ]
     }
   ]
 }

@@ -11,14 +11,19 @@ use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Sites\Application\Actions\AcceptFormSubmissionAction;
 use FlexCrm\Modules\Sites\Application\Actions\ActivateSiteReleaseAction;
 use FlexCrm\Modules\Sites\Application\Actions\BindSiteDomainAction;
 use FlexCrm\Modules\Sites\Application\Actions\PreviewSiteReleaseAction;
 use FlexCrm\Modules\Sites\Application\Actions\PublishSiteAction;
+use FlexCrm\Modules\Sites\Application\Actions\SaveSiteFormRevisionAction;
+use FlexCrm\Modules\Sites\Application\Dtos\AcceptFormSubmissionInput;
 use FlexCrm\Modules\Sites\Application\Dtos\PublishSiteInput;
 use FlexCrm\Modules\Sites\Application\Dtos\SavePageRevisionInput;
+use FlexCrm\Modules\Sites\Application\Queries\ReadPublicFormReceiptQuery;
 use FlexCrm\Modules\Sites\Application\Queries\ReadSiteReleaseOperationQuery;
 use FlexCrm\Modules\Sites\Application\Queries\ResolvePublicSiteQuery;
+use FlexCrm\Modules\Sites\Infrastructure\Repositories\AcceptFormSubmissionRepository;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\SavePageRevisionRepository;
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -351,6 +356,26 @@ final class SitesRoutes
                     });
                 })->whereUuid(['site', 'operation'])->middleware('throttle:api-read')->name('releases.status');
 
+                Route::post('/{site}/pages/{page}/form-revisions', static function (string $site, string $page, Request $r, AccessPipeline $access): Response {
+                    return self::respond(static function () use ($site, $page, $r, $access): Response {
+                        self::validateIdempotencyKey($r);
+                        $payload = self::payload($r);
+                        $grant = $access->prepare('sites.site.manage', ['expectedVersion', 'blockKey', 'fields', 'fieldMap', 'consentPolicy', 'duplicatePolicy'], input: $payload);
+                        self::assertCompanyGrant($grant);
+                        if ($grant->staleEntitlements) {
+                            throw new DomainProblem(ProblemCategory::Authorization, 'sites.authorization_denied', 'Access denied.');
+                        }
+
+                        $formRevision = $access->execute(
+                            $grant,
+                            static fn (ConnectionInterface $db): array => (new SaveSiteFormRevisionAction($db))
+                                ->execute($grant->companyId, $grant->actorId, $site, $page, $payload, $db),
+                        );
+
+                        return self::json(['formRevision' => $formRevision], 201);
+                    });
+                })->whereUuid(['site', 'page'])->middleware('throttle:api-write')->name('forms.save_revision');
+
                 Route::post('/{site}/releases/{release}/activate', static function (string $site, string $release, Request $r, AccessPipeline $access): Response {
                     return self::respond(static function () use ($site, $release, $r, $access): Response {
                         self::validateIdempotencyKey($r);
@@ -393,6 +418,54 @@ final class SitesRoutes
                 ]);
             });
         })->middleware('throttle:api-read')->name('sites.public.resolve');
+
+        Route::post('api/v1/public/forms/{slug}/submissions', static function (string $slug, Request $r, ConnectionInterface $db): Response {
+            return self::respond(static function () use ($slug, $r, $db): Response {
+                $trustedDomains = config('sites.trusted_domains', []);
+                $verifiedHost = VerifiedPublicSiteHost::resolveFromRequest($r, is_array($trustedDomains) ? $trustedDomains : []);
+                $payload = self::payload($r);
+                $sessionToken = $r->header('x-site-session') ?? $r->cookie('site_session') ?? '';
+                if (!is_string($sessionToken) || trim($sessionToken) === '') {
+                    throw new DomainProblem(ProblemCategory::Authorization, 'sites.session_required', 'Signed visitor session is required.');
+                }
+
+                $input = new AcceptFormSubmissionInput(
+                    slug: $slug,
+                    releaseId: is_string($payload['release'] ?? null) ? $payload['release'] : '',
+                    formVersionId: is_string($payload['formVersion'] ?? null) ? $payload['formVersion'] : '',
+                    fields: is_array($payload['fields'] ?? null) ? $payload['fields'] : [],
+                    consent: is_array($payload['consent'] ?? null) ? $payload['consent'] : [],
+                    clientSubmissionId: is_string($payload['clientSubmissionId'] ?? null) ? $payload['clientSubmissionId'] : '',
+                    sessionToken: $sessionToken,
+                    pagePath: is_string($payload['path'] ?? null) ? $payload['path'] : '/',
+                );
+
+                $result = (new AcceptFormSubmissionAction(new AcceptFormSubmissionRepository($db)))
+                    ->execute($verifiedHost, $input, $db);
+
+                return self::json([
+                    'receipt' => $result['receipt'],
+                    'status' => $result['status'],
+                    'statusUrl' => $result['statusUrl'],
+                ], 202);
+            });
+        })->middleware('throttle:api-write')->name('sites.forms.submit');
+
+        Route::get('api/v1/public/forms/{slug}/receipts/{receipt}', static function (string $slug, string $receipt, Request $r, ConnectionInterface $db): Response {
+            return self::respond(static function () use ($receipt, $r, $db): Response {
+                $trustedDomains = config('sites.trusted_domains', []);
+                $verifiedHost = VerifiedPublicSiteHost::resolveFromRequest($r, is_array($trustedDomains) ? $trustedDomains : []);
+                $sessionToken = $r->header('x-site-session') ?? $r->cookie('site_session') ?? '';
+                if (!is_string($sessionToken) || trim($sessionToken) === '') {
+                    throw new DomainProblem(ProblemCategory::NotFound, 'sites.receipt_not_found', 'Form receipt not found.');
+                }
+
+                $status = (new ReadPublicFormReceiptQuery(new AcceptFormSubmissionRepository($db)))
+                    ->execute($verifiedHost, $receipt, $sessionToken, $db);
+
+                return self::json($status);
+            });
+        })->middleware('throttle:api-read')->name('sites.forms.receipt');
     }
 
     /** @param Closure(): Response $callback */
