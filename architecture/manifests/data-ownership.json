@@ -752,7 +752,10 @@
                         "crm_quote_snapshots",
                         "marketing_consents",
                         "marketing_suppressions",
-                        "marketing_delivery_intents"
+                        "marketing_delivery_intents",
+                        "segments",
+                        "segment_members",
+                        "consent_evidence"
                     ]
                 },
                 {

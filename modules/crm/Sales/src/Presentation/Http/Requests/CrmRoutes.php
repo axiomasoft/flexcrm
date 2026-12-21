@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 final class CrmRoutes
 {
     public const UUID_REGEX = '/\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/';
+    public const MARKETING_PREFIX = 'api/v1/crm/marketing';
 
     public static function register(): void
     {

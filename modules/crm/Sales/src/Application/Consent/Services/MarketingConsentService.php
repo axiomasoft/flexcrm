@@ -49,6 +49,95 @@ final readonly class MarketingConsentService
         });
     }
 
+    /**
+     * Record verified consent evidence atomically with the base consent/suppression update under the recipient lock.
+     *
+     * @return array<string, mixed>
+     */
+    public function recordEvidence(
+        string $recipientId,
+        string $listId,
+        string $channel,
+        string $purpose,
+        string $action,
+        string $policyVersion,
+        string $evidenceRef,
+        string $destinationKeyHex,
+        int $destinationKeyVersion,
+        string $operationId,
+        ?SuppressionReason $suppressionReason = null,
+        ?string $effectiveAt = null,
+    ): array {
+        $result = [];
+        $this->forRecipient($recipientId, $listId, function (Connection $db) use (
+            &$result, $recipientId, $listId, $channel, $purpose, $action,
+            $policyVersion, $evidenceRef, $destinationKeyHex, $destinationKeyVersion,
+            $operationId, $suppressionReason, $effectiveAt,
+        ): void {
+            if ($action === 'grant') {
+                $liftMode = $this->store->suppressionLiftMode($db, $recipientId, $listId);
+                if ($liftMode !== null && $liftMode !== SuppressionReason::Unsubscribe->liftMode()) {
+                    throw SalesProblems::fromCode(
+                        'suppression_manual_lift_required',
+                        409,
+                        'Manual review is required to lift this suppression.',
+                    );
+                }
+                $this->store->restoreConsent($db, $recipientId, $listId);
+            } elseif ($action === 'revoke') {
+                $this->store->ensureRevokedConsentRow($db, $recipientId, $listId);
+                $this->store->suppress($db, $recipientId, $listId, $suppressionReason ?? SuppressionReason::Unsubscribe);
+                $this->store->revoke($db, $recipientId, $listId);
+            } else {
+                throw SalesProblems::invalidInput('action must be grant or revoke.');
+            }
+
+            $result = $this->store->recordEvidence(
+                $db,
+                $recipientId,
+                $listId,
+                $channel,
+                $purpose,
+                $action,
+                $policyVersion,
+                $evidenceRef,
+                $destinationKeyHex,
+                $destinationKeyVersion,
+                $operationId,
+                $effectiveAt,
+            );
+        });
+
+        return $result;
+    }
+
+    /**
+     * Read consent evidence history for a recipient and list.
+     *
+     * @return array{items: list<array<string, mixed>>, nextCursor: ?string}
+     */
+    public function readEvidenceHistory(
+        string $recipientId,
+        string $listId,
+        ?string $channel = null,
+        ?string $purpose = null,
+        ?string $cursor = null,
+        int $limit = 50,
+    ): array {
+        /** @var array{items: list<array<string, mixed>>, nextCursor: ?string} $result */
+        $result = $this->database->run(function () use ($recipientId, $listId, $channel, $purpose, $cursor, $limit): array {
+            $scope = $this->database->scope();
+            if ($scope->scopeId === null || $scope->scopeMode->isSystem()) {
+                throw SalesProblems::fromCode('authorization_denied', 403, 'Marketing consent requires a verified company scope.');
+            }
+            $db = $this->database->connection();
+
+            return $this->store->listEvidence($db, $recipientId, $listId, $channel, $purpose, $cursor, $limit);
+        });
+
+        return $result;
+    }
+
     /** @param Closure(Connection): void $work */
     private function forRecipient(string $recipientId, string $listId, Closure $work): void
     {
