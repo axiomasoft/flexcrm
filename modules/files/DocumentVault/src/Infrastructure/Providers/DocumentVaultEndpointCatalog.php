@@ -36,6 +36,7 @@ use FlexCrm\Modules\DocumentVault\Application\Dtos\IssueDownloadGrantInput;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\CreateFilesDriveController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesDriveIndexController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnforceAppSeat;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
@@ -57,6 +58,8 @@ final class DocumentVaultEndpointCatalog
         FilesApiServiceProvider::registerOwnerRoutes($router);
         FilesStreamingRoutes::register($router);
         $router->get('api/v1/drives', FilesDriveIndexController::class)
+            ->middleware([FilesHttpBoundary::class, RequireFilesScope::class]);
+        $router->post('api/v1/drives', CreateFilesDriveController::class)
             ->middleware([FilesHttpBoundary::class, RequireFilesScope::class]);
 
         foreach ([ResolvePointerWireHandler::class, RetainRevisionWireHandler::class, GrantSiteReleaseMediaWireHandler::class] as $handler) {

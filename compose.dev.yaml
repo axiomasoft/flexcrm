@@ -243,11 +243,30 @@ services:
       retries: 5
     restart: unless-stopped
 
+  seaweedfs:
+    image: ${FLEXCRM_SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:4.53}
+    command:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/etc/seaweedfs/s3.json
+    volumes:
+      - dev_seaweedfs_data:/data
+      - ./docker/seaweedfs:/etc/seaweedfs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   files-http:
     image: flexcrm-dev-files-http:latest
     depends_on:
       dev-bootstrap:
         condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
     environment:
       <<: *common-php-env
       FLEXCRM_CELL: files
@@ -258,6 +277,13 @@ services:
       VAULTER_COLLAB_JWT_KEYS: '{"dev-k1":"dev-collab-jwt-signing-key-32-bytes-minimum!!"}'
       VAULTER_COLLAB_JWT_ACTIVE_KID: dev-k1
       VAULTER_ACTIVE_KEK: 00000000-0000-4000-8000-000000000001
+      VAULTER_CLAMAV_SOCKET: disabled
+      VAULTER_S3_BACKEND: seaweedfs
+      VAULTER_S3_REGION: us-east-1
+      VAULTER_S3_BUCKET: flexcrm-vault
+      VAULTER_S3_ENDPOINT: http://seaweedfs:8333
+      VAULTER_S3_ACCESS_KEY_ID: flexcrm-dev-access
+      VAULTER_S3_SECRET_ACCESS_KEY: flexcrm-dev-secret-key
       CELL_ACCOUNT_ID: ${FLEXCRM_DEV_ACCOUNT_ID:-01a2976b-4e67-76f6-b442-aa5d29b6f154}
       CELL_TENANT_INCARNATION: ${FLEXCRM_DEV_TENANT_INCARNATION:-01a2976b-4e67-76f7-8c37-f524d892a6ee}
       CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-account:01a2976b-4e67-76f6-b442-aa5d29b6f154}
@@ -267,6 +293,7 @@ services:
       - dev_secrets:/run/secrets:ro
       - dev_collab_key:/key:ro
       - dev_workspace_files:/var/lib/flexcrm/storage/internal_files
+      - ./apps/files/config/database.php:/opt/flexcrm/apps/files/config/database.php:ro
       - ./apps/files/config/vaulter-collaboration.php:/opt/flexcrm/apps/files/config/vaulter-collaboration.php:ro
       - ./modules:/opt/flexcrm/modules:ro
       - ./packages:/opt/flexcrm/packages:ro
@@ -290,6 +317,16 @@ services:
           export VAULTER_COLLAB_WEBHOOK_SECRET="$$(cat /key/webhook)"
         fi
         composer dump-autoload -d /opt/flexcrm/apps/files --no-interaction -q 2>/dev/null || true
+        if [ "$$VAULTER_S3_BACKEND" = "seaweedfs" ] && [ -n "$$VAULTER_S3_BUCKET" ]; then
+          php -r '
+            require "/opt/flexcrm/apps/files/vendor/autoload.php";
+            $$app = require "/opt/flexcrm/apps/files/bootstrap/app.php";
+            $$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $$c = Illuminate\Support\Facades\Storage::disk("vaulter_s3")->getClient();
+            $$b = getenv("VAULTER_S3_BUCKET");
+            if (!$$c->doesBucketExistV2($$b)) { $$c->createBucket(["Bucket" => $$b]); }
+          ' 2>/dev/null || true
+        fi
         exec /usr/local/bin/flexcrm-http-entrypoint
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]
@@ -461,6 +498,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  dev_seaweedfs_data:
   dev_workspace_files:
   dev_collab_key:
   dev_pg_data:

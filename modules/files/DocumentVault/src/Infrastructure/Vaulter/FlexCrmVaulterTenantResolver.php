@@ -58,8 +58,27 @@ final readonly class FlexCrmVaulterTenantResolver implements HostTenantResolver,
     public function admitsDrive(string $profile, string $ownerType, string $ownerId, string $actor): bool
     {
         $company = $this->current();
+        if ($profile === 'company' && $ownerType === 'org_company') {
+            if (!$this->owns(OrgCompanyReference::class, $company, $company)) {
+                return false;
+            }
+            if ($ownerId === $company) {
+                return true;
+            }
+            $db = AclReadConnection::active($this->database);
+            if ($db !== $this->database->connection('pgsql')) {
+                return false;
+            }
+
+            return $db->table('files.v_drives')
+                ->where('tenant_id', $company)
+                ->where('id', $ownerId)
+                ->where('owner_type', 'org_company')
+                ->where('owner_id', $ownerId)
+                ->where('profile', 'company')
+                ->exists();
+        }
         $model = match ([$profile, $ownerType]) {
-            ['company', 'org_company'] => $ownerId === $company ? OrgCompanyReference::class : null,
             ['department', 'org_department'] => OrgDepartmentReference::class,
             ['personal', 'org_user'] => $ownerId === $actor ? OrgUserReference::class : null,
             default => null,

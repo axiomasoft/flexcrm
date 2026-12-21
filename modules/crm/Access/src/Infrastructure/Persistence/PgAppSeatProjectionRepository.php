@@ -120,16 +120,23 @@ final readonly class PgAppSeatProjectionRepository implements AppSeatProjectionR
 
     public function findLiveAssignment(string $accountId, string $userId, string $slotKey): ?array
     {
-        $row = $this->db()->selectOne(
-            'SELECT '.self::SEAT_COLUMNS."
+        $sql = 'SELECT '.self::SEAT_COLUMNS."
                FROM access.acc_app_seat_assignments
               WHERE account_id = ?
                 AND user_id = ?
                 AND slot_key = ?
                 AND status IN ('active', 'read_only_excess')
-              LIMIT 1",
-            [$accountId, $userId, $slotKey],
-        );
+              LIMIT 1";
+        $db = $this->db();
+        if ($db->transactionLevel() === 0) {
+            $row = $db->transaction(static function () use ($db, $sql, $accountId, $userId, $slotKey): mixed {
+                $db->select("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true)", [$accountId]);
+
+                return $db->selectOne($sql, [$accountId, $userId, $slotKey]);
+            });
+        } else {
+            $row = $db->selectOne($sql, [$accountId, $userId, $slotKey]);
+        }
 
         return is_object($row) ? $this->mapSeatRow($row) : null;
     }

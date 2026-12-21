@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Presentation\Http\Routes;
 
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultEndpointCatalog;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\CreateFilesDriveController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\CreateFilesNodeController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesDriveIndexController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesNodeIndexController;
@@ -43,6 +44,8 @@ final class FilesApiRoutes
     {
         $router->get('drives', FilesDriveIndexController::class)
             ->middleware(RunFilesDriveOperation::class.':office_files.company_drive.read')->name('drives.index');
+        $router->post('drives', CreateFilesDriveController::class)
+            ->middleware([RunFilesDriveOperation::class.':office_files.company_drive.write', ReadIdempotencyKey::class])->name('drives.store');
         $router->get('drives/{drive}', ShowDriveController::class)->whereUuid('drive')
             ->middleware(RequireCompanyDriveCapability::class.':office_files.company_drive.read')->name('drives.show');
         $router->delete('drives/{drive}', DeleteDriveController::class)->whereUuid('drive')

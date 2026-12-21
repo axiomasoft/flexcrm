@@ -58,7 +58,8 @@ final readonly class FlexCrmDrivePermissionGuard implements AzGuardGuard
             // The profile/owner veto and the parent's Vaulter Create grant are
             // independently enforced before the operation can create anything.
             return match ($contextType) {
-                'org_company' => (string) $contextId === $scope->scopeId,
+                'org_company' => (string) $contextId === $scope->scopeId
+                    || app(FlexCrmVaulterTenantResolver::class)->admitsDrive('company', 'org_company', (string) $contextId, $scope->actorId),
                 'org_user' => (string) $contextId === $scope->actorId,
                 'org_department' => true,
                 default => false,

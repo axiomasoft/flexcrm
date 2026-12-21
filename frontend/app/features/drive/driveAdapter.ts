@@ -212,6 +212,14 @@ export function createDriveAdapter(options?: { signal: AbortSignal; onDenied: ()
       } while (cursor)
       return results
     },
+    async createDrive(input: { name: string; profile?: 'company' | 'personal' }, key: string): Promise<DriveSummary> {
+      const receipt = await json<{ data: DriveSummary }>('/api/v1/drives', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body: JSON.stringify(input),
+      })
+      return receipt.data
+    },
     async projects(signal?: AbortSignal): Promise<ProjectDriveSummary[]> {
       const call = getApiClient().call
       if (!call) return []

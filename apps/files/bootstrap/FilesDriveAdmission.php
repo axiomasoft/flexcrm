@@ -472,7 +472,7 @@ final readonly class FilesDriveAdmission
             || (in_array($method, ['PUT', 'DELETE'], true) && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/star\\z#D", $path))) {
             return FilesDrivePrincipal::PERSONAL;
         }
-        if (self::isUpload($method, $path) || ($method === 'POST' && preg_match("#\\A/api/vaulter/v1/drives/$uuid/folders\\z#D", $path))
+        if (self::isUpload($method, $path) || ($method === 'POST' && ($path === '/api/v1/drives' || preg_match("#\\A/api/vaulter/v1/drives/$uuid/folders\\z#D", $path)))
             || ($method === 'PATCH' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid\\z#D", $path))) {
             return FilesDrivePrincipal::WRITE;
         }
@@ -524,7 +524,8 @@ final readonly class FilesDriveAdmission
 
     private static function requiresSeat(string $method, string $path): bool
     {
-        return self::isUpload($method, $path) || self::newWrite($method, $path) || self::editorWrite($method, $path)
+        return ($method === 'POST' && $path === '/api/v1/drives')
+            || self::isUpload($method, $path) || self::newWrite($method, $path) || self::editorWrite($method, $path)
             || self::capability($method, $path) === FilesDrivePrincipal::PUBLISH;
     }
 
@@ -749,6 +750,7 @@ final readonly class FilesDriveAdmission
 
             return;
         }
+        $driveCreate = $method === 'POST' && $path === '/api/v1/drives';
         $tusCreate = $method === 'POST' && $path === '/api/v1/files/uploads/tus';
         $mutation = self::newWrite($method, $path) || self::capability($method, $path) === FilesDrivePrincipal::PUBLISH;
         $signingJsonPost = $method === 'POST' && preg_match('#\A/(?:api/v1/templates/jobs/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/seal|api/v1/files/signing/safe/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/download-grant)\z#D', $path) === 1;
@@ -756,15 +758,15 @@ final readonly class FilesDriveAdmission
             // WireProtocol verifies the JCS body against its signed digest.
             return;
         }
-        if (!$signingJsonPost && !str_ends_with($path, '/resolve-pointer') && !$tusCreate && (!$mutation || self::isRevisionUpload($method, $path))) {
+        if (!$signingJsonPost && !str_ends_with($path, '/resolve-pointer') && !$tusCreate && !$driveCreate && (!$mutation || self::isRevisionUpload($method, $path))) {
             return;
         }
-        if ($tusCreate && $request->query() !== []) {
+        if (($tusCreate || $driveCreate) && $request->query() !== []) {
             throw new ContextDenied();
         }
         $raw = $request->getContent();
         if ($raw === '') {
-            if ($request->request->all() !== [] || $request->files->all() !== [] || $tusCreate) {
+            if ($request->request->all() !== [] || $request->files->all() !== [] || $tusCreate || $driveCreate) {
                 throw new ContextDenied();
             }
 

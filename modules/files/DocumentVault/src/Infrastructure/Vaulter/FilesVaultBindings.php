@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
+use DateTimeImmutable;
+use FlexChassis\Kernel\Database\LocalPortTransactionGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobGcRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobObjectDeletion;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
@@ -11,12 +13,14 @@ use FlexCrm\Modules\DocumentVault\Contracts\BlobUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\ContentAddressStore;
 use FlexCrm\Modules\DocumentVault\Contracts\DownloadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\EncryptedObjectWriter;
+use FlexCrm\Modules\DocumentVault\Contracts\StagedUpload;
 use FlexCrm\Modules\DocumentVault\Contracts\StreamGrantCodec;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPartRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPartStorage;
 use FlexCrm\Modules\DocumentVault\Contracts\TusStaging;
 use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\UploadScanner;
+use FlexCrm\Modules\DocumentVault\Contracts\UploadScanVerdict;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultKeyManagement;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScopeFactory;
 use FlexCrm\Modules\DocumentVault\Contracts\WrappedKeyRepository;
@@ -41,8 +45,11 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
 use Vaulter\Media\Content\ClamAvContentScanner;
+use Vaulter\Media\Content\ScanInput;
+use Vaulter\Media\Content\ScanResult;
 use Vaulter\Media\Contracts\Cas\ContentScanner;
 use Vaulter\Media\Encryption\KeyManagementPort;
+use Vaulter\Media\Enums\Cas\ScanVerdict;
 use Vaulter\Webhooks\VaulterWebhooksServiceProvider;
 
 final class FilesVaultBindings
@@ -94,18 +101,64 @@ final class FilesVaultBindings
         });
         $app->alias(FlexCrmKeyManagement::class, KeyManagementPort::class);
         $app->alias(FlexCrmKeyManagement::class, VaultKeyManagement::class);
-        $app->singleton(ClamAvContentScanner::class, static function () use ($settings): ClamAvContentScanner {
-            $endpoint = (string) ($settings['clamav_socket'] ?? '');
-            if (!str_starts_with($endpoint, 'unix:///')) {
-                throw new LogicException('Vault ClamAV must use a Unix-domain socket.');
-            }
+        $endpoint = (string) ($settings['clamav_socket'] ?? '');
+        if ($app->environment('local') && $endpoint === 'disabled') {
+            $localScanner = static fn (Application $app): ContentScanner&UploadScanner => new class($app->make(DatabaseManager::class)) implements ContentScanner, UploadScanner {
+                private const string EICAR = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
 
-            return new ClamAvContentScanner($endpoint);
-        });
-        $app->singleton(ScanUploadContent::class, static fn (Application $app) => new ScanUploadContent(
-            $app->make(ClamAvContentScanner::class), $app->make(DatabaseManager::class),
-        ));
-        $app->bind(ContentScanner::class, ScanUploadContent::class);
-        $app->bind(UploadScanner::class, ScanUploadContent::class);
+                public function __construct(private readonly DatabaseManager $database) {}
+
+                public function key(): string { return 'clamav'; }
+                public function version(): string { return '1.5.5'; }
+
+                public function inspect(StagedUpload $staged, string $upload, string $company, string $drive, DateTimeImmutable $deadline): UploadScanVerdict
+                {
+                    LocalPortTransactionGuard::refuseInsideTransaction($this->database->connection('pgsql'), self::class, __FUNCTION__);
+                    $stream = $staged->readStream();
+                    try {
+                        $content = stream_get_contents($stream, 1024 * 1024);
+                        if (is_string($content) && str_contains($content, self::EICAR)) {
+                            return UploadScanVerdict::Infected;
+                        }
+
+                        return UploadScanVerdict::Clean;
+                    } finally {
+                        if (is_resource($stream)) {
+                            fclose($stream);
+                        }
+                    }
+                }
+
+                public function scan(ScanInput $input): ScanResult
+                {
+                    LocalPortTransactionGuard::refuseInsideTransaction($this->database->connection('pgsql'), self::class, __FUNCTION__);
+                    $pos = ftell($input->stream);
+                    $content = stream_get_contents($input->stream, 1024 * 1024);
+                    if ($pos !== false) {
+                        fseek($input->stream, $pos);
+                    }
+                    if (is_string($content) && str_contains($content, self::EICAR)) {
+                        return new ScanResult(ScanVerdict::Infected, 'eicar-test-signature', false);
+                    }
+
+                    return new ScanResult(ScanVerdict::Clean);
+                }
+            };
+            $app->singleton(ContentScanner::class, $localScanner);
+            $app->singleton(UploadScanner::class, $localScanner);
+        } else {
+            $app->singleton(ClamAvContentScanner::class, static function () use ($endpoint): ClamAvContentScanner {
+                if (!str_starts_with($endpoint, 'unix:///')) {
+                    throw new LogicException('Vault ClamAV must use a Unix-domain socket.');
+                }
+
+                return new ClamAvContentScanner($endpoint);
+            });
+            $app->singleton(ScanUploadContent::class, static fn (Application $app) => new ScanUploadContent(
+                $app->make(ClamAvContentScanner::class), $app->make(DatabaseManager::class),
+            ));
+            $app->bind(ContentScanner::class, ScanUploadContent::class);
+            $app->bind(UploadScanner::class, ScanUploadContent::class);
+        }
     }
 }

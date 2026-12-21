@@ -411,7 +411,7 @@ final readonly class FilesDriveAdmission
             || (in_array($method, ['PUT', 'DELETE'], true) && preg_match("#\\A/api/vaulter/v1/nodes/$uuid/star\\z#D", $path))) {
             return 'office_files.company_drive.personal_state';
         }
-        if (self::isUpload($method, $path) || ($method === 'POST' && preg_match("#\\A/api/vaulter/v1/drives/$uuid/folders\\z#D", $path))
+        if (self::isUpload($method, $path) || ($method === 'POST' && ($path === '/api/v1/drives' || preg_match("#\\A/api/vaulter/v1/drives/$uuid/folders\\z#D", $path)))
             || ($method === 'PATCH' && preg_match("#\\A/api/vaulter/v1/nodes/$uuid\\z#D", $path))) {
             return 'office_files.company_drive.write';
         }
@@ -458,7 +458,8 @@ final readonly class FilesDriveAdmission
 
     private static function requiresSeat(string $method, string $path): bool
     {
-        return self::isUpload($method, $path) || self::newWrite($method, $path) || self::editorWrite($method, $path)
+        return ($method === 'POST' && $path === '/api/v1/drives')
+            || self::isUpload($method, $path) || self::newWrite($method, $path) || self::editorWrite($method, $path)
             || self::capability($method, $path) === 'office_files.company_drive.publish';
     }
 
@@ -787,6 +788,7 @@ final readonly class FilesDriveAdmission
             str_contains($path, '/grants/') => self::INSPECTOR_WRITE_FIELDS['grant_revoke'],
             str_ends_with($path, '/shares') => self::INSPECTOR_WRITE_FIELDS['share_add'],
             str_contains($path, '/shares/') => self::INSPECTOR_WRITE_FIELDS['share_revoke'],
+            $method === 'POST' && $path === '/api/v1/drives' => ['name'],
             $method === 'PATCH' && !self::isUpload($method, $path) => ['name'],
             default => ['name', 'parent_id'],
         };

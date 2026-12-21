@@ -101,6 +101,7 @@ const canWrite = computed(() => !!firstPage.value && !parentResource.isError.val
   collection.value === 'folder' && !!parentResource.data.value?.abilities.create)
 const selected = ref<string[]>([])
 const creating = ref(false)
+const creatingDrive = ref(false)
 const renaming = ref<Node | null>(null)
 const renameValue = ref('')
 const actionError = ref('')
@@ -132,6 +133,7 @@ function clearView() {
   selected.value = []
   hidden.value.clear()
   creating.value = false
+  creatingDrive.value = false
   closeRename()
   actionError.value = ''
   busy.value = false
@@ -222,6 +224,18 @@ function createFolder(name: string) {
     await refresh()
   })
 }
+function createDrive(name: string) {
+  const client = adapter.value
+  const trimmed = name.trim()
+  if (!trimmed) return
+  void run(async (current) => {
+    const created = await client.createDrive({ name: trimmed, profile: 'company' }, crypto.randomUUID())
+    if (!current()) return
+    creatingDrive.value = false
+    await drives.refetch()
+    navigate(created.id, null)
+  })
+}
 function createDocument() {
   const drive = selectedDrive.value
   const location = folder.value ?? breadcrumbs.value.at(-1)?.id
@@ -306,6 +320,7 @@ async function copyLink() {
         <option v-if="!selectedDrive" value="">Выберите диск</option>
         <option v-for="drive in choices" :key="drive.id" :value="drive.id">{{ drive.name }}</option>
       </select>
+      <FxButton size="small" :disabled="busy || !session.activeCompanyId || !session.activeRoleId" @click="creatingDrive = true">Новый диск</FxButton>
       <FxViewBar v-model="collection" label="Быстрый доступ" :options="[
         { id: 'folder', label: 'Файлы' }, { id: 'recent', label: 'Недавние' }, { id: 'starred', label: 'Избранное' },
       ]" />
@@ -349,6 +364,8 @@ async function copyLink() {
     <FxButton v-if="firstPage && listing.hasNextPage.value" :loading="listing.isFetchingNextPage.value" @click="listing.fetchNextPage()">Ещё</FxButton>
     <FxNameModal :show="creating" title="Новая папка" label="Название папки" placeholder="Например, договоры"
       :limit="180" :error="actionError" :busy="busy" @close="creating = false" @submit="createFolder" />
+    <FxNameModal :show="creatingDrive" title="Новый диск" label="Название диска" placeholder="Например, Документы HR"
+      :limit="180" :error="actionError" :busy="busy" @close="creatingDrive = false" @submit="createDrive" />
     <FxSheet :show="renaming !== null" title="Переименовать" :busy="busy" @close="closeRename">
       <form class="stack" @submit.prevent="rename">
         <label for="rename-node">Название</label>

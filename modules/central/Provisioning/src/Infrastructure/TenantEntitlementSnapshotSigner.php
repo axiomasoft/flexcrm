@@ -77,7 +77,9 @@ final readonly class TenantEntitlementSnapshotSigner
                 'ai.mcp.enabled' => true,
                 'comms.messenger.enabled' => true,
             ],
-            'limits' => (object) [],
+            'limits' => (object) [
+                'storage.gb.max' => '100',
+            ],
         ];
 
         $policyDigest = JcsDigest::ofCanonical(
@@ -192,6 +194,7 @@ final readonly class TenantEntitlementSnapshotSigner
                 'comms.messenger.enabled' => true,
                 'crm.account_health.enabled' => true,
                 'feed.enabled' => true,
+                'files.core.enabled' => true,
                 'files.enabled' => true,
                 'mcp.write.enabled' => true,
                 'org.holding_mode' => true,
@@ -218,7 +221,9 @@ final readonly class TenantEntitlementSnapshotSigner
                 'workflows.core.enabled' => true,
                 'workflows.dynamic.enabled' => true,
             ],
-            'limits' => (object) [],
+            'limits' => (object) [
+                'storage.gb.max' => '100',
+            ],
         ];
 
         $policyDigest = JcsDigest::ofCanonical(
@@ -306,11 +311,14 @@ final readonly class TenantEntitlementSnapshotSigner
                 'comms.voice_messages.enabled' => true,
                 'comms.webhooks.enabled' => true,
                 'feed.enabled' => true,
+                'files.core.enabled' => true,
                 'files.enabled' => true,
                 'ai.mcp.enabled' => true,
                 'org.holding_mode' => true,
             ],
-            'limits' => (object) [],
+            'limits' => (object) [
+                'storage.gb.max' => '100',
+            ],
         ];
 
         $canonicalUnsigned = $this->jcs->canonicalize(

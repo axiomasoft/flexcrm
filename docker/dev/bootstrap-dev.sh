@@ -201,6 +201,10 @@ SQL
 PGPASSWORD="$PG_ADMIN_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ADMIN_USER" -d "$tenant_db" \
   -v ON_ERROR_STOP=1 -f /opt/flexcrm/dev-workspace/projects.sql
 
+echo "[dev-bootstrap] Bootstrapping Files directory projections & default company drive..."
+PGPASSWORD="$PG_ADMIN_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ADMIN_USER" -d "$tenant_db" \
+  -v ON_ERROR_STOP=1 -f /opt/flexcrm/dev-workspace/files-bootstrap.sql
+
 chown -R 10001:10001 /run/secrets/central /run/secrets/crm /run/secrets/shared
 chmod -R a+rX /run/secrets/central /run/secrets/crm /run/secrets/shared
 
