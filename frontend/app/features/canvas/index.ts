@@ -1,2 +1,5 @@
 export { default as CanvasEditor } from './CanvasEditor.vue'
+export { default as CanvasEditorScreen } from './CanvasEditorScreen.vue'
+export { default as TemplatePreview } from './TemplatePreview.vue'
+export * from './boardGallery'
 export * from './scene'

@@ -67,6 +67,16 @@ export function emptyCanvasScene(): CanvasScene {
   return { schemaVersion: 1, objects: [] }
 }
 
+export function cloneCanvasScene(scene: CanvasScene): CanvasScene {
+  return {
+    schemaVersion: scene.schemaVersion,
+    objects: scene.objects.map((obj) => ({
+      ...obj,
+      points: obj.points ? [...obj.points] : undefined,
+    })),
+  }
+}
+
 export function cloneTemplateWithFreshIds(
   templateId: CanvasTemplateId = 'blank',
   generateId: () => string = () => crypto.randomUUID(),
@@ -87,6 +97,11 @@ export function cloneTemplateWithFreshIds(
   }))
 
   return { schemaVersion: 1, objects }
+}
+
+export function getTemplatePreviewScene(templateId: CanvasTemplateId): CanvasScene {
+  let idx = 0
+  return cloneTemplateWithFreshIds(templateId, () => `preview-${templateId}-${++idx}`)
 }
 
 export function validateCanvasScene(scene: CanvasScene): { ok: boolean; error?: string } {
@@ -136,7 +151,7 @@ export async function saveCanvasSnapshot(
       status: 'conflict',
       conflict: {
         staleEtag: etag,
-        localDraft: structuredClone(scene),
+        localDraft: cloneCanvasScene(scene),
       },
     }
   }

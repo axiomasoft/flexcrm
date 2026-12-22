@@ -28,10 +28,17 @@ export interface CanvasSessionState {
   followModeEnabled: false
 }
 
+function cloneObject(obj: CanvasObject): CanvasObject {
+  return {
+    ...obj,
+    points: obj.points ? [...obj.points] : undefined,
+  }
+}
+
 export function createCanvasSession(initial: CanvasScene, revisionId: string, epoch = 1): CanvasSessionState {
   const objects = new Map<string, CanvasObject>()
   for (const obj of initial.objects) {
-    objects.set(obj.id, structuredClone(obj))
+    objects.set(obj.id, cloneObject(obj))
   }
   return {
     status: 'connected',
@@ -64,7 +71,7 @@ export function applyLocalGesture(
     if (!existing || existing.locked) return false
     state.deletedIds.add(objectId)
     state.objects.delete(objectId)
-    state.pendingQueue.push({ gestureId, objectId, previous: structuredClone(existing), next: null, createdAt: Date.now() })
+    state.pendingQueue.push({ gestureId, objectId, previous: cloneObject(existing), next: null, createdAt: Date.now() })
     return true
   }
 
@@ -77,7 +84,7 @@ export function applyLocalGesture(
     : { id: objectId, kind: patch.kind ?? 'sticky', x: patch.x ?? 0, y: patch.y ?? 0, ...patch }
 
   state.objects.set(objectId, next)
-  state.pendingQueue.push({ gestureId, objectId, previous: existing ? structuredClone(existing) : null, next: structuredClone(next), createdAt: Date.now() })
+  state.pendingQueue.push({ gestureId, objectId, previous: existing ? cloneObject(existing) : null, next: cloneObject(next), createdAt: Date.now() })
   return true
 }
 
@@ -132,7 +139,7 @@ export function undoLocalUncommitted(state: CanvasSessionState): boolean {
     state.objects.delete(last.objectId)
   } else {
     state.deletedIds.delete(last.objectId)
-    state.objects.set(last.objectId, structuredClone(last.previous))
+    state.objects.set(last.objectId, cloneObject(last.previous))
   }
   return true
 }

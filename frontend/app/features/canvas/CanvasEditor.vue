@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import {
+  cloneCanvasScene,
   emptyCanvasScene,
   saveCanvasSnapshot,
   type CanvasConflictState,
@@ -33,21 +34,52 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   close: []
-  saved: [etag: string]
+  saved: [etag: string, scene: CanvasScene]
+  sceneChange: [scene: CanvasScene]
   reloadBase: []
   createTaskFromObject: [objectId: string]
   exportSvg: []
 }>()
 
-const session = ref(createCanvasSession(props.initialScene, props.initialEtag || 'head'))
-const scene = ref<CanvasScene>(structuredClone(props.initialScene))
+const session = ref(createCanvasSession(cloneCanvasScene(props.initialScene), props.initialEtag || 'head'))
+const scene = ref<CanvasScene>(cloneCanvasScene(props.initialScene))
 const etag = ref(props.initialEtag)
 const selectedId = ref<string | null>(null)
 const viewport = ref<CanvasViewport>({ x: 0, y: 0, scale: 1 })
 const saving = ref(false)
 const saveError = ref('')
 const conflict = ref<CanvasConflictState | null>(null)
+const dirty = ref(false)
 const pendingCount = computed(() => session.value.pendingQueue.length)
+const syncLabel = computed(() => {
+  if (!etag.value) return 'Локальный черновик'
+  if (dirty.value || pendingCount.value > 0) return 'Не сохранено'
+  return 'Сохранено'
+})
+
+watch(
+  () => [props.nodeId, props.initialEtag] as const,
+  ([nextNodeId, nextEtag], [prevNodeId]) => {
+    if (nextNodeId === prevNodeId && nextEtag === etag.value) return
+    session.value = createCanvasSession(cloneCanvasScene(props.initialScene), nextEtag || 'head')
+    scene.value = cloneCanvasScene(props.initialScene)
+    etag.value = nextEtag
+    if (nextNodeId !== prevNodeId) {
+      selectedId.value = null
+      viewport.value = { x: 0, y: 0, scale: 1 }
+    }
+    saveError.value = ''
+    conflict.value = null
+    dirty.value = false
+  },
+)
+
+function syncFromSession() {
+  const nextScene = exportSessionScene(session.value)
+  scene.value = nextScene
+  dirty.value = true
+  emit('sceneChange', cloneCanvasScene(nextScene))
+}
 
 const selectedObject = computed<CanvasObject | null>(
   () => scene.value.objects.find((item) => item.id === selectedId.value) ?? null,
@@ -81,28 +113,30 @@ function addObject(kind: CanvasObjectKind) {
     points: kind === 'line' || kind === 'connector' ? [baseX, baseY, baseX + 120, baseY] : undefined,
     zIndex: scene.value.objects.length,
   }
-  scene.value = { schemaVersion: 1, objects: [...scene.value.objects, next] }
-  selectedId.value = id
+  if (applyLocalGesture(session.value, id, next)) {
+    syncFromSession()
+    selectedId.value = id
+  }
 }
 
 function updateSelected(patch: Partial<CanvasObject>) {
   if (props.readOnly || !selectedId.value) return
   if (applyLocalGesture(session.value, selectedId.value, patch)) {
-    scene.value = exportSessionScene(session.value)
+    syncFromSession()
   }
 }
 
 function undoLocal() {
   if (props.readOnly) return
   if (undoLocalUncommitted(session.value)) {
-    scene.value = exportSessionScene(session.value)
+    syncFromSession()
   }
 }
 
 function deleteSelected() {
   if (props.readOnly || !selectedId.value) return
   if (applyLocalGesture(session.value, selectedId.value, null)) {
-    scene.value = exportSessionScene(session.value)
+    syncFromSession()
     selectedId.value = null
   }
 }
@@ -111,15 +145,16 @@ function duplicateSelected() {
   if (props.readOnly || !selectedObject.value) return
   const copyId = crypto.randomUUID()
   const src = selectedObject.value
-  applyLocalGesture(session.value, copyId, {
+  if (applyLocalGesture(session.value, copyId, {
     ...src,
     id: copyId,
     x: src.x + 24,
     y: src.y + 24,
     locked: false,
-  })
-  scene.value = exportSessionScene(session.value)
-  selectedId.value = copyId
+  })) {
+    syncFromSession()
+    selectedId.value = copyId
+  }
 }
 
 function pan(dx: number, dy: number) {
@@ -139,8 +174,11 @@ async function save() {
     const result = await saveCanvasSnapshot(props.nodeId, scene.value, etag.value)
     if (result.status === 'saved') {
       etag.value = result.etag
+      dirty.value = false
       conflict.value = null
-      emit('saved', result.etag)
+      session.value.pendingQueue = []
+      session.value.revisionId = result.etag
+      emit('saved', result.etag, cloneCanvasScene(scene.value))
     } else if (result.status === 'conflict') {
       conflict.value = result.conflict
     } else {
@@ -152,6 +190,7 @@ async function save() {
 }
 
 function onKeyDown(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
   if (event.key === 'Escape') {
     emit('close')
   }
@@ -166,6 +205,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
     <header class="canvas-toolbar">
       <div class="canvas-title">
         <strong>{{ title }}</strong>
+        <span
+          class="canvas-badge"
+          :data-sync-state="etag ? (dirty || pendingCount > 0 ? 'dirty' : 'saved') : 'local-draft'"
+        >
+          {{ syncLabel }}
+        </span>
         <span v-if="readOnly" class="canvas-badge">Только чтение</span>
       </div>
       <div class="canvas-palette" role="toolbar" aria-label="Палитра фигур">
@@ -266,15 +311,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown))
 </template>
 
 <style scoped>
-.canvas-editor { display: flex; flex-direction: column; height: 100%; min-height: 520px; background: var(--fx-bg-canvas, #fff); }
+.canvas-editor { display: flex; flex-direction: column; height: 100%; min-height: 460px; background: var(--fx-bg-canvas, #fff); }
 .canvas-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--fx-border, #e2e8f0); }
-.canvas-title, .canvas-palette, .canvas-actions { display: flex; align-items: center; gap: 6px; }
-.canvas-badge { font-size: 12px; padding: 2px 6px; border-radius: 4px; background: #f1f5f9; }
+.canvas-title, .canvas-palette, .canvas-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.canvas-badge { font-size: 12px; padding: 2px 6px; border-radius: 4px; background: #f1f5f9; color: #334155; }
+.canvas-badge[data-sync-state='local-draft'], .canvas-badge[data-sync-state='dirty'] { background: #fef3c7; color: #92400e; }
+.canvas-badge[data-sync-state='saved'] { background: #dcfce7; color: #166534; }
 .canvas-zoom { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
-.canvas-body { position: relative; flex: 1; display: flex; overflow: hidden; }
-.canvas-stage { position: relative; flex: 1; transform-origin: 0 0; }
+.canvas-body { position: relative; flex: 1; display: flex; overflow: hidden; min-height: 360px; }
+.canvas-stage { position: relative; flex: 1; transform-origin: 0 0; overflow: auto; min-width: 0; }
 .canvas-node { position: absolute; border: 1px solid #334155; border-radius: 6px; padding: 6px; text-align: left; cursor: pointer; }
 .canvas-node.is-selected { outline: 2px solid #2563eb; outline-offset: 2px; }
-.canvas-inspector { width: 240px; padding: 12px; border-left: 1px solid var(--fx-border, #e2e8f0); display: flex; flex-direction: column; gap: 8px; }
+.canvas-inspector { width: 240px; flex-shrink: 0; padding: 12px; border-left: 1px solid var(--fx-border, #e2e8f0); display: flex; flex-direction: column; gap: 8px; }
 .canvas-inspector label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+@media (max-width: 767px) {
+  .canvas-body { flex-direction: column; }
+  .canvas-stage { min-height: 280px; }
+  .canvas-inspector { width: 100%; border-left: none; border-top: 1px solid var(--fx-border, #e2e8f0); }
+}
 </style>
