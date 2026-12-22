@@ -15,6 +15,7 @@ import {
   getBoardsScopeKey,
   loadBoardRecords,
   saveBoardRecords,
+  saveBoardViewport,
   type BoardRecord,
 } from '~/features/canvas'
 import { useSessionStore } from '~/stores/session.store'
@@ -32,8 +33,12 @@ async function mountScreen(initialUrl = '/drive/boards?workspace=ws-1&company=co
   const pinia = createPinia()
   setActivePinia(pinia)
   const session = useSessionStore()
-  session.activeAccountId = 'ws-1'
-  session.activeCompanyId = 'co-1'
+  session.activeRoleId = 'role-1'
+  session.assertion = 'test-token'
+  session.assertionExpiresAt = Date.now() + 60_000
+  const query = new URL(initialUrl, 'https://test.local').searchParams
+  session.activeAccountId = query.get('workspace') ?? 'ws-1'
+  session.activeCompanyId = query.get('company') ?? 'co-1'
   session.identity = {
     id: 'user-1',
     email: 'anna@example.com',
@@ -84,6 +89,15 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', testStorage)
   Object.defineProperty(window, 'localStorage', { value: testStorage, configurable: true })
   vi.restoreAllMocks()
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
+    if (String(path).startsWith('/api/v1/drives?')) return Response.json({
+      data: [{ id: 'drive-1', name: 'Диск', status: 'active' }], meta: { next_cursor: null },
+    })
+    if (String(path).startsWith('/api/v1/files/drive-page?')) return Response.json({
+      items: [{ id: 'folder-1', name: 'Проекты', kind: 'folder', abilities: { view: true } }], nextCursor: null,
+    })
+    throw new Error('Unexpected request: ' + path)
+  })
 })
 
 afterEach(() => {
@@ -104,8 +118,7 @@ describe('boardGallery helpers', () => {
   })
 
   it('normalizes scope keys, object counts and viewBox', () => {
-    expect(getBoardsScopeKey('ws/1', 'co 2')).toBe('flexcrm:canvas-boards:ws%2F1:co%202')
-    expect(getBoardsScopeKey(null, undefined)).toBe('flexcrm:canvas-boards:default:default')
+    expect(getBoardsScopeKey('ws/1', 'co 2', 'user-1', 'role-1')).toBe('flexcrm:canvas-boards:v2:ws%2F1:co%202:user-1:role-1')
     expect(formatObjectCount(0)).toBe('Пустая сцена')
     expect(formatObjectCount(1)).toBe('1 объект')
     expect(formatObjectCount(3)).toBe('3 объекта')
@@ -146,8 +159,8 @@ describe('boardGallery helpers', () => {
     expect(filterAndSortBoards([first, second], 'проЕкт', 'updated').map((b) => b.id)).toEqual([first.id])
   })
 
-  it('downgrades persisted records claiming saved status without an etag', () => {
-    const scopeKey = getBoardsScopeKey('ws-check', 'co-check')
+  it('never treats server records missing an etag as local drafts', () => {
+    const scopeKey = getBoardsScopeKey('ws-check', 'co-check', 'user-1', 'role-1')
     const invalidSaved: BoardRecord = {
       ...createBoardRecord({ title: 'Тест', templateId: 'blank' }),
       syncStatus: 'saved',
@@ -156,7 +169,7 @@ describe('boardGallery helpers', () => {
     saveBoardRecords(scopeKey, [invalidSaved])
     const loaded = loadBoardRecords(scopeKey)
     expect(loaded).toHaveLength(1)
-    expect(loaded[0]!.syncStatus).toBe('local-draft')
+    expect(loaded[0]!.syncStatus).toBe('dirty')
   })
 })
 
@@ -190,7 +203,8 @@ describe('CanvasEditorScreen (UI-22)', () => {
 
     expect(wrapper.find('[data-testid="boards-create-modal"]').exists()).toBe(true)
     await wrapper.find('[data-testid="boards-create-title"]').setValue('Процесс согласования')
-    await wrapper.find('[data-testid="boards-create-folder"]').setValue('Проекты')
+    await flushPromises()
+    await wrapper.find('[data-testid="boards-create-folder"]').setValue('folder-1')
     await wrapper.find('form.boards-modal').trigger('submit')
     await flushPromises()
 
@@ -288,19 +302,19 @@ describe('CanvasEditorScreen (UI-22)', () => {
   })
 
   it('transitions board to saved state only after confirmed server ETag', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { ETag: '"v2"' },
-      }),
-    )
-
+    const fetchMock = vi.mocked(fetch)
     const { wrapper, router } = await mountScreen('/drive/boards?workspace=ws-1&company=co-1')
     await wrapper.find('[data-template-create="retro-board"]').trigger('click')
+    await flushPromises()
     await wrapper.find('[data-testid="boards-create-title"]').setValue('Ретро Q4')
+    await wrapper.find('[data-testid="boards-create-folder"]').setValue('folder-1')
     await wrapper.find('form.boards-modal').trigger('submit')
     await flushPromises()
-    const nodeId = String(router.currentRoute.value.query.node)
+    const draftId = String(router.currentRoute.value.query.node)
+    const nodeId = 'server-node'
+    fetchMock.mockClear()
+    fetchMock.mockResolvedValueOnce(Response.json({ nodeId, etag: '"v1"' }, { status: 201 }))
+      .mockResolvedValueOnce(Response.json({ data: { etag: '"v2"' } }))
 
     expect(wrapper.find('[data-testid="boards-local-draft-alert"]').exists()).toBe(true)
 
@@ -308,7 +322,21 @@ describe('CanvasEditorScreen (UI-22)', () => {
     await saveBtn.trigger('click')
     await flushPromises()
 
-    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const [postPath, post] = fetchMock.mock.calls[0]!
+    const [putPath, put] = fetchMock.mock.calls[1]!
+    expect(postPath).toBe('/api/v1/docs/scenes')
+    expect(post?.method).toBe('POST')
+    expect(new Headers(post?.headers).get('Idempotency-Key')).toBe(draftId)
+    expect(JSON.parse(String(post?.body))).toEqual({
+      driveId: 'drive-1', parentId: 'folder-1', name: 'Ретро Q4', schemaVersion: 1, templateId: 'blank',
+    })
+    expect(putPath).toBe('/api/vaulter/v1/documents/server-node/content')
+    expect(put?.method).toBe('PUT')
+    expect(new Headers(put?.headers).get('If-Match')).toBe('"v1"')
+    const { content } = JSON.parse(String(put?.body))
+    expect(content.objects).toHaveLength(2)
+    expect(router.currentRoute.value.query.node).toBe(nodeId)
     expect(wrapper.find('[data-testid="boards-local-draft-alert"]').exists()).toBe(false)
     expect(wrapper.find('.boards-status-pill').text()).toContain('Сохранено')
     expect(wrapper.find('.boards-status-pill').text()).toContain('"v2"')
@@ -316,6 +344,19 @@ describe('CanvasEditorScreen (UI-22)', () => {
     await wrapper.find('[data-testid="boards-back-btn"]').trigger('click')
     await flushPromises()
     expect(wrapper.find(`[data-board-card="${nodeId}"]`).text()).toContain('Сохранено')
+    fetchMock.mockResolvedValueOnce(Response.json({
+      nodeId, name: 'Ретро Q4', etag: '"v2"', content, abilities: { view: true, edit: true },
+    }))
+    await wrapper.get('[data-board-open="server-node"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.canvas-stage').text()).toContain('Что получилось')
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/v1/docs/scenes/server-node')
+    for (const [, init] of fetchMock.mock.calls) {
+      const headers = new Headers(init?.headers)
+      expect(headers.get('Authorization')).toBe('Bearer test-token')
+      expect(headers.get('FlexCrm-Company-Id')).toBe('co-1')
+      expect(headers.get('FlexCrm-Active-Role')).toBe('role-1')
+    }
     wrapper.unmount()
   })
 
@@ -404,5 +445,63 @@ describe('CanvasEditorScreen (UI-22)', () => {
     expect(wrapper.find('.boards-field-error').text()).toContain('Укажите название доски')
     expect(wrapper.find('[data-testid="boards-create-modal"]').exists()).toBe(true)
     wrapper.unmount()
+  })
+})
+
+describe('C11 isolated storage', () => {
+  it.each(['user', 'role'])('retires the draft, viewport and CRM links on %s change', async change => {
+    const scope = getBoardsScopeKey('ws-1', 'co-1', 'user-1', 'role-1')
+    const record = createBoardRecord({ title: 'Частная схема', templateId: 'kanban-sketch' })
+    const id = record.scene.objects[0]!.id
+    record.links = { [id]: { kind: 'deal', targetId: 'deal-1', label: 'Скрытая связь' } }
+    saveBoardRecords(scope, [record])
+    saveBoardViewport(scope, record.id, { x: 60, y: 30, scale: 1.6 })
+    const { wrapper, session, router } = await mountScreen('/drive/boards?node=' + record.id)
+    await wrapper.get(`[data-node-id="${id}"]`).trigger('click')
+    expect(wrapper.text()).toContain('Скрытая связь')
+    expect(wrapper.text()).toContain('160%')
+    if (change === 'role') session.activeRoleId = 'role-2'
+    else session.identity = { ...session.identity!, id: 'user-2' }
+    await flushPromises()
+    expect(wrapper.html()).not.toMatch(/Частная схема|Скрытая связь|160%|Новая идея/)
+    await router.push('/drive/boards')
+    await flushPromises()
+    expect(wrapper.find('[data-board-card]').exists()).toBe(false)
+    expect(loadBoardRecords(scope)[0]?.links?.[id]?.label).toBe('Скрытая связь')
+    wrapper.unmount()
+  })
+})
+
+describe('C11 first save recovery', () => {
+  it('keeps the server ID and unsent template across a failed first PUT and a reload', async () => {
+    const scope = getBoardsScopeKey('ws-1', 'co-1', 'user-1', 'role-1')
+    const draft = createBoardRecord({ title: 'Процесс', templateId: 'bpmn-flow' })
+    draft.driveId = 'drive-1'
+    saveBoardRecords(scope, [draft])
+    const http = vi.mocked(fetch)
+      .mockResolvedValueOnce(Response.json({ id: 'server-id', etag: '"initial"' }, { status: 201 }))
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(Response.json({
+        nodeId: 'server-id', name: 'Процесс', etag: '"initial"', abilities: { view: true, edit: true },
+        content: { schemaVersion: 1, objects: [] },
+      }))
+      .mockResolvedValueOnce(new Response(null, { headers: { ETag: '"confirmed"' } }))
+    const { wrapper, router } = await mountScreen('/drive/boards?node=' + draft.id)
+    await wrapper.get('[data-testid="canvas-save-btn"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="canvas-save-error"]').text()).toContain('Нет связи')
+    expect(loadBoardRecords(scope)).toMatchObject([{ id: 'server-id', syncStatus: 'dirty', etag: '"initial"' }])
+    const url = router.currentRoute.value.fullPath
+    wrapper.unmount()
+
+    const reload = await mountScreen(url)
+    expect(reload.wrapper.get('.canvas-stage').text()).toContain('Обработка')
+    expect(reload.wrapper.get('[data-sync-state]').text()).toBe('Не сохранено')
+    await reload.wrapper.get('[data-testid="canvas-save-btn"]').trigger('click')
+    await flushPromises()
+    expect(http.mock.calls.map(([, init]) => init?.method)).toEqual(['POST', 'PUT', 'GET', 'PUT'])
+    expect(http.mock.calls[3]?.[1]?.body).toBe(http.mock.calls[1]?.[1]?.body)
+    expect(loadBoardRecords(scope)).toMatchObject([{ id: 'server-id', syncStatus: 'saved', etag: '"confirmed"' }])
+    reload.wrapper.unmount()
   })
 })

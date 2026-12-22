@@ -8,6 +8,8 @@ export interface PendingGesture {
   objectId: string
   previous: CanvasObject | null
   next: CanvasObject | null
+  previousLink?: CanvasObjectLink
+  detached?: { id: string; key: ReferenceKey }[]
   createdAt: number
 }
 
@@ -93,6 +95,24 @@ export function createCanvasSession(
   }
 }
 
+const referenceKeys = ['fromId', 'toId', 'frameId'] as const
+type ReferenceKey = typeof referenceKeys[number]
+
+// Keep lines at their last coordinates and release children of a deleted frame.
+function detachReferences(objects: Map<string, CanvasObject>, deletedId?: string) {
+  const detached: NonNullable<PendingGesture['detached']> = []
+  for (const obj of objects.values()) {
+    for (const key of referenceKeys) {
+      const target = obj[key]
+      if (target && (deletedId ? target === deletedId : !objects.has(target))) {
+        detached.push({ id: obj.id, key })
+        obj[key] = null
+      }
+    }
+  }
+  return detached
+}
+
 /**
  * Apply a local gesture to a shape's nested map entry.
  * Locked shapes cannot be moved; deleted shapes cannot be resurrected by a late move.
@@ -112,8 +132,11 @@ export function applyLocalGesture(
     if (!existing || existing.locked) return false
     state.deletedIds.add(objectId)
     state.objects.delete(objectId)
+    const previousLink = state.links.get(objectId)
     state.links.delete(objectId)
     state.pendingQueue.push({
+      previousLink: previousLink && cloneLink(previousLink),
+      detached: detachReferences(state.objects, objectId),
       gestureId,
       groupId,
       objectId,
@@ -302,6 +325,8 @@ export function applyRemoteUpdate(
     state.deletedIds.add(objectId)
     state.objects.delete(objectId)
     state.links.delete(objectId)
+    state.pendingQueue = state.pendingQueue.filter((item) => item.objectId !== objectId)
+    detachReferences(state.objects, objectId)
     return true
   }
   if (state.deletedIds.has(objectId)) {
@@ -338,16 +363,24 @@ export function rebasePendingOntoBase(
   const retainedPending: PendingGesture[] = []
 
   for (const gesture of pending) {
+    const current = baseObjects.get(gesture.objectId)
     if (gesture.next === null) {
       baseObjects.delete(gesture.objectId)
       state.deletedIds.add(gesture.objectId)
       state.links.delete(gesture.objectId)
-      retainedPending.push(gesture)
+      if (!current) {
+        skippedDeletedCount++
+        continue
+      }
+      retainedPending.push({
+        ...gesture,
+        previous: cloneObject(current),
+        detached: detachReferences(baseObjects, gesture.objectId),
+      })
       rebasedCount++
       continue
     }
 
-    const current = baseObjects.get(gesture.objectId)
     if (!current) {
       if (gesture.previous === null) {
         // Local creation survives rebase
@@ -370,7 +403,7 @@ export function rebasePendingOntoBase(
       const prevVal = gesture.previous ? gesture.previous[key] : undefined
       const nextVal = gesture.next[key]
       if (JSON.stringify(prevVal) !== JSON.stringify(nextVal)) {
-        ;(merged as Record<string, unknown>)[key] = Array.isArray(nextVal) ? [...nextVal] : nextVal
+        Object.assign(merged, { [key]: Array.isArray(nextVal) ? [...nextVal] : nextVal })
       }
     }
     baseObjects.set(gesture.objectId, merged)
@@ -382,6 +415,7 @@ export function rebasePendingOntoBase(
     rebasedCount++
   }
 
+  detachReferences(baseObjects)
   state.objects = baseObjects
   state.pendingQueue = retainedPending
   state.revisionId = baseEtag
@@ -427,6 +461,11 @@ export function undoLocalUncommitted(state: CanvasSessionState): boolean {
     } else {
       state.deletedIds.delete(gesture.objectId)
       state.objects.set(gesture.objectId, cloneObject(gesture.previous))
+      if (gesture.previousLink) state.links.set(gesture.objectId, cloneLink(gesture.previousLink))
+      for (const { id, key } of gesture.detached ?? []) {
+        const dependent = state.objects.get(id)
+        if (dependent && !dependent[key]) dependent[key] = gesture.objectId
+      }
     }
   }
 
@@ -436,6 +475,7 @@ export function undoLocalUncommitted(state: CanvasSessionState): boolean {
       revertOne(state.pendingQueue.pop()!)
     }
   }
+  detachReferences(state.objects)
   return true
 }
 

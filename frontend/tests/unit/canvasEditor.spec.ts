@@ -2,12 +2,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { NConfigProvider, NMessageProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, nextTick, vaporInteropPlugin } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CanvasEditor,
   CanvasEditorScreen,
   applyLocalGesture,
+  applyRemoteUpdate,
+  exportSessionScene,
+  loadBoardRecords,
   attachObjectLink,
   buildLinkTargetRoute,
   clampCanvasScale,
@@ -32,6 +35,7 @@ import {
   type CanvasScene,
 } from '~/features/canvas'
 import { useSessionStore } from '~/stores/session.store'
+import * as client from '~/core/api/clientSingleton'
 
 function createMemoryStorage(): Storage {
   const data = new Map<string, string>()
@@ -62,8 +66,12 @@ async function mountScreen(initialUrl = '/drive/boards?workspace=ws-1&company=co
   const pinia = createPinia()
   setActivePinia(pinia)
   const session = useSessionStore()
-  session.activeAccountId = 'ws-1'
-  session.activeCompanyId = 'co-1'
+  session.activeRoleId = 'role-1'
+  session.assertion = 'test-token'
+  session.assertionExpiresAt = Date.now() + 60_000
+  const query = new URL(initialUrl, 'https://test.local').searchParams
+  session.activeAccountId = query.get('workspace') ?? 'ws-1'
+  session.activeCompanyId = query.get('company') ?? 'co-1'
   session.identity = {
     id: 'user-1',
     email: 'anna@example.com',
@@ -80,7 +88,7 @@ async function mountScreen(initialUrl = '/drive/boards?workspace=ws-1&company=co
   const Root = defineComponent({
     setup: () => () => h(NConfigProvider, null, {
       default: () => h(NMessageProvider, null, {
-        default: () => h(CanvasEditorScreen),
+        default: () => h(RouterView),
       }),
     }),
   })
@@ -157,8 +165,8 @@ describe('scene & viewport helpers (UI-23)', () => {
   })
 
   it('persists viewport per workspace/company/board scope safely', () => {
-    const scopeA = getBoardsScopeKey('ws-1', 'co-1')
-    const scopeB = getBoardsScopeKey('ws-2', 'co-1')
+    const scopeA = getBoardsScopeKey('ws-1', 'co-1', 'user-1', 'role-1')
+    const scopeB = getBoardsScopeKey('ws-2', 'co-1', 'user-1', 'role-1')
     saveBoardViewport(scopeA, BOARD_ID, { x: -120, y: 80, scale: 1.4 })
 
     expect(loadBoardViewport(scopeA, BOARD_ID)).toEqual({ x: -120, y: 80, scale: 1.4 })
@@ -352,7 +360,7 @@ describe('saveCanvasSnapshot & loadCanvasSnapshot contracts (UI-23)', () => {
 
 describe('CanvasEditor & CanvasEditorScreen (UI-23)', () => {
   it('persists viewport across link navigation & reload, never leaking viewport or links into scene payload', async () => {
-    const scope = getBoardsScopeKey('ws-1', 'co-1')
+    const scope = getBoardsScopeKey('ws-1', 'co-1', 'user-1', 'role-1')
     const record = createBoardRecord({
       id: BOARD_ID,
       title: 'Связанная схема',
@@ -411,7 +419,7 @@ describe('CanvasEditor & CanvasEditorScreen (UI-23)', () => {
     await nextTick()
     const linkPanel = wrapper.find('[data-testid="boards-link-panel"]')
     expect(linkPanel.exists()).toBe(true)
-    expect(linkPanel.find('[data-testid="boards-link-href"]').attributes('href')).toContain('/sales?workspace=ws-1&company=co-1')
+    expect(linkPanel.find('[data-testid="boards-link-href"]').attributes('href')).toContain('/drive/boards?workspace=ws-1&company=co-1')
     expect(linkPanel.find('[data-testid="boards-link-href"]').attributes('href')).toContain(`fromBoard=${BOARD_ID}`)
     expect(linkPanel.find('[data-testid="boards-link-href"]').attributes('href')).toContain(`fromObject=${NODE_A}`)
 
@@ -439,7 +447,7 @@ describe('CanvasEditor & CanvasEditorScreen (UI-23)', () => {
   })
 
   it('fails closed on 403 and 404 version access checks without leaking cached objects', async () => {
-    const scope = getBoardsScopeKey('ws-1', 'co-1')
+    const scope = getBoardsScopeKey('ws-1', 'co-1', 'user-1', 'role-1')
     const cached = createBoardRecord({
       id: BOARD_ID,
       title: 'Секретная доска',
@@ -511,6 +519,7 @@ describe('CanvasEditor & CanvasEditorScreen (UI-23)', () => {
     const wrapper = mount(CanvasEditor, {
       props: {
         nodeId: BOARD_ID,
+        request: fetch,
         title: 'Доска с конфликтом',
         initialScene: makeLinkedScene(),
         initialEtag: '"v1"',
@@ -562,6 +571,7 @@ describe('CanvasEditor & CanvasEditorScreen (UI-23)', () => {
     const wrapper = mount(CanvasEditor, {
       props: {
         nodeId: BOARD_ID,
+        request: fetch,
         title: 'Сложная схема',
         initialScene: makeLinkedScene(),
         initialEtag: '"v1"',
@@ -577,13 +587,24 @@ describe('CanvasEditor & CanvasEditorScreen (UI-23)', () => {
     expect(items).toHaveLength(1)
     expect(items[0]!.attributes('data-object-list-item')).toBe(NODE_A)
 
-    // Select both nodes (multi-select) and move group right
-    await wrapper.find(`[data-node-id="${NODE_A}"]`).trigger('click')
-    await wrapper.find(`[data-node-id="${NODE_B}"]`).trigger('click', { shiftKey: true })
-    expect(wrapper.find('[data-testid="canvas-selection-bar"]').text()).toContain('Выделено: 2')
+    await wrapper.get('[data-testid="canvas-object-search"]').setValue('')
+    await wrapper.get(`[data-object-list-item="${NODE_A}"]`).trigger('click')
+    await wrapper.get(`[data-object-list-item="${NODE_B}"]`).trigger('click', { shiftKey: true })
+    expect(wrapper.get('[data-testid="canvas-selection-bar"]').text()).toContain('Выделено: 2')
 
-    await wrapper.find('[data-testid="canvas-move-right"]').trigger('click')
-    await nextTick()
+    for (const id of [NODE_A, NODE_B]) {
+      const node = wrapper.get(`[data-node-id="${id}"]`)
+      for (const type of ['pointerdown', 'pointerup', 'click'] as const) {
+        await node.trigger(type, { shiftKey: id === NODE_B, clientX: 100, clientY: 100 })
+      }
+    }
+    expect(wrapper.get('[data-testid="canvas-selection-bar"]').text()).toContain('Выделено: 2')
+    const first = wrapper.get(`[data-node-id="${NODE_A}"]`)
+    await first.trigger('pointerdown', { clientX: 100, clientY: 100 })
+    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 120, clientY: 100 }))
+    window.dispatchEvent(new MouseEvent('pointerup'))
+    await first.trigger('click')
+    expect(wrapper.get('[data-testid="canvas-selection-bar"]').text()).toContain('Выделено: 2')
     expect(wrapper.find(`[data-node-id="${NODE_A}"]`).attributes('style')).toContain('left: 120px')
     expect(wrapper.find(`[data-node-id="${NODE_B}"]`).attributes('style')).toContain('left: 420px')
     expect(wrapper.find(`[data-connector-id="${CONN_AB}"]`).attributes('x1')).toBe('200')
@@ -605,6 +626,7 @@ describe('CanvasEditor & CanvasEditorScreen (UI-23)', () => {
     const wrapper = mount(CanvasEditor, {
       props: {
         nodeId: BOARD_ID,
+        request: fetch,
         title: 'Отзываемая доска',
         initialScene: makeLinkedScene(),
         initialEtag: '"v1"',
@@ -623,5 +645,268 @@ describe('CanvasEditor & CanvasEditorScreen (UI-23)', () => {
     expect(wrapper.text()).not.toContain('Секрет')
     expect(wrapper.emitted('accessDenied')?.[0]?.[0]).toMatchObject({ statusCode: 403 })
     wrapper.unmount()
+  })
+})
+
+const boardScope = getBoardsScopeKey('ws-1', 'co-1', 'user-1', 'role-1')
+const boardUrl = `/drive/boards?workspace=ws-1&company=co-1&node=${BOARD_ID}`
+const nodeA = `[data-node-id="${NODE_A}"]`
+const saveButton = '[data-testid="canvas-save-btn"]'
+
+function remoteBoard(edit = true, name = 'Серверная доска') {
+  return Response.json({
+    nodeId: BOARD_ID, revisionId: REV_ID, etag: '"v1"', name,
+    content: makeLinkedScene(), abilities: { view: true, edit },
+  })
+}
+
+function seedBoard() {
+  const record = createBoardRecord({ title: 'Закрытая доска', templateId: 'blank', id: BOARD_ID })
+  record.scene = makeLinkedScene()
+  record.etag = '"v1"'
+  record.syncStatus = 'saved'
+  record.links = { [NODE_A]: { kind: 'deal', targetId: 'deal-55', label: 'Закрытая сделка' } }
+  saveBoardRecords(boardScope, [record])
+}
+
+function delayedResponse() {
+  let resolve!: (response: Response) => void
+  const promise = new Promise<Response>(done => { resolve = done })
+  return { promise, resolve }
+}
+
+describe('C11 board access and request lifetime', () => {
+  it.each([403, 404])('hides all cached data before and after a delayed GET %i', async status => {
+    seedBoard()
+    const pending = delayedResponse()
+    const http = vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(pending.promise)
+    const { wrapper, router } = await mountScreen(boardUrl)
+    expect(wrapper.find(saveButton).exists()).toBe(false)
+    expect(wrapper.html()).not.toMatch(/Закрытая|Узел А/)
+    pending.resolve(new Response(null, { status }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="canvas-access-error"]').text()).toContain(String(status))
+    expect(wrapper.html()).not.toMatch(/Закрытая|Узел А/)
+    await wrapper.get('[data-testid="boards-back-btn"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.html()).not.toMatch(/Закрытая|Узел А/)
+    expect(loadBoardRecords(boardScope)).toHaveLength(0)
+    http.mockResolvedValueOnce(remoteBoard())
+    await router.push(boardUrl)
+    await flushPromises()
+    expect(http).toHaveBeenCalledTimes(2)
+    expect(wrapper.get(nodeA).text()).toContain('Узел А')
+    wrapper.unmount()
+  })
+
+  it.each([403, 404])('revokes on PUT %i and recovers on 200 with the same ETag', async status => {
+    seedBoard()
+    const pending = delayedResponse()
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(remoteBoard()).mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(remoteBoard(status === 403, 'Доступ восстановлен'))
+    const { wrapper } = await mountScreen(boardUrl)
+    await wrapper.get(nodeA).trigger('click')
+    await wrapper.get('[data-testid="canvas-open-link-btn"]').trigger('click')
+    await wrapper.get(saveButton).trigger('click')
+    pending.resolve(new Response(null, { status }))
+    await flushPromises()
+    expect(wrapper.html()).not.toMatch(/Закрытая|Узел А|Серверная доска/)
+    expect(loadBoardRecords(boardScope)).toHaveLength(0)
+    await wrapper.get('[data-testid="canvas-retry-access"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Доступ восстановлен')
+    expect(wrapper.get(nodeA).text()).toContain('Узел А')
+    expect(wrapper.find(saveButton).exists()).toBe(status === 403)
+    wrapper.unmount()
+  })
+
+  it.each([200, 403, 404, 409, 412])('ignores stale GET and PUT %i after switching to a local board', async status => {
+    for (const method of ['GET', 'PUT']) {
+      const local = createBoardRecord({ title: 'Доска Б', templateId: 'retro-board' })
+      saveBoardRecords(boardScope, [local])
+      const pending = delayedResponse()
+      const http = vi.spyOn(globalThis, 'fetch')
+      if (method === 'PUT') http.mockResolvedValueOnce(remoteBoard())
+      http.mockReturnValueOnce(pending.promise)
+      const { wrapper, router } = await mountScreen(boardUrl)
+      if (method === 'PUT') await wrapper.get(saveButton).trigger('click')
+      await flushPromises()
+      const signal = http.mock.calls.at(-1)?.[1]?.signal
+      await router.push('/drive/boards')
+      await router.push('/drive/boards?node=' + local.id)
+      expect(signal?.aborted).toBe(true)
+      pending.resolve(status === 200 ? remoteBoard() : new Response(null, { status }))
+      await flushPromises()
+      expect(wrapper.text()).toContain('Доска Б')
+      expect(wrapper.get('.canvas-stage').text()).toContain('Что получилось')
+      expect(wrapper.html()).not.toMatch(/canvas-conflict-alert|canvas-access-error|Узел А/)
+      expect(loadBoardRecords(boardScope).find(item => item.id === local.id)).toMatchObject({ etag: '', syncStatus: 'local-draft' })
+      wrapper.unmount()
+      http.mockRestore()
+    }
+  })
+
+  it('fences the prior revision and the prior role even with the same node ID', async () => {
+    const initial = delayedResponse()
+    const pin = delayedResponse()
+    vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(initial.promise).mockReturnValueOnce(pin.promise)
+      .mockResolvedValueOnce(remoteBoard(false, 'Новая роль'))
+    const { wrapper, router, session } = await mountScreen(boardUrl)
+    await router.push(boardUrl + '&revision=' + REV_ID)
+    await flushPromises()
+    initial.resolve(remoteBoard())
+    await flushPromises()
+    expect(wrapper.find(nodeA).exists()).toBe(false)
+    session.activeRoleId = 'role-2'
+    await flushPromises()
+    pin.resolve(new Response(null, { status: 403 }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Новая роль')
+    expect(wrapper.find(saveButton).exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('C11 durable edits', () => {
+  it('acknowledges only the submitted gestures, restores the later edit after failure and retries it', async () => {
+    const pending = delayedResponse()
+    const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(remoteBoard()).mockReturnValueOnce(pending.promise)
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(remoteBoard())
+      .mockResolvedValueOnce(new Response(null, { headers: { ETag: '"v3"' } }))
+    const { wrapper } = await mountScreen(boardUrl)
+    await wrapper.get(nodeA).trigger('click')
+    await wrapper.get('[data-testid="canvas-move-right"]').trigger('click')
+    await wrapper.get(saveButton).trigger('click')
+    await wrapper.get('[data-testid="canvas-move-right"]').trigger('click')
+    pending.resolve(new Response(null, { headers: { ETag: '"v2"' } }))
+    await flushPromises()
+    expect(JSON.parse(String(http.mock.calls[1]?.[1]?.body)).content.objects[0].x).toBe(120)
+    const saved = wrapper.getComponent(CanvasEditor).emitted('saved')![0]!
+    expect((saved[1] as CanvasScene).objects[0]?.x).toBe(120)
+    expect(wrapper.get(nodeA).attributes('style')).toContain('left: 140px')
+    expect(wrapper.get('.boards-status-pill').text()).toBe('Не сохранено')
+    expect(loadBoardRecords(boardScope)[0]).toMatchObject({ syncStatus: 'dirty', etag: '"v2"' })
+    expect(loadBoardRecords(boardScope)[0]?.pending).toHaveLength(2)
+    await wrapper.get(saveButton).trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="canvas-save-error"]').exists()).toBe(true)
+    wrapper.unmount()
+
+    const reopened = await mountScreen(boardUrl)
+    expect(http.mock.calls[3]?.[1]?.method).toBe('GET')
+    expect(reopened.wrapper.get(nodeA).attributes('style')).toContain('left: 140px')
+    expect(reopened.wrapper.get('[data-sync-state]').text()).toBe('Не сохранено')
+    await reopened.wrapper.get(saveButton).trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(http.mock.calls[4]?.[1]?.body)).content.objects[0].x).toBe(140)
+    expect(loadBoardRecords(boardScope)[0]).toMatchObject({ syncStatus: 'saved', pending: [], etag: '"v3"' })
+    reopened.wrapper.unmount()
+  })
+
+  it('detaches endpoints and frame references, restoring both and the CRM link on undo', () => {
+    const scene = makeLinkedScene()
+    scene.objects[0]!.kind = 'frame'
+    scene.objects[1]!.frameId = NODE_A
+    const link = { kind: 'deal' as const, targetId: 'deal-5' }
+    const session = createCanvasSession(scene, 'v1', 1, { [NODE_A]: link })
+    applyLocalGesture(session, NODE_A, null)
+    expect(validateCanvasScene(exportSessionScene(session)).ok).toBe(true)
+    expect(session.links.has(NODE_A)).toBe(false)
+    expect(undoLocalUncommitted(session)).toBe(true)
+    expect(session.objects.get(CONN_AB)?.fromId).toBe(NODE_A)
+    expect(session.objects.get(NODE_B)?.frameId).toBe(NODE_A)
+    expect(session.links.get(NODE_A)).toEqual(link)
+  })
+
+  it('never resurrects a confirmed deletion on rebase or late remote update', () => {
+    for (const rebase of [true, false]) {
+      const session = createCanvasSession(makeLinkedScene(), 'v1')
+      applyLocalGesture(session, NODE_A, null)
+      if (rebase) rebasePendingOntoBase(session, exportSessionScene(session), 'v2')
+      else applyRemoteUpdate(session, 1, NODE_A, null)
+      expect(undoLocalUncommitted(session)).toBe(false)
+      expect(session.objects.has(NODE_A)).toBe(false)
+      expect(validateCanvasScene(exportSessionScene(session)).ok).toBe(true)
+    }
+  })
+})
+
+describe('C11 return from linked cards', () => {
+  it('loads the exact deal, returns via history and restores the pinned version and focus', async () => {
+    seedBoard()
+    const http = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(remoteBoard(false))
+      .mockResolvedValueOnce(Response.json({ data: { id: 'deal-55', title: 'Данные из CRM' } }))
+    const { wrapper, router } = await mountScreen(boardUrl + '&revision=' + REV_ID)
+    await wrapper.get('[data-testid="canvas-zoom-in"]').trigger('click')
+    await wrapper.get('.canvas-viewport-group:last-child button:nth-child(2)').trigger('click')
+    await wrapper.get(nodeA).trigger('click')
+    await wrapper.get('[data-testid="canvas-open-link-btn"]').trigger('click')
+    await wrapper.get('[data-testid="boards-link-open-full"]').trigger('click')
+    await flushPromises()
+    expect(http.mock.calls[1]?.[0]).toBe('/api/v1/crm/deals/deal-55')
+    expect(wrapper.get('[data-testid="boards-deal-card"]').text()).toContain('Данные из CRM')
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.query).toMatchObject({ node: BOARD_ID, revision: REV_ID, focusObject: NODE_A })
+    expect(wrapper.find('[data-testid="boards-deal-card"]').exists()).toBe(false)
+    expect(wrapper.get(nodeA).classes()).toContain('is-selected')
+    expect(wrapper.get(nodeA).attributes('style')).toContain('left: 100px')
+    expect(wrapper.get('.canvas-stage').attributes('style')).toContain('translate(40px, 0px) scale(1.1)')
+    wrapper.unmount()
+  })
+
+  it('creates and links a task, opens its card and restores the selected object after remount', async () => {
+    const record = createBoardRecord({ title: 'Задачи', templateId: 'blank', id: BOARD_ID })
+    record.scene = makeLinkedScene()
+    saveBoardRecords(boardScope, [record])
+    const workspace = vi.fn().mockResolvedValueOnce({ actor: 'user-1', company: 'co-1', permissions: ['tasks.task.create'] })
+      .mockResolvedValueOnce({ id: 'task-42' })
+    vi.spyOn(client, 'getApiClient').mockReturnValue({ ...client.getApiClient(), workspace })
+    const { wrapper, router } = await mountScreen(boardUrl)
+    await wrapper.get(nodeA).trigger('click')
+    await wrapper.get('[data-testid="canvas-move-right"]').trigger('click')
+    await wrapper.get('[data-testid="canvas-zoom-in"]').trigger('click')
+    await wrapper.get('[data-testid="canvas-create-task-btn"]').trigger('click')
+    await wrapper.get('[data-testid="boards-task-form"]').trigger('submit')
+    await flushPromises()
+    expect(workspace.mock.calls[1]?.[1]).toBe('task')
+    expect(loadBoardRecords(boardScope)[0]?.links?.[NODE_A]?.taskId).toBe('task-42')
+    await wrapper.get('[data-testid="canvas-create-task-btn"]').trigger('click')
+    await wrapper.get('[data-testid="boards-link-open-full"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/work/tasks')
+    expect(router.currentRoute.value.query.task).toBe('task-42')
+    expect(wrapper.find(nodeA).exists()).toBe(false)
+    router.back()
+    await flushPromises()
+    expect(wrapper.get(nodeA).classes()).toContain('is-selected')
+    expect(wrapper.get(nodeA).attributes('style')).toContain('left: 120px')
+    expect(wrapper.get('[data-testid="canvas-zoom-value"]').text()).toBe('110%')
+    wrapper.unmount()
+  })
+})
+
+describe('C11 protected previews', () => {
+  it('waits for the gallery ACL and renders only the authorized server preview', async () => {
+    seedBoard()
+    const pending = delayedResponse()
+    vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountScreen()
+    expect(wrapper.html()).not.toMatch(/Закрытая|Узел А/)
+    pending.resolve(Response.json({
+      nodeId: BOARD_ID, name: 'Актуальная версия', etag: '"v2"', abilities: { view: true, edit: false },
+      content: { schemaVersion: 1, objects: [] },
+    }))
+    await flushPromises()
+    expect(wrapper.get('[data-board-card]').text()).toContain('Актуальная версия')
+    expect(wrapper.html()).not.toMatch(/Закрытая|Узел А/)
+    wrapper.unmount()
+  })
+
+  it('refuses a PUT with an empty precondition or an unconfirmed response', async () => {
+    const http = vi.fn(async () => Response.json({ ok: true }))
+    expect((await saveCanvasSnapshot(BOARD_ID, makeLinkedScene(), '', http)).status).toBe('error')
+    expect(http).not.toHaveBeenCalled()
+    expect((await saveCanvasSnapshot(BOARD_ID, makeLinkedScene(), '"v1"', http)).status).toBe('error')
   })
 })

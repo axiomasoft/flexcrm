@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useHead } from '#imports'
 import { useRoute, useRouter } from 'vue-router'
 import FxAlert from '~/components/ui/FxAlert.vue'
@@ -8,13 +8,17 @@ import FxEmptyState from '~/components/ui/FxEmptyState.vue'
 import FxPageHeader from '~/components/ui/FxPageHeader.vue'
 import FxSearchInput from '~/components/ui/FxSearchInput.vue'
 import { useSessionStore } from '~/stores/session.store'
+import { canvasRequest, createCanvasDocument, loadDrives, loadFolders, type Destination } from './canvasApi'
+import { createCanvasSession, exportSessionLinks, exportSessionScene, rebasePendingOntoBase, type PendingGesture } from './sceneSession'
+import BoardDeal from './BoardDeal.vue'
+import BoardTask from './BoardTask.vue'
 import CanvasEditor from './CanvasEditor.vue'
 import TemplatePreview from './TemplatePreview.vue'
 import {
   CANVAS_TEMPLATES,
-  DEFAULT_BOARD_FOLDERS,
+  BOARD_ROOT,
   buildBoardsRouteQuery,
-  cloneBoardRecord,
+  clearBoardViewport,
   createBoardRecord,
   filterAndSortBoards,
   formatBoardDate,
@@ -29,7 +33,6 @@ import {
   type BoardListView,
   type BoardRecord,
   type BoardSortMode,
-  type CanvasTemplateId,
   type CanvasTemplateMeta,
 } from './boardGallery'
 import {
@@ -41,6 +44,8 @@ import {
   loadCanvasSnapshot,
   type CanvasAccessError,
   type CanvasObjectLink,
+  type CanvasObject,
+  type CanvasTemplateId,
   type CanvasScene,
   type CanvasViewport,
 } from './scene'
@@ -61,18 +66,15 @@ const companyParam = computed(() => (
     ? route.query.company
     : (session.activeCompanyId ?? null)
 ))
-const scopeKey = computed(() => getBoardsScopeKey(workspaceParam.value, companyParam.value))
+const scopeKey = computed(() => {
+  const { activeAccountId, activeCompanyId, identity, activeRoleId } = session
+  if (!identity?.id || !activeRoleId || !activeAccountId || !activeCompanyId ||
+    workspaceParam.value !== activeAccountId || companyParam.value !== activeCompanyId) return ''
+  return getBoardsScopeKey(activeAccountId, activeCompanyId, identity.id, activeRoleId)
+})
 const currentOwner = computed(() => session.identity?.fullName || session.identity?.email || 'Вы')
-
 const records = ref<BoardRecord[]>([])
-watch(
-  scopeKey,
-  (key) => {
-    records.value = loadBoardRecords(key)
-  },
-  { immediate: true },
-)
-
+const verified = ref(new Set<string>())
 const activeNodeId = computed(() => (
   typeof route.query.node === 'string' && route.query.node.trim() ? route.query.node : null
 ))
@@ -82,122 +84,162 @@ const activeRevisionId = computed(() => (
 const activeFocusObjectId = computed(() => (
   typeof route.query.focusObject === 'string' && route.query.focusObject.trim() ? route.query.focusObject : null
 ))
-
-const activeRecord = computed<BoardRecord | null>(() => {
-  if (!activeNodeId.value) return null
-  return records.value.find((item) => item.id === activeNodeId.value) ?? null
-})
-
+const activeRecord = computed(() => records.value.find(item => item.id === activeNodeId.value))
 const editorRef = ref<InstanceType<typeof CanvasEditor> | null>(null)
+const editorKey = ref(0)
 const activeScene = ref<CanvasScene>(emptyCanvasScene())
 const activeLinks = ref<Record<string, CanvasObjectLink>>({})
 const activeViewport = ref<CanvasViewport>({ x: 0, y: 0, scale: 1 })
-const activeTitle = ref('Новая доска')
+const activeTitle = ref('Доска')
 const activeEtag = ref('')
-const activeSyncStatus = ref<'local-draft' | 'saved'>('local-draft')
-const activeReadOnly = ref(false)
+const activeReadOnly = ref(true)
 const activeAccessError = ref<CanvasAccessError | null>(null)
 const activeLoadError = ref('')
 const activeLoading = ref(false)
 const activeLinkPanel = ref<{ objectId: string; link: CanvasObjectLink } | null>(null)
+const activeSyncStatus = computed(() => activeRevisionId.value ? 'revision' : activeRecord.value?.syncStatus)
+const destinationOpen = ref(false)
+const taskObject = ref<CanvasObject | null>(null)
+let lifetime = new AbortController()
+let request: ReturnType<typeof canvasRequest>
+let createdId = ''
 
-let activeLoadSeq = 0
+function clearEditor() {
+  editorKey.value++
+  activeLinkPanel.value = null
+  taskObject.value = null
+  destinationOpen.value = false
+  activeScene.value = emptyCanvasScene()
+  activeLinks.value = {}
+  activeTitle.value = 'Доска'
+  activeEtag.value = ''
+  activeViewport.value = { x: 0, y: 0, scale: 1 }
+  activeReadOnly.value = true
+  activeAccessError.value = null
+  activeLoadError.value = ''
+  activeLoading.value = false
+}
 
-async function fetchRemoteBoard(nodeId: string, revisionId?: string, rebase = false) {
-  const seq = ++activeLoadSeq
+function showRecord(record: BoardRecord, readOnly: boolean) {
+  activeScene.value = cloneCanvasScene(record.scene)
+  activeTitle.value = record.title
+  activeEtag.value = record.etag
+  activeReadOnly.value = readOnly
+  activeLinks.value = record.links ?? {}
+  activeViewport.value = loadBoardViewport(scopeKey.value, record.id)
+  editorKey.value++
+}
+
+function handleAccessDenied(error: CanvasAccessError) {
+  if (activeNodeId.value) deleteBoard(activeNodeId.value)
+  clearEditor()
+  activeAccessError.value = error
+}
+
+async function fetchRemoteBoard(nodeId: string, revisionId: string, rebase = false) {
+  if (activeLoading.value) return
+  const { signal } = lifetime
   activeLoading.value = true
   activeLoadError.value = ''
-  if (!rebase) {
+  const result = await loadCanvasSnapshot(nodeId, revisionId || null, request)
+  if (signal.aborted) return
+  activeLoading.value = false
+  if (result.status === 'error') {
     activeAccessError.value = null
+    activeLoadError.value = result.message
+    return
   }
-  try {
-    const result = await loadCanvasSnapshot(nodeId, revisionId || null)
-    if (seq !== activeLoadSeq) return
+  if (result.status !== 'loaded') {
+    handleAccessDenied(result)
+    return
+  }
+  const snap = result.snapshot
+  activeAccessError.value = null
+  const existing = activeRecord.value
+  const readOnly = !snap.abilities.edit || snap.mode === 'pin' || !!revisionId || !snap.etag
+  const record: BoardRecord = {
+    ...(existing ?? createBoardRecord({ id: nodeId, title: snap.name, templateId: 'blank' })),
+    title: snap.name, scene: snap.content, etag: snap.etag, syncStatus: 'saved', pending: [],
+  }
+  if (revisionId || snap.mode === 'pin') {
+    showRecord(record, true)
+    return
+  }
+  verified.value.add(nodeId)
+  if (rebase && editorRef.value && !readOnly) {
+    activeTitle.value = snap.name
+    editorRef.value.applyRebasedBase(snap.content, snap.etag)
+    return
+  }
+  if (existing?.pending?.length && !readOnly) {
+    const restored = createCanvasSession(existing.scene, existing.etag, 1, existing.links)
+    restored.pendingQueue = existing.pending.slice()
+    rebasePendingOntoBase(restored, snap.content, snap.etag)
+    record.pending = restored.pendingQueue
+    record.scene = exportSessionScene(restored)
+    record.links = exportSessionLinks(restored)
+    record.syncStatus = restored.pendingQueue.length ? 'dirty' : 'saved'
+  }
+  if (!readOnly || !existing?.pending?.length) persistRecords(upsertBoardRecord(records.value, record))
+  showRecord(record, readOnly)
+}
+
+// A gallery opened from storage must not render server previews before authorization.
+async function verifyPreviews(signal: AbortSignal) {
+  for (const record of records.value) {
+    if (record.syncStatus === 'local-draft' || verified.value.has(record.id)) continue
+    const result = await loadCanvasSnapshot(record.id, null, request)
+    if (signal.aborted) return
     if (result.status === 'loaded') {
-      const snap = result.snapshot
-      activeAccessError.value = null
-      activeLoadError.value = ''
-      activeTitle.value = snap.name
-      activeReadOnly.value = !snap.abilities.edit || snap.mode === 'pin'
-      if (rebase && editorRef.value) {
-        activeEtag.value = snap.etag
-        activeSyncStatus.value = snap.etag ? 'saved' : 'local-draft'
-        editorRef.value.applyRebasedBase(snap.content, snap.etag)
-        return
+      const { snapshot } = result
+      if (!record.pending?.length && records.value.includes(record)) {
+        persistRecords(upsertBoardRecord(records.value, {
+          ...record, scene: snapshot.content, title: snapshot.name, etag: snapshot.etag,
+        }))
       }
-      activeScene.value = cloneCanvasScene(snap.content)
-      activeEtag.value = snap.etag
-      activeSyncStatus.value = snap.etag ? 'saved' : 'local-draft'
-      if (!revisionId && activeRecord.value) {
-        const updated: BoardRecord = {
-          ...activeRecord.value,
-          title: snap.name,
-          etag: snap.etag,
-          syncStatus: snap.etag ? 'saved' : 'local-draft',
-          scene: cloneCanvasScene(snap.content),
-        }
-        persistRecords(upsertBoardRecord(records.value, updated))
-      }
-    } else if (result.status === 'forbidden' || result.status === 'not_found') {
-      // Fail-closed: hide cached content immediately on 403/404
-      activeAccessError.value = { statusCode: result.statusCode, message: result.message }
-      activeScene.value = emptyCanvasScene()
-      activeLinks.value = {}
-      activeLinkPanel.value = null
-      activeReadOnly.value = true
-    } else {
-      activeLoadError.value = result.message
-    }
-  } finally {
-    if (seq === activeLoadSeq) {
-      activeLoading.value = false
+      verified.value.add(record.id)
+    } else if (result.status !== 'error') {
+      deleteBoard(record.id)
     }
   }
 }
 
 watch(
-  [activeNodeId, activeRevisionId, scopeKey],
-  ([nodeId, revisionId, key]) => {
-    activeLinkPanel.value = null
-    activeAccessError.value = null
-    activeLoadError.value = ''
-    if (!nodeId) return
-    activeViewport.value = loadBoardViewport(key, nodeId)
-    const existing = records.value.find((item) => item.id === nodeId)
-    if (revisionId) {
-      // Always verify access when a specific version/revision is requested
-      activeScene.value = emptyCanvasScene()
-      activeLinks.value = {}
-      activeTitle.value = existing?.title ?? 'Версия доски'
-      activeEtag.value = ''
-      activeReadOnly.value = true
-      void fetchRemoteBoard(nodeId, revisionId)
+  [activeNodeId, activeRevisionId, scopeKey, () => session.contextEpoch, () => session.sessionEpoch],
+  ([nodeId, revisionId, key, epoch, login], [, , previousKey, previousEpoch, previousLogin]) => {
+    lifetime.abort()
+    lifetime = new AbortController()
+    request = canvasRequest(session, lifetime.signal)
+    clearEditor()
+    if (key !== previousKey || epoch !== previousEpoch || login !== previousLogin) {
+      verified.value.clear()
+      records.value = key ? loadBoardRecords(key) : []
+      createdId = ''
+    }
+    if (!key) return
+    const justCreated = createdId === nodeId
+    createdId = ''
+    if (!nodeId) {
+      void verifyPreviews(lifetime.signal)
       return
     }
-    if (existing) {
-      const cloned = cloneBoardRecord(existing)
-      activeScene.value = cloned.scene
-      activeLinks.value = cloned.links ? { ...cloned.links } : {}
-      activeTitle.value = cloned.title
-      activeEtag.value = cloned.etag
-      activeSyncStatus.value = cloned.syncStatus
-      activeReadOnly.value = false
-      // Only check server automatically for already-persisted server boards, never local drafts
-      if (cloned.syncStatus === 'saved' && cloned.etag) {
-        void fetchRemoteBoard(nodeId)
+    const record = activeRecord.value
+    if (!revisionId && record && (record.syncStatus === 'local-draft' || justCreated)) {
+      showRecord(record, false)
+      if (justCreated) {
+        const { signal } = lifetime
+        void nextTick(() => {
+          if (!signal.aborted) void editorRef.value?.save()
+        })
       }
-    } else {
-      activeScene.value = emptyCanvasScene()
-      activeLinks.value = {}
-      activeTitle.value = 'Новая доска'
-      activeEtag.value = ''
-      activeSyncStatus.value = 'local-draft'
-      activeReadOnly.value = false
-      void fetchRemoteBoard(nodeId)
+      return
     }
+    verified.value.delete(nodeId)
+    void fetchRemoteBoard(nodeId, revisionId)
   },
   { immediate: true },
 )
+onBeforeUnmount(() => lifetime.abort())
 
 const parseView = (value: unknown): BoardListView => (value === 'list' ? 'list' : 'grid')
 const parseSort = (value: unknown): BoardSortMode => (value === 'name' ? 'name' : 'updated')
@@ -215,7 +257,10 @@ watch(
   },
 )
 
-const filteredBoards = computed(() => filterAndSortBoards(records.value, search.value, sortMode.value))
+const filteredBoards = computed(() => filterAndSortBoards(
+  records.value.filter(record => record.syncStatus === 'local-draft' || verified.value.has(record.id)),
+  search.value, sortMode.value,
+))
 
 function persistRecords(next: BoardRecord[]) {
   records.value = next
@@ -251,7 +296,6 @@ function closePreview() {
 const createOpen = ref(false)
 const createTemplateId = ref<CanvasTemplateId>('blank')
 const createTitle = ref('')
-const createFolder = ref<string>(DEFAULT_BOARD_FOLDERS[0]!)
 const createError = ref('')
 
 const createTemplateMeta = computed(() => getTemplateMeta(createTemplateId.value))
@@ -261,13 +305,14 @@ function openCreateDialog(templateId: CanvasTemplateId = 'blank') {
   const meta = getTemplateMeta(templateId)
   createTemplateId.value = meta.id
   createTitle.value = meta.id === 'blank' ? 'Новая доска' : meta.label
-  createFolder.value = DEFAULT_BOARD_FOLDERS[0]!
+  void chooseDrive()
   createError.value = ''
   createOpen.value = true
 }
 
 function closeCreateDialog() {
   createOpen.value = false
+  destinationOpen.value = false
   createError.value = ''
 }
 
@@ -276,38 +321,121 @@ function usePreviewTemplate() {
   openCreateDialog(previewTemplate.value.id)
 }
 
+const drives = ref<Destination[]>([])
+const driveId = ref('')
+const folderPath = ref<Destination[]>([])
+const folders = ref<Destination[]>([])
+const folderError = ref('')
+let destinationSeq = 0
+
+async function browseFolders(path: Destination[]) {
+  const seq = ++destinationSeq
+  folderPath.value = path
+  folders.value = []
+  folderError.value = ''
+  try {
+    const children = await loadFolders(request, driveId.value, path.at(-1)?.id)
+    if (seq === destinationSeq) folders.value = children
+  } catch {
+    if (seq === destinationSeq) folderError.value = 'Не удалось загрузить вложенные папки.'
+  }
+}
+
+async function chooseDrive() {
+  const seq = ++destinationSeq
+  drives.value = []
+  driveId.value = ''
+  folders.value = []
+  folderPath.value = []
+  folderError.value = ''
+  try {
+    const available = await loadDrives(request)
+    if (seq !== destinationSeq) return
+    drives.value = available
+    driveId.value = available.find(item => item.id === route.query.driveId)?.id ?? available[0]?.id ?? ''
+    if (driveId.value) return browseFolders([])
+  } catch {
+    if (seq !== destinationSeq) return
+  }
+  folderError.value = 'Диск недоступен. Можно создать локальный черновик и выбрать диск при сохранении.'
+}
+
+watch([scopeKey, () => session.contextEpoch, () => session.sessionEpoch], () => {
+  destinationSeq++
+  closeCreateDialog()
+  closePreview()
+  search.value = ''
+  drives.value = []
+  folders.value = []
+  folderPath.value = []
+})
+
+function selectFolder(id: string) {
+  const child = folders.value.find(folder => folder.id === id)
+  void browseFolders(child ? [...folderPath.value, child] : folderPath.value.slice(0, folderPath.value.findIndex(f => f.id === id) + 1))
+}
+
+const selectedFolder = computed(() => ({
+  driveId: driveId.value,
+  parentId: folderPath.value.at(-1)?.id ?? null,
+  folder: folderPath.value.map(folder => folder.name).join(' / ') || BOARD_ROOT,
+}))
+
 function confirmCreateBoard() {
-  const trimmedTitle = createTitle.value.trim()
-  if (!trimmedTitle) {
+  const title = createTitle.value.trim()
+  if (!title) {
     createError.value = 'Укажите название доски'
     return
   }
-  const trimmedFolder = createFolder.value.trim() || DEFAULT_BOARD_FOLDERS[0]!
-  const record = createBoardRecord({
-    title: trimmedTitle,
-    templateId: createTemplateId.value,
-    folder: trimmedFolder,
-    owner: currentOwner.value,
-  })
+  const record = {
+    ...createBoardRecord({ title, templateId: createTemplateId.value, owner: currentOwner.value }),
+    ...selectedFolder.value,
+  }
   persistRecords(upsertBoardRecord(records.value, record))
-  createOpen.value = false
-  createError.value = ''
+  closeCreateDialog()
   openBoard(record.id)
 }
 
-function openBoard(nodeId: string) {
-  const existing = records.value.find((item) => item.id === nodeId)
-  activeViewport.value = loadBoardViewport(scopeKey.value, nodeId)
-  if (existing) {
-    const cloned = cloneBoardRecord(existing)
-    activeScene.value = cloned.scene
-    activeLinks.value = cloned.links ? { ...cloned.links } : {}
-    activeTitle.value = cloned.title
-    activeEtag.value = cloned.etag
-    activeSyncStatus.value = cloned.syncStatus
-    activeReadOnly.value = false
-    activeAccessError.value = null
+async function createDocument() {
+  const draft = activeRecord.value
+  if (!draft || draft.syncStatus !== 'local-draft') return
+  const { signal } = lifetime
+  if (!draft.driveId) {
+    await chooseDrive()
+    if (signal.aborted) return
+    destinationOpen.value = true
+    return
   }
+  const { id, etag } = await createCanvasDocument(request, draft)
+  if (signal.aborted) return
+  const current = activeRecord.value!
+  const pending = current.scene.objects.map(next => ({
+    gestureId: crypto.randomUUID(), objectId: next.id, previous: null, next, createdAt: Date.now(),
+  }))
+  const record: BoardRecord = { ...current, id, etag, pending, syncStatus: 'dirty' }
+  persistRecords(upsertBoardRecord(records.value.filter(item => item.id !== draft.id), record))
+  saveBoardViewport(scopeKey.value, id, activeViewport.value)
+  clearBoardViewport(scopeKey.value, draft.id)
+  verified.value.add(id)
+  createdId = id
+  const focusObject = editorRef.value?.getSelectedIds().at(-1) ?? null
+  await router.replace({ query: buildBoardsRouteQuery(route.query, { node: id, focusObject }) })
+}
+
+function confirmDestination() {
+  const draft = activeRecord.value
+  if (!draft || !driveId.value) return
+  persistRecords(upsertBoardRecord(records.value, {
+    ...draft, ...selectedFolder.value,
+  }))
+  destinationOpen.value = false
+  const editor = editorRef.value
+  void nextTick(() => {
+    if (editorRef.value === editor) void editor?.save()
+  })
+}
+
+function openBoard(nodeId: string) {
   void router.push({
     path: '/drive/boards',
     query: buildBoardsRouteQuery(route.query, { node: nodeId, revision: null, focusObject: null }),
@@ -323,13 +451,13 @@ function closeBoard() {
 }
 
 function handleViewportChange(nextViewport: CanvasViewport) {
-  if (!activeNodeId.value) return
+  if (!activeNodeId.value || activeAccessError.value || activeLoadError.value) return
   activeViewport.value = { ...nextViewport }
   saveBoardViewport(scopeKey.value, activeNodeId.value, nextViewport)
 }
 
 function handleLinksChange(nextLinks: Record<string, CanvasObjectLink>) {
-  if (!activeNodeId.value || activeAccessError.value) return
+  if (!activeNodeId.value || activeAccessError.value || activeReadOnly.value) return
   activeLinks.value = { ...nextLinks }
   if (!activeRecord.value) return
   const updated: BoardRecord = {
@@ -372,93 +500,67 @@ const activeLinkHref = computed(() => {
   return router.resolve(target).href
 })
 
-function openFullLinkTarget() {
+async function openFullLinkTarget() {
   const target = activeLinkTargetRoute.value
-  if (!target) return
-  void router.push(target)
+  const panel = activeLinkPanel.value
+  if (!target || !panel) return
+  const { signal } = lifetime
+  // Keep the return point in browser history even when the destination knows nothing about boards.
+  await router.replace({ query: buildBoardsRouteQuery(route.query, { focusObject: panel.objectId }) })
+  if (signal.aborted) return
+  activeLinkPanel.value = null
+  await router.push(target)
+}
+
+const dealId = computed(() => {
+  const id = activeFocusObjectId.value
+  if (!id || !activeScene.value.objects.some(obj => obj.id === id)) return ''
+  const link = activeLinks.value[id]
+  return link?.kind === 'deal' && getLinkTargetId(link) === route.query.deal ? getLinkTargetId(link) : ''
+})
+
+function startTask(objectId: string) {
+  const link = activeLinks.value[objectId]
+  if (link?.kind === 'task') return handleOpenLink({ objectId, link })
+  taskObject.value = activeScene.value.objects.find(item => item.id === objectId) ?? null
+}
+
+async function taskCreated(taskId: string, title: string) {
+  const target = taskObject.value
+  const editor = editorRef.value
+  taskObject.value = null
+  await nextTick()
+  if (target && editorRef.value === editor) editor?.linkTask(target.id, taskId, title)
 }
 
 function handleReloadBase() {
-  if (!activeNodeId.value) return
-  void fetchRemoteBoard(activeNodeId.value, undefined, true)
+  if (activeNodeId.value) void fetchRemoteBoard(activeNodeId.value, '', true)
 }
 
 function handleRetryLoad() {
-  if (!activeNodeId.value) return
-  void fetchRemoteBoard(activeNodeId.value, activeRevisionId.value || undefined)
+  if (activeNodeId.value) void fetchRemoteBoard(activeNodeId.value, activeRevisionId.value)
 }
 
-function handleAccessDenied(err: CanvasAccessError) {
-  activeAccessError.value = err
-  activeLinkPanel.value = null
-  activeReadOnly.value = true
-}
-
-function handleRebased(nextEtag: string, rebasedScene: CanvasScene) {
-  if (!activeNodeId.value) return
-  activeEtag.value = nextEtag
-  activeScene.value = cloneCanvasScene(rebasedScene)
-  if (activeRecord.value) {
-    const updated: BoardRecord = {
-      ...activeRecord.value,
-      etag: nextEtag,
-      updatedAt: new Date().toISOString(),
-      scene: cloneCanvasScene(rebasedScene),
-    }
-    persistRecords(upsertBoardRecord(records.value, updated))
-  }
-}
-
-function handleSceneChange(nextScene: CanvasScene) {
-  if (!activeNodeId.value || activeAccessError.value) return
-  const base = activeRecord.value ?? {
-    id: activeNodeId.value,
-    title: activeTitle.value,
-    templateId: 'blank' as CanvasTemplateId,
-    folder: DEFAULT_BOARD_FOLDERS[0]!,
-    owner: currentOwner.value,
-    updatedAt: new Date().toISOString(),
-    syncStatus: 'local-draft' as const,
-    etag: activeEtag.value,
-    scene: emptyCanvasScene(),
-  }
-  const updated: BoardRecord = {
-    ...base,
-    updatedAt: new Date().toISOString(),
-    scene: cloneCanvasScene(nextScene),
-  }
+function handleSceneChange(nextScene: CanvasScene, pending: PendingGesture[], links: Record<string, CanvasObjectLink>) {
+  if (!activeRecord.value || activeReadOnly.value || activeAccessError.value) return
   activeScene.value = cloneCanvasScene(nextScene)
-  persistRecords(upsertBoardRecord(records.value, updated))
-}
-
-function handleBoardSaved(nextEtag: string, savedScene: CanvasScene) {
-  if (!activeNodeId.value) return
-  const base = activeRecord.value ?? {
-    id: activeNodeId.value,
-    title: activeTitle.value,
-    templateId: 'blank' as CanvasTemplateId,
-    folder: DEFAULT_BOARD_FOLDERS[0]!,
-    owner: currentOwner.value,
+  activeLinks.value = links
+  if (activeLinkPanel.value && !links[activeLinkPanel.value.objectId]) activeLinkPanel.value = null
+  persistRecords(upsertBoardRecord(records.value, {
+    ...activeRecord.value, title: activeTitle.value, pending, links, scene: nextScene, etag: activeEtag.value,
     updatedAt: new Date().toISOString(),
-    syncStatus: 'local-draft' as const,
-    etag: '',
-    scene: emptyCanvasScene(),
-  }
-  const confirmed = nextEtag.length > 0
-  const updated: BoardRecord = {
-    ...base,
-    updatedAt: new Date().toISOString(),
-    etag: nextEtag,
-    syncStatus: confirmed ? 'saved' : 'local-draft',
-    scene: cloneCanvasScene(savedScene),
-  }
-  activeEtag.value = nextEtag
-  activeSyncStatus.value = updated.syncStatus
-  activeScene.value = cloneCanvasScene(savedScene)
-  persistRecords(upsertBoardRecord(records.value, updated))
+    syncStatus: activeRecord.value.syncStatus === 'local-draft' ? 'local-draft' : pending.length ? 'dirty' : 'saved',
+  }))
 }
 
 function handleEditorCloseRequest() {
+  if (dealId.value) return router.replace({ query: {
+    ...route.query, deal: undefined, fromBoard: undefined, fromObject: undefined, fromRevision: undefined,
+  } })
+  if (taskObject.value) {
+    taskObject.value = null
+    return
+  }
   if (activeLinkPanel.value) {
     closeLinkPanelAndReturn()
     return
@@ -467,6 +569,8 @@ function handleEditorCloseRequest() {
 }
 
 function deleteBoard(nodeId: string) {
+  verified.value.delete(nodeId)
+  clearBoardViewport(scopeKey.value, nodeId)
   persistRecords(records.value.filter((item) => item.id !== nodeId))
 }
 
@@ -478,36 +582,45 @@ function onDialogKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
   event.preventDefault()
   event.stopPropagation()
-  if (createOpen.value) closeCreateDialog()
+  if (createOpen.value || destinationOpen.value) closeCreateDialog()
   else if (previewTemplate.value) closePreview()
 }
 </script>
 
 <template>
   <main class="boards-page">
-    <section v-if="activeNodeId" class="boards-editor-shell" aria-label="Открытая доска">
+    <FxAlert v-if="!scopeKey" type="warning" title="Выберите рабочую область, компанию и роль для доступа к доскам." />
+    <section v-else-if="activeNodeId" class="boards-editor-shell" aria-label="Открытая доска">
       <div class="boards-editor-bar">
         <FxButton size="small" data-testid="boards-back-btn" @click="closeBoard">
           ← К галерее
         </FxButton>
         <span
+          v-if="!activeLoading && !activeAccessError && !activeLoadError"
           class="boards-status-pill"
           :data-sync-status="activeSyncStatus"
         >
-          {{ activeSyncStatus === 'saved' && activeEtag ? `Сохранено (${activeEtag})` : 'Локальный черновик' }}
+          {{ activeSyncStatus === 'revision' ? 'Версия' : activeSyncStatus === 'saved' && activeEtag
+            ? `Сохранено (${activeEtag})` : activeSyncStatus === 'local-draft' ? 'Локальный черновик' : 'Не сохранено' }}
         </span>
       </div>
 
       <FxAlert
-        v-if="!activeAccessError && (activeSyncStatus !== 'saved' || !activeEtag)"
+        v-if="activeSyncStatus === 'local-draft' && !activeAccessError"
         type="warning"
         data-testid="boards-local-draft-alert"
         title="Локальный черновик: изменения хранятся только в этом браузере до сохранения на сервере."
       />
 
       <div class="boards-editor-layout">
+        <p v-if="activeLoading && !activeEtag" role="status">Проверяем доступ к доске…</p>
         <CanvasEditor
+          v-else
           ref="editorRef"
+          :key="editorKey"
+          :request="request"
+          :create-document="activeSyncStatus === 'local-draft' ? createDocument : undefined"
+          :initial-pending="activeReadOnly ? undefined : activeRecord?.pending"
           :node-id="activeNodeId"
           :title="activeTitle"
           :initial-scene="activeScene"
@@ -516,13 +629,14 @@ function onDialogKeydown(event: KeyboardEvent) {
           :initial-links="activeLinks"
           :initial-selected-id="activeFocusObjectId"
           :revision-id="activeRevisionId"
-          :read-only="activeReadOnly"
+          :read-only="activeReadOnly || !!dealId || !!taskObject || destinationOpen"
           :access-error="activeAccessError"
           :load-error="activeLoadError"
           :loading="activeLoading"
-          :is-process-diagram="activeRecord?.templateId === 'bpmn-flow'"
+          :is-process-diagram="!activeLoadError && activeRecord?.templateId === 'bpmn-flow'"
           @close="handleEditorCloseRequest"
-          @saved="handleBoardSaved"
+          @saved="activeEtag = $event"
+          @create-task-from-object="startTask"
           @scene-change="handleSceneChange"
           @viewport-change="handleViewportChange"
           @links-change="handleLinksChange"
@@ -530,9 +644,12 @@ function onDialogKeydown(event: KeyboardEvent) {
           @reload-base="handleReloadBase"
           @retry-load="handleRetryLoad"
           @access-denied="handleAccessDenied"
-          @rebased="handleRebased"
+          @rebased="activeEtag = $event"
         />
 
+        <BoardDeal v-if="dealId" :key="dealId" :id="dealId" :request="request" @close="handleEditorCloseRequest" />
+        <BoardTask v-if="taskObject" :key="taskObject.id" :object="taskObject" :replacing="!!activeLinks[taskObject.id]"
+          @created="taskCreated" @close="taskObject = null" />
         <aside
           v-if="activeLinkPanel && !activeAccessError"
           class="boards-link-panel"
@@ -730,7 +847,7 @@ function onDialogKeydown(event: KeyboardEvent) {
               <div class="recent-card__head">
                 <h3 class="recent-card__title">{{ board.title }}</h3>
                 <span class="boards-status-pill" :data-sync-status="board.syncStatus">
-                  {{ board.syncStatus === 'saved' && board.etag ? 'Сохранено' : 'Локальный черновик' }}
+                  {{ board.syncStatus === 'saved' && board.etag ? 'Сохранено' : board.syncStatus === 'dirty' ? 'Не сохранено' : 'Локальный черновик' }}
                 </span>
               </div>
               <dl class="recent-card__meta">
@@ -764,7 +881,7 @@ function onDialogKeydown(event: KeyboardEvent) {
               <div class="recent-card__head">
                 <h3 class="recent-card__title">{{ board.title }}</h3>
                 <span class="boards-status-pill" :data-sync-status="board.syncStatus">
-                  {{ board.syncStatus === 'saved' && board.etag ? 'Сохранено' : 'Локальный черновик' }}
+                  {{ board.syncStatus === 'saved' && board.etag ? 'Сохранено' : board.syncStatus === 'dirty' ? 'Не сохранено' : 'Локальный черновик' }}
                 </span>
               </div>
               <p class="recent-row__sub">
@@ -820,7 +937,7 @@ function onDialogKeydown(event: KeyboardEvent) {
     </div>
 
     <div
-      v-if="createOpen"
+      v-if="createOpen || destinationOpen"
       class="boards-modal-backdrop"
       role="dialog"
       aria-modal="true"
@@ -829,19 +946,19 @@ function onDialogKeydown(event: KeyboardEvent) {
       @keydown="onDialogKeydown"
       @click.self="closeCreateDialog"
     >
-      <form class="boards-modal" @submit.prevent="confirmCreateBoard">
+      <form class="boards-modal" @submit.prevent="destinationOpen ? confirmDestination() : confirmCreateBoard()">
         <header class="boards-modal__head">
           <div>
-            <h2>Новая доска</h2>
-            <p>Шаблон: {{ createTemplateMeta.label }}</p>
+            <h2>{{ destinationOpen ? 'Выберите папку' : 'Новая доска' }}</h2>
+            <p v-if="!destinationOpen">Шаблон: {{ createTemplateMeta.label }}</p>
           </div>
           <FxButton size="small" @click="closeCreateDialog">Закрыть</FxButton>
         </header>
 
         <div class="boards-modal__body">
-          <TemplatePreview :template-id="createTemplateMeta.id" />
+          <TemplatePreview v-if="!destinationOpen" :template-id="createTemplateMeta.id" />
 
-          <label class="boards-field">
+          <label v-if="!destinationOpen" class="boards-field">
             <span>Название доски</span>
             <input
               v-model="createTitle"
@@ -853,33 +970,37 @@ function onDialogKeydown(event: KeyboardEvent) {
             />
           </label>
 
-          <label class="boards-field">
-            <span>Папка</span>
-            <input
-              v-model="createFolder"
-              type="text"
-              list="boards-folder-options"
-              maxlength="120"
-              data-testid="boards-create-folder"
-              placeholder="Корень диска"
-            />
-            <datalist id="boards-folder-options">
-              <option v-for="folder in DEFAULT_BOARD_FOLDERS" :key="folder" :value="folder" />
-            </datalist>
+          <label v-if="drives.length" class="boards-field">
+            <span>Диск</span>
+            <select v-model="driveId" data-testid="boards-create-drive" @change="browseFolders([])">
+              <option v-for="drive in drives" :key="drive.id" :value="drive.id">{{ drive.name }}</option>
+            </select>
           </label>
+          <label v-if="driveId" class="boards-field">
+            <span>Папка</span>
+            <select :value="folderPath.at(-1)?.id ?? ''" data-testid="boards-create-folder"
+              @change="selectFolder(($event.target as HTMLSelectElement).value)">
+              <option value="">Корень диска</option>
+              <option v-for="folder in [...folderPath, ...folders]" :key="folder.id" :value="folder.id">
+                {{ folder.name }}
+              </option>
+            </select>
+          </label>
+          <p v-if="folderError" role="alert">{{ folderError }}</p>
 
           <p v-if="createError" class="boards-field-error" role="alert">{{ createError }}</p>
 
           <FxAlert
             type="warning"
+            v-if="!destinationOpen"
             title="Новая доска откроется как локальный черновик до первого сохранения на сервере."
           />
         </div>
 
         <footer class="boards-modal__foot">
           <FxButton @click="closeCreateDialog">Отмена</FxButton>
-          <FxButton type="primary" attr-type="submit" data-testid="boards-create-submit">
-            Создать доску
+          <FxButton type="primary" attr-type="submit" :disabled="destinationOpen && !driveId" data-testid="boards-create-submit">
+            {{ destinationOpen ? 'Сохранить' : 'Создать доску' }}
           </FxButton>
         </footer>
       </form>

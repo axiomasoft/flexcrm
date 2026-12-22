@@ -13,6 +13,7 @@ import {
   normalizeCanvasViewport,
   saveCanvasSnapshot,
   type CanvasAccessError,
+  type CanvasRequest,
   type CanvasConflictState,
   type CanvasLinkTargetKind,
   type CanvasObject,
@@ -22,6 +23,7 @@ import {
   type CanvasViewport,
 } from './scene'
 import {
+  type PendingGesture,
   applyLocalGesture,
   attachObjectLink,
   createCanvasSession,
@@ -40,6 +42,9 @@ export type CanvasInteractionMode = 'select' | 'pan'
 
 const props = withDefaults(defineProps<{
   nodeId: string
+  request: CanvasRequest
+  createDocument?: () => Promise<void>
+  initialPending?: PendingGesture[]
   title?: string
   initialScene?: CanvasScene
   initialEtag?: string
@@ -70,7 +75,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   close: []
   saved: [etag: string, scene: CanvasScene]
-  sceneChange: [scene: CanvasScene]
+  sceneChange: [scene: CanvasScene, pending: PendingGesture[], links: Record<string, CanvasObjectLink>]
   viewportChange: [viewport: CanvasViewport]
   linksChange: [links: Record<string, CanvasObjectLink>]
   openLink: [payload: { objectId: string; link: CanvasObjectLink }]
@@ -84,6 +89,7 @@ const emit = defineEmits<{
 }>()
 
 const stageEl = ref<HTMLElement | null>(null)
+let dragState: DragState | null = null
 
 const session = ref(createCanvasSession(
   cloneCanvasScene(props.initialScene),
@@ -91,6 +97,13 @@ const session = ref(createCanvasSession(
   1,
   props.initialLinks,
 ))
+function restoreQueue() {
+  session.value.pendingQueue = props.initialPending?.slice() ?? []
+  for (const gesture of session.value.pendingQueue) {
+    if (!gesture.next) session.value.deletedIds.add(gesture.objectId)
+  }
+}
+restoreQueue()
 const scene = ref<CanvasScene>(cloneCanvasScene(props.initialScene))
 const links = ref<Record<string, CanvasObjectLink>>(exportSessionLinks(session.value))
 const etag = ref(props.initialEtag)
@@ -108,7 +121,6 @@ const saveError = ref('')
 const conflict = ref<CanvasConflictState | null>(null)
 const internalAccessError = ref<CanvasAccessError | null>(null)
 const rebaseNotice = ref('')
-const dirty = ref(false)
 
 // Link draft form in inspector
 const linkKindDraft = ref<CanvasLinkTargetKind>('task')
@@ -118,7 +130,7 @@ const linkFormError = ref('')
 
 const pendingCount = computed(() => session.value.pendingQueue.length)
 const effectiveAccessError = computed<CanvasAccessError | null>(() => props.accessError ?? internalAccessError.value)
-const effectiveReadOnly = computed(() => props.readOnly || Boolean(props.revisionId) || Boolean(effectiveAccessError.value))
+const effectiveReadOnly = computed(() => props.loading || props.readOnly || Boolean(props.revisionId) || Boolean(effectiveAccessError.value))
 const showProcessDisclaimer = computed(() => props.isProcessDiagram || isProcessDiagramScene(scene.value))
 
 const primarySelectedId = computed<string | null>(() => selectedIds.value.at(-1) ?? null)
@@ -131,9 +143,11 @@ const selectedLink = computed<CanvasObjectLink | null>(
 
 const syncLabel = computed(() => {
   if (effectiveAccessError.value) return 'Нет доступа'
+  if (props.loading) return 'Загрузка…'
+  if (props.loadError && !etag.value) return 'Ошибка загрузки'
   if (props.revisionId) return 'Версия (чтение)'
-  if (!etag.value) return 'Локальный черновик'
-  if (dirty.value || pendingCount.value > 0) return 'Не сохранено'
+  if (!etag.value) return props.createDocument ? 'Локальный черновик' : 'Версия не подтверждена'
+  if (pendingCount.value) return 'Не сохранено'
   return 'Сохранено'
 })
 
@@ -224,6 +238,7 @@ watch(
   () => props.accessError,
   (err) => {
     if (!err) return
+    onWindowPointerUp()
     session.value = createCanvasSession(emptyCanvasScene(), 'revoked', session.value.epoch + 1)
     session.value.status = 'revoked'
     scene.value = emptyCanvasScene()
@@ -236,15 +251,18 @@ watch(
 )
 
 watch(
-  () => [props.nodeId, props.initialEtag, props.revisionId] as const,
+  () => [props.nodeId, props.initialEtag, props.revisionId, props.accessError] as const,
   ([nextNodeId, nextEtag, nextRev], [prevNodeId, , prevRev]) => {
-    if (nextNodeId === prevNodeId && nextEtag === etag.value && nextRev === prevRev) return
+    if (props.accessError) return
+    if (session.value.status !== 'revoked' && nextNodeId === prevNodeId &&
+        nextEtag === etag.value && nextRev === prevRev) return
     session.value = createCanvasSession(
       cloneCanvasScene(props.initialScene),
       nextEtag || nextRev || 'head',
       session.value.epoch + 1,
       props.initialLinks,
     )
+    restoreQueue()
     scene.value = cloneCanvasScene(props.initialScene)
     links.value = exportSessionLinks(session.value)
     etag.value = nextEtag
@@ -258,7 +276,6 @@ watch(
     saveError.value = ''
     conflict.value = null
     rebaseNotice.value = ''
-    dirty.value = false
   },
 )
 
@@ -280,7 +297,6 @@ watch(
   () => props.initialSelectedId,
   (nextId) => {
     if (nextId && scene.value.objects.some((o) => o.id === nextId)) {
-      setSelection([nextId])
       void focusObject(nextId)
     }
   },
@@ -300,13 +316,11 @@ watch(
   },
 )
 
-function syncFromSession(markDirty = true) {
+function syncFromSession() {
   const nextScene = exportSessionScene(session.value)
   scene.value = nextScene
   links.value = exportSessionLinks(session.value)
-  if (markDirty) dirty.value = true
-  emit('sceneChange', cloneCanvasScene(nextScene))
-  emit('linksChange', exportSessionLinks(session.value))
+  emit('sceneChange', cloneCanvasScene(nextScene), session.value.pendingQueue.slice(), links.value)
 }
 
 function addObject(kind: CanvasObjectKind) {
@@ -367,7 +381,7 @@ function toggleLockSelected() {
 }
 
 function undoLocal() {
-  if (effectiveReadOnly.value) return
+  if (saving.value || effectiveReadOnly.value) return
   if (undoLocalUncommitted(session.value)) {
     syncFromSession()
     setSelection(selectedIds.value)
@@ -475,10 +489,10 @@ function resetViewport() {
   setViewport({ x: 0, y: 0, scale: 1 })
 }
 
-async function focusObject(objectId: string) {
+async function focusObject(objectId: string, multi = false) {
   const obj = scene.value.objects.find((item) => item.id === objectId)
   if (!obj) return
-  setSelection([objectId])
+  selectNode(objectId, multi)
   await nextTick()
   const escapedId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(objectId) : objectId
   const btn = stageEl.value?.querySelector<HTMLElement>(`[data-node-id="${escapedId}"]`)
@@ -490,7 +504,12 @@ type DragState =
   | { kind: 'pan'; startX: number; startY: number; originX: number; originY: number }
   | { kind: 'move'; startX: number; startY: number; lastDx: number; lastDy: number; groupId: string; movedIds: string[] }
 
-let dragState: DragState | null = null
+let dragged = false
+
+function onNodeClick(event: MouseEvent, id: string) {
+  if (!dragged && mode.value === 'select') selectNode(id, event.shiftKey || event.ctrlKey || event.metaKey)
+  dragged = false
+}
 
 function onStagePointerDown(event: PointerEvent) {
   if (mode.value !== 'pan') return
@@ -503,19 +522,19 @@ function onStagePointerDown(event: PointerEvent) {
   }
   window.addEventListener('pointermove', onWindowPointerMove)
   window.addEventListener('pointerup', onWindowPointerUp)
+  window.addEventListener('pointercancel', onWindowPointerUp)
 }
 
 function onNodePointerDown(event: PointerEvent, item: CanvasObject) {
+  dragged = false
   if (mode.value === 'pan') {
     onStagePointerDown(event)
     return
   }
   if (effectiveReadOnly.value || item.locked) return
   const alreadySelected = selectedIds.value.includes(item.id)
-  if (!alreadySelected) {
-    selectNode(item.id, event.shiftKey || event.ctrlKey || event.metaKey)
-  }
-  const activeIds = alreadySelected ? selectedIds.value.slice() : [item.id]
+  const multi = event.shiftKey || event.ctrlKey || event.metaKey
+  const activeIds = alreadySelected ? selectedIds.value.slice() : multi ? [...selectedIds.value, item.id] : [item.id]
   dragState = {
     kind: 'move',
     startX: event.clientX,
@@ -527,6 +546,7 @@ function onNodePointerDown(event: PointerEvent, item: CanvasObject) {
   }
   window.addEventListener('pointermove', onWindowPointerMove)
   window.addEventListener('pointerup', onWindowPointerUp)
+  window.addEventListener('pointercancel', onWindowPointerUp)
 }
 
 function onWindowPointerMove(event: PointerEvent) {
@@ -539,11 +559,14 @@ function onWindowPointerMove(event: PointerEvent) {
     })
     return
   }
+  if (effectiveReadOnly.value) return
   const totalDx = Math.round((event.clientX - dragState.startX) / viewport.value.scale)
   const totalDy = Math.round((event.clientY - dragState.startY) / viewport.value.scale)
   const stepDx = totalDx - dragState.lastDx
   const stepDy = totalDy - dragState.lastDy
   if (stepDx === 0 && stepDy === 0) return
+  if (!dragged) setSelection(dragState.movedIds)
+  dragged = true
   dragState.lastDx = totalDx
   dragState.lastDy = totalDy
   if (moveObjectGroup(session.value, dragState.movedIds, stepDx, stepDy, dragState.groupId)) {
@@ -555,6 +578,7 @@ function onWindowPointerUp() {
   dragState = null
   window.removeEventListener('pointermove', onWindowPointerMove)
   window.removeEventListener('pointerup', onWindowPointerUp)
+  window.removeEventListener('pointercancel', onWindowPointerUp)
 }
 
 function applyRebasedBase(baseScene: CanvasScene, baseEtag: string) {
@@ -562,15 +586,12 @@ function applyRebasedBase(baseScene: CanvasScene, baseEtag: string) {
   etag.value = baseEtag
   conflict.value = null
   saveError.value = ''
-  const nextScene = exportSessionScene(session.value)
-  scene.value = nextScene
-  links.value = exportSessionLinks(session.value)
-  dirty.value = session.value.pendingQueue.length > 0
+  emit('rebased', baseEtag, cloneCanvasScene(exportSessionScene(session.value)))
+  syncFromSession()
   setSelection(selectedIds.value)
   rebaseNotice.value = skippedDeletedCount > 0
     ? `Актуальная база загружена (${baseEtag}). Перенесено правок: ${rebasedCount}, пропущено удалённых: ${skippedDeletedCount}. Проверьте и сохраните.`
     : `Актуальная база загружена (${baseEtag}). Локальных правок к проверке: ${rebasedCount}.`
-  emit('rebased', baseEtag, cloneCanvasScene(nextScene))
 }
 
 async function save() {
@@ -578,15 +599,27 @@ async function save() {
   saving.value = true
   saveError.value = ''
   try {
-    const result = await saveCanvasSnapshot(props.nodeId, scene.value, etag.value)
+    if (props.createDocument) {
+      try {
+        await props.createDocument()
+      } catch (error) {
+        saveError.value = error instanceof Error ? error.message : 'Не удалось создать доску.'
+      }
+      return
+    }
+    const owner = session.value
+    const sent = cloneCanvasScene(scene.value)
+    const sentCount = owner.pendingQueue.length
+    const result = await saveCanvasSnapshot(props.nodeId, sent, etag.value, props.request)
+    if (owner !== session.value || disposed || props.loading) return
     if (result.status === 'saved') {
       etag.value = result.etag
-      dirty.value = false
       conflict.value = null
       rebaseNotice.value = ''
-      session.value.pendingQueue = []
-      session.value.revisionId = result.etag
-      emit('saved', result.etag, cloneCanvasScene(scene.value))
+      owner.pendingQueue.splice(0, sentCount)
+      owner.revisionId = result.etag
+      emit('saved', result.etag, sent)
+      syncFromSession()
     } else if (result.status === 'conflict') {
       conflict.value = result.conflict
     } else if (result.status === 'forbidden' || result.status === 'not_found') {
@@ -634,12 +667,22 @@ function onKeyDown(event: KeyboardEvent) {
 }
 
 onMounted(() => window.addEventListener('keydown', onKeyDown))
+let disposed = false
 onBeforeUnmount(() => {
+  disposed = true
   window.removeEventListener('keydown', onKeyDown)
   onWindowPointerUp()
 })
 
+function linkTask(id: string, taskId: string, label: string) {
+  if (effectiveReadOnly.value || !attachObjectLink(session.value, id, { kind: 'task', taskId, label })) return
+  links.value = exportSessionLinks(session.value)
+  emit('linksChange', links.value)
+}
+
 defineExpose({
+  save,
+  linkTask,
   applyRebasedBase,
   focusObject,
   fitToScene,
@@ -653,10 +696,10 @@ defineExpose({
   <section class="canvas-editor" aria-label="Редактор свободного холста">
     <header class="canvas-toolbar">
       <div class="canvas-title">
-        <strong>{{ title }}</strong>
+        <strong>{{ effectiveAccessError ? 'Доска' : title }}</strong>
         <span
           class="canvas-badge"
-          :data-sync-state="effectiveAccessError ? 'revoked' : (etag ? (dirty || pendingCount > 0 ? 'dirty' : 'saved') : 'local-draft')"
+          :data-sync-state="effectiveAccessError ? 'revoked' : (etag ? (pendingCount ? 'dirty' : 'saved') : 'local-draft')"
         >
           {{ syncLabel }}
         </span>
@@ -739,7 +782,7 @@ defineExpose({
         data-testid="canvas-conflict-alert"
         :title="`Холст был изменён в другой сессии (${conflict.statusCode}). Ваша локальная правка сохранена.`"
       >
-        <FxButton size="small" data-testid="canvas-reload-base" @click="emit('reloadBase')">
+        <FxButton size="small" :disabled="saving || loading" data-testid="canvas-reload-base" @click="emit('reloadBase')">
           Загрузить актуальную базу и перенести правку
         </FxButton>
       </FxAlert>
@@ -813,7 +856,7 @@ defineExpose({
                 class="canvas-objects-item"
                 :class="{ 'is-selected': selectedIds.includes(item.id) }"
                 :data-object-list-item="item.id"
-                @click="selectNode(item.id, $event.shiftKey); focusObject(item.id)"
+                @click="focusObject(item.id, $event.shiftKey || $event.ctrlKey || $event.metaKey)"
               >
                 <span class="canvas-objects-item__name">{{ item.text || kindLabels[item.kind] }}</span>
                 <span class="canvas-objects-item__meta">
@@ -828,6 +871,10 @@ defineExpose({
         </aside>
 
         <div class="canvas-stage-wrap">
+          <FxButton
+            v-if="!selectedIds.length && pendingCount && !effectiveReadOnly"
+            size="small" :disabled="saving" data-testid="canvas-undo-btn" @click="undoLocal"
+          >Отменить</FxButton>
           <div
             v-if="selectedIds.length > 0 && !effectiveReadOnly"
             class="canvas-selection-bar"
@@ -840,7 +887,7 @@ defineExpose({
             <FxButton size="small" title="Сдвинуть вверх" data-testid="canvas-move-up" @click="moveSelectedGroup(0, -20)">↑</FxButton>
             <FxButton size="small" title="Сдвинуть вниз" data-testid="canvas-move-down" @click="moveSelectedGroup(0, 20)">↓</FxButton>
             <FxButton size="small" title="Сдвинуть вправо" data-testid="canvas-move-right" @click="moveSelectedGroup(20, 0)">→</FxButton>
-            <FxButton size="small" :disabled="pendingCount === 0" data-testid="canvas-undo-btn" @click="undoLocal">
+            <FxButton size="small" :disabled="saving || pendingCount === 0" data-testid="canvas-undo-btn" @click="undoLocal">
               Отменить
             </FxButton>
             <FxButton size="small" data-testid="canvas-layer-front" @click="reorderSelected('front')">Выше</FxButton>
@@ -943,7 +990,7 @@ defineExpose({
                   zIndex: item.zIndex ?? 0,
                 }"
                 @pointerdown.stop="onNodePointerDown($event, item)"
-                @click.stop="selectNode(item.id, $event.shiftKey || $event.ctrlKey || $event.metaKey)"
+                @click.stop="onNodeClick($event, item.id)"
               >
                 <span class="canvas-node__text">{{ item.text || item.kind }}</span>
                 <span v-if="item.locked" class="canvas-node__meta" aria-label="Заблокирован">Забл.</span>

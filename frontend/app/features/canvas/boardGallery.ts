@@ -1,3 +1,4 @@
+import type { PendingGesture } from './sceneSession'
 import {
   CANVAS_SCHEMA_VERSION,
   cloneCanvasScene,
@@ -10,7 +11,7 @@ import {
   type CanvasViewport,
 } from './scene'
 
-export type BoardSyncStatus = 'local-draft' | 'saved'
+export type BoardSyncStatus = 'local-draft' | 'saved' | 'dirty'
 export type BoardListView = 'grid' | 'list'
 export type BoardSortMode = 'updated' | 'name'
 
@@ -27,6 +28,9 @@ export interface BoardRecord {
   title: string
   templateId: CanvasTemplateId
   folder: string
+  driveId?: string
+  parentId?: string | null
+  pending?: PendingGesture[]
   owner: string
   updatedAt: string
   syncStatus: BoardSyncStatus
@@ -35,12 +39,7 @@ export interface BoardRecord {
   links?: Record<string, CanvasObjectLink>
 }
 
-export const DEFAULT_BOARD_FOLDERS: readonly string[] = [
-  'Корень диска',
-  'Проекты',
-  'Команда',
-  'Общие схемы',
-]
+export const BOARD_ROOT = 'Корень диска'
 
 export const CANVAS_TEMPLATES: readonly CanvasTemplateMeta[] = [
   {
@@ -88,10 +87,8 @@ export function formatObjectCount(count: number): string {
   return `${count} объектов`
 }
 
-export function getBoardsScopeKey(workspace?: string | null, company?: string | null): string {
-  const ws = workspace && workspace.trim() ? workspace.trim() : 'default'
-  const co = company && company.trim() ? company.trim() : 'default'
-  return `flexcrm:canvas-boards:${encodeURIComponent(ws)}:${encodeURIComponent(co)}`
+export function getBoardsScopeKey(workspace: string, company: string, user: string, role: string): string {
+  return 'flexcrm:canvas-boards:v2:' + [workspace, company, user, role].map(encodeURIComponent).join(':')
 }
 
 export function getBoardViewportStorageKey(scopeKey: string, nodeId: string): string {
@@ -108,6 +105,14 @@ export function loadBoardViewport(scopeKey: string, nodeId: string): CanvasViewp
     return normalizeCanvasViewport(JSON.parse(raw))
   } catch {
     return { x: 0, y: 0, scale: 1 }
+  }
+}
+
+export function clearBoardViewport(scopeKey: string, nodeId: string) {
+  try {
+    window.localStorage.removeItem(getBoardViewportStorageKey(scopeKey, nodeId))
+  } catch {
+    // Storage may be disabled.
   }
 }
 
@@ -155,6 +160,10 @@ export function buildBoardsRouteQuery(
   }
 
   if (patch.node !== undefined) {
+    delete next.deal
+    delete next.fromBoard
+    delete next.fromObject
+    delete next.fromRevision
     if (patch.node) next.node = patch.node
     else delete next.node
   }
@@ -224,7 +233,7 @@ export function createBoardRecord(
 ): BoardRecord {
   const meta = getTemplateMeta(input.templateId)
   const title = input.title.trim() || meta.label
-  const folder = input.folder?.trim() || DEFAULT_BOARD_FOLDERS[0]!
+  const folder = input.folder?.trim() || BOARD_ROOT
   const owner = input.owner?.trim() || 'Вы'
   const id = input.id?.trim() || generateId()
   const updatedAt = (input.now ?? new Date()).toISOString()
@@ -260,9 +269,13 @@ function normalizeBoardRecord(raw: unknown): BoardRecord | null {
     ? (r.templateId as CanvasTemplateId)
     : 'blank'
   const etag = typeof r.etag === 'string' ? r.etag : ''
-  const syncStatus: BoardSyncStatus = r.syncStatus === 'saved' && etag.length > 0
-    ? 'saved'
-    : 'local-draft'
+  const pending: PendingGesture[] = Array.isArray(r.pending) ? r.pending : []
+  if (!pending.every(item => item && typeof item.objectId === 'string' &&
+    (item.previous === null || item.previous?.id === item.objectId) &&
+    (item.next === null || item.next?.id === item.objectId))) return null
+  const syncStatus: BoardSyncStatus = r.syncStatus === 'local-draft' && !etag
+    ? 'local-draft'
+    : pending.length || !etag || r.syncStatus === 'dirty' ? 'dirty' : 'saved'
 
   const clonedLinks = cloneLinksMap(
     r.links && typeof r.links === 'object' ? (r.links as Record<string, CanvasObjectLink>) : undefined,
@@ -270,9 +283,12 @@ function normalizeBoardRecord(raw: unknown): BoardRecord | null {
 
   return {
     id: r.id,
+    driveId: typeof r.driveId === 'string' ? r.driveId : undefined,
+    parentId: typeof r.parentId === 'string' ? r.parentId : null,
+    pending,
     title: r.title,
     templateId,
-    folder: typeof r.folder === 'string' && r.folder.trim() ? r.folder : DEFAULT_BOARD_FOLDERS[0]!,
+    folder: typeof r.folder === 'string' && r.folder.trim() ? r.folder : BOARD_ROOT,
     owner: typeof r.owner === 'string' && r.owner.trim() ? r.owner : 'Вы',
     updatedAt: typeof r.updatedAt === 'string' && r.updatedAt ? r.updatedAt : new Date(0).toISOString(),
     syncStatus,

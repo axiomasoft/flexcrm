@@ -111,6 +111,12 @@ export function buildLinkTargetRoute(
       return { path: '/work/tasks', query }
     case 'deal':
       if (targetId) query.deal = targetId
+      if (context.returnNodeId && context.returnObjectId) {
+        query.node = context.returnNodeId
+        query.focusObject = context.returnObjectId
+        if (context.returnRevisionId) query.revision = context.returnRevisionId
+        return { path: '/drive/boards', query }
+      }
       return { path: '/sales', query }
     case 'project':
       if (targetId) query.project = targetId
@@ -261,7 +267,7 @@ export function validateCanvasScene(scene: CanvasScene): { ok: boolean; error?: 
   }
   const ids = new Set<string>()
   for (const obj of scene.objects) {
-    if (!obj.id || ids.has(obj.id)) {
+    if (!obj || typeof obj.id !== 'string' || !obj.id || ids.has(obj.id)) {
       return { ok: false, error: 'Дублирующийся или пустой идентификатор фигуры' }
     }
     ids.add(obj.id)
@@ -273,6 +279,8 @@ export function validateCanvasScene(scene: CanvasScene): { ok: boolean; error?: 
   }
   return { ok: true }
 }
+
+export type CanvasRequest = (path: string, init?: RequestInit) => Promise<Response>
 
 export type SaveSceneResult =
   | { status: 'saved'; etag: string; scene: CanvasScene }
@@ -287,8 +295,8 @@ export type LoadSceneResult =
 
 export async function loadCanvasSnapshot(
   nodeId: string,
-  revisionId?: string | null,
-  fetchImpl: typeof fetch = fetch,
+  revisionId: string | null,
+  fetchImpl: CanvasRequest,
 ): Promise<LoadSceneResult> {
   if (!nodeId.trim()) {
     return { status: 'not_found', statusCode: 404, message: 'Идентификатор доски не указан.' }
@@ -310,7 +318,7 @@ export async function loadCanvasSnapshot(
     }
   }
 
-  if (response.status === 403) {
+  if (response.status === 403 || response.status === 401) {
     return {
       status: 'forbidden',
       statusCode: 403,
@@ -348,15 +356,14 @@ export async function loadCanvasSnapshot(
   if (!payload || typeof payload !== 'object') {
     return { status: 'error', retryable: false, message: 'Некорректная структура ответа версии холста.' }
   }
-  const raw = payload as Record<string, unknown>
-  const content = raw.content as CanvasScene | undefined
-  if (!content || !validateCanvasScene(content).ok) {
-    return { status: 'error', retryable: false, message: 'Некорректная схема сцены в ответе сервера.' }
+  const raw = ('data' in payload ? payload.data : payload) as Record<string, unknown>
+  if (!raw || (raw.nodeId ?? raw.id) !== nodeId || (revisionId && raw.revisionId !== revisionId)) {
+    return { status: 'error', retryable: false, message: 'Ответ относится к другой доске или версии.' }
   }
   const abilitiesRaw = raw.abilities && typeof raw.abilities === 'object'
     ? (raw.abilities as Record<string, unknown>)
     : {}
-  if (abilitiesRaw.view === false) {
+  if (abilitiesRaw.view !== true) {
     return {
       status: 'forbidden',
       statusCode: 403,
@@ -364,6 +371,10 @@ export async function loadCanvasSnapshot(
     }
   }
 
+  const content = raw.content as CanvasScene | undefined
+  if (!content || !validateCanvasScene(content).ok) {
+    return { status: 'error', retryable: false, message: 'Некорректная схема сцены в ответе сервера.' }
+  }
   const mode = raw.mode === 'pin' ? 'pin' : 'head'
   const headerEtag = response.headers.get('ETag')
   const etag = typeof raw.etag === 'string' && raw.etag
@@ -384,7 +395,7 @@ export async function loadCanvasSnapshot(
       etag,
       content: cloneCanvasScene(content),
       abilities: {
-        view: abilitiesRaw.view !== false,
+        view: true,
         edit: mode === 'head' && abilitiesRaw.edit === true,
       },
     },
@@ -395,8 +406,9 @@ export async function saveCanvasSnapshot(
   nodeId: string,
   scene: CanvasScene,
   etag: string,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: CanvasRequest,
 ): Promise<SaveSceneResult> {
+  if (!etag.trim()) return { status: 'error', retryable: false, message: 'Сервер не подтвердил версию доски.' }
   const check = validateCanvasScene(scene)
   if (!check.ok) {
     return { status: 'error', retryable: false, message: check.error ?? 'Некорректная сцена' }
@@ -429,7 +441,7 @@ export async function saveCanvasSnapshot(
       },
     }
   }
-  if (response.status === 403) {
+  if (response.status === 403 || response.status === 401) {
     return {
       status: 'forbidden',
       statusCode: 403,
@@ -452,6 +464,10 @@ export async function saveCanvasSnapshot(
       message: `Ошибка сохранения (${response.status})`,
     }
   }
-  const nextEtag = response.headers.get('ETag') ?? etag
+  const payload = await response.json().catch(() => null)
+  const nextEtag = payload?.data?.etag ?? response.headers.get('X-Vaulter-ETag') ?? response.headers.get('ETag')
+  if (typeof nextEtag !== 'string' || !nextEtag.trim()) {
+    return { status: 'error', retryable: true, message: 'Сервер не подтвердил ETag. Проверьте версию доски.' }
+  }
   return { status: 'saved', etag: nextEtag, scene }
 }
