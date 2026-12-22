@@ -1,29 +1,30 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { FxForm, FxFormItem } from '~/components/ui/controls'
+import { FxForm, FxFormItem, FxInput } from '~/components/ui/controls'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
-import FxInput from '~/components/ui/FxInput.vue'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     loading?: boolean
     errorMessage?: string | null
     showDemoHints?: boolean
+    initialEmail?: string
   }>(),
   {
     loading: false,
     errorMessage: null,
     showDemoHints: false,
+    initialEmail: '',
   },
 )
 
 const emit = defineEmits<{
   submit: [payload: { email: string; password: string }]
-  forgot: []
+  forgot: [email: string]
 }>()
 
-const email = ref('')
+const email = ref(props.initialEmail)
 const password = ref('')
 
 function handleSubmit(): void {
@@ -37,7 +38,7 @@ function fillDemo(demoEmail: string): void {
 </script>
 
 <template>
-  <FxForm :show-feedback="false" class="fx-login-form" @submit.prevent="handleSubmit">
+  <FxForm :show-feedback="false" novalidate class="fx-login-form" @submit.prevent="handleSubmit">
     <div class="fx-login-form__head">
       <h1 class="fx-login-form__title">Вход в рабочее пространство</h1>
       <p class="fx-login-form__subtitle">Используйте корпоративный email и пароль</p>
@@ -49,31 +50,47 @@ function fillDemo(demoEmail: string): void {
 
     <FxFormItem label="Электронная почта" :label-props="{ for: 'fx-login-email' }">
       <FxInput
-        v-model="email"
-        input-id="fx-login-email"
+        v-model:value="email"
         placeholder="name@company.ru"
         size="large"
-        autocomplete="username"
         :disabled="loading"
+        :input-props="{
+          id: 'fx-login-email',
+          type: 'email',
+          inputmode: 'email',
+          autocomplete: 'username',
+          autocapitalize: 'none',
+          autocorrect: 'off',
+          spellcheck: false,
+          enterkeyhint: 'next',
+        }"
       />
     </FxFormItem>
 
     <div class="fx-login-form__field">
       <div class="fx-login-form__label-row">
         <label class="fx-login-form__label" for="fx-login-password">Пароль</label>
-        <FxButton text type="primary" class="fx-login-form__link" @click="emit('forgot')">
+        <FxButton
+          text
+          type="primary"
+          class="fx-login-form__link"
+          @click="emit('forgot', email)"
+        >
           Забыли пароль?
         </FxButton>
       </div>
       <FxInput
-        v-model="password"
-        input-id="fx-login-password"
+        v-model:value="password"
         type="password"
         show-password-on="click"
         placeholder="Введите пароль"
         size="large"
-        autocomplete="current-password"
         :disabled="loading"
+        :input-props="{
+          id: 'fx-login-password',
+          autocomplete: 'current-password',
+          enterkeyhint: 'done',
+        }"
       />
     </div>
 
@@ -119,9 +136,33 @@ function fillDemo(demoEmail: string): void {
     color: var(--color-text-muted);
   }
 
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  &__label {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--color-text);
+  }
+
   &__link {
     font-size: var(--text-xs);
+
+    @media (max-width: 767px), (pointer: coarse) {
+      min-height: 36px;
+    }
   }
+
   &__demo {
     padding-top: 12px;
     border-top: 1px dashed var(--color-border);

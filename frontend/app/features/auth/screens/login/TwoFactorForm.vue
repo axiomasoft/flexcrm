@@ -1,33 +1,58 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { FxForm, FxFormItem } from '~/components/ui/controls'
+import { computed, ref } from 'vue'
+import { FxForm, FxFormItem, FxInput } from '~/components/ui/controls'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
-import FxInput from '~/components/ui/FxInput.vue'
 
 withDefaults(
   defineProps<{
     loading?: boolean
     errorMessage?: string | null
+    mfaExpired?: boolean
   }>(),
   {
     loading: false,
     errorMessage: null,
+    mfaExpired: false,
   },
 )
 
 const emit = defineEmits<{
   submit: [payload: { value: string; useRecovery: boolean }]
+  clearError: []
   back: []
 }>()
 
 const useRecovery = ref(false)
 const codeValue = ref('')
 
+const codeInputProps = computed(() =>
+  useRecovery.value
+    ? {
+        id: 'fx-mfa-code',
+        inputmode: 'text' as const,
+        autocomplete: 'one-time-code',
+        autocapitalize: 'none',
+        autocorrect: 'off',
+        spellcheck: false,
+        enterkeyhint: 'done' as const,
+      }
+    : {
+        id: 'fx-mfa-code',
+        inputmode: 'numeric' as const,
+        autocomplete: 'one-time-code',
+        autocapitalize: 'none',
+        autocorrect: 'off',
+        spellcheck: false,
+        enterkeyhint: 'done' as const,
+      },
+)
+
 function toggleMode(): void {
   useRecovery.value = !useRecovery.value
   codeValue.value = ''
+  emit('clearError')
 }
 
 function handleSubmit(): void {
@@ -36,7 +61,7 @@ function handleSubmit(): void {
 </script>
 
 <template>
-  <FxForm :show-feedback="false" class="fx-mfa-form" @submit.prevent="handleSubmit">
+  <FxForm :show-feedback="false" novalidate class="fx-mfa-form" @submit.prevent="handleSubmit">
     <FxButton text type="primary" class="fx-mfa-form__back" @click="emit('back')">
       <FxIcon name="chevron-left" :size="15" />
       <span>Вернуться ко входу</span>
@@ -53,7 +78,19 @@ function handleSubmit(): void {
       </p>
     </div>
 
-    <FxAlert v-if="errorMessage" type="error" :bordered="false">
+    <FxAlert
+      v-if="mfaExpired && errorMessage"
+      type="warning"
+      :bordered="false"
+      class="fx-mfa-form__alert"
+    >
+      {{ errorMessage }}
+      <template #actions>
+        <FxButton size="small" secondary @click="emit('back')">Войти заново</FxButton>
+      </template>
+    </FxAlert>
+
+    <FxAlert v-else-if="errorMessage" type="error" :bordered="false" class="fx-mfa-form__alert">
       {{ errorMessage }}
     </FxAlert>
 
@@ -62,12 +99,11 @@ function handleSubmit(): void {
       :label-props="{ for: 'fx-mfa-code' }"
     >
       <FxInput
-        v-model="codeValue"
-        input-id="fx-mfa-code"
+        v-model:value="codeValue"
         size="large"
         :placeholder="useRecovery ? 'FLEXCRM-BACKUP-...' : '000000'"
-        autocomplete="one-time-code"
         :disabled="loading"
+        :input-props="codeInputProps"
       />
     </FxFormItem>
 
@@ -90,7 +126,12 @@ function handleSubmit(): void {
   &__back {
     align-self: flex-start;
     font-size: var(--text-sm);
+
+    @media (max-width: 767px), (pointer: coarse) {
+      min-height: var(--layout-touch-target);
+    }
   }
+
   &__head {
     display: flex;
     flex-direction: column;
@@ -112,6 +153,10 @@ function handleSubmit(): void {
   &__switch {
     align-self: center;
     font-size: var(--text-sm);
+
+    @media (max-width: 767px), (pointer: coarse) {
+      min-height: var(--layout-touch-target);
+    }
   }
 }
 </style>

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthFlow } from './useAuthFlow'
 
-const { session, shell, push } = vi.hoisted(() => ({
+const { session, shell, replace } = vi.hoisted(() => ({
   session: {
     isAuthenticated: true,
     activeAccountId: null as string | null,
@@ -9,14 +9,14 @@ const { session, shell, push } = vi.hoisted(() => ({
     verifyTwoFactor: vi.fn().mockResolvedValue({ accounts: [] }),
   },
   shell: { fetchBootstrap: vi.fn(), defaultRoute: '/work' },
-  push: vi.fn(),
+  replace: vi.fn(),
 }))
 
 vi.mock('~/stores/session.store', () => ({ useSessionStore: () => session }))
 vi.mock('~/stores/shell.store', () => ({ useShellStore: () => shell }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
-  useRouter: () => ({ push }),
+  useRouter: () => ({ replace }),
 }))
 
 describe('First login after email verification', () => {
@@ -27,20 +27,20 @@ describe('First login after email verification', () => {
 
   it('enters the storefront without trying to bootstrap an unassigned CRM', async () => {
     await useAuthFlow().submitLogin('owner@example.test', 'long-test-password')
-    expect(push).toHaveBeenCalledWith('/storefront')
+    expect(replace).toHaveBeenCalledWith('/storefront')
     expect(shell.fetchBootstrap).not.toHaveBeenCalled()
   })
 
   it('also handles a verified second factor for an accountless identity', async () => {
     await useAuthFlow().submitTwoFactor('123456', false)
-    expect(push).toHaveBeenCalledWith('/storefront')
+    expect(replace).toHaveBeenCalledWith('/storefront')
     expect(shell.fetchBootstrap).not.toHaveBeenCalled()
   })
 
   it('preserves the regular workspace route when the identity has an active CRM', async () => {
     session.activeAccountId = 'account'
     await useAuthFlow().submitLogin('owner@example.test', 'long-test-password')
-    expect(push).toHaveBeenCalledWith('/work')
+    expect(replace).toHaveBeenCalledWith('/work')
     expect(shell.fetchBootstrap).toHaveBeenCalledWith(true)
   })
 })

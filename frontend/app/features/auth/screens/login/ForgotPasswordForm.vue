@@ -1,34 +1,44 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { FxForm, FxFormItem } from '~/components/ui/controls'
+import { computed, ref } from 'vue'
+import { FxForm, FxFormItem, FxInput } from '~/components/ui/controls'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
-import FxInput from '~/components/ui/FxInput.vue'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     loading?: boolean
     sent?: boolean
     errorMessage?: string | null
+    initialEmail?: string
+    submittedEmail?: string
   }>(),
   {
     loading: false,
     sent: false,
     errorMessage: null,
+    initialEmail: '',
+    submittedEmail: '',
   },
 )
 
 const emit = defineEmits<{
   submit: [email: string]
+  reset: []
   back: []
 }>()
 
-const email = ref('')
+const email = ref(props.initialEmail)
+
+const targetEmail = computed(() => props.submittedEmail || email.value.trim())
+
+function handleSubmit(): void {
+  emit('submit', props.sent ? targetEmail.value : email.value)
+}
 </script>
 
 <template>
-  <FxForm :show-feedback="false" class="fx-forgot-form" @submit.prevent="emit('submit', email)">
+  <FxForm :show-feedback="false" novalidate class="fx-forgot-form" @submit.prevent="handleSubmit">
     <FxButton text type="primary" class="fx-forgot-form__back" @click="emit('back')">
       <FxIcon name="chevron-left" :size="15" />
       <span>Вернуться ко входу</span>
@@ -45,19 +55,43 @@ const email = ref('')
       {{ errorMessage }}
     </FxAlert>
 
-    <FxAlert v-if="sent" type="success" :bordered="false">
-      Если указанный адрес зарегистрирован в системе, мы отправили ссылку для сброса пароля.
-    </FxAlert>
+    <template v-if="sent">
+      <FxAlert type="success" :bordered="false" class="fx-forgot-form__sent">
+        <template v-if="targetEmail">
+          Если адрес <strong>{{ targetEmail }}</strong> зарегистрирован в системе, мы отправили
+          ссылку для сброса пароля.
+        </template>
+        <template v-else>
+          Если указанный адрес зарегистрирован в системе, мы отправили ссылку для сброса пароля.
+        </template>
+      </FxAlert>
+
+      <FxButton secondary size="large" block attr-type="submit" :loading="loading">
+        Отправить повторно
+      </FxButton>
+
+      <FxButton text type="primary" class="fx-forgot-form__reset" @click="emit('reset')">
+        Указать другой адрес
+      </FxButton>
+    </template>
 
     <template v-else>
       <FxFormItem label="Электронная почта" :label-props="{ for: 'fx-forgot-email' }">
         <FxInput
-          v-model="email"
-          input-id="fx-forgot-email"
+          v-model:value="email"
           placeholder="name@company.ru"
           size="large"
-          autocomplete="email"
           :disabled="loading"
+          :input-props="{
+            id: 'fx-forgot-email',
+            type: 'email',
+            inputmode: 'email',
+            autocomplete: 'email',
+            autocapitalize: 'none',
+            autocorrect: 'off',
+            spellcheck: false,
+            enterkeyhint: 'done',
+          }"
         />
       </FxFormItem>
 
@@ -77,7 +111,12 @@ const email = ref('')
   &__back {
     align-self: flex-start;
     font-size: var(--text-sm);
+
+    @media (max-width: 767px), (pointer: coarse) {
+      min-height: var(--layout-touch-target);
+    }
   }
+
   &__head {
     display: flex;
     flex-direction: column;
@@ -94,6 +133,19 @@ const email = ref('')
     margin: 0;
     font-size: var(--text-sm);
     color: var(--color-text-muted);
+  }
+
+  &__sent {
+    overflow-wrap: anywhere;
+  }
+
+  &__reset {
+    align-self: center;
+    font-size: var(--text-sm);
+
+    @media (max-width: 767px), (pointer: coarse) {
+      min-height: var(--layout-touch-target);
+    }
   }
 }
 </style>
