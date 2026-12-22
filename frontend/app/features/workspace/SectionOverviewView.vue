@@ -248,10 +248,11 @@ export const SECTION_CATALOG: Readonly<Record<string, SectionCatalogEntry>> = {
   '/work/boards': {
     title: 'Доски задач',
     description:
-      'Канбан-доски задач ещё не подключены к этому адресу. Пока доступны список задач и свободные холсты на Диске.',
+      'Универсальный канбан и сроки задач доступны внутри раздела «Задачи» (переключатель «Список / Сроки / Канбан»). Свободные холсты для схем и стикеров находятся отдельно на Диске.',
     icon: 'kanban',
     exits: [
-      { label: 'Открыть задачи', path: '/work/tasks' },
+      { label: 'Канбан задач', path: '/work/tasks?view=kanban' },
+      { label: 'Задачи по срокам', path: '/work/tasks?view=deadlines' },
       { label: 'Свободные холсты', path: '/drive/boards' },
     ],
   },

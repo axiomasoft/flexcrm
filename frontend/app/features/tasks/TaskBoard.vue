@@ -16,6 +16,7 @@ import {
   FxSearchInput,
   FxSelectionBar,
   FxSurface,
+  FxViewBar,
 } from '~/components/ui'
 import FxAvatar from '~/components/ui/FxAvatar.vue'
 import FxButton from '~/components/ui/FxButton.vue'
@@ -27,6 +28,13 @@ import { getApiClient } from '~/core/api/clientSingleton'
 import { unavailable } from '~/core/api/cellTransport'
 import { localDate, useWorkspace } from '~/composables/useWorkspace'
 import { useSessionStore } from '~/stores/session.store'
+import TaskKanbanBoard from './TaskKanbanBoard.vue'
+import {
+  TASK_VIEW_OPTIONS,
+  type StageColumnId,
+  type TaskReschedulePayload,
+  type TaskStageMovePayload,
+} from './taskKanban'
 import { closed, overdue, statuses, statusTone } from './taskList'
 import { useTaskList } from './useTaskList'
 
@@ -49,6 +57,7 @@ const {
   page,
   role,
   filter,
+  view,
   sort,
   now,
   projectId,
@@ -59,15 +68,24 @@ const {
   resetFilters,
 } = useTaskList()
 const taskForm = useTemplateRef<InstanceType<typeof TaskForm>>('taskForm')
+const creatingDueAt = ref<number | null>(null)
 let createdTask: string | undefined
+function openCreate(dueAt: number | null = null) {
+  creatingDueAt.value = dueAt
+  creating.value = true
+}
 function finishCreation(id?: string) {
   createdTask = id
   creating.value = false
+  creatingDueAt.value = null
 }
 function openCreatedTask() {
   if (!createdTask) return
   show(createdTask)
   createdTask = undefined
+}
+function handleQuickCreate(hint: { dueAt?: number | null; status?: StageColumnId }) {
+  openCreate(hint.dueAt ?? null)
 }
 const roleOptions = [
   { label: 'Все роли', value: 'all' },
@@ -193,13 +211,69 @@ function apply(action: Operation) {
 function handleSelectionAction(actionId: string) {
   if (actionId in operations) apply(actionId as Operation)
 }
+
+watch(view, (nextView) => {
+  if (nextView !== 'list') clearBatch()
+}, { flush: 'sync' })
+
+const props = withDefaults(
+  defineProps<{
+    wipLimits?: Partial<Record<StageColumnId, number | null>>
+    onReschedule?: (payload: TaskReschedulePayload) => Promise<void>
+  }>(),
+  {
+    wipLimits: undefined,
+    onReschedule: undefined,
+  },
+)
+
+const canMoveTasks = computed(() =>
+  can('tasks.task.edit') || can('tasks.task.transition') || can('tasks.task.accept'),
+)
+
+async function handleMoveStage(payload: TaskStageMovePayload): Promise<void> {
+  const call = getApiClient().call
+  if (!call) throw unavailable()
+  const context = session.contextHeaders
+  const { data } = await call('tasks.task.get', { id: payload.task.id }, context)
+  if (!data.actions.includes(payload.action)) {
+    throw new ApiError({
+      status: 403,
+      type: 'about:blank',
+      title: 'Недостаточно прав или переход недоступен для текущей стадии задачи.',
+    })
+  }
+  await call(
+    `tasks.task.${payload.action}`,
+    { id: payload.task.id, version: data.version },
+    { ...context, idempotencyKey: crypto.randomUUID() },
+  )
+  await refresh('task')
+}
+
+async function handleReschedule(payload: TaskReschedulePayload): Promise<void> {
+  if (props.onReschedule) {
+    await props.onReschedule(payload)
+    await refresh('task')
+    return
+  }
+  throw new ApiError({
+    status: 501,
+    type: 'about:blank',
+    title: 'Перенос срока с доски пока не подключён к серверу. Откройте карточку задачи для изменения даты.',
+  })
+}
+
+async function reloadBoard(): Promise<void> {
+  await refresh('task')
+}
 </script>
 
 <template>
   <section class="fx-work tasks-board" aria-label="Задачи">
     <FxPageHeader title="Задачи">
       <template v-if="can('tasks.task.create') && !isForbidden" #primary>
-        <FxButton type="primary" @click="creating = true">
+        <FxButton type="primary" @click="openCreate()">
           <template #icon><FxIcon name="plus" /></template>Создать
         </FxButton>
       </template>
@@ -237,6 +311,11 @@ function handleSelectionAction(actionId: string) {
           :options="projectOptions"
           @update:value="chooseProject"
         />
+        <FxViewBar
+          v-model="view"
+          label="Представление задач"
+          :options="TASK_VIEW_OPTIONS"
+        />
         <FxButton
           v-if="hasActiveFilters"
           size="small"
@@ -265,7 +344,7 @@ function handleSelectionAction(actionId: string) {
     <FxAlert v-if="commandError" type="error" role="alert">{{ commandError }}</FxAlert>
 
     <FxSelectionBar
-      v-if="selected.size && can('tasks.task.edit')"
+      v-if="view === 'list' && selected.size && can('tasks.task.edit')"
       :count="selected.size"
       label="Выбрано"
       :actions="selectionActions"
@@ -278,7 +357,7 @@ function handleSelectionAction(actionId: string) {
         <small role="status">Изменено {{ updated }}</small>
       </template>
     </FxSelectionBar>
-    <div v-else-if="outcomes.size && can('tasks.task.edit')" class="row outcomes-bar">
+    <div v-else-if="view === 'list' && outcomes.size && can('tasks.task.edit')" class="row outcomes-bar">
       <span role="status">Изменено {{ updated }}</span>
       <FxButton text :disabled="busy" @click="clearBatch">Сбросить</FxButton>
     </div>
@@ -349,7 +428,7 @@ function handleSelectionAction(actionId: string) {
         />
       </template>
 
-      <div class="scroll">
+      <div v-if="view === 'list'" class="scroll">
         <FxTable :bordered="false" :single-line="true" size="medium" class="tasks-table">
           <thead>
             <tr>
@@ -443,6 +522,22 @@ function handleSelectionAction(actionId: string) {
           </tbody>
         </FxTable>
       </div>
+      <TaskKanbanBoard
+        v-else
+        :mode="view === 'deadlines' ? 'deadlines' : 'kanban'"
+        :tasks="rows"
+        :now="+now"
+        :can-create="can('tasks.task.create') && !isForbidden"
+        :can-move="canMoveTasks && !isForbidden"
+        :name="name"
+        :project-title="(id) => project(id)?.title || 'Без проекта'"
+        :wip-limits="props.wipLimits"
+        :on-move-stage="handleMoveStage"
+        :on-reschedule="handleReschedule"
+        :on-reload="reloadBoard"
+        @open-task="show"
+        @quick-create="handleQuickCreate"
+      />
     </FxSurface>
 
     <FxPager v-model="page" :total="state?.total" :size="state?.size" :loading="isFetching" show-total />
@@ -458,6 +553,7 @@ function handleSelectionAction(actionId: string) {
       <TaskForm
         ref="taskForm"
         :project-id="projectId"
+        :initial-due-at="creatingDueAt"
         @close="finishCreation()"
         @created="finishCreation"
       />

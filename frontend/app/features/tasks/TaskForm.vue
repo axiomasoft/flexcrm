@@ -24,7 +24,11 @@ import type { taskFromMessage } from './index'
 import * as v from 'valibot'
 import { CreatedSchema } from '~/core/contracts/workspace'
 import { useWorkspace } from '~/composables/useWorkspace'
-const props = defineProps<{ projectId: string; fromMessage?: ReturnType<typeof taskFromMessage> }>()
+const props = defineProps<{
+  projectId: string
+  initialDueAt?: number | null
+  fromMessage?: ReturnType<typeof taskFromMessage>
+}>()
 const session = useSessionStore()
 const controller = new AbortController()
 onScopeDispose(() => controller.abort())
@@ -54,14 +58,14 @@ const initial = (): v.InferOutput<typeof formSchema> => ({
   description: '',
   assignee_id: state.value?.actor ?? '',
   project_id: props.projectId || null,
-  due_at: null,
+  due_at: props.initialDueAt ?? null,
   priority: 2,
   requires_acceptance: false,
 })
 const isEmpty = (item: v.InferOutput<typeof formSchema>) =>
   !item.title &&
   !item.description &&
-  !item.due_at &&
+  item.due_at === (props.initialDueAt ?? null) &&
   !item.requires_acceptance &&
   item.priority === 2 &&
   item.project_id === (props.projectId || null) &&
@@ -74,6 +78,9 @@ const draft = props.fromMessage ? undefined : useDraft(
   isEmpty,
 )
 const form = draft?.value ?? ref(initial())
+if (!props.fromMessage && props.initialDueAt != null && !form.value.title && !form.value.description && form.value.due_at === null) {
+  form.value.due_at = props.initialDueAt
+}
 // Replay through taskFromMessage so the original context and key are checked again.
 const messagePayload = shallowRef<typeof form.value>()
 const fieldsLocked = computed(() => isBusy.value || !!messagePayload.value || !can('tasks.task.create'))
