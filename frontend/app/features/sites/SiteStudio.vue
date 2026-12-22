@@ -1082,13 +1082,36 @@ onBeforeUnmount(() => {
               :site-id="activeSiteId"
               :page-id="activePageId"
               :expected-version="expectedVersion"
-              @saved="(payload) => { expectedVersion = payload.version; draftNo = payload.revisionNo }"
+              :readonly="disconnected || loadingPreview"
+              :forbidden="forbidden"
+              @saved="(payload) => {
+                expectedVersion = payload.version
+                draftNo = payload.revisionNo
+                pages = pages.map((page) =>
+                  page.id === activePageId
+                    ? { ...page, version: payload.version, draftNo: payload.revisionNo }
+                    : page,
+                )
+              }"
+              @forbidden="applyForbiddenFailClosed('Доступ к сайтам и редактору закрыт для текущей роли (403).')"
             />
             <ReleasePanel
               :site-id="activeSiteId"
-              :site-version="expectedVersion"
+              :site-version="activeSite?.version ?? expectedVersion"
+              :hostname="activeSite?.hostname ?? ''"
               :active-release-id="activeSite?.activeReleaseId ?? null"
+              :draft-revision-no="draftNo"
               :pages="releasePages"
+              :readonly="disconnected || loadingPreview"
+              :forbidden="forbidden"
+              @activated="(payload) => {
+                sites = sites.map((site) =>
+                  site.id === activeSiteId
+                    ? { ...site, activeReleaseId: payload.releaseId, version: payload.version, state: 'active' }
+                    : site,
+                )
+              }"
+              @forbidden="applyForbiddenFailClosed('Доступ к сайтам и редактору закрыт для текущей роли (403).')"
             />
           </template>
         </main>
