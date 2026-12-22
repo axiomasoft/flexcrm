@@ -65,9 +65,12 @@ export function useDocumentSession(id: string) {
   })
   const room = useCollaboration(id, { client, supportedSchemaVersion: 2 })
   const { connected, readOnly, collaborators, status, error, awareness } = room
-  const writable = computed(
-    () => context.current()?.revision.capabilities.includes('redact') === true && connected.value && !readOnly.value && !error.value,
+  // A transport interruption can also make the editor read-only while its binding recovers.
+  const writeAccess = computed(() =>
+    context.current()?.revision.capabilities.includes('redact') === true &&
+    room.session.value?.mode !== 'read' && !isDriveDenied(error.value)
   )
+  const writable = computed(() => writeAccess.value && connected.value && !readOnly.value && !error.value)
   const dirty = ref(false)
   const failed = computed(() => !!error.value || status.value === 'error')
   const peers = computed(() => {
@@ -164,5 +167,5 @@ export function useDocumentSession(id: string) {
     room.dispose()
     room.doc.value.destroy()
   })
-  return { doc: room.doc, connected, writable, label, peers, failed, connect, dirty }
+  return { doc: room.doc, connected, writable, writeAccess, label, peers, failed, connect, dirty }
 }

@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CloudCheck,
+  ListTree,
   MessageSquare,
   MessageSquarePlus,
   PanelRightOpen,
@@ -39,7 +40,7 @@ import CommentPanel from './CommentPanel.vue'
 
 const props = defineProps<{ id: string; name: string; parent: string }>()
 defineEmits<{ share: []; rename: [] }>()
-const { doc, connected, writable, label, peers, failed, connect, dirty } = useDocumentSession(
+const { doc, connected, writable, writeAccess, label, peers, failed, connect, dirty } = useDocumentSession(
   props.id
 )
 const { api } = useWorkspace(null)
@@ -49,23 +50,29 @@ const zoom = ref(100)
 const canvas = ref<HTMLElement>()
 const paper = ref<HTMLElement>()
 const canvasWidth = ref(1280)
-const panel = ref<'ai' | 'comments'>()
+const deskWidth = ref(1280)
+const panel = ref<'ai' | 'comments' | 'thread'>()
+const outlineOpen = ref(false)
+const headings = shallowRef<HTMLElement[]>([])
+const draftCard = ref<HTMLElement>()
+const draftHeight = ref<number>()
 const preferredCommentsMode = ref<'cards' | 'markers' | 'hidden'>('cards')
 const hover = ref<{ top: number; from: number; to: number }>()
 const anchorTops = ref<Record<string, number>>({})
 const cardHeights = ref<Record<string, number>>({})
 const draftTop = ref<number>()
 const expandedGroupKey = ref('')
-const picker = ref<{ top: number; ids: string[] }>()
+const picker = ref<{ top: number; pos: number } | { key: string }>()
 const aiInlineOpen = ref(false)
 const aiInlineFocused = ref(false)
+const pillFocused = ref(false)
 const aiInlineInput = ref<{ focus?: () => void }>()
 let aiCollapseTimer: ReturnType<typeof setTimeout> | undefined
 let layoutFrame: number | undefined
 let resizeObserver: ResizeObserver | undefined
 
-const comments = reactive(useDocumentComments(props.id, editor, writable))
-const ai = useDocumentAi(props.id, editor, writable)
+const comments = reactive(useDocumentComments(props.id, editor, computed(() => connected.value && !failed.value)))
+const ai = useDocumentAi(props.id, editor, writable, writeAccess)
 const chat = reactive(ai.state)
 
 const canFitMarginCards = computed(() => canvasWidth.value >= 1120 && panel.value === undefined)
@@ -74,9 +81,9 @@ const effectiveCommentsMode = computed<'cards' | 'markers' | 'hidden'>(() => {
   if (preferredCommentsMode.value === 'markers' || !canFitMarginCards.value) return 'markers'
   return 'cards'
 })
-const isNarrow = computed(() => canvasWidth.value < 760)
+const isNarrow = computed(() => deskWidth.value < 760)
 const hideAiDockForMobileComment = computed(
-  () => isNarrow.value && (!!comments.anchor || panel.value === 'comments')
+  () => isNarrow.value && (!!comments.anchor || panel.value === 'comments' || panel.value === 'thread')
 )
 const aiDockExpanded = computed(
   () => aiInlineOpen.value || aiInlineFocused.value || chat.pending || !!chat.proposal
@@ -90,6 +97,8 @@ const stats = computed(() => {
 
 const threadById = computed(() => new Map(comments.threads.map((t) => [t.id, t])))
 
+const activeThread = computed(() => threadById.value.get(comments.active))
+const threadIndex = computed(() => comments.openThreads.findIndex((t) => t.id === comments.active))
 const marginSlots = computed<MarginSlot[]>(() => {
   if (effectiveCommentsMode.value === 'hidden' || panel.value === 'comments') return []
   const items = comments.openThreads
@@ -102,14 +111,45 @@ const marginSlots = computed<MarginSlot[]>(() => {
       height: cardHeights.value[t.id],
     }))
   return layoutMarginComments(items, {
-    activeId: comments.active || undefined,
-    draftTop: comments.anchor && writable.value && comments.permitted ? draftTop.value : undefined,
+    activeId: effectiveCommentsMode.value === 'cards' ? comments.active : undefined,
+    draftTop: draftCard.value ? draftTop.value : undefined,
+    draftHeight: draftHeight.value,
   })
 })
 
-const pickerThreads = computed(() =>
-  (picker.value?.ids ?? []).map((id) => threadById.value.get(id)).filter((t): t is NonNullable<typeof t> => !!t)
-)
+const pickerGroup = computed(() => {
+  const current = picker.value
+  if (!current || !('key' in current)) return
+  const slot = marginSlots.value.find((item) => item.key === current.key)
+  return slot?.kind === 'group' ? slot : undefined
+})
+const pickerTop = computed(() => picker.value && 'top' in picker.value
+  ? picker.value.top : (pickerGroup.value?.top ?? 0) / (zoom.value / 100))
+const pickerThreads = computed(() => {
+  const current = picker.value
+  if (!current || effectiveCommentsMode.value === 'hidden') return []
+  const ids = 'pos' in current
+    ? findMatchingRanges(comments.ranges, current.pos, comments.active).map((r) => r.commentId)
+    : pickerGroup.value?.threadIds ?? []
+  return ids.map((id) => threadById.value.get(id)).filter((t): t is NonNullable<typeof t> => !!t?.attached)
+})
+
+function closePicker() {
+  picker.value = undefined
+  expandedGroupKey.value = ''
+  comments.hoveredId = ''
+}
+
+function updateOutline() {
+  if (!outlineOpen.value || !paper.value) return
+  headings.value = Array.from(paper.value.querySelectorAll<HTMLElement>('.tiptap :is(h1,h2,h3,h4,h5,h6)'))
+}
+watch(outlineOpen, updateOutline)
+
+function jumpToHeading(heading: HTMLElement) {
+  heading.scrollIntoView({ block: 'start' })
+  if (isNarrow.value) outlineOpen.value = false
+}
 
 function clearAiCollapseTimer() {
   if (aiCollapseTimer !== undefined) {
@@ -119,37 +159,30 @@ function clearAiCollapseTimer() {
 }
 
 function toggle(next: 'ai' | 'comments') {
+  closePicker()
   if (next === 'ai') {
     if (panel.value === 'ai') {
       panel.value = undefined
     } else {
-      clearAiCollapseTimer()
-      chat.captureSelection()
-      aiInlineOpen.value = false
-      aiInlineFocused.value = false
-      panel.value = 'ai'
+      expandAiToSidebar()
     }
     return
   }
   panel.value = panel.value === 'comments' ? undefined : 'comments'
-  picker.value = undefined
-  expandedGroupKey.value = ''
 }
 
 function setCommentsMode(mode: 'cards' | 'markers' | 'hidden') {
   preferredCommentsMode.value = mode
-  if (mode === 'hidden') {
-    picker.value = undefined
-    expandedGroupKey.value = ''
-  }
+  closePicker()
+  if (panel.value === 'thread') panel.value = undefined
+  comments.refresh()
   scheduleLayout()
 }
 
 function begin(range?: { from: number; to: number }) {
-  picker.value = undefined
-  expandedGroupKey.value = ''
+  closePicker()
   if (!comments.begin(range)) return
-  if (effectiveCommentsMode.value !== 'cards' || !canFitMarginCards.value) {
+  if (effectiveCommentsMode.value !== 'cards') {
     panel.value = 'comments'
   }
   scheduleLayout()
@@ -162,8 +195,8 @@ function coordsTop(pos: number): number | undefined {
   try {
     const coords = e.view.coordsAtPos(pos)
     const rect = sheet.getBoundingClientRect()
-    const scale = zoom.value / 100 || 1
-    return Math.max(0, (coords.top - rect.top) / scale)
+    // The margin is outside CSS zoom. Only children of .paper need local units.
+    return Math.max(0, coords.top - rect.top)
   } catch {
     return undefined
   }
@@ -173,7 +206,11 @@ function measureLayout() {
   layoutFrame = undefined
   const e = editor.value
   if (!e || e.isDestroyed || !paper.value) return
-  if (canvas.value && canvas.value.clientWidth > 0) canvasWidth.value = canvas.value.clientWidth
+  if (canvas.value && canvas.value.clientWidth > 0) {
+    canvasWidth.value = canvas.value.clientWidth
+    // The sheet must not switch back to a sidebar when it frees up canvas width.
+    deskWidth.value = canvas.value.parentElement?.clientWidth || canvasWidth.value
+  }
 
   // Read phase: gather anchor coordinates once per frame.
   const nextTops: Record<string, number> = {}
@@ -184,12 +221,15 @@ function measureLayout() {
   }
   let nextDraftTop: number | undefined
   if (comments.anchor) {
-    const pos = e.state.selection.from
-    const top = coordsTop(pos)
+    const pos = comments.draftPosition()
+    const top = pos === undefined ? draftTop.value ?? 0 : coordsTop(pos)
     if (top !== undefined) nextDraftTop = Math.round(top)
   }
 
+  const height = draftCard.value?.offsetHeight
+
   // Write phase.
+  draftHeight.value = height || undefined
   anchorTops.value = nextTops
   draftTop.value = nextDraftTop
 }
@@ -213,7 +253,7 @@ function recordCardHeight(id: string, el: unknown) {
 
 function locate(event?: MouseEvent) {
   const e = editor.value
-  if (!e || !writable.value || !paper.value) return
+  if (!e || !comments.permitted || !paper.value) return
   const { selection, doc: pmDoc } = e.state
   let { from, to } = selection
   if (event && (event.target as Element).closest('.add-comment, .comment-picker')) return
@@ -234,39 +274,46 @@ function locate(event?: MouseEvent) {
   if (top !== undefined) hover.value = { from, to, top }
 }
 
-function openThreadFromText(id: string) {
-  picker.value = undefined
-  expandedGroupKey.value = ''
-  comments.select(id, { scroll: false })
-  if (effectiveCommentsMode.value !== 'cards' || !canFitMarginCards.value) {
-    panel.value = 'comments'
-  }
+function openThread(id: string, scroll = true) {
+  closePicker()
+  comments.select(id, { scroll })
+  if (effectiveCommentsMode.value === 'markers') panel.value = 'thread'
   scheduleLayout()
+}
+
+function returnToText() {
+  panel.value = undefined
+  comments.hoveredId = ''
+  void nextTick(() => {
+    comments.select(comments.active)
+    editor.value?.commands.focus()
+  })
 }
 
 function selectThread(event: MouseEvent) {
   const target = event.target as Element
   if (target.closest('.comment-picker, .add-comment')) return
   const e = editor.value
-  if (e && !e.isDestroyed && paper.value) {
+  const visible = effectiveCommentsMode.value !== 'hidden'
+  if (visible && e && !e.isDestroyed && paper.value) {
     const coord = e.view.posAtCoords?.({ left: event.clientX, top: event.clientY })
     if (coord) {
       const hits = findMatchingRanges(comments.ranges, coord.pos, comments.active)
       if (hits.length === 1) {
-        openThreadFromText(hits[0]!.commentId)
+        openThread(hits[0]!.commentId, false)
         return
       }
       if (hits.length > 1) {
         const scale = zoom.value / 100 || 1
         const top = Math.max(0, (event.clientY - paper.value.getBoundingClientRect().top) / scale + 8)
-        picker.value = { top, ids: hits.map((h) => h.commentId) }
+        picker.value = { top, pos: coord.pos }
         return
       }
     }
   }
-  const id = target.closest<HTMLElement>('[data-comment-id]')?.dataset.commentId
+  const id = visible && target.closest<HTMLElement>('[data-comment-id]')?.dataset.commentId
   if (!id) {
-    picker.value = undefined
+    closePicker()
     const link = target.closest('a')
     if (link && validUrl(link.href) && (!writable.value || event.ctrlKey || event.metaKey)) {
       event.preventDefault()
@@ -274,24 +321,18 @@ function selectThread(event: MouseEvent) {
     }
     return
   }
-  openThreadFromText(id)
+  openThread(id, false)
 }
 
 function onGroupToggle(key: string) {
+  comments.hoveredId = ''
   expandedGroupKey.value = expandedGroupKey.value === key ? '' : key
-}
-
-function onMarginSelectThread(id: string) {
-  expandedGroupKey.value = ''
-  comments.select(id)
-  if (!canFitMarginCards.value) panel.value = 'comments'
-  scheduleLayout()
 }
 
 function onAiDockEnter() {
   if (!writable.value || hideAiDockForMobileComment.value) return
   clearAiCollapseTimer()
-  chat.captureSelection()
+  if (!aiInlineOpen.value) chat.captureSelection()
   aiInlineOpen.value = true
 }
 
@@ -308,22 +349,21 @@ function onAiDockLeave() {
 function activateAiDock() {
   if (!writable.value) return
   clearAiCollapseTimer()
-  chat.captureSelection()
+  if (!aiInlineOpen.value) chat.captureSelection()
   aiInlineOpen.value = true
   void nextTick(() => aiInlineInput.value?.focus?.())
 }
 
 function collapseAiDockKeepDraft() {
   clearAiCollapseTimer()
+  pillFocused.value = false
   aiInlineOpen.value = false
   aiInlineFocused.value = false
 }
 
 function expandAiToSidebar() {
-  clearAiCollapseTimer()
-  chat.captureSelection()
-  aiInlineOpen.value = false
-  aiInlineFocused.value = false
+  if (!aiInlineOpen.value) chat.captureSelection()
+  collapseAiDockKeepDraft()
   panel.value = 'ai'
 }
 
@@ -342,42 +382,39 @@ function handleAiInlineKeydown(event: KeyboardEvent) {
 
 function handleGlobalKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
-    if (picker.value) {
-      picker.value = undefined
-      comments.hoveredId = ''
-    } else if (expandedGroupKey.value) {
-      expandedGroupKey.value = ''
-      comments.hoveredId = ''
-    }
+    if (picker.value || expandedGroupKey.value) closePicker()
+    else if (panel.value === 'thread') returnToText()
   }
 }
 
 watch(doc, () => {
+  chat.reset()
   editor.value?.destroy()
   editor.value = undefined
   comments.cancel()
-  chat.discard()
-  chat.clearSelection()
-  picker.value = undefined
-  expandedGroupKey.value = ''
-  aiInlineOpen.value = false
+  closePicker()
+  headings.value = []
+  collapseAiDockKeepDraft()
 })
 
-watch([zoom, () => comments.openThreads.length, () => comments.active, () => comments.anchor, panel], () => {
+watch([zoom, () => comments.ranges, () => comments.anchor, panel, draftCard], () => {
   void nextTick(scheduleLayout)
 })
 
-watch(canvas, (el) => {
+watch([canvas, paper, draftCard], ([el, sheet, draft]) => {
   resizeObserver?.disconnect()
   if (!el || typeof ResizeObserver === 'undefined') return
   if (el.clientWidth > 0) canvasWidth.value = el.clientWidth
-  resizeObserver = new ResizeObserver((entries) => {
-    const entry = entries[0]
-    if (entry && entry.contentRect.width > 0) canvasWidth.value = entry.contentRect.width
-    scheduleLayout()
-  })
+  resizeObserver = new ResizeObserver(scheduleLayout)
   resizeObserver.observe(el)
+  if (el.parentElement) resizeObserver.observe(el.parentElement)
+  if (sheet) resizeObserver.observe(sheet)
+  if (draft) resizeObserver.observe(draft)
 })
+
+watch(() => comments.denied, (denied) => {
+  if (denied) chat.reset()
+}, { flush: 'sync' })
 
 watch([connected, writable, doc], ([ready, canWrite, shared]) => {
   if (ready && !editor.value) {
@@ -419,14 +456,11 @@ watch([connected, writable, doc], ([ready, canWrite, shared]) => {
             begin()
             return true
           }
-          if (event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'ArrowDown') {
-            comments.stepThread(1)
-            scheduleLayout()
-            return true
-          }
-          if (event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'ArrowUp') {
-            comments.stepThread(-1)
-            scheduleLayout()
+          if (event.altKey && !event.ctrlKey && !event.metaKey &&
+            (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            closePicker()
+            const id = comments.stepThread(event.key === 'ArrowDown' ? 1 : -1)
+            if (id && effectiveCommentsMode.value === 'markers') panel.value = 'thread'
             return true
           }
           return false
@@ -445,6 +479,10 @@ watch([connected, writable, doc], ([ready, canWrite, shared]) => {
         if (writable.value && transaction.docChanged && !transaction.getMeta('y-sync$'))
           dirty.value = true
         hover.value = undefined
+        if (transaction.docChanged) {
+          closePicker()
+          void nextTick(updateOutline)
+        }
         if (comments.threads.length) void nextTick(comments.refresh)
         scheduleLayout()
       },
@@ -452,10 +490,7 @@ watch([connected, writable, doc], ([ready, canWrite, shared]) => {
   }
   if (!canWrite) {
     if (panel.value === 'ai') panel.value = undefined
-    aiInlineOpen.value = false
-    aiInlineFocused.value = false
-    chat.discard()
-    chat.clearSelection()
+    collapseAiDockKeepDraft()
   }
   if (editor.value && editor.value.isEditable !== canWrite) {
     editor.value.setEditable(canWrite, false)
@@ -469,6 +504,7 @@ onBeforeUnmount(() => {
   if (layoutFrame !== undefined && typeof cancelAnimationFrame === 'function') {
     cancelAnimationFrame(layoutFrame)
   }
+  chat.reset()
   editor.value?.destroy()
 })
 </script>
@@ -486,6 +522,7 @@ onBeforeUnmount(() => {
   </FxAlert>
   <template v-if="editor">
     <DocumentToolbar
+      :can-comment="comments.permitted"
       :editor="editor"
       :name="name"
       :writable="writable"
@@ -500,6 +537,15 @@ onBeforeUnmount(() => {
       @comment="begin()"
     >
       <div class="actions">
+        <FxButton
+          size="small"
+          quaternary
+          aria-label="Структура документа"
+          :aria-expanded="outlineOpen"
+          @click="outlineOpen = !outlineOpen"
+        >
+          <template #icon><FxIconBox :component="ListTree" /></template>
+        </FxButton>
         <FxButton
           size="small"
           quaternary
@@ -526,22 +572,40 @@ onBeforeUnmount(() => {
       </div>
     </DocumentToolbar>
     <div class="desk" @keydown="handleGlobalKeydown">
+      <nav v-if="outlineOpen" class="outline" aria-label="Структура документа">
+        <header>
+          <strong>Структура</strong>
+          <FxButton size="tiny" quaternary aria-label="Свернуть структуру" @click="outlineOpen = false">
+            <template #icon><FxIconBox :component="X" /></template>
+          </FxButton>
+        </header>
+        <p v-if="!headings.length">Добавьте заголовки в документ</p>
+        <button
+          v-for="(heading, index) in headings"
+          :key="index"
+          type="button"
+          :style="{ paddingLeft: Number(heading.tagName.slice(1)) * 10 + 'px' }"
+          @click="jumpToHeading(heading)"
+        >{{ heading.textContent }}</button>
+      </nav>
       <div ref="canvas" class="canvas">
         <div class="page-stage">
           <div
             ref="paper"
             class="paper"
             :style="{ zoom: zoom / 100 }"
+            @load.capture="scheduleLayout"
             @mousemove="locate"
             @mouseleave="editor.state.selection.empty && (hover = undefined)"
             @click="selectThread"
           >
+            <div class="ruler" aria-hidden="true" />
             <EditorContent :editor="editor" />
             <button
-              v-if="hover && writable"
+              v-if="hover && comments.permitted"
               type="button"
               class="add-comment"
-              :style="{ top: hover.top + 'px' }"
+              :style="{ top: hover.top / (zoom / 100) + 'px' }"
               aria-label="Комментировать фрагмент"
               title="Комментировать (Ctrl+Alt+M)"
               @mousedown.prevent
@@ -554,7 +618,7 @@ onBeforeUnmount(() => {
               class="comment-picker"
               role="menu"
               aria-label="Пересекающиеся обсуждения"
-              :style="{ top: picker.top + 'px' }"
+              :style="{ top: pickerTop + 'px' }"
             >
               <div class="picker-head">
                 <strong>{{ pickerThreads.length }} пересекающихся обсуждения</strong>
@@ -563,7 +627,7 @@ onBeforeUnmount(() => {
                   circle
                   size="tiny"
                   aria-label="Закрыть выбор"
-                  @click="picker = undefined; comments.hoveredId = ''"
+                  @click="closePicker()"
                 >
                   <template #icon><FxIconBox :component="X" :size="14" /></template>
                 </FxButton>
@@ -576,7 +640,7 @@ onBeforeUnmount(() => {
                 class="picker-item"
                 @mouseenter="comments.hoveredId = t.id"
                 @mouseleave="comments.hoveredId === t.id && (comments.hoveredId = '')"
-                @click="openThreadFromText(t.id)"
+                @click="openThread(t.id, false)"
               >
                 <span class="picker-quote">{{ t.quote || 'Фрагмент' }}</span>
                 <span class="picker-meta">{{ comments.name(t.author) }} · {{ t.body }}</span>
@@ -593,12 +657,12 @@ onBeforeUnmount(() => {
                 type="button"
                 class="edge-marker"
                 :class="{ active: slot.kind === 'thread' && comments.active === slot.threadId }"
-                :style="{ top: slot.top + 'px' }"
+                :style="{ top: slot.top / (zoom / 100) + 'px' }"
                 :aria-label="slot.kind === 'group' ? slot.label : 'Открыть обсуждение'"
                 @click.stop="
                   slot.kind === 'group'
-                    ? (picker = { top: slot.top, ids: slot.threadIds })
-                    : onMarginSelectThread(slot.threadId)
+                    ? (picker = { key: slot.key })
+                    : openThread(slot.threadId)
                 "
               >
                 <MessageSquare :size="14" />
@@ -613,7 +677,8 @@ onBeforeUnmount(() => {
             aria-label="Комментарии на полях"
           >
             <form
-              v-if="!comments.denied && writable && comments.permitted && comments.anchor && draftTop !== undefined"
+              v-if="comments.permitted && comments.anchor && draftTop !== undefined"
+              ref="draftCard"
               class="margin-card draft-card"
               :style="{ top: draftTop + 'px' }"
               @submit.prevent="comments.send"
@@ -636,8 +701,7 @@ onBeforeUnmount(() => {
                 :autosize="{ minRows: 2, maxRows: 5 }"
                 :maxlength="4000"
                 placeholder="Ваш комментарий"
-                @keydown.ctrl.enter.prevent="comments.send"
-                @keydown.meta.enter.prevent="comments.send"
+                @keydown="comments.submitShortcut"
               />
               <div class="margin-actions">
                 <FxButton size="tiny" :disabled="comments.pending" @click="comments.cancel">Отмена</FxButton>
@@ -682,7 +746,7 @@ onBeforeUnmount(() => {
                     class="picker-item"
                     @mouseenter="comments.hoveredId = id"
                     @mouseleave="comments.hoveredId === id && (comments.hoveredId = '')"
-                    @click="onMarginSelectThread(id)"
+                    @click="openThread(id)"
                   >
                     <span class="picker-quote">{{ threadById.get(id)?.quote || 'Фрагмент' }}</span>
                     <span class="picker-meta">
@@ -701,7 +765,7 @@ onBeforeUnmount(() => {
                 :aria-label="'Обсуждение: ' + (threadById.get(slot.threadId)!.quote || 'К документу')"
                 @mouseenter="comments.hoveredId = slot.threadId"
                 @mouseleave="comments.hoveredId === slot.threadId && (comments.hoveredId = '')"
-                @click="comments.active !== slot.threadId && onMarginSelectThread(slot.threadId)"
+                @click="comments.active !== slot.threadId && openThread(slot.threadId)"
               >
                 <div v-if="slot.groupIds && slot.totalInGroup && slot.indexInGroup !== undefined" class="group-nav">
                   <FxButton
@@ -726,7 +790,7 @@ onBeforeUnmount(() => {
                   <FxButton
                     size="tiny"
                     quaternary
-                    @click.stop="comments.cancel(); expandedGroupKey = 'group-' + slot.groupIds[0]"
+                    @click.stop="comments.active = ''; comments.hoveredId = ''; expandedGroupKey = 'group-' + slot.groupIds[0]"
                   >
                     Все {{ slot.totalInGroup }}
                   </FxButton>
@@ -735,6 +799,9 @@ onBeforeUnmount(() => {
                 <div class="margin-head">
                   <strong>{{ comments.name(threadById.get(slot.threadId)!.author) }}</strong>
                   <small>{{ localDate(threadById.get(slot.threadId)!.at, true) }}</small>
+                </div>
+                <div v-if="comments.active === slot.threadId" class="margin-quote">
+                  {{ threadById.get(slot.threadId)!.quote || 'К документу' }}
                 </div>
                 <p class="margin-body">{{ threadById.get(slot.threadId)!.body }}</p>
 
@@ -758,7 +825,7 @@ onBeforeUnmount(() => {
                 </small>
 
                 <div
-                  v-if="comments.active === slot.threadId && writable && comments.permitted"
+                  v-if="comments.active === slot.threadId && comments.permitted"
                   class="margin-actions"
                 >
                   <FxButton
@@ -791,22 +858,28 @@ onBeforeUnmount(() => {
           @focusout="aiInlineFocused = false; onAiDockLeave()"
         >
           <button
-            v-if="!aiDockExpanded"
+            v-if="!aiDockExpanded || pillFocused"
             type="button"
             class="ai-pill"
             :aria-label="chat.prompt.trim() ? 'Открыть Vaulter AI (есть черновик)' : 'Открыть Vaulter AI'"
             @mousedown.prevent
+            @focus="pillFocused = true"
+            @blur="pillFocused = false"
+            @keydown.enter.prevent="activateAiDock"
             @click="activateAiDock"
           >
             <Sparkles :size="15" />
             <span>Vaulter AI</span>
             <span v-if="chat.prompt.trim()" class="ai-draft-dot" aria-hidden="true" />
           </button>
-          <div v-else class="ai-bar" role="region" aria-label="Быстрый запрос Vaulter AI">
+          <div v-if="aiDockExpanded" class="ai-bar" role="region" aria-label="Быстрый запрос Vaulter AI">
             <div class="ai-bar-meta">
               <FxTag size="tiny" :bordered="false" type="info">{{ chat.scopeLabel }}</FxTag>
               <span v-if="chat.pending" role="status" class="ai-status">Готовлю предложение…</span>
               <span v-else-if="chat.error" role="alert" class="ai-error">{{ chat.error }}</span>
+              <FxButton v-if="chat.pending" size="tiny" aria-label="Отменить запрос" @click="chat.discard">
+                Отмена
+              </FxButton>
               <FxButton
                 quaternary
                 size="tiny"
@@ -858,7 +931,31 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <aside v-if="panel" :aria-label="panel === 'ai' ? 'Vaulter AI' : 'Все обсуждения'">
+      <aside
+        v-if="panel === 'thread' && activeThread"
+        class="thread-panel"
+        :class="{ 'bottom-sheet': isNarrow }"
+        aria-label="Обсуждение"
+        @mouseleave="comments.hoveredId = ''"
+      >
+        <header>
+          <FxButton size="small" aria-label="Предыдущее обсуждение" :disabled="comments.count < 2" @click="comments.stepThread(-1)">
+            <template #icon><FxIconBox :component="ChevronLeft" /></template>
+          </FxButton>
+          <strong aria-live="polite">
+            {{ threadIndex >= 0 ? formatGroupCounter(threadIndex, comments.count) : 'Обсуждение' }}
+          </strong>
+          <FxButton size="small" aria-label="Следующее обсуждение" :disabled="comments.count < 2" @click="comments.stepThread(1)">
+            <template #icon><FxIconBox :component="ChevronRight" /></template>
+          </FxButton>
+          <FxButton size="small" quaternary aria-label="Закрыть обсуждение" @click="returnToText">
+            <template #icon><FxIconBox :component="X" /></template>
+          </FxButton>
+        </header>
+        <CommentPanel :comments="comments" single @selected="returnToText" />
+        <FxButton v-if="activeThread.attached" @click="returnToText">Вернуться к выделению</FxButton>
+      </aside>
+      <aside v-else-if="panel && panel !== 'thread'" :aria-label="panel === 'ai' ? 'Vaulter AI' : 'Все обсуждения'">
         <header>
           <strong>{{ panel === 'ai' ? 'Vaulter AI' : 'Все обсуждения' }}</strong>
           <FxButton
@@ -866,13 +963,13 @@ onBeforeUnmount(() => {
             circle
             size="small"
             aria-label="Закрыть панель"
-            @click="panel = undefined"
+            @click="panel = undefined; closePicker()"
           >
             <template #icon><FxIconBox :component="X" /></template>
           </FxButton>
         </header>
         <AiPanel v-if="panel === 'ai'" :chat="chat" />
-        <CommentPanel v-else :comments="comments" :writable="writable" />
+        <CommentPanel v-else :comments="comments" @selected="isNarrow && (panel = 'thread')" />
       </aside>
     </div>
     <footer>
@@ -893,6 +990,41 @@ onBeforeUnmount(() => {
   min-height: 0;
   display: flex;
   position: relative;
+}
+.outline {
+  width: min(240px, 85%);
+  flex: none;
+  overflow: auto;
+  background: var(--color-bg-page);
+  border-right: 1px solid var(--color-border);
+  p {
+    margin: 14px;
+    color: var(--color-text-muted);
+  }
+  > button {
+    display: block;
+    width: 100%;
+    padding: 8px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    color: inherit;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    &:hover {
+      background: var(--color-bg-subtle);
+    }
+  }
+}
+.ruler {
+  position: absolute;
+  inset: -12px 0 auto;
+  height: 9px;
+  border-bottom: 1px solid var(--color-border);
+  background:
+    repeating-linear-gradient(to right, var(--color-text-muted) 0 1px, transparent 1px 1cm),
+    repeating-linear-gradient(to right, var(--color-text-muted) 0 1px, transparent 1px 2mm) bottom / 100% 4px no-repeat;
+  pointer-events: none;
 }
 .canvas {
   flex: 1;
@@ -1124,6 +1256,9 @@ onBeforeUnmount(() => {
   right: 0;
   z-index: 1;
 }
+.margin-group:has(.group-popover) {
+  z-index: 3;
+}
 .group-pill {
   display: inline-flex;
   align-items: center;
@@ -1253,6 +1388,10 @@ onBeforeUnmount(() => {
 .ai-dock.expanded {
   width: min(674px, calc(100% - 24px));
 }
+.ai-dock.expanded .ai-pill {
+  position: absolute;
+  bottom: calc(100% + 4px);
+}
 .ai-pill {
   position: relative;
   display: inline-flex;
@@ -1380,6 +1519,24 @@ footer span:first-child {
 .stats {
   margin-left: auto;
 }
+aside.bottom-sheet {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  max-height: 65%;
+  z-index: 7;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 16px 16px 0 0;
+  box-shadow: var(--shadow-md);
+}
+@media (max-width: 1200px) {
+  .outline {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 7;
+    box-shadow: var(--shadow-md);
+  }
+}
 @media (max-width: 900px) {
   aside {
     position: absolute;
@@ -1388,7 +1545,7 @@ footer span:first-child {
     box-shadow: var(--shadow-md);
   }
   .canvas {
-    padding: 12px 6px 96px;
+    padding: 22px 6px 96px;
   }
   .edge-markers {
     right: 4px;
@@ -1432,6 +1589,8 @@ footer span:first-child {
     *:has(.office .paper) > :not(:has(.office .paper), .office, .desk, .canvas, .page-stage, .paper),
     .office > :not(.desk),
     .office aside,
+    .outline,
+    .ruler,
     .comment-margin,
     .comment-picker,
     .group-popover,

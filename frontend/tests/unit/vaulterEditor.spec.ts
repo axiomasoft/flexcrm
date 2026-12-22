@@ -246,6 +246,25 @@ describe('UI-70 · commentLayout', () => {
     }
   })
 
+  it('C10-01 keeps the entire group clear of a measured draft even beyond MAX_SHIFT', () => {
+    const items = Array.from({ length: 10 }, (_, i) => ({
+      id: String(i), from: 1, top: 120, createdAt: '',
+    }))
+    for (const draftHeight of [175, 260]) {
+      const slots = layoutMarginComments(items, { draftTop: 120, draftHeight })
+      expect(slots).toHaveLength(1)
+      expect(slots[0]).toMatchObject({ kind: 'group', top: 120 + draftHeight + CARD_GAP })
+    }
+  })
+
+  it('C10-01 propagates backward shifts before the pinned card', () => {
+    const items = [100, 212, 288].map((top, i) => ({
+      id: String(i), from: i, top, height: 100, createdAt: '',
+    }))
+    const slots = layoutMarginComments(items, { activeId: '2' })
+    expect(slots.map((slot) => slot.top)).toEqual([64, 176, 288])
+  })
+
   it('regroups ranges accurately when a word wraps to the next visual line', () => {
     const items = [
       { id: 'pay-1', from: 1, top: 100, createdAt: '2026-12-22T10:00:00Z' },
@@ -397,7 +416,7 @@ describe('UI-70 · comments overview, filters, search and keyboard step navigati
           setup() {
             commentsApi = useDocumentComments(DOC_ID, editor, writable)
             const rc = reactive(commentsApi)
-            return () => h(CommentPanel, { comments: rc, writable: writable.value })
+            return () => h(CommentPanel, { comments: rc })
           },
         })
         return () =>
@@ -456,6 +475,20 @@ describe('UI-70 · comments overview, filters, search and keyboard step navigati
     await card.trigger('mouseleave')
     expect(commentsApi.hoveredId.value).toBe('')
 
+    // C10-03 and C10-08. Navigation clears hover and leaves the draft on its Yjs anchor.
+    expect(commentsApi.begin({ from: 1, to: 7 })).toBe(true)
+    commentsApi.draft.value = 'Не потерять'
+    const anchor = commentsApi.anchor.value
+    commentsApi.hoveredId.value = 't-open-1'
+    commentsApi.select('t-open-1')
+    commentsApi.stepThread(1)
+    await flushPromises()
+    expect(commentsApi.hoveredId.value).toBe('')
+    expect(commentsApi.ranges.value.filter((r) => r.active).map((r) => r.commentId)).toEqual(['t-open-2'])
+    expect(commentsApi.draft.value).toBe('Не потерять')
+    expect(commentsApi.anchor.value).toBe(anchor)
+    expect(commentsApi.draftPosition()).toBe(1)
+
     wrapper.unmount()
   })
 })
@@ -463,6 +496,41 @@ describe('UI-70 · comments overview, filters, search and keyboard step navigati
 describe('UI-70 · Vaulter AI shared session and selection preservation', () => {
   beforeEach(() => {
     mockApi.mockReset()
+  })
+
+  it('C10-07 preserves a request offline but clears the entire AI session on revocation', () => {
+    const fake = makeFakeEditor()
+    const writable = ref(true)
+    const access = ref(true)
+    let chat!: ReturnType<typeof useDocumentAi>['state']
+    const wrapper = mount(defineComponent({
+      setup() {
+        chat = useDocumentAi(DOC_ID, shallowRef(fake.editor), writable, access).state
+        return () => null
+      },
+    }))
+    chat.captureSelection()
+    chat.prompt.value = 'Сократи'
+    chat.ask()
+    writable.value = false
+    expect(fake.editor.commands.aiAbort).toHaveBeenCalledOnce()
+    expect(chat.prompt.value).toBe('Сократи')
+    expect(chat.messages.value).toHaveLength(1)
+    expect(chat.capturedSelection.value?.text).toBe('Оплата поступит')
+    writable.value = true
+    chat.ask()
+    chat.prompt.value = 'Личный черновик'
+    access.value = false
+    writable.value = false
+    expect(fake.editor.commands.aiAbort).toHaveBeenCalledTimes(2)
+    access.value = true
+    writable.value = true
+    expect(chat.prompt.value).toBe('')
+    expect(chat.messages.value).toEqual([])
+    expect(chat.pending.value).toBe(false)
+    expect(chat.capturedSelection.value).toBeUndefined()
+    expect(chat.replacing.value).toBe(false)
+    wrapper.unmount()
   })
 
   it('captures selection before focus moves, enforces limits, preserves draft on discard/stale doc, and ignores IME Enter', async () => {
@@ -506,6 +574,8 @@ describe('UI-70 · Vaulter AI shared session and selection preservation', () => 
     await textarea.trigger('keydown', { key: 'Enter', isComposing: true })
     expect(fake.editor.commands.aiTextPrompt).not.toHaveBeenCalled()
 
+    expect(aiApi.state.captureSelection()).toBe(snap)
+
     // Normal ask restores captured selection and sends prompt.
     aiApi.state.ask()
     expect(fake.editor.commands.setTextSelection).toHaveBeenCalledWith({ from: 1, to: 16 })
@@ -537,7 +607,28 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
   const mockSessionDirty = ref(false)
   const mockSessionFailed = ref(false)
 
-  it('mounts DriveDocument with 10 overlapping discussions and dual AI dock sharing one draft', async () => {
+  const editorRefHolder: { current?: Editor } = {}
+  let readDecorations: () => { active?: boolean; commentId: string }[]
+  let lineTop = 140
+  const observed = new Map<Element, () => void>()
+  let cleanup: () => void
+
+  afterEach(() => {
+    cleanup?.()
+    mockSessionWritable.value = true
+    observed.clear()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  async function mountDocument(count = 10) {
+    lineTop = 140
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: () => void) {}
+      observe(el: Element) { observed.set(el, this.callback) }
+      unobserve(el: Element) { observed.delete(el) }
+      disconnect() {}
+    })
     vi.doMock('~/features/drive/useDocumentSession', () => ({
       documentContext,
       useDocumentSession: () => ({
@@ -552,14 +643,12 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
       }),
     }))
 
-    const createdListeners = new Map<string, () => void>()
-    const editorRefHolder: { current?: Editor } = {}
     const fakeDoc = {
       content: { size: 200 },
       resolve: () => ({ parent: { isTextblock: true }, start: () => 1, end: () => 26 }),
       nodesBetween: (_f: number, _t: number, cb: (n: { isText: boolean; nodeSize: number }, p: number) => void) =>
         cb({ isText: true, nodeSize: 25 }, 1),
-      textBetween: () => 'Оплата поступит в пятницу',
+      textBetween: (from: number, to: number) => 'Оплата поступит в пятницу'.slice(from - 1, to - 1),
     }
     vi.doMock('@tiptap/vue-3', () => ({
       Editor: class MockEditor {
@@ -574,7 +663,7 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
         view = {
           dom: { setAttribute: vi.fn() },
           dispatch: vi.fn(),
-          coordsAtPos: () => ({ top: 140, left: 40, bottom: 160, right: 90 }),
+          coordsAtPos: () => ({ top: lineTop, left: 40, bottom: 160, right: 90 }),
           posAtCoords: () => ({ pos: 3, inside: 0 }),
         }
         commands = {
@@ -603,7 +692,6 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
         constructor(options: { onCreate?: (arg: { editor: MockEditor }) => void }) {
           editorRefHolder.current = this as unknown as Editor
           options.onCreate?.({ editor: this })
-          createdListeners.set('created', () => {})
         }
       },
       EditorContent: defineComponent({
@@ -615,7 +703,10 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     vi.doMock('@tiptap/extension-collaboration', () => ({ default: { configure: () => ({}) } }))
     vi.doMock('@tiptap/extension-table', () => ({ TableKit: {} }))
     vi.doMock('@vaulter/editor-pro-vue', () => ({
-      RangeAnchorHighlight: { configure: () => ({}) },
+      RangeAnchorHighlight: { configure: ({ ranges }: { ranges: typeof readDecorations }) => {
+        readDecorations = ranges
+        return {}
+      } },
       buildYjsRelativePayload: (...args: unknown[]) => mockBuildPayload(...args),
       resolveYjsRangeAnchor: (...args: unknown[]) => mockResolveAnchor(...args),
     }))
@@ -629,9 +720,11 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     mockYSyncGetState.mockReturnValue({ doc: {}, type: {}, binding: { mapping: {} } })
     mockResolveAnchor.mockReturnValue({ from: 1, to: 26 })
 
-    const tenRows = Array.from({ length: 10 }, (_, idx) =>
+    mockBuildPayload.mockReturnValue(makePayload())
+    const rows = Array.from({ length: count }, (_, idx) =>
       makeCommentRow({
         id: `m-${idx + 1}`,
+        anchor: { ...makeCommentRow().anchor, selector_payload: makePayload(String(idx), 'end') },
         body: `Ветка №${idx + 1}`,
         created_at: `2026-12-22T10:${String(idx).padStart(2, '0')}:00.000Z`,
       })
@@ -645,10 +738,14 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const stop = new AbortController()
     const currentState = ref(makeContextState())
+    if (!mockSessionWritable.value) {
+      currentState.value.revision.capabilities = ['read']
+      currentState.value.node.abilities.edit = false
+    }
     const adapter = {
       signal: stop.signal,
       assertCurrent: vi.fn(),
-      json: vi.fn(async () => ({ data: tenRows, next_cursor: null })),
+      json: vi.fn(async () => ({ data: rows, next_cursor: null })),
     } as unknown as ReturnType<typeof import('~/features/drive/driveAdapter').createDriveAdapter>
 
     const Root = defineComponent({
@@ -673,12 +770,23 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     })
 
     const wrapper = mount(Root, {
+      attachTo: document.body,
       global: { plugins: [pinia, [VueQueryPlugin, { queryClient }], vaporInteropPlugin] },
     })
+    cleanup = () => wrapper.unmount()
     await flushPromises()
     await nextTick()
     await flushPromises()
 
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    await frame()
+    await nextTick()
+    const toolbar = wrapper.getComponent({ name: 'DocumentToolbar' })
+    return { wrapper, toolbar, editor: editorRefHolder.current!, frame }
+  }
+
+  it('C10-05 transfers the original selection and draft to the sidebar after focus collapses it', async () => {
+    const { wrapper, editor } = await mountDocument()
     // Ensure floating AI dock exists and shares draft with sidebar AI panel.
     const pill = wrapper.get('button[aria-label="Открыть Vaulter AI"]')
     await pill.trigger('click')
@@ -692,19 +800,118 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     await nextTick()
     expect(wrapper.find('textarea[aria-label="Быстрый запрос Vaulter AI"]').exists()).toBe(false)
 
+    editor.commands.setTextSelection({ from: 7, to: 7 })
     // Opening header Vaulter AI button transfers the exact same draft into sidebar AiPanel.
     await wrapper.get('button[aria-label="Vaulter AI"]').trigger('click')
     await nextTick()
     const sidebarInput = wrapper.get('textarea[aria-label="Запрос Vaulter AI"]')
     expect((sidebarInput.element as HTMLTextAreaElement).value).toBe('Сократи абзац про оплату')
     expect(wrapper.text()).toContain('Выделенный фрагмент')
+    expect(wrapper.get('.quote-snippet').text()).toBe('«Оплата»')
 
-    // Close AI sidebar so margin cards show up; wait for rAF layout measurement.
-    await wrapper.get('button[aria-label="Закрыть панель"]').trigger('click')
-    await nextTick()
-    await new Promise((resolve) => setTimeout(resolve, 30))
-    await nextTick()
+    await sidebarInput.trigger('keydown', { key: 'Enter' })
+    expect(editor.commands.aiTextPrompt).toHaveBeenCalledOnce()
+    expect(editor.state.selection).toMatchObject({ from: 1, to: 7 })
+  })
 
+  it('C10-06 keeps keyboard focus through Enter and cancels from the dock', async () => {
+    const { wrapper, editor } = await mountDocument()
+    const pill = wrapper.get<HTMLButtonElement>('.ai-pill')
+    pill.element.focus()
+    await nextTick()
+    expect(document.activeElement).toBe(pill.element)
+    await pill.trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    const input = wrapper.get('textarea[aria-label="Быстрый запрос Vaulter AI"]')
+    expect(document.activeElement).toBe(input.element)
+    await input.setValue('Сократи')
+    await input.trigger('keydown', { key: 'Enter' })
+    await wrapper.get('button[aria-label="Отменить запрос"]').trigger('click')
+    expect(editor.commands.aiAbort).toHaveBeenCalledOnce()
+    expect(wrapper.text()).not.toContain('Готовлю предложение')
+  })
+
+  it('C10-01/02 measures the form and uses unscaled margin pixels after zoom and image load', async () => {
+    const { wrapper, toolbar, frame } = await mountDocument()
+    expect(observed.has(wrapper.get('.paper').element)).toBe(true)
+    lineTop = 600
+    toolbar.vm.$emit('zoom', 150)
+    await flushPromises()
+    await frame()
+    expect(wrapper.get<HTMLElement>('.margin-group').element.style.top).toBe('600px')
+    lineTop = 710
+    await wrapper.get('.tiptap').trigger('load')
+    await frame()
+    expect(wrapper.get<HTMLElement>('.margin-group').element.style.top).toBe('710px')
+    toolbar.vm.$emit('comment')
+    await flushPromises()
+    await frame()
+    const form = wrapper.get('.draft-card').element
+    expect(observed.has(form)).toBe(true)
+    Object.defineProperty(form, 'offsetHeight', { get: () => 175 })
+    observed.get(form)!()
+    await frame()
+    expect(wrapper.get<HTMLElement>('.margin-group').element.style.top).toBe('897px')
+    toolbar.vm.$emit('commentsMode', 'markers')
+    await flushPromises()
+    await frame()
+    expect(parseFloat(wrapper.get<HTMLElement>('.edge-marker').element.style.top)).toBeCloseTo(710 / 1.5)
+  })
+
+  it('C10-04 opens a single marker on a wide screen', async () => {
+    const { wrapper, toolbar, editor } = await mountDocument(1)
+    toolbar.vm.$emit('commentsMode', 'markers')
+    await nextTick()
+    await wrapper.get('.edge-marker').trigger('click')
+    expect(wrapper.get('.thread-panel .quote').text()).toContain('Оплата')
+    expect(wrapper.findAll('.thread-panel article')).toHaveLength(1)
+    await wrapper.get('[aria-label="Закрыть обсуждение"]').trigger('click')
+    await nextTick()
+    expect(editor.commands.focus).toHaveBeenCalledOnce()
+  })
+
+  it('C10-04 shows one mobile thread at a time and returns to the selected fragment', async () => {
+    const { wrapper, frame, editor } = await mountDocument()
+    Object.defineProperty(wrapper.get('.canvas').element, 'clientWidth', { value: 390 })
+    observed.get(wrapper.get('.canvas').element)!()
+    await frame()
+    await wrapper.get('.edge-marker').trigger('click')
+    await wrapper.findAll('.comment-picker .picker-item')[6]!.trigger('click')
+    expect(wrapper.findAll('.bottom-sheet article')).toHaveLength(1)
+    expect(wrapper.get('.bottom-sheet').text()).toContain('Ветка №7')
+    await wrapper.get('[aria-label="Следующее обсуждение"]').trigger('click')
+    expect(wrapper.get('.bottom-sheet').text()).toContain('Ветка №8')
+    await wrapper.get('.bottom-sheet .quote').trigger('click')
+    await nextTick()
+    expect(editor.commands.focus).toHaveBeenCalledOnce()
+    expect(wrapper.find('.bottom-sheet').exists()).toBe(false)
+  })
+
+  it('C10-07 allows comments without editing or AI', async () => {
+    mockSessionWritable.value = false
+    const { wrapper, frame } = await mountDocument()
+    expect(wrapper.find('.ai-dock').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Vaulter AI"]').exists()).toBe(false)
+    await wrapper.get('button[aria-label="Комментарий"]').trigger('click')
+    await flushPromises()
+    await frame()
+    expect(wrapper.get('.draft-card').text()).toContain('Оплата')
+  })
+
+  it('C10-08 toggles the document outline and renders a guide above the paper', async () => {
+    const { wrapper } = await mountDocument()
+    const heading = document.createElement('h2')
+    heading.textContent = 'Порядок оплаты'
+    wrapper.get('.tiptap').element.append(heading)
+    expect(wrapper.find('.ruler').exists()).toBe(true)
+    await wrapper.get('button[aria-label="Структура документа"]').trigger('click')
+    expect(wrapper.get('nav.outline').text()).toContain('Порядок оплаты')
+    await wrapper.get('[aria-label="Свернуть структуру"]').trigger('click')
+    expect(wrapper.find('nav.outline').exists()).toBe(false)
+  })
+
+  it('C10-03/08 keeps one highlight, refreshes the picker and shows the active quote', async () => {
+    const { wrapper, toolbar } = await mountDocument()
     // Group pill renders "10 обсуждений", expands popover, opens 7th thread with "7 из 10".
     const groupPill = wrapper.get('button.group-pill')
     expect(groupPill.text()).toContain('10 обсуждений')
@@ -712,9 +919,15 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     await nextTick()
     const items = wrapper.findAll('.group-popover button.picker-item')
     expect(items).toHaveLength(10)
+    await items[6]!.trigger('mouseenter')
     await items[6]!.trigger('click')
     await nextTick()
     expect(wrapper.text()).toContain('7 из 10')
+
+    expect(wrapper.get('.margin-card.active .margin-quote').text()).toBe('Оплата поступит в пятницу')
+    await wrapper.get('[aria-label="Следующее обсуждение в группе"]').trigger('click')
+    await flushPromises()
+    expect(readDecorations().filter((r) => r.active).map((r) => r.commentId)).toEqual(['m-8'])
 
     // Clicking overlapping text opens the multi-range comment picker.
     await wrapper.get('.paper').trigger('click', { clientX: 50, clientY: 145 })
@@ -723,7 +936,22 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     expect(picker.exists()).toBe(true)
     expect(picker.text()).toContain('10 пересекающихся обсуждения')
 
-    wrapper.unmount()
-    vi.resetModules()
+    // Re-resolve after a remote deletion. Four detached threads must leave the picker.
+    mockResolveAnchor.mockImplementation((_doc, _type, payload) =>
+      Number(payload.start.rel) < 4 ? { from: 5, to: 5 } : { from: 1, to: 26 }
+    )
+    await picker.findAll('.picker-item')[0]!.trigger('mouseenter')
+    await flushPromises()
+    expect(picker.findAll('.picker-item')).toHaveLength(6)
+    expect(picker.text()).not.toContain('Ветка №4')
+    mockResolveAnchor.mockReturnValue({ from: 1, to: 26 })
+    toolbar.vm.$emit('commentsMode', 'hidden')
+    await nextTick()
+    expect(readDecorations()).toEqual([])
+    await wrapper.get('.paper').trigger('click', { clientX: 50, clientY: 145 })
+    expect(wrapper.find('.comment-picker').exists()).toBe(false)
+    toolbar.vm.$emit('commentsMode', 'cards')
+    await nextTick()
+    expect(readDecorations()).toHaveLength(10)
   })
 })

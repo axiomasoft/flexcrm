@@ -62,7 +62,7 @@ function httpStatus(error: unknown): number | undefined {
 export function useDocumentComments(
   id: string,
   editor: Ref<Editor | undefined>,
-  writable: Ref<boolean>
+  connected: Ref<boolean>
 ) {
   const { scope, notify, name } = useWorkspace({ view: 'drive' })
   const cache = useQueryClient()
@@ -72,7 +72,8 @@ export function useDocumentComments(
   const path = '/api/v1/docs/' + id + '/comments'
   const queryKey = computed(() => [...scope.value, 'drive', 'comments', id])
   const denied = ref(false)
-  const permitted = computed(() => !denied.value && writable.value && current()?.node.abilities.comment === true)
+  const permitted = computed(() => !denied.value && connected.value &&
+    current()?.revision.mode === 'head' && current()?.node.abilities.comment === true)
   const currentVersion = computed(() => current()?.revision.head.version)
   const message = useMessage()
   const active = ref('')
@@ -258,9 +259,11 @@ export function useDocumentComments(
           ...range,
           commentId: c.id,
           resolved: c.resolved,
-          active: active.value === c.id || hoveredId.value === c.id,
+          active: (hoveredId.value || active.value) === c.id,
         })
     }
+    if (hoveredId.value && !next.some((range) => range.commentId === hoveredId.value))
+      hoveredId.value = ''
     ranges.value = next
     e.view.dispatch(e.state.tr.setMeta('addToHistory', false))
   }
@@ -269,10 +272,10 @@ export function useDocumentComments(
     clearDraftAndError()
     active.value = ''
   }
-  function canSwitch() {
-    return (
-      !pending.value && (!draft.value.trim() || window.confirm('Сбросить черновик комментария?'))
-    )
+  function draftPosition() {
+    const e = editor.value
+    if (!e || !anchor.value) return
+    return resolve(e, anchor.value.payload)?.from
   }
   function begin(range?: Range) {
     const e = editor.value
@@ -308,11 +311,8 @@ export function useDocumentComments(
   }
   function select(thread: string, options?: { scroll?: boolean }) {
     if (denied.value) return
-    if (active.value !== thread) {
-      if (!canSwitch()) return
-      cancel()
-      active.value = thread
-    }
+    hoveredId.value = ''
+    active.value = thread
     if (options?.scroll !== false) {
       const hit = ranges.value.find((r) => r.commentId === thread)
       if (hit) editor.value?.chain().setTextSelection(hit).scrollIntoView().run()
@@ -405,6 +405,11 @@ export function useDocumentComments(
     if (!attempt) return
     return thread ? mutate(attempt.body, thread) : send()
   }
+  function submitShortcut(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || event.isComposing || !(event.ctrlKey || event.metaKey)) return
+    event.preventDefault()
+    void send()
+  }
   function send() {
     const body = draft.value.trim()
     const saved = anchor.value
@@ -460,11 +465,13 @@ export function useDocumentComments(
     },
     retryMutation,
     refresh,
+    draftPosition,
     begin,
     select,
     stepThread,
     cancel,
     send,
+    submitShortcut,
     toggle,
   }
 }

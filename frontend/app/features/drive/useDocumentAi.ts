@@ -3,6 +3,7 @@ import type { Editor } from '@tiptap/vue-3'
 import { VaulterAiCommands } from '@vaulter/ai-vue'
 import * as v from 'valibot'
 import { useWorkspace } from '~/composables/useWorkspace'
+import { isDriveDenied } from './driveAdapter'
 
 export const AI_MAX_PROMPT_LENGTH = 2000
 export const AI_MAX_SELECTION_LENGTH = 8000
@@ -37,8 +38,14 @@ function readSelectionText(doc: Editor['state']['doc'], from: number, to: number
   return doc.textBetween(from, to, ' ')
 }
 
-export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writable: Ref<boolean>) {
+export function useDocumentAi(
+  id: string,
+  editor: Ref<Editor | undefined>,
+  writable: Ref<boolean>,
+  writeAccess: Ref<boolean> = writable,
+) {
   const { api } = useWorkspace(null)
+  const available = computed(() => writable.value && writeAccess.value)
   const prompt = ref('')
   const messages = ref<{ user: boolean; text: string }[]>([])
   const proposal = shallowRef<v.InferOutput<typeof Proposal>>()
@@ -59,7 +66,9 @@ export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writa
 
   function captureSelection() {
     const e = editor.value
-    if (!e || !writable.value) return undefined
+    if (!e || !available.value) return undefined
+    if (capturedSelection.value && (prompt.value || pending.value || proposal.value))
+      return capturedSelection.value
     const { from, to } = e.state.selection
     const text = readSelectionText(e.state.doc, from, to)
     capturedSelection.value = { doc: e.state.doc, from, to, text }
@@ -75,11 +84,16 @@ export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writa
     defaultInsert: false,
     defaultFormat: 'plain-text',
     async completionResolver({ prompt, text, signal }) {
-      const result = v.parse(
-        Proposal,
-        await api('document-ai', { id, prompt, selection: text }, signal)
-      )
-      if (signal.aborted || result.id !== id || !writable.value)
+      if (!pending.value || !available.value || signal.aborted) throw new Error('Запрос отменён.')
+      let response: unknown
+      try {
+        response = await api('document-ai', { id, prompt, selection: text }, signal)
+      } catch (problem) {
+        if (!signal.aborted && isDriveDenied(problem)) reset()
+        throw problem
+      }
+      const result = v.parse(Proposal, response)
+      if (signal.aborted || !pending.value || result.id !== id || !available.value)
         throw new Error('Документ недоступен для изменения.')
       proposal.value = result
       return result.tool === 'insert_text'
@@ -87,10 +101,12 @@ export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writa
         : 'Таблица ' + result.rows + ' × ' + result.columns
     },
     onSuccess({ response }) {
+      if (!pending.value || !available.value) return
       pending.value = false
       messages.value.push({ user: false, text: response })
     },
     onError({ error: problem }) {
+      if (!pending.value || !available.value) return
       pending.value = false
       proposal.value = undefined
       error.value = problem.message
@@ -99,15 +115,17 @@ export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writa
   function ask() {
     const e = editor.value
     const text = prompt.value.trim()
-    if (!text || !e || !writable.value || pending.value || proposal.value) return
+    if (!text || !e || !available.value || pending.value || proposal.value) return
     if (text.length > AI_MAX_PROMPT_LENGTH) {
       error.value = 'Запрос не должен превышать 2 000 символов.'
       return
     }
-    const snap =
-      capturedSelection.value && capturedSelection.value.doc === e.state.doc
-        ? capturedSelection.value
-        : undefined
+    const snap = capturedSelection.value
+    if (snap && snap.doc !== e.state.doc) {
+      clearSelection()
+      error.value = 'Документ изменился. Выберите фрагмент и повторите запрос.'
+      return
+    }
     const from = snap ? snap.from : e.state.selection.from
     const to = snap ? snap.to : e.state.selection.to
     const selectedText = snap ? snap.text : readSelectionText(e.state.doc, from, to)
@@ -138,7 +156,7 @@ export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writa
   function apply() {
     const e = editor.value
     const result = proposal.value
-    if (!e || !writable.value || !target || !result) return
+    if (!e || !available.value || !target || !result) return
     if (target.doc !== e.state.doc) {
       const savedPrompt = lastPrompt
       discard()
@@ -190,17 +208,26 @@ export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writa
     target = undefined
     capturedSelection.value = undefined
   }
-  watch(writable, (canWrite) => {
-    if (!canWrite) {
-      if (pending.value || proposal.value) discard()
-      capturedSelection.value = undefined
-      error.value = ''
-    }
-  })
-  onScopeDispose(() => {
+  function reset() {
     if (pending.value || proposal.value) discard()
-    capturedSelection.value = undefined
-  })
+    clearSelection()
+    prompt.value = ''
+    messages.value = []
+    lastPrompt = ''
+    target = undefined
+    replacing.value = false
+    error.value = ''
+  }
+  watch(writeAccess, (allowed) => {
+    if (!allowed) reset()
+  }, { flush: 'sync' })
+  watch(available, (canWrite) => {
+    if (!canWrite && writeAccess.value && (pending.value || proposal.value)) {
+      discard()
+      if (!prompt.value) prompt.value = lastPrompt
+    }
+  }, { flush: 'sync' })
+  onScopeDispose(reset)
   return {
     extension,
     state: {
@@ -215,6 +242,7 @@ export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writa
       scopeLabel,
       captureSelection,
       clearSelection,
+      reset,
       ask,
       apply,
       discard,

@@ -60,6 +60,7 @@ import { saveAs, validUrl, uploadImage } from './documentFiles'
 const props = defineProps<{
   editor: Editor
   writable: boolean
+  canComment?: boolean
   name: string
   parent: string
   zoom: number
@@ -265,7 +266,7 @@ const commands = computed<Record<string, Command>>(() => {
       !e.isActive('link')
     ),
     line: item('Горизонтальная линия', Minus, () => chain().setHorizontalRule().run()),
-    comment: item('Комментарий', MessageSquarePlus, () => emit('comment')),
+    comment: item('Комментарий', MessageSquarePlus, () => emit('comment'), undefined, !props.canComment, props.canComment),
     comments: item(
       'Все обсуждения',
       MessageSquare,
@@ -452,7 +453,7 @@ function execute(key: string) {
           /></FxButton>
         </FxDropdown>
       </div>
-      <div v-if="writable || !index" class="group">
+      <div v-if="writable || !index || group.some((tool) => tool.read)" class="group">
         <template v-for="tool in group" :key="tool.title">
           <FxButton
             v-if="writable || tool.read"

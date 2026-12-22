@@ -7,9 +7,10 @@ import { FxIconBox, FxTextField } from '~/components/ui/controls'
 import { localDate } from '~/composables/useWorkspace'
 import type { CommentFilter, useDocumentComments } from './useDocumentComments'
 
+defineEmits<{ selected: [] }>()
 const props = defineProps<{
   comments: UnwrapNestedRefs<ReturnType<typeof useDocumentComments>>
-  writable: boolean
+  single?: boolean
 }>()
 
 const filters: { key: CommentFilter; label: string }[] = [
@@ -27,7 +28,7 @@ function filterCount(key: CommentFilter) {
 }
 </script>
 <template>
-  <div v-if="!comments.denied && !comments.failed && comments.threads.length" class="controls">
+  <div v-if="!single && !comments.denied && !comments.failed && comments.threads.length" class="controls">
     <FxTextField
       v-model:value="comments.search"
       size="small"
@@ -90,24 +91,23 @@ function filterCount(key: CommentFilter) {
     <template v-else>
       <p v-if="!comments.anchor && !comments.threads.length" class="hint">
         {{
-          writable
-            && comments.permitted ? 'Выделите текст или наведите на абзац и нажмите на значок комментария справа.'
+          comments.permitted ? 'Выделите текст или наведите на абзац и нажмите на значок комментария справа.'
             : 'Обсуждений пока нет.'
         }}
       </p>
       <FxButton
-        v-if="writable && comments.permitted && !comments.anchor"
+        v-if="!single && comments.permitted && !comments.anchor"
         secondary
         block
         @mousedown.prevent
         @click="comments.begin()"
         >Добавить комментарий</FxButton
       >
-      <p v-if="comments.threads.length && !comments.filteredThreads.length" class="hint">
+      <p v-if="!single && comments.threads.length && !comments.filteredThreads.length" class="hint">
         По выбранному фильтру обсуждений не найдено.
       </p>
       <article
-        v-for="t in comments.filteredThreads"
+        v-for="t in single ? comments.threads.filter((thread) => thread.id === comments.active) : comments.filteredThreads"
         :id="'thread-' + t.id"
         :key="t.id"
         :class="{ active: comments.active === t.id, resolved: t.resolved, detached: !t.attached }"
@@ -118,7 +118,7 @@ function filterCount(key: CommentFilter) {
           type="button"
           class="quote"
           :aria-label="'Перейти к фрагменту: ' + (t.quote || 'К документу')"
-          @click="comments.select(t.id)"
+          @click="comments.select(t.id); $emit('selected')"
         >
           <small v-if="t.source !== null">
             Версия {{ t.source }}<template v-if="t.outdated"> · требуется сверка (текущая {{ comments.currentVersion }})</template>
@@ -137,7 +137,7 @@ function filterCount(key: CommentFilter) {
         <div v-if="t.replies.length" class="reply-meta">
           <small>{{ comments.replyCountLabel(t.replies.length) }}</small>
         </div>
-        <div v-if="writable && comments.permitted" class="actions">
+        <div v-if="comments.permitted" class="actions">
           <FxButton
             size="small"
             quaternary
@@ -163,7 +163,7 @@ function filterCount(key: CommentFilter) {
   </div>
   <form
     v-if="
-      !comments.denied && writable && comments.permitted && comments.anchor
+      !single && comments.permitted && comments.anchor
     "
     @submit.prevent="comments.send"
   >
@@ -186,8 +186,7 @@ function filterCount(key: CommentFilter) {
       :autosize="{ minRows: 2, maxRows: 5 }"
       :maxlength="4000"
       placeholder="Ваш комментарий"
-      @keydown.ctrl.enter.prevent="comments.send"
-      @keydown.meta.enter.prevent="comments.send"
+      @keydown="comments.submitShortcut"
     />
     <div class="actions">
       <FxButton size="small" :disabled="comments.pending" @click="comments.cancel">Отмена</FxButton>

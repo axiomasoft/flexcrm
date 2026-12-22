@@ -260,6 +260,7 @@ const origin = 'http://127.0.0.1:18088'
       call('document-ai', { ...doc, prompt: 'Таблица 500х4' }),
       (e) => e.status === 422
     )
+    await checkOverlappingThreads(admin.page, employeePage, drafts[0].id)
     const url = '/drive/files?folder=' + parent + '&document=' + doc.id
     await Promise.all([admin.page.goto(url), employeePage.goto(url)])
     const text = (page) => page.getByRole('textbox', { name: 'Текст документа' })
@@ -523,6 +524,80 @@ async function checkWorkspaceForms(browser) {
   await page.getByText('Рабочее пространство или компания недоступны').waitFor()
   assert.equal(await editor.count(), 0)
   console.log('UI PASS')
+}
+
+async function checkOverlappingThreads(page, peer, id) {
+  const originalSize = page.viewportSize()
+  await page.setViewportSize({ width: 1600, height: 1000 })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const editor = (target) => target.getByRole('textbox', { name: 'Текст документа' })
+  const left = editor(page)
+  const right = editor(peer)
+  const sentence = 'Оплата поступит в пятницу'
+  const select = async (offset, length) => {
+    await left.press('Control+Home')
+    for (let i = 0; i < offset; i++) await left.press('ArrowRight')
+    for (let i = 0; i < length; i++) await left.press('Shift+ArrowRight')
+  }
+  try {
+    await Promise.all([page.goto('/doc/' + id), peer.goto('/doc/' + id)])
+    await right.waitFor()
+    await left.pressSequentially(sentence)
+    await page.getByText('Сохранено', { exact: true }).waitFor()
+    await right.getByText(sentence, { exact: true }).waitFor()
+    const words = [...Array(3).fill('Оплата'), ...Array(2).fill('поступит'), ...Array(4).fill('пятницу'), sentence]
+    for (const [index, word] of words.entries()) {
+      await select(sentence.indexOf(word), word.length)
+      await left.press('Control+Alt+m')
+      const form = page.locator('.draft-card')
+      await form.getByText(word, { exact: true }).waitFor()
+      await form.getByRole('textbox').fill('Ветка №' + (index + 1))
+      await button('Оставить комментарий').click()
+      await button('Все обсуждения (' + (index + 1) + ')').waitFor()
+    }
+    await button('Все 10').click()
+    const entries = page.locator('.group-popover .picker-item')
+    await entries.nth(6).waitFor()
+    assert.equal(await entries.count(), 10)
+    await entries.nth(6).click()
+    const active = page.locator('.margin-card.active')
+    await active.getByText('7 из 10', { exact: true }).waitFor()
+    assert.equal(await active.locator('.margin-quote').innerText(), 'пятницу')
+    const body = await active.locator('.margin-body').innerText()
+    await right.press('Control+Home')
+    await right.press('Enter')
+    await right.press('Control+Home')
+    await right.pressSequentially('Вступление')
+    await peer.getByText('Сохранено', { exact: true }).waitFor()
+    await left.getByText('Вступление', { exact: true }).waitFor()
+    await page.waitForFunction(() => {
+      const card = document.querySelector('.margin-card.active')
+      const range = document.querySelector('.tiptap .is-active')
+      return card && range && Math.abs(card.getBoundingClientRect().top - range.getBoundingClientRect().top) < 5
+    })
+    assert.equal(await active.locator('.margin-body').innerText(), body)
+    assert.equal(await left.locator('.vaulter-comment-range.is-active').innerText(), 'пятницу')
+
+    await left.press('Control+End')
+    await left.press('Shift+Home')
+    const before = await left.innerText()
+    const pill = page.locator('.ai-pill')
+    await pill.focus()
+    await pill.press('Enter')
+    const quick = page.getByRole('textbox', { name: 'Быстрый запрос Vaulter AI' })
+    await quick.fill('Переведи в верхний')
+    await button('Vaulter AI').click()
+    const prompt = page.getByRole('textbox', { name: 'Запрос Vaulter AI', exact: true })
+    assert.equal(await prompt.inputValue(), 'Переведи в верхний')
+    await prompt.fill('Переведи в верхний регистр')
+    await button('Отправить запрос').click()
+    await button('Заменить выделение').waitFor()
+    assert.equal(await page.locator('.proposal-preview').innerText(), sentence.toUpperCase())
+    await button('Отклонить предложение').click()
+    assert.equal(await left.innerText(), before)
+  } finally {
+    await page.setViewportSize(originalSize)
+  }
 }
 
 async function checkReview(admin, peer, left, right, doc) {
