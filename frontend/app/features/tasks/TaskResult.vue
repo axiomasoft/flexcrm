@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { FxTag, FxTextField } from '~/components/ui/controls'
+import { FxAlert } from '~/components/ui'
+import FxButton from '~/components/ui/FxButton.vue'
 import { type CellResult, isTaskResultUrl } from '~/core/api/cellTransport'
 import type { Task } from '~/core/contracts/workspace'
+import { describeTaskError } from './taskList'
 
 import { useWorkspaceExtensions } from '~/composables/useWorkspaceExtensions'
 import type { DriveChoice } from '~/core/contracts/extensions'
@@ -19,7 +22,10 @@ async function openResult(file: Pin & { revisionKind?: string }) {
       ? { path: '/doc/' + file.nodeId, query: { revisionId: file.revisionId } }
       : { path: '/drive/files', query: { drive, node: file.nodeId, revision: file.revisionId } })
   } catch {
-    if (current === generation) message.value = 'Редакция недоступна.'
+    if (current === generation) {
+      messageType.value = 'warning'
+      message.value = 'Редакция недоступна.'
+    }
   }
 }
 type Pin = Pick<DriveChoice, 'nodeId' | 'revisionId'>
@@ -74,7 +80,9 @@ const loading = ref(false)
 const sending = ref(false)
 const failed = ref(false)
 const stale = ref(false)
+const conflictPendingRefresh = ref(false)
 const message = ref('')
+const messageType = ref<'error' | 'warning'>('error')
 const retry = shallowRef<Command | null>(null)
 const pending = computed(() => attempts.value.find((row) => row.reviewState === 'pending'))
 const locked = computed(() => props.disabled || sending.value || loading.value || !!retry.value || stale.value || failed.value)
@@ -97,12 +105,18 @@ async function load(cursor?: string) {
     if (current !== generation) return
     attempts.value = cursor ? [...attempts.value, ...page.items] : page.items
     next.value = page.nextCursor
-  } catch {
+  } catch (error) {
     if (current !== generation) return
+    const info = describeTaskError(error, 'Не удалось прочитать историю. Проверьте доступ и повторите загрузку.')
     attempts.value = []
     next.value = null
     failed.value = true
-    message.value = 'Не удалось прочитать историю. Проверьте доступ и повторите загрузку.'
+    messageType.value = info.retryable ? 'error' : 'warning'
+    message.value = info.status === 403
+      ? 'Нет доступа к истории результата.'
+      : info.status === 404
+        ? 'История результата не найдена.'
+        : info.message
   } finally {
     if (current === generation) loading.value = false
   }
@@ -142,26 +156,42 @@ async function send(command: Command) {
     await props.transition(command)
     if (current !== generation) return
     retry.value = null
+    conflictPendingRefresh.value = false
     reason.value = result.value = ''
     stale.value = true
     emit('refresh')
   } catch (error) {
     if (current !== generation) return
-    const { status, errorCode: code } = (error ?? {}) as { status?: number; errorCode?: string }
-    if (!status || status >= 500 || status === 408 || code === 'command_in_progress') {
+    const info = describeTaskError(error, 'Не удалось сохранить результат. Проверьте введённые данные.')
+    if (info.retryable) {
       retry.value = command
+      conflictPendingRefresh.value = false
+      messageType.value = 'error'
       message.value = 'Ответ не получен. Повторите исходную команду.'
       return
     }
     retry.value = null
-    if ([401, 403, 404, 409].includes(status)) {
+    if (info.status === 409) {
+      // Preserve typed text/reason/files until the user explicitly refreshes the task card.
+      stale.value = true
+      conflictPendingRefresh.value = true
+      messageType.value = 'warning'
+      message.value = 'Задача изменилась. Сохраните текст и обновите карточку.'
+      return
+    }
+    if (info.status === 401 || info.status === 403 || info.status === 404) {
       attempts.value = []
       next.value = null
       stale.value = true
-      message.value = status === 409 ? 'Задача изменилась. Обновите карточку.' : 'Нет доступа к результату.'
+      conflictPendingRefresh.value = false
+      messageType.value = 'warning'
+      message.value = info.status === 404 ? 'Задача или результат не найдены.' : 'Нет доступа к результату.'
       emit('refresh')
     } else {
-      message.value = 'Не удалось сохранить результат. Проверьте введённые данные.'
+      messageType.value = 'error'
+      message.value = info.status === 422 || info.status === 400
+        ? info.message
+        : 'Не удалось сохранить результат. Проверьте введённые данные.'
     }
   } finally {
     if (current === generation) {
@@ -173,10 +203,11 @@ async function send(command: Command) {
 
 watch([() => props.accessScope, () => props.task.id, () => props.task.version, () => formats.value.join()], () => {
   generation++
-  sending.value = loading.value = failed.value = stale.value = false
+  sending.value = loading.value = failed.value = stale.value = conflictPendingRefresh.value = false
   attempts.value = []
   next.value = retry.value = null
   result.value = reason.value = message.value = ''
+  messageType.value = 'error'
   files.value = []
   picking.value = false
   kind.value = formats.value[0]
@@ -190,11 +221,18 @@ onScopeDispose(() => { generation++ })
 <template>
   <section v-if="accessScope" class="stack" aria-label="Результат задачи" data-testid="task-result">
     <strong>Результат задачи</strong>
-    <p v-if="message" role="alert">{{ message }}</p>
-    <FxButton v-if="failed" :disabled="loading" @click="load()">Загрузить историю</FxButton>
-    <FxButton v-if="retry" :disabled="disabled || sending || !actions.includes(retry.action)" @click="send(retry)">
-      Повторить команду
-    </FxButton>
+    <FxAlert v-if="message" :type="messageType" :role="messageType === 'error' ? 'alert' : 'status'">
+      {{ message }}
+    </FxAlert>
+    <div v-if="failed || retry || conflictPendingRefresh" class="row">
+      <FxButton v-if="failed" :disabled="loading" @click="load()">Загрузить историю</FxButton>
+      <FxButton v-if="retry" :disabled="disabled || sending || !actions.includes(retry.action)" @click="send(retry)">
+        Повторить команду
+      </FxButton>
+      <FxButton v-if="conflictPendingRefresh" :disabled="disabled || sending" @click="emit('refresh')">
+        Обновить карточку
+      </FxButton>
+    </div>
     <article v-for="row in attempts" :key="row.attemptNo" :data-attempt="row.attemptNo">
       <div class="row">
         <strong>Попытка №{{ row.attemptNo }}</strong>
@@ -204,7 +242,11 @@ onScopeDispose(() => { generation++ })
       <a v-else-if="row.result?.url && isTaskResultUrl(row.result.url)" :href="row.result.url" target="_blank" rel="noopener noreferrer">
         {{ row.result?.url }}
       </a>
-      <FxButton v-for="(file, index) in row.result?.files" :key="file.revisionId" @click="openResult(file)">Редакция {{ index + 1 }}</FxButton>
+      <div v-if="row.result?.files?.length" class="row">
+        <FxButton v-for="(file, index) in row.result.files" :key="file.revisionId" @click="openResult(file)">
+          Редакция {{ index + 1 }}
+        </FxButton>
+      </div>
       <p v-if="row.reason">Причина возврата — {{ row.reason }}</p>
     </article>
     <FxButton v-if="next" :disabled="locked" @click="load(next)">Предыдущие попытки</FxButton>
@@ -216,8 +258,21 @@ onScopeDispose(() => { generation++ })
         </FxButton>
       </div>
       <template v-if="kind === 'files'">
-        <FxButton :disabled="locked || files.length >= 10" @click="picking = true">Выбрать редакцию</FxButton>
-        <FxButton v-for="(file, index) in files" :key="file.revisionId" :disabled="locked" @click="files.splice(index, 1)">Убрать редакцию {{ file.revisionId }}</FxButton>
+        <div class="row">
+          <FxButton :disabled="locked || files.length >= 10" @click="picking = true">Выбрать редакцию</FxButton>
+          <small class="muted">Выбрано: {{ files.length }} / 10</small>
+        </div>
+        <div v-if="files.length" class="row">
+          <FxButton
+            v-for="(file, index) in files"
+            :key="file.revisionId"
+            :disabled="locked"
+            :aria-label="'Убрать редакцию ' + file.revisionId"
+            @click="files.splice(index, 1)"
+          >
+            Убрать редакцию {{ file.revisionId }}
+          </FxButton>
+        </div>
         <DrivePicker v-if="picking" purpose="task_result" @close="picking = false" @select="selectFile" />
       </template>
       <FxTextField v-else v-model:value="result" :disabled="locked" :type="kind === 'text' ? 'textarea' : 'text'"
@@ -238,4 +293,5 @@ onScopeDispose(() => { generation++ })
 <style scoped>
 article { padding-block: 0.5rem; border-block-start: 1px solid currentColor; overflow-wrap: anywhere; }
 p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.muted { color: var(--color-text-muted); }
 </style>

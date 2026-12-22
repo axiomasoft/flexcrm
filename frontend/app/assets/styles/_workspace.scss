@@ -144,8 +144,7 @@
   --fx-cell-padding: var(--spacing-2xs) var(--spacing-sm);
 }
 
-:where(.fx-page-header, .fx-surface, .fx-selection-bar) :focus-visible,
-.fx-view-bar__option input:focus-visible + .fx-view-bar__label {
+:where(.fx-page-header, .fx-surface, .fx-selection-bar) :focus-visible {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
@@ -154,9 +153,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spacing-sm) var(--spacing-md);
-  margin-block-end: var(--spacing-md);
+  gap: var(--spacing-xs) var(--spacing-md);
+  margin-block-end: var(--spacing-sm);
   color: var(--color-text);
+
+  &__lead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs) var(--spacing-md);
+    min-width: 0;
+  }
 
   &__heading,
   &__commands {
@@ -233,48 +240,6 @@
   }
 }
 
-.fx-view-bar {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2xs);
-  padding: var(--spacing-2xs);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-subtle);
-
-  &__option {
-    position: relative;
-
-    input {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      clip-path: inset(50%);
-    }
-
-    input:checked + .fx-view-bar__label {
-      color: var(--color-on-primary);
-      background: var(--color-action-primary);
-    }
-
-    input:disabled + .fx-view-bar__label {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
-  }
-
-  &__label {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-2xs);
-    padding-inline: var(--spacing-sm);
-    min-height: var(--layout-control-small);
-    border-radius: var(--radius-sm);
-    color: var(--color-text);
-    cursor: pointer;
-  }
-}
-
 .fx-selection-bar {
   display: flex;
   align-items: center;
@@ -319,8 +284,7 @@
   }
 
   :is(.fx-page-header, .fx-selection-bar, .fx-surface) button,
-  .fx-work tbody button,
-  .fx-view-bar__label {
+  .fx-work tbody button {
     min-height: var(--layout-touch-target);
     min-width: var(--layout-touch-target);
   }
@@ -330,8 +294,17 @@
   }
 }
 
-@media (forced-colors: active) {
-  .fx-view-bar__option input:checked + .fx-view-bar__label {
-    border: 1px solid Highlight;
-  }
+// Navigation sits on the wallpaper. Portalled menus keep the active document palette.
+.fx-shell__header, .fx-sidebar, .fx-shell__drawer-density {
+  --color-text: var(--color-shell-foreground);
+  --color-text-muted: var(--color-shell-secondary);
+  --color-action-primary: var(--color-shell-foreground);
+  --color-link: var(--color-shell-foreground);
+  --color-focus-ring: var(--color-shell-foreground);
+  --color-border: var(--color-shell-line);
+  --color-border-strong: var(--color-shell-secondary);
+  --color-bg-subtle: var(--color-shell-glass);
+  --color-bg-elevated: var(--color-shell-glass);
+  --color-shell-sidebar-active: var(--color-shell-highlight);
+  --color-shell-sidebar-hover: var(--color-shell-glass);
 }

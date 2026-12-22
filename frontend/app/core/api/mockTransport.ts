@@ -628,8 +628,8 @@ export function createMockTransport(defaultTenantSlug: string | null = null): Ap
                   '--color-action-primary': '#0f766e',
                   '--color-action-primary-hover': '#0d5f59',
                   '--color-action-primary-pressed': '#0a4a45',
+                  '--color-on-primary': '#ffffff',
                   '--color-focus-ring': '#14b8a6',
-                  '--color-link': '#0f766e',
                 },
               }
             : null,

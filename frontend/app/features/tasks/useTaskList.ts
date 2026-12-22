@@ -27,7 +27,7 @@ export function useTaskList() {
   const projectId = computed(() =>
     typeof route.query.project === 'string' ? route.query.project : '',
   )
-  const { state, error, can, name, project } = useWorkspace(() => ({
+  const { state, error, errorStatus, isPending, isFetching, retry, can, name, project } = useWorkspace(() => ({
     view: 'tasks' as const,
     project: projectId.value || undefined,
     role: role.value,
@@ -43,19 +43,43 @@ export function useTaskList() {
     { id: 'all', label: 'Все', count: state.value?.counts?.all ?? 0 },
   ])
   const rows = computed(() => state.value?.tasks ?? [])
-  function show(id: string) {
-    void panels.open({ kind: 'task', id })
+  const activeProject = computed(() => (projectId.value ? project(projectId.value) : undefined))
+  const hasActiveFilters = computed(() =>
+    Boolean(search.value.trim() || projectId.value || role.value !== 'all' || filter.value !== 'open' || sort.value),
+  )
+  function show(id: string, trigger?: HTMLElement) {
+    void panels.open({ kind: 'task', id }, trigger)
   }
   function chooseProject(id: string | null) {
-    void router.push({ query: { ...route.query, page: undefined, project: id || undefined } })
+    void router.push({ query: { ...route.query, page: undefined, project: id || undefined }, hash: route.hash })
+  }
+  function resetFilters() {
+    void router.replace({
+      query: {
+        ...route.query,
+        q: undefined,
+        project: undefined,
+        role: undefined,
+        status: undefined,
+        sort: undefined,
+        page: undefined,
+      },
+      hash: route.hash,
+    })
   }
 
   return {
     state,
     error,
+    errorStatus,
+    isPending,
+    isFetching,
+    retry,
     can,
     name,
     project,
+    activeProject,
+    hasActiveFilters,
     creating,
     search,
     page,
@@ -68,5 +92,6 @@ export function useTaskList() {
     rows,
     show,
     chooseProject,
+    resetFilters,
   }
 }

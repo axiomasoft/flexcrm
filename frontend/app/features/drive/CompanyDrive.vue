@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { VaulterBreadcrumb, VaulterNodeList, type Node, type NodeAction, type VaulterSelectionChange } from '@vaulter/vue'
+import type { Node, NodeAction, VaulterSelectionChange } from '@vaulter/vue'
 import '@vaulter/vue/theme.css'
 import FxButton from '~/components/ui/FxButton.vue'
-import FxAlert from '~/components/ui/FxAlert.vue'
-import FxViewBar from '~/components/ui/FxViewBar.vue'
-import { FxEmpty, FxSpin, useMessage } from '~/components/ui/controls'
+import { FxAlert, FxSelectionBar, FxViewBar } from '~/components/ui'
+import { FxBreadcrumb, FxBreadcrumbItem, FxConfigProvider, FxEmpty, FxSelect, FxSpin, useMessage } from '~/components/ui/controls'
 import { computed, defineAsyncComponent, onScopeDispose, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
@@ -13,6 +12,10 @@ import { useWorkspace } from '~/composables/useWorkspace'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { useSessionStore } from '~/stores/session.store'
 import * as v from 'valibot'
+import { HardDrive, Link2, Trash2 } from 'lucide-vue-next'
+import { toolbarTheme, toolbarSearchTheme } from '~/components/ui/toolbarTheme'
+import DriveRootSelect from './DriveRootSelect.vue'
+import DriveItems from './DriveItems.vue'
 import DriveAddMenu from './DriveAddMenu.vue'
 import DriveSelection from './DriveSelection.vue'
 import { createDriveAdapter, isDriveDenied, type DrivePage, type RecentPage } from './driveAdapter'
@@ -53,7 +56,7 @@ const choices = computed(() => {
   }
   if (!getApiClient().call) {
     for (const project of state.value?.projects ?? []) {
-      if (!options.some((drive) => drive.id === project.drive_id)) options.push({ id: project.drive_id, name: project.title })
+      if (project.drive_id && !options.some((drive) => drive.id === project.drive_id)) options.push({ id: project.drive_id, name: project.title })
     }
   }
   return options
@@ -99,10 +102,27 @@ const parentResource = useQuery({
 const canWrite = computed(() => !!firstPage.value && !parentResource.isError.value &&
   collection.value === 'folder' && !!parentResource.data.value?.abilities.create)
 const selected = ref<string[]>([])
-const creating = ref(false)
-const creatingDrive = ref(false)
-const renaming = ref<Node | null>(null)
-const renameValue = ref('')
+const authoritative = computed(() => !listing.isError.value || denied.value)
+const selectionCount = computed(() => authoritative.value ? selected.value.length : 0)
+const selectionActions = computed(() => {
+  const actions: { id: string; label: string }[] = [
+    { id: 'star', label: 'В избранное' },
+    { id: 'unstar', label: 'Убрать из избранного' },
+  ]
+  if (selected.value.length === 1 && visible.value.get(selected.value[0]!)?.abilities.view) {
+    actions.push({ id: 'inspect', label: 'Свойства' })
+  }
+  return actions
+})
+const idleSection = computed(() => collection.value === 'recent'
+  ? 'Недавние файлы'
+  : collection.value === 'starred'
+    ? 'Избранное'
+    : breadcrumbs.value.at(-1)?.name ?? label.value)
+const searchActive = computed(() => collection.value !== 'recent' && !!(q.value || search.value.trim()))
+type NameEditor = 'drive' | 'folder' | 'emptyFolder' | Node
+const editor = ref<NameEditor | null>(null)
+const renaming = computed(() => typeof editor.value === 'object' ? editor.value : null)
 const actionError = ref('')
 const busy = ref(false)
 const documentEnabled = computed(() => !!getApiClient().workspace && !!state.value?.disk_write)
@@ -122,23 +142,25 @@ const inspector = computed(() => {
 })
 let generation = 0
 
-function closeRename() {
-  renaming.value = null
-  renameValue.value = ''
+function editName(target: NameEditor | null) {
+  if (busy.value) return
+  actionError.value = ''
+  editor.value = editor.value === target ? null : target
 }
 
 function clearView() {
   generation++
   selected.value = []
   hidden.value.clear()
-  creating.value = false
-  creatingDrive.value = false
-  closeRename()
+  editor.value = null
   actionError.value = ''
   busy.value = false
 }
 
 watch(viewKey, clearView, { flush: 'sync' })
+watch(canWrite, (allowed) => {
+  if (!allowed && (editor.value === 'folder' || editor.value === 'emptyFolder')) editor.value = null
+})
 watch(denied, (value) => { if (value) clearView() }, { flush: 'sync' })
 onScopeDispose(() => { generation++ })
 
@@ -147,7 +169,7 @@ watch(visible, (nodes, before) => {
   const id = inspector.value?.node
   if (id && before.has(id) && !nodes.has(id) && !hidden.value.has(id) && (!listing.isError.value || denied.value))
     inspectorEpoch.value++
-  if (renaming.value && !nodes.get(renaming.value.id)?.abilities.edit) closeRename()
+  if (renaming.value && !nodes.get(renaming.value.id)?.abilities.edit) editor.value = null
   if (!listing.isError.value || denied.value) {
     selected.value = selected.value.filter((id) => nodes.has(id))
     actionError.value = ''
@@ -156,7 +178,7 @@ watch(visible, (nodes, before) => {
 
 function hideNode(id: string) {
   hidden.value.add(id)
-  if (renaming.value?.id === id) closeRename()
+  if (renaming.value?.id === id) editor.value = null
 }
 
 async function run(work: (current: () => boolean) => Promise<void>, id?: string) {
@@ -176,9 +198,27 @@ async function run(work: (current: () => boolean) => Promise<void>, id?: string)
     if (id && isDriveDenied(error)) {
       hideNode(id)
       await refresh()
+    } else if (isDriveDenied(error)) {
+      await refresh()
     }
-    if (started === generation)
-      actionError.value = id || isDriveDenied(error) || !(error instanceof Error) ? 'Действие недоступно' : error.message
+    if (started !== generation) return
+    if (editor.value && error instanceof Error && 'status' in error) {
+      if (error.status === 409) {
+        actionError.value = 'Не удалось сохранить название. Проверьте, нет ли такого имени.'
+        return
+      }
+      if (error.status === 412) {
+        actionError.value = editor.value === 'folder' || editor.value === 'emptyFolder' || editor.value === 'drive'
+          ? 'Папка изменилась. Обновите список перед созданием.'
+          : 'Объект изменился. Обновите список перед переименованием.'
+        return
+      }
+      if (error.status === 422) {
+        actionError.value = 'Проверьте длину названия и допустимые символы.'
+        return
+      }
+    }
+    actionError.value = id || isDriveDenied(error) || !(error instanceof Error) ? 'Действие недоступно' : error.message
   } finally { if (started === generation) busy.value = false }
 }
 function navigate(drive: string | null, node: string | null, nextCollection = 'folder', document?: string) {
@@ -211,6 +251,16 @@ async function refresh() {
   const fresh = await listing.refetch()
   if (started === generation && fresh.isSuccess) hidden.value.clear()
 }
+function handleUploaded(target: { driveId: string; parentId: string | null }) {
+  if (target.driveId === selectedDrive.value && target.parentId === folder.value) {
+    void refresh()
+  }
+}
+function retryLoad() {
+  if (drives.isError.value) void drives.refetch()
+  if (legacyParent.isError.value) void legacyParent.refetch()
+  if (listing.isError.value) void refresh()
+}
 function createFolder(name: string) {
   const client = adapter.value.client
   const drive = selectedDrive.value
@@ -219,7 +269,7 @@ function createFolder(name: string) {
   void run(async (current) => {
     await client.folders.create(drive, { name, parentId: location })
     if (!current()) return
-    creating.value = false
+    editor.value = null
     await refresh()
   })
 }
@@ -230,7 +280,7 @@ function createDrive(name: string) {
   void run(async (current) => {
     const created = await client.createDrive({ name: trimmed, profile: 'company' }, crypto.randomUUID())
     if (!current()) return
-    creatingDrive.value = false
+    editor.value = null
     await drives.refetch()
     navigate(created.id, null)
   })
@@ -264,18 +314,16 @@ function createDocument() {
 }
 function nodeAction(action: NodeAction, node: Node) {
   if (action !== 'rename' || !visible.value.get(node.id)?.abilities.edit) return
-  renaming.value = node
-  renameValue.value = node.name
+  editName(renaming.value?.id === node.id ? null : node)
 }
-async function rename() {
+function rename(name: string) {
   const node = renaming.value
-  const name = renameValue.value.trim()
   const client = adapter.value.client
   if (!node || !name || !visible.value.get(node.id)?.abilities.edit) return
   void run(async (current) => {
     await client.nodes.update(node.id, { name }, { etag: node.etag })
     if (!current()) return
-    closeRename()
+    editor.value = null
     await refresh()
   }, node.id)
 }
@@ -317,80 +365,194 @@ async function copyLink() {
 
 <template>
   <DocumentWorkspace v-if="documentId" :key="[...scope, documentId].join('/')" :id="documentId" />
-  <section v-else class="fx-work fx-office" data-vaulter-theme>
-    <header class="bar">
-      <h1 class="clip">Диск</h1>
-      <DriveAddMenu v-if="canWrite && selectedDrive" :key="[...scope, selectedDrive, folder].join('/')"
-        :busy="busy" :drive-id="selectedDrive" :parent-id="folder" :client="adapter.client" :document-enabled="documentEnabled"
-        @folder="creating = true" @document="createDocument" @uploaded="refresh"
-        @error="actionError = $event instanceof Error ? $event.message : 'Загрузка недоступна'" />
-      <FxButton v-if="selectedDrive" quaternary @click="copyLink">Копировать ссылку</FxButton>
-      <FxButton v-if="selectedDrive" quaternary @click="inspect(null)">Корзина</FxButton>
-      <FxSearchInput v-if="collection !== 'recent'" v-model="search" placeholder="Поиск на диске" />
-    </header>
-    <div class="row drive-root-options">
-      <label for="drive-root">Рабочая область</label>
-      <select id="drive-root" :value="selectedDrive ?? ''" @change="navigate(($event.target as HTMLSelectElement).value, null)">
-        <option v-if="!selectedDrive" value="">Выберите диск</option>
-        <option v-for="drive in choices" :key="drive.id" :value="drive.id">{{ drive.name }}</option>
-      </select>
-      <FxButton size="small" :disabled="busy || !session.activeCompanyId || !session.activeRoleId" @click="creatingDrive = true">Новый диск</FxButton>
-      <FxViewBar v-model="collection" label="Быстрый доступ" :options="[
-        { id: 'folder', label: 'Файлы' }, { id: 'recent', label: 'Недавние' }, { id: 'starred', label: 'Избранное' },
-      ]" />
-    </div>
-    <div class="tools">
-      <VaulterBreadcrumb v-if="collection === 'folder'" :root-label="label" :path="breadcrumbs.slice(1)"
-        @navigate="navigate(selectedDrive, $event)" />
-      <div class="row push">
-        <small v-if="firstPage">Объектов · {{ total }}</small>
-        <FxViewBar v-if="collection !== 'recent'" v-model="sort" label="Сортировка" :options="[
-          { id: 'name', label: 'Имя' }, { id: 'modified', label: 'Изменено' },
+  <section v-else class="fx-work fx-office drive-browser" data-vaulter-theme>
+    <FxConfigProvider :theme-overrides="toolbarTheme" abstract>
+      <header class="drive-head">
+        <h1>Диск</h1>
+        <DriveRootSelect id="drive-root" class="drive-root" label="Рабочая область"
+          :value="selectedDrive" :loading="drives.isPending.value" :drives="choices"
+          @update:value="navigate($event, null)" />
+        <DriveAddMenu v-if="selectedDrive" :key="scope.join('/')"
+          :busy="busy" :can-write="canWrite" :drive-id="selectedDrive" :parent-id="folder"
+          :target-label="breadcrumbs.at(-1)?.name ?? label" :client="adapter.client" :document-enabled="documentEnabled"
+          :creating="editor === 'folder'" :error="editor === 'folder' ? actionError : ''" @create-folder="createFolder" @close="editName(null)"
+          @board="router.push('/drive/boards')" @folder="editName('folder')" @document="createDocument" @uploaded="handleUploaded" />
+        <FxConfigProvider v-if="collection !== 'recent'" :theme-overrides="toolbarSearchTheme" abstract>
+          <FxSearchInput v-model="search" placeholder="Поиск на диске" />
+        </FxConfigProvider>
+        <div class="drive-actions">
+          <FxButton v-if="selectedDrive" text title="Копировать ссылку" aria-label="Копировать ссылку" @click="copyLink">
+            <Link2 :size="18" />
+          </FxButton>
+          <FxNamePopover :show="editor === 'drive'" label="Название диска" placeholder="Например, Документы HR"
+            placement="bottom-end" :busy="busy" :error="editor === 'drive' ? actionError : ''" @close="editName(null)" @submit="createDrive">
+            <FxButton text :disabled="busy || !session.activeCompanyId || !session.activeRoleId"
+              aria-haspopup="dialog" :aria-expanded="editor === 'drive'" @click="editName('drive')">
+              <HardDrive :size="17" /> Новый диск
+            </FxButton>
+          </FxNamePopover>
+          <FxButton v-if="selectedDrive" text @click="inspect(null)"><Trash2 :size="16" /> Корзина</FxButton>
+        </div>
+      </header>
+      <div class="drive-tools">
+        <FxViewBar v-model="collection" label="Быстрый доступ" :options="[
+          { id: 'folder', label: 'Файлы' }, { id: 'recent', label: 'Недавние' }, { id: 'starred', label: 'Избранное' },
         ]" />
-        <FxViewBar v-model="mode" label="Представление" :options="[
-          { id: 'grid', label: 'Плитка', icon: 'grid' }, { id: 'list', label: 'Список', icon: 'list' },
-        ]" />
+        <div class="drive-display">
+          <FxSelect v-if="collection !== 'recent'" v-model:value="sort" class="drive-sort" :bordered="false"
+            aria-label="Сортировка" :options="[
+              { value: 'name', label: 'По имени' }, { value: 'modified', label: 'По изменению' },
+            ]" />
+          <FxViewBar v-model="mode" label="Представление" :options="[
+            { id: 'grid', label: 'Плитка', icon: 'grid' }, { id: 'list', label: 'Список', icon: 'list' },
+          ]" />
+        </div>
       </div>
-    </div>
-    <FxAlert v-if="actionError || listing.isError.value || drives.isError.value || legacyParent.isError.value" type="error" role="alert">
+    </FxConfigProvider>
+    <FxBreadcrumb v-if="collection === 'folder' && breadcrumbs.length > 1" class="drive-path">
+      <FxBreadcrumbItem @click="navigate(selectedDrive, null)">{{ label }}</FxBreadcrumbItem>
+      <FxBreadcrumbItem v-for="part in breadcrumbs.slice(1)" :key="part.id"
+        @click="navigate(selectedDrive, part.id)">{{ part.name }}</FxBreadcrumbItem>
+    </FxBreadcrumb>
+    <FxAlert
+      v-if="(actionError && !editor) || listing.isError.value || drives.isError.value || legacyParent.isError.value"
+      type="error"
+      class="drive-alert"
+      :retry-label="!denied && (listing.isError.value || drives.isError.value || legacyParent.isError.value) ? 'Повторить' : ''"
+      :retrying="listing.isFetching.value || drives.isFetching.value || legacyParent.isFetching.value"
+      @retry="retryLoad"
+    >
       {{ denied ? 'Диск недоступен' : actionError || listing.error.value?.message || drives.error.value?.message || legacyParent.error.value?.message }}
     </FxAlert>
     <DriveSelection :key="viewKey" :nodes="items" :selected="selected" :change-star="star"
-      :authoritative="!listing.isError.value || denied" @update="selectVisible" @denied="hideNode" @changed="refresh" />
-    <FxButton v-if="selected.length === 1 && visible.get(selected[0]!)?.abilities.view"
-      size="small" @click="inspect(selected[0]!)">Свойства</FxButton>
-    <FxSpin v-if="drives.isPending.value || listing.isFetching.value && !firstPage" />
-    <FxEmpty v-else-if="!items.length && !listing.isError.value" class="surface empty"
-      :description="search ? 'Ничего не найдено' : 'Нет объектов'" />
-    <VaulterNodeList v-else :nodes="items" :view-mode="mode === 'grid' ? 'grid' : 'list'" selection-mode="multiple"
-      :selected-ids="selected" :actions="['rename']" label="Файлы диска"
-      @selection-change="changeSelection" @action="nodeAction" @open="open">
-      <template #actions="{ node, actions, run: invoke }">
-        <FxButton v-if="node.abilities.view" size="small" quaternary :aria-label="'Свойства ' + node.name"
-          @click.stop="inspect(node.id)">Свойства</FxButton>
-        <FxButton v-if="actions.includes('rename')" size="small" quaternary :aria-label="'rename ' + node.name"
-          @click.stop="invoke('rename')">Переименовать</FxButton>
+      :authoritative="authoritative" @update="selectVisible" @denied="hideNode" @changed="refresh">
+      <template #default="{ running, apply, clear }">
+        <FxSelectionBar
+          class="drive-selection-bar"
+          :count="selectionCount"
+          label="Выбрано"
+          :busy="running"
+          :actions="selectionActions"
+          @action="(id) => id === 'inspect' ? selected[0] && inspect(selected[0]) : apply(id === 'star')"
+          @clear="clear"
+        >
+          <template #idle>
+            <span class="drive-idle-summary">{{ idleSection }}</span>
+            <span v-if="firstPage" class="drive-idle-count">Объектов · {{ total }}</span>
+          </template>
+        </FxSelectionBar>
       </template>
-    </VaulterNodeList>
+    </DriveSelection>
+    <FxSpin v-if="drives.isPending.value || listing.isFetching.value && !firstPage" class="drive-loading" />
+    <FxEmpty v-else-if="!items.length && !listing.isError.value && !drives.isError.value && !legacyParent.isError.value"
+      class="drive-empty" :description="searchActive ? 'Ничего не найдено'
+        : collection === 'recent' ? 'Вы ещё не открывали файлы'
+        : collection === 'starred' ? 'В избранном пока нет файлов'
+        : !selectedDrive ? 'Нет доступных дисков' : folder ? 'Папка пуста' : 'На диске пока нет файлов'">
+      <template #extra>
+        <FxButton v-if="searchActive" @click="search = ''">Сбросить поиск</FxButton>
+        <FxButton v-else-if="collection !== 'folder'" @click="collection = 'folder'">К файлам</FxButton>
+        <FxNamePopover v-else-if="canWrite" :show="editor === 'emptyFolder'" label="Название папки"
+          placeholder="Например, Договоры" :busy="busy" :error="editor === 'emptyFolder' ? actionError : ''" @close="editName(null)" @submit="createFolder">
+          <FxButton aria-haspopup="dialog" :aria-expanded="editor === 'emptyFolder'" @click="editName('emptyFolder')">Создать папку</FxButton>
+        </FxNamePopover>
+      </template>
+    </FxEmpty>
+    <DriveItems v-else-if="items.length" :items="items" :grid="mode === 'grid'" :selected="selected"
+      :renaming="renaming" :busy="busy" :error="actionError" @rename="rename" @close="editName(null)"
+      @selection-change="changeSelection" @action="nodeAction" @open="open" @inspect="inspect" />
     <DriveInspector v-if="inspector" :key="[viewKey, inspector.node, inspector.revision, inspectorEpoch].join('/')"
       :drive-id="inspector.drive" :node-id="inspector.node" :revision-id="inspector.revision" :allow-restore="documentEnabled"
       @close="closeInspector" @changed="refresh" @denied="inspectorDenied" />
     <FxButton v-if="firstPage && listing.hasNextPage.value" :loading="listing.isFetchingNextPage.value" @click="listing.fetchNextPage()">Ещё</FxButton>
-    <FxNameModal :show="creating" title="Новая папка" label="Название папки" placeholder="Например, договоры"
-      :limit="180" :error="actionError" :busy="busy" @close="creating = false" @submit="createFolder" />
-    <FxNameModal :show="creatingDrive" title="Новый диск" label="Название диска" placeholder="Например, Документы HR"
-      :limit="180" :error="actionError" :busy="busy" @close="creatingDrive = false" @submit="createDrive" />
-    <FxSheet :show="renaming !== null" title="Переименовать" :busy="busy" @close="closeRename">
-      <form class="stack" @submit.prevent="rename">
-        <label for="rename-node">Название</label>
-        <input id="rename-node" v-model="renameValue" maxlength="180" autofocus />
-        <FxButton type="primary" :disabled="!renameValue.trim()" :loading="busy" attr-type="submit">Сохранить</FxButton>
-      </form>
-    </FxSheet>
   </section>
 </template>
-<style scoped>
-.drive-root-options { flex-wrap: wrap; gap: 12px; }
-.drive-root-options select, #rename-node { min-width: 180px; padding: 8px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg-elevated); color: var(--color-text); }
-.tools { flex-wrap: wrap; }
+<style scoped lang="scss">
+.drive-browser {
+  color: var(--color-shell-foreground);
+  container-type: inline-size;
+  .drive-head, .drive-tools { --color-focus-ring: var(--color-shell-foreground); }
+}
+.drive-head, .drive-actions, .drive-tools, .drive-display {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+.drive-head {
+  margin-bottom: var(--spacing-md);
+  h1 { font-size: 26px; font-weight: 600; margin-right: 4px; }
+  .drive-root { width: clamp(170px, 15vw, 250px); }
+  .fx-search-input { flex: 1 1 175px; max-width: 420px; }
+  :deep(.n-input__prefix) { color: var(--color-shell-secondary); }
+}
+.drive-actions {
+  gap: 6px;
+  margin-left: auto;
+  button {
+    background: var(--color-shell-glass);
+    border-radius: var(--radius-md);
+    color: var(--color-shell-foreground);
+    padding: 0 11px;
+    gap: 7px;
+    height: var(--layout-control-medium);
+    &:hover { background: var(--color-shell-highlight); }
+  }
+}
+.drive-tools {
+  justify-content: space-between;
+  padding-block: 9px;
+  margin-bottom: var(--spacing-lg);
+  border-block: 1px solid var(--color-shell-line);
+  .drive-sort { width: 148px; }
+  :deep(.fx-view-bar) { background: transparent; }
+  :deep(.n-radio-button) {
+    border-radius: var(--radius-md);
+    font-weight: 500;
+    padding-inline: var(--spacing-sm);
+    &:hover:not(:has(input:checked)) { background: var(--color-shell-glass); }
+  }
+  :deep(.n-radio-group__splitor) { display: none; }
+}
+.drive-display { gap: var(--spacing-xs); }
+.drive-path, .drive-empty {
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: var(--spacing-md);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-sm) var(--spacing-md);
+  color: var(--color-text);
+  background: var(--color-bg-elevated);
+  overflow-wrap: anywhere;
+}
+.drive-alert { margin-bottom: var(--spacing-md); }
+.drive-selection-bar {
+  width: 100%;
+  margin-bottom: var(--spacing-md);
+}
+.drive-idle-summary, .drive-idle-count {
+  font-size: 13px;
+  color: var(--color-shell-secondary);
+}
+.drive-idle-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drive-idle-count { margin-inline-start: auto; }
+.drive-path { overflow-x: auto; }
+.drive-empty { padding: var(--spacing-xl); margin: var(--spacing-2xl) auto; }
+.drive-loading { display: flex; justify-content: center; }
+@container (max-width: 970px) {
+  .drive-actions { margin-left: 0; }
+  .drive-head .fx-search-input { flex: 1 1 180px; }
+}
+@container (max-width: 720px) {
+  .drive-head, .drive-tools { gap: var(--spacing-xs); --layout-control-medium: var(--layout-touch-target); }
+  .drive-head .drive-root { flex: 1; min-width: 128px; }
+  .drive-head .fx-search-input { flex-basis: 100%; max-width: none; }
+  .drive-tools { margin-bottom: var(--spacing-md); }
+  .drive-display { justify-content: space-between; width: 100%; }
+  .drive-tools :deep(.n-radio-button) { padding-inline: 8px; }
+  .drive-display :deep(.fx-view-bar__label) { font-size: 0; gap: 0; justify-content: center; }
+}
 </style>

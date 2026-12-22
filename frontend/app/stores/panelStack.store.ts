@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, nextTick, onScopeDispose, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { normalizeSectionPath, SECTION_ROUTE_ALIASES } from '~/core/navigation/navTree'
 import { useSessionStore } from './session.store'
 import {
   canAppendPanel,
@@ -11,12 +12,26 @@ import {
 } from '~/core/contracts/panel'
 
 type FocusAnchor = { trigger: string } | { selector: string }
-type PanelEntry = { parent: string; scope: string; anchors: Record<string, FocusAnchor> }
+type ScrollPosition = { top: number; left: number }
+type PanelEntry = {
+  parent: string
+  scope: string
+  anchors: Record<string, FocusAnchor>
+  scrolls?: Record<string, ScrollPosition>
+}
 
 function focusRoot(index: number) {
   return document.querySelector<HTMLElement>(index > 0
     ? `[data-workspace-panel="${index - 1}"]`
     : '[data-workspace-list]')
+}
+
+function scrollContainer(root: HTMLElement | null, index: number) {
+  if (!root) return null
+  if (index > 0) return root.querySelector<HTMLElement>('.n-card__content') ?? root
+  const workspace = root.closest<HTMLElement>('.fx-shell__workspace')
+  if (workspace) return workspace
+  return root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth ? root : null
 }
 
 function focusSelector(root: HTMLElement, element: HTMLElement) {
@@ -49,6 +64,7 @@ export const usePanelStackStore = defineStore('panelStack', () => {
   const guards = new Map<string, () => boolean>()
   const triggers = new Map<string, HTMLElement>()
   let anchors: Record<string, FocusAnchor> = {}
+  let scrolls: Record<string, ScrollPosition> = {}
   let stopFocusWait: (() => void) | undefined
 
   function entry(): PanelEntry | undefined {
@@ -56,9 +72,35 @@ export const usePanelStackStore = defineStore('panelStack', () => {
     return value?.scope === scope.value ? value : undefined
   }
 
-  watch(router.currentRoute, () => {
+  // A deep link has no history entries for its parents. Build them without
+  // navigating through intermediate routes or mounting their panels.
+  function seedPanelHistory(route: typeof router.currentRoute.value) {
+    const requested = readPanels(route)
+    if (requested.length < 2 || entry()) return
+    if (Object.hasOwn(SECTION_ROUTE_ALIASES, normalizeSectionPath(route.path))) return
+
+    const history = router.options.history
+    const pathFor = (depth: number) => router.resolve({
+      path: route.path,
+      query: panelQuery(route, requested.slice(0, depth)),
+      hash: route.hash,
+    }).fullPath
+    let parent = pathFor(0)
+    history.replace(parent, { workspacePanels: null })
+    for (let depth = 1; depth <= requested.length; depth++) {
+      const path = depth === requested.length ? route.fullPath : pathFor(depth)
+      history.push(path, { workspacePanels: { parent, scope: scope.value, anchors: {} } })
+      parent = path
+    }
+  }
+
+  watch(router.currentRoute, (route, previous) => {
     stopFocusWait?.()
+    if (!previous || previous.path !== route.path || !readPanels(previous).length) {
+      seedPanelHistory(route)
+    }
     Object.assign(anchors, entry()?.anchors)
+    Object.assign(scrolls, entry()?.scrolls)
   }, { flush: 'sync', immediate: true })
 
   // The account/company transition itself may run inside a route guard. Do not start
@@ -69,6 +111,7 @@ export const usePanelStackStore = defineStore('panelStack', () => {
       guards.clear()
       triggers.clear()
       anchors = {}
+      scrolls = {}
       denied.value = new Set()
       stopFocusWait?.()
       dismissed.value = router.currentRoute.value
@@ -113,11 +156,16 @@ export const usePanelStackStore = defineStore('panelStack', () => {
     const index = stack.value.length
     const next = [...stack.value, panel]
     const nextAnchors: Record<string, FocusAnchor> = {}
+    const nextScrolls: Record<string, ScrollPosition> = {}
     if (typeof document !== 'undefined') {
       const root = focusRoot(index)
+      const key = anchorKey(index, panel)
+      const scroller = scrollContainer(root, index)
+      if (scroller) {
+        scrolls[key] = { top: scroller.scrollTop, left: scroller.scrollLeft }
+      }
       const source = trigger ?? document.activeElement
       if (root && source instanceof HTMLElement && source !== root && root.contains(source)) {
-        const key = anchorKey(index, panel)
         const marker = source.dataset.panelTrigger
         if (marker && anchorsPanel(marker, panel)) {
           triggers.set(key, source)
@@ -128,15 +176,17 @@ export const usePanelStackStore = defineStore('panelStack', () => {
         }
       }
       next.forEach((item, layer) => {
-        const key = anchorKey(layer, item)
-        const anchor = anchors[key]
-        if (anchor) nextAnchors[key] = anchor
+        const itemKey = anchorKey(layer, item)
+        const anchor = anchors[itemKey]
+        if (anchor) nextAnchors[itemKey] = anchor
+        const scroll = scrolls[itemKey]
+        if (scroll) nextScrolls[itemKey] = scroll
       })
     }
     return router.push({
       query: panelQuery(route, next),
       hash: route.hash,
-      state: { workspacePanels: { parent: route.fullPath, scope: scope.value, anchors: nextAnchors } },
+      state: { workspacePanels: { parent: route.fullPath, scope: scope.value, anchors: nextAnchors, scrolls: nextScrolls } },
     })
   }
 
@@ -155,6 +205,14 @@ export const usePanelStackStore = defineStore('panelStack', () => {
     })
   }
 
+  function restoreScroll(root: HTMLElement, index: number, saved?: ScrollPosition) {
+    if (!saved) return
+    const scroller = scrollContainer(root, index)
+    if (!scroller) return
+    scroller.scrollTop = saved.top
+    scroller.scrollLeft = saved.left
+  }
+
   function restoreFocus(panel: PanelDescriptor, index: number) {
     if (stack.value.length !== index) return
     const root = focusRoot(index)
@@ -162,12 +220,14 @@ export const usePanelStackStore = defineStore('panelStack', () => {
     const key = anchorKey(index, panel)
     const trigger = triggers.get(key)
     const anchor = anchors[key] && typeof anchors[key] === 'object' ? anchors[key] : undefined
+    const savedScroll = scrolls[key]
     const marker = anchor && 'trigger' in anchor && anchorsPanel(anchor.trigger, panel)
       ? anchor.trigger
       : panelKey(panel)
     const selector = index > 0 && anchor && 'selector' in anchor ? anchor.selector : undefined
     triggers.delete(key)
     delete anchors[key]
+    delete scrolls[key]
     stopFocusWait?.()
     const findTrigger = () => {
       if (trigger && root.contains(trigger) &&
@@ -180,17 +240,32 @@ export const usePanelStackStore = defineStore('panelStack', () => {
     }
     const target = findTrigger()
     if (target) {
-      target.focus()
+      if (savedScroll) {
+        target.focus({ preventScroll: true })
+        restoreScroll(root, index, savedScroll)
+      } else {
+        target.focus()
+      }
       return
     }
-    root.focus()
+    if (savedScroll) {
+      root.focus({ preventScroll: true })
+      restoreScroll(root, index, savedScroll)
+    } else {
+      root.focus()
+    }
     if (!anchor && panel.kind === 'project') return
     // A reloaded parent can finish loading the initiating row after the sheet leaves.
     const observer = new MutationObserver(() => {
       if (document.activeElement !== root) return stopFocusWait?.()
       const available = findTrigger()
       if (available) {
-        available.focus()
+        if (savedScroll) {
+          available.focus({ preventScroll: true })
+          restoreScroll(root, index, savedScroll)
+        } else {
+          available.focus()
+        }
         stopFocusWait?.()
       }
     })
@@ -230,6 +305,8 @@ export const usePanelStackStore = defineStore('panelStack', () => {
 
   function resetForce() {
     guards.clear()
+    scrolls = {}
+    refused.value = undefined
     const route = router.currentRoute.value
     if (readPanels(route).length)
       return router.replace({ query: panelQuery(route, []), hash: route.hash })

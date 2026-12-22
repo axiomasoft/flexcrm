@@ -6,17 +6,20 @@ import { type CellResult, unavailable } from '~/core/api/cellTransport'
 import { useSessionStore } from '~/stores/session.store'
 import { useIntervalFn } from '@vueuse/core'
 import { FxSpin, FxTag } from '~/components/ui/controls'
-import { useWorkspace } from '~/composables/useWorkspace'
+import { FxAlert, FxEmptyState } from '~/components/ui'
+import FxButton from '~/components/ui/FxButton.vue'
+import FxSheet from '~/components/ui/FxSheet.vue'
+import { localDate, useWorkspace } from '~/composables/useWorkspace'
 import { useWorkspaceExtensions } from '~/composables/useWorkspaceExtensions'
 import type { PanelProps } from '~/core/contracts/panel'
 import TaskResult from './TaskResult.vue'
 import { usePanelStackStore } from '~/stores/panelStack.store'
-import { overdue, statuses, statusTone } from './taskList'
+import { describeTaskError, overdue, statuses, statusTone, type TaskErrorInfo } from './taskList'
 
 const props = defineProps<PanelProps>()
 const emit = defineEmits<{ close: []; afterLeave: [] }>()
 const { Conversation, taskExtensions } = useWorkspaceExtensions()
-const { state, run, error, busy, can, name, project, refresh } = useWorkspace(
+const { state, run, error, errorStatus, isFetching, retry: retryWorkspace, busy, can, name, project, refresh } = useWorkspace(
   () => ({ view: 'task', id: props.id }) as const,
 )
 const sections = computed(() =>
@@ -30,12 +33,14 @@ const selected = computed(() => state.value?.tasks.find((t) => t.id === props.id
 const router = useRouter()
 const session = useSessionStore()
 const origin = ref<'loading' | 'available' | 'discussion' | 'unavailable'>('loading')
+const originNotice = ref('')
 let sourceRequest: AbortController | undefined
 
 async function readOrigin(navigate = false) {
   sourceRequest?.abort()
   const id = selected.value?.id
   origin.value = 'loading'
+  originNotice.value = ''
   if (!props.show || !id) return
   const controller = sourceRequest = new AbortController()
   const context = session.contextHeaders
@@ -46,6 +51,7 @@ async function readOrigin(navigate = false) {
     if (controller.signal.aborted || context.signal.aborted) return
     if (result.state === 'unavailable') {
       origin.value = 'unavailable'
+      if (navigate) originNotice.value = 'Исходное сообщение недоступно.'
       return
     }
     const source = result.source
@@ -66,7 +72,10 @@ async function readOrigin(navigate = false) {
       },
     })
   } catch {
-    if (!controller.signal.aborted && !context.signal.aborted) origin.value = 'unavailable'
+    if (!controller.signal.aborted && !context.signal.aborted) {
+      origin.value = 'unavailable'
+      if (navigate) originNotice.value = 'Не удалось открыть исходное сообщение.'
+    }
   }
 }
 watch([() => props.show, () => selected.value?.id, () => session.queryScope],
@@ -82,9 +91,15 @@ const accessScope = computed(() => JSON.stringify([session.queryScope, state.val
 const resultBusy = ref(false)
 const resultDirty = ref(false)
 const blocked = computed(() => busy.value || resultBusy.value)
-const failed = ref(false)
+const detailError = ref<TaskErrorInfo | null>(null)
+const detailLoading = ref(false)
+const commandError = ref<TaskErrorInfo | null>(null)
 const actions = computed(() => detail.value?.actions ?? [])
 const controls = { start: 'Начать работу', pause: 'Отложить', resume: 'Продолжить' } as const
+type ActionKey = keyof typeof controls | 'timer_start' | 'timer_stop'
+type PendingCommand = { action: ActionKey; id: string; version: number; key: string }
+const pendingAction = ref<ActionKey | null>(null)
+const retryCommand = shallowRef<PendingCommand | null>(null)
 const counts = {
   checklistCount: 'Пункты чек-листа', coassigneeCount: 'Соисполнители',
   watcherCount: 'Наблюдатели', dependencyCount: 'Зависимости',
@@ -94,13 +109,21 @@ const visibleCounts = computed(() => {
   return (Object.keys(counts) as (keyof typeof counts)[]).filter((key) => data?.[key] !== undefined)
 })
 const timer = computed(() => detail.value?.activeTimer)
+const workspaceErrorInfo = computed(() => {
+  if (!error.value) return null
+  return describeTaskError(
+    errorStatus.value !== null ? { status: errorStatus.value, message: error.value } : new Error(error.value),
+    'Задача недоступна',
+  )
+})
 let requests = new AbortController()
 
 async function loadDetail() {
   const id = selected.value?.id
   if (!id || !props.show) return
   const { signal } = requests
-  failed.value = false
+  detailError.value = null
+  detailLoading.value = true
   try {
     const call = getApiClient().call
     if (!call) throw unavailable()
@@ -112,10 +135,12 @@ async function loadDetail() {
       if (selected.value?.version !== data.version) throw unavailable()
     }
     detail.value = data
-  } catch {
+  } catch (failure) {
     if (signal.aborted) return
     detail.value = undefined
-    failed.value = true
+    detailError.value = describeTaskError(failure, 'Не удалось загрузить действия задачи.')
+  } finally {
+    if (!signal.aborted) detailLoading.value = false
   }
 }
 
@@ -123,7 +148,10 @@ watch([() => props.show, () => selected.value?.id, () => selected.value?.version
   requests.abort()
   requests = new AbortController()
   detail.value = undefined
-  failed.value = resultDirty.value = resultBusy.value = false
+  detailError.value = commandError.value = null
+  retryCommand.value = null
+  pendingAction.value = null
+  detailLoading.value = resultDirty.value = resultBusy.value = false
   void loadDetail()
 }, { immediate: true, flush: 'sync' })
 onScopeDispose(() => requests.abort())
@@ -154,30 +182,73 @@ async function reload() {
 function refreshReview() {
   detail.value = undefined
   resultDirty.value = false
+  commandError.value = null
+  retryCommand.value = null
   void run(reload)
 }
 
-function change(action: keyof typeof controls | 'timer_start' | 'timer_stop') {
-  const task = detail.value
-  if (!task || !task.actions.includes(action) || blocked.value || resultDirty.value) return
+function execute(command: PendingCommand) {
+  if (blocked.value) return
+  pendingAction.value = command.action
+  commandError.value = null
   void run(async () => {
     const call = getApiClient().call
-    if (!call) throw unavailable()
-    const context = { ...session.contextHeaders, idempotencyKey: crypto.randomUUID() }
-    const { id, version } = task
+    if (!call) {
+      commandError.value = describeTaskError(unavailable())
+      pendingAction.value = null
+      return
+    }
+    const context = { ...session.contextHeaders, idempotencyKey: command.key }
+    const { action, id, version } = command
     const { signal } = requests
+    let failedInfo: TaskErrorInfo | null = null
     try {
       if (action === 'timer_start' || action === 'timer_stop') {
-        if (action === 'timer_start' ? !!task.activeTimer : task.activeTimer?.task_id !== id) return
         await call(action === 'timer_start' ? 'tasks.timer.start' : 'tasks.timer.stop', { id }, context, signal)
       } else {
         await call(`tasks.task.${action}`, { id, version }, context, signal)
       }
+      retryCommand.value = null
+    } catch (failure) {
+      if (signal.aborted || context.signal.aborted) return
+      failedInfo = describeTaskError(failure, 'Не удалось выполнить действие.')
+      if (failedInfo.retryable) {
+        retryCommand.value = command
+      } else {
+        retryCommand.value = null
+      }
+      commandError.value = failedInfo
     } finally {
-      // Reconcile the current timer even if its acknowledgement was lost.
-      if (!signal.aborted && !context.signal.aborted) await reload()
+      pendingAction.value = null
+      // Reconcile state after success or definitive conflict/revocation without wiping retry state on transient errors.
+      if (!signal.aborted && !context.signal.aborted && !failedInfo?.retryable) {
+        const preserved = failedInfo
+        await reload()
+        if (preserved && !signal.aborted) commandError.value = preserved
+      }
     }
   })
+}
+
+function change(action: ActionKey) {
+  const task = detail.value
+  if (!task || !task.actions.includes(action) || blocked.value || resultDirty.value) return
+  if (action === 'timer_start' && task.activeTimer) return
+  if (action === 'timer_stop' && task.activeTimer?.task_id !== task.id) return
+  execute({ action, id: task.id, version: task.version, key: crypto.randomUUID() })
+}
+
+function retryPendingCommand() {
+  if (retryCommand.value) execute(retryCommand.value)
+}
+
+function handleCommandAction() {
+  if (retryCommand.value) {
+    retryPendingCommand()
+  } else if (commandError.value?.refreshRecommended) {
+    commandError.value = null
+    void run(reload)
+  }
 }
 </script>
 
@@ -191,55 +262,75 @@ function change(action: keyof typeof controls | 'timer_start' | 'timer_stop') {
     @after-leave="emit('afterLeave')"
   >
     <div v-if="selected" class="details">
-      <div class="stack">
+      <div class="stack parameters" aria-label="Параметры задачи">
         <div class="row">
           <FxTag round :bordered="false" :type="statusTone(selected.status)">{{
-            statuses[selected.status]
+            statuses[selected.status] ?? selected.status
           }}</FxTag
           ><small>{{ ['', 'Низкий', 'Обычный', 'Высокий'][selected.priority] }} приоритет</small>
         </div>
         <h2>{{ selected.title }}</h2>
-        <FxButton v-if="origin === 'available'" text :disabled="blocked || resultDirty" @click="readOrigin(true)">Исходное сообщение</FxButton>
-        <small v-else-if="origin === 'discussion'">Сообщение в обсуждении</small>
-        <small v-else-if="origin === 'unavailable'">Исходное сообщение недоступно</small>
-        <details v-if="selected.description">
+        <div class="origin-row">
+          <FxButton v-if="origin === 'available'" text :disabled="blocked || resultDirty" @click="readOrigin(true)">Исходное сообщение</FxButton>
+          <small v-else-if="origin === 'discussion'" class="muted">Сообщение в обсуждении</small>
+          <small v-else-if="origin === 'unavailable'" class="muted">Исходное сообщение недоступно</small>
+          <small v-else class="muted">Проверка источника…</small>
+          <small v-if="originNotice" role="status" class="muted">{{ originNotice }}</small>
+        </div>
+        <details v-if="selected.description" open>
           <summary>Описание</summary>
           <p class="body">{{ selected.description }}</p>
         </details>
-        <div>
-          <small>Постановщик</small>
-          <p>{{ name(selected.author_id) }}</p>
-        </div>
-        <div>
-          <small>Исполнитель</small>
-          <p>{{ name(selected.assignee_id) }}</p>
-        </div>
-        <div>
-          <small>Крайний срок</small>
-          <p :class="{ late: overdue(selected, +now) }">
-            {{ localDate(selected.due_at, true) }}
-          </p>
-        </div>
-        <div v-if="selected.project_id">
-          <small>Проект</small>
-          <p>
-            <FxButton
-              text
-              type="primary"
-              @click="panels.open({ kind: 'project', id: selected.project_id })"
-            >
-              {{ project(selected.project_id)?.title }}
-            </FxButton>
-          </p>
+        <div class="meta-grid">
+          <div>
+            <small>Постановщик</small>
+            <p>{{ name(selected.author_id) }}</p>
+          </div>
+          <div>
+            <small>Исполнитель</small>
+            <p>{{ name(selected.assignee_id) }}</p>
+          </div>
+          <div>
+            <small>Крайний срок</small>
+            <p v-if="selected.due_at" :class="{ late: overdue(selected, +now) }">
+              {{ localDate(selected.due_at, true) }}
+              <span v-if="overdue(selected, +now)" class="overdue-label">Просрочено</span>
+            </p>
+            <p v-else class="muted">Без срока</p>
+          </div>
+          <div>
+            <small>Проект</small>
+            <p v-if="selected.project_id">
+              <FxButton
+                text
+                type="primary"
+                @click="panels.open({ kind: 'project', id: selected.project_id })"
+              >
+                {{ project(selected.project_id)?.title || 'Открыть проект' }}
+              </FxButton>
+            </p>
+            <p v-else class="muted">Без проекта</p>
+          </div>
         </div>
         <component v-for="item in sections" :key="item.id" :is="item.view" :task="selected" />
-        <FxAlert v-if="failed" type="warning" role="alert">
-          Действия недоступны. <FxButton text @click="loadDetail()">Обновить</FxButton>
+        <FxAlert
+          v-if="detailError"
+          :type="detailError.retryable ? 'error' : 'warning'"
+          :retry-label="detailError.retryable ? 'Повторить' : 'Обновить'"
+          :retrying="detailLoading"
+          @retry="loadDetail()"
+        >
+          {{ detailError.message }}
         </FxAlert>
         <template v-if="detail">
           <div class="row">
             <template v-for="(label, action) in controls" :key="action">
-              <FxButton v-if="actions.includes(action)" :disabled="blocked || resultDirty" @click="change(action)">
+              <FxButton
+                v-if="actions.includes(action)"
+                :disabled="blocked || resultDirty || (!!retryCommand && retryCommand.action !== action)"
+                :loading="pendingAction === action"
+                @click="change(action)"
+              >
                 {{ label }}
               </FxButton>
             </template>
@@ -260,19 +351,39 @@ function change(action: keyof typeof controls | 'timer_start' | 'timer_stop') {
             <summary>Учёт времени</summary>
             <template v-if="timer">
               <p>Начало отсчёта {{ localDate(timer.started_at, true) }}</p>
-              <FxButton v-if="actions.includes('timer_stop')" :disabled="blocked || resultDirty" @click="change('timer_stop')">
+              <FxButton
+                v-if="actions.includes('timer_stop')"
+                :disabled="blocked || resultDirty || (!!retryCommand && retryCommand.action !== 'timer_stop')"
+                :loading="pendingAction === 'timer_stop'"
+                @click="change('timer_stop')"
+              >
                 Остановить таймер
               </FxButton>
             </template>
-            <FxButton v-else-if="actions.includes('timer_start')" :disabled="blocked || resultDirty" @click="change('timer_start')">
+            <FxButton
+              v-else-if="actions.includes('timer_start')"
+              :disabled="blocked || resultDirty || (!!retryCommand && retryCommand.action !== 'timer_start')"
+              :loading="pendingAction === 'timer_start'"
+              @click="change('timer_start')"
+            >
               Запустить таймер
             </FxButton>
           </details>
         </template>
-        <FxSpin v-else-if="!failed" />
-        <FxAlert type="error" v-if="error">{{ error }}</FxAlert>
+        <FxSpin v-else-if="!detailError" />
+        <FxAlert
+          v-if="commandError"
+          type="error"
+          role="alert"
+          :retry-label="retryCommand ? 'Повторить команду' : commandError.refreshRecommended ? 'Обновить карточку' : ''"
+          :retrying="blocked"
+          @retry="handleCommandAction"
+        >
+          {{ commandError.message }}
+        </FxAlert>
+        <FxAlert v-else-if="error" type="error" role="alert">{{ error }}</FxAlert>
       </div>
-      <div v-if="can('messenger.channel.read') || can('messenger.chats.read')" class="stack chat">
+      <div v-if="can('messenger.channel.read') || can('messenger.chats.read')" class="stack chat" aria-label="Обсуждение задачи">
         <div class="row">
           <h3>Обсуждение</h3>
           <NuxtLink class="push" :to="'/messenger/tasks?chat=' + selected.id"
@@ -282,7 +393,33 @@ function change(action: keyof typeof controls | 'timer_start' | 'timer_stop') {
         <Conversation v-if="show" kind="task" :id="selected.id" :key="selected.id" />
       </div>
     </div>
-    <FxAlert v-else-if="error || state" type="warning">{{ error || 'Задача недоступна' }}</FxAlert>
+    <template v-else-if="workspaceErrorInfo">
+      <FxEmptyState
+        v-if="errorStatus === 403"
+        variant="forbidden"
+        title="Нет доступа к задаче"
+        :description="workspaceErrorInfo.message"
+        reset-label="Проверить снова"
+        @reset="retryWorkspace()"
+      />
+      <FxEmptyState
+        v-else-if="errorStatus === 404"
+        title="Задача не найдена"
+        :description="workspaceErrorInfo.message"
+        reset-label="Проверить снова"
+        @reset="retryWorkspace()"
+      />
+      <FxAlert
+        v-else
+        type="error"
+        retry-label="Повторить"
+        :retrying="isFetching"
+        @retry="retryWorkspace()"
+      >
+        {{ workspaceErrorInfo.message }}
+      </FxAlert>
+    </template>
+    <FxAlert v-else-if="state" type="warning">Задача недоступна</FxAlert>
     <FxSpin v-else />
   </FxSheet>
 </template>
@@ -290,6 +427,29 @@ function change(action: keyof typeof controls | 'timer_start' | 'timer_stop') {
 <style scoped lang="scss">
 .late {
   color: var(--color-status-error);
+}
+.overdue-label {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.muted {
+  color: var(--color-text-muted);
+}
+.origin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-sm) var(--spacing-md);
+}
+.meta-grid p {
+  margin: 2px 0 0;
 }
 .details {
   display: grid;
@@ -310,6 +470,9 @@ function change(action: keyof typeof controls | 'timer_start' | 'timer_stop') {
 }
 @media (max-width: 767px) {
   .details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .meta-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -5,12 +5,11 @@ import { useRouter } from 'vue-router'
 import { useMessage } from '~/components/ui/controls'
 import NavTree from '~/components/navigation/NavTree.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
-import { getApiClient } from '~/core/api/clientSingleton'
 import type { SidebarEntry } from '~/core/contracts/shell.contracts'
 import { useShellStore } from '~/stores/shell.store'
 import ShellWorkspaceSwitcher from './ShellWorkspaceSwitcher.vue'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     inDrawer?: boolean
   }>(),
@@ -19,18 +18,32 @@ withDefaults(
   },
 )
 
+const emit = defineEmits<{
+  navigate: [target: string]
+}>()
+
 const router = useRouter()
 const message = useMessage()
 const shell = useShellStore()
 
 const collapsed = computed(() => shell.sidebarCollapsed)
 const logoText = computed(() => shell.bootstrap?.tenant.logo_text ?? 'FlexCRM')
-const apiMode = computed(() => getApiClient().mode)
 
 async function handleSelectEntry(entry: SidebarEntry): Promise<void> {
   const target = shell.resolveSectionTarget(entry)
-  shell.setMobileDrawer(false)
+  if (props.inDrawer) {
+    emit('navigate', target)
+    shell.setMobileDrawer(false)
+    return
+  }
   await router.push(target)
+}
+
+function handleBrandClick(event: MouseEvent): void {
+  if (!props.inDrawer || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  emit('navigate', shell.defaultRoute)
+  shell.setMobileDrawer(false)
 }
 
 function handleQuickCreate(entry: SidebarEntry): void {
@@ -46,10 +59,13 @@ function handleQuickCreate(entry: SidebarEntry): void {
   >
     <div class="fx-sidebar__header">
       <FxButton
-        text
         v-if="!inDrawer"
+        text
         class="fx-sidebar__toggle"
+        data-sidebar-toggle
         :aria-label="collapsed ? 'Развернуть меню' : 'Свернуть меню'"
+        :title="collapsed ? 'Развернуть меню' : 'Свернуть меню'"
+        :aria-expanded="!collapsed"
         @click="shell.toggleSidebar()"
       >
         <FxIcon :name="collapsed ? 'panel-left-open' : 'panel-left-close'" :size="18" />
@@ -59,11 +75,21 @@ function handleQuickCreate(entry: SidebarEntry): void {
         v-if="!collapsed || inDrawer"
         :to="shell.defaultRoute"
         class="fx-sidebar__brand"
-        @click="shell.setMobileDrawer(false)"
+        @click.capture="handleBrandClick"
       >
         <span class="fx-sidebar__brand-mark">F</span>
         <span class="fx-sidebar__brand-text">{{ logoText }}</span>
       </NuxtLink>
+
+      <FxButton
+        v-if="inDrawer"
+        text
+        class="fx-sidebar__close"
+        aria-label="Закрыть меню"
+        @click="shell.setMobileDrawer(false)"
+      >
+        <FxIcon name="x" :size="18" />
+      </FxButton>
     </div>
 
     <div class="fx-sidebar__workspace">
@@ -80,13 +106,6 @@ function handleQuickCreate(entry: SidebarEntry): void {
         @select="handleSelectEntry"
         @quick-create="handleQuickCreate"
       />
-    </div>
-
-    <div v-if="!collapsed || inDrawer" class="fx-sidebar__footer">
-      <span class="fx-sidebar__mode">
-        API: {{ apiMode === 'live' ? 'Live Laravel' : 'Mock Dev' }}
-      </span>
-      <span class="fx-sidebar__ver">Nuxt 5 / Vapor</span>
     </div>
   </aside>
 </template>
@@ -108,6 +127,7 @@ function handleQuickCreate(entry: SidebarEntry): void {
   }
 
   &.--drawer {
+    background: var(--color-shell-backdrop);
     width: 100%;
     border-right: 0;
   }
@@ -126,7 +146,8 @@ function handleQuickCreate(entry: SidebarEntry): void {
     padding: 0 8px;
   }
 
-  &__toggle {
+  &__toggle,
+  &__close {
     @include fx-focus-ring;
     @include fx-interactive-item;
     display: inline-flex;
@@ -145,6 +166,12 @@ function handleQuickCreate(entry: SidebarEntry): void {
       background: var(--color-shell-sidebar-hover);
       color: var(--color-text);
     }
+  }
+
+  &__close {
+    margin-inline-start: auto;
+    width: 40px;
+    height: 40px;
   }
 
   &__brand {
@@ -167,7 +194,7 @@ function handleQuickCreate(entry: SidebarEntry): void {
     height: 26px;
     border-radius: var(--radius-sm);
     background: var(--gradient-brand);
-    color: var(--color-on-primary);
+    color: var(--color-shell-foreground);
     font-size: 14px;
     font-weight: 700;
   }
@@ -182,18 +209,8 @@ function handleQuickCreate(entry: SidebarEntry): void {
     min-height: 0;
     overflow-y: auto;
     padding: 4px 10px 12px;
+    :deep(.fx-nav-item__link) { min-height: 39px; font-size: 14px; }
     @include fx-scrollbar;
-  }
-
-  &__footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 12px;
-    border-top: 1px solid var(--color-border);
-    font-size: 11px;
-    color: var(--color-text-muted);
-    flex-shrink: 0;
   }
 }
 </style>

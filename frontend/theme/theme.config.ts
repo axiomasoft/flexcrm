@@ -1,4 +1,4 @@
-import { defineTheme, defineTokens, resolveTheme } from '@themeply/core'
+import { defineTheme, defineTokens, resolveTheme, themeVars } from '@themeply/core'
 import { generateScalePair, scaleToTokens } from '@themeply/colors'
 
 /**
@@ -24,6 +24,7 @@ export const flexTheme = defineTheme({
         elevated: '#ffffff',
       },
       text: '#1e293b',
+      drive: { folder: '#38bdeb', media: '#9860db' },
       textMuted: '#535c69',
       border: '#dfe5ec',
       borderStrong: '#c6d0dc',
@@ -37,23 +38,34 @@ export const flexTheme = defineTheme({
       link: '#0066cc',
       linkHover: '#004f9e',
       status: {
-        success: '#149a3e',
-        warning: '#c97a00',
-        error: '#e53935',
-        info: '#0284c7',
+        success: '#117c32',
+        warning: '#d98a00',
+        error: '#d93025',
+        info: '#0369a1',
       },
       onSuccess: '#ffffff',
       onWarning: '#1e293b',
       onError: '#ffffff',
       onInfo: '#ffffff',
       shell: {
-        sidebarBg: 'rgba(255, 255, 255, 0.78)',
+        sidebarBg: 'rgba(25, 38, 118, 0.34)',
+        backdrop: '#27338e',
+        foreground: '#ffffff',
+        secondary: 'rgba(255,255,255,0.87)',
+        line: 'rgba(255,255,255,0.21)',
+        glass: 'rgba(255,255,255,0.12)',
+        highlight: 'rgba(255,255,255,0.23)',
+        shade: 'rgba(14,24,90,0.16)',
+        create: '#07835c',
+        createHover: '#066f50',
+        blue: '#395bdc',
+        green: '#007f66',
         sidebarHover: 'rgba(0, 112, 224, 0.07)',
         sidebarActive: 'rgba(0, 112, 224, 0.12)',
-        headerBg: 'rgba(255, 255, 255, 0.86)',
+        headerBg: 'rgba(28, 37, 115, 0.28)',
         railBg: '#f8fafc',
         railActive: 'rgba(0, 112, 224, 0.12)',
-        counterAlert: '#ff5752',
+        counterAlert: '#d93025',
         counterPrimary: '#0070e0',
       },
     },
@@ -109,6 +121,7 @@ export const flexTheme = defineTheme({
       xl: '1280px',
     },
     layout: {
+      wallpaperHue: 0,
       headerHeight: '56px',
       sidebarWidth: '232px',
       sidebarCollapsedWidth: '64px',
@@ -153,13 +166,14 @@ export const flexTheme = defineTheme({
         onError: '#2b0a0a',
         onInfo: '#082f49',
         shell: {
-          sidebarBg: 'rgba(22, 32, 50, 0.86)',
+          sidebarBg: 'rgba(9, 17, 44, 0.54)',
+          shade: 'rgba(6, 12, 39, 0.56)',
           sidebarHover: 'rgba(56, 155, 255, 0.12)',
           sidebarActive: 'rgba(56, 155, 255, 0.20)',
-          headerBg: 'rgba(22, 32, 50, 0.88)',
+          headerBg: 'rgba(9, 17, 44, 0.45)',
           railBg: '#131d2f',
           railActive: 'rgba(56, 155, 255, 0.18)',
-          counterAlert: '#ef4444',
+          counterAlert: '#dc2626',
           counterPrimary: '#389bff',
         },
       },
@@ -173,5 +187,64 @@ export const flexTheme = defineTheme({
 })
 
 export const resolvedFlexTheme = resolveTheme(flexTheme)
+
+export interface ThemePalette {
+  label: string
+  swatch: string
+  light: Readonly<Record<string, string>>
+  dark: Readonly<Record<string, string>>
+}
+
+// A palette overlays either appearance. Keep the system preference and tenant overrides independent.
+export function createPalette(
+  label: string,
+  swatch: string,
+  definition: Parameters<typeof defineTheme>[0],
+): ThemePalette {
+  const resolved = resolveTheme(defineTheme(definition))
+  return {
+    label,
+    swatch,
+    light: resolved.vars,
+    dark: { ...resolved.vars, ...themeVars(resolved, 'dark') },
+  }
+}
+
+const green = createPalette('Зелёная', '#007f66', {
+  base: {
+    color: {
+      action: { primary: '#00765e', primaryHover: '#006752', primaryPressed: '#005241' },
+      focusRing: '#00806a', link: '#006c57', linkHover: '#005140',
+      shell: {
+        backdrop: '#064e4b', sidebarBg: 'rgba(2, 58, 60, 0.42)', headerBg: 'rgba(4, 65, 66, 0.38)',
+        shade: 'rgba(2, 49, 43, 0.27)', create: '#00704c', createHover: '#00583d',
+        sidebarHover: 'rgba(0, 130, 102, 0.08)', sidebarActive: 'rgba(0, 130, 102, 0.14)',
+        railActive: 'rgba(0, 130, 102, 0.14)', counterPrimary: '#00765e',
+      },
+    },
+    gradient: { brand: 'linear-gradient(135deg, #008668, #00bd99)' },
+    layout: { wallpaperHue: -78 },
+  },
+  themes: {
+    dark: {
+      color: {
+        action: { primary: '#43d5ac', primaryHover: '#74e7c7', primaryPressed: '#27bd97' },
+        focusRing: '#60e1ba', link: '#6be6c2', linkHover: '#a1f4dd',
+        shell: {
+          shade: 'rgba(3, 29, 29, 0.63)', sidebarBg: 'rgba(3, 24, 28, 0.5)', headerBg: 'rgba(3, 24, 28, 0.46)',
+          sidebarHover: 'rgba(67, 213, 172, 0.12)', sidebarActive: 'rgba(67, 213, 172, 0.20)',
+          railActive: 'rgba(67, 213, 172, 0.20)', counterPrimary: '#43d5ac',
+        },
+      },
+    },
+  },
+})
+
+export const palettes = {
+  blue: { label: 'Синяя', swatch: '#395bdc', light: {}, dark: {} },
+  green,
+} satisfies Record<string, ThemePalette>
+
+export type PaletteKey = keyof typeof palettes
 
 export default flexTheme

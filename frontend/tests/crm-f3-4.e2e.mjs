@@ -17,11 +17,15 @@ try {
   await writer.goto(url)
   const row = writer.locator('[data-message-id="' + required('MESSAGE_ID') + '"]')
   const action = (page, name) => page.getByRole('button', { name, exact: true })
+  async function chooseDrive() {
+    await writer.getByLabel('Диск', { exact: true }).click()
+    await writer.locator('.n-base-select-menu [data-drive-id="' + required('DRIVE_ID') + '"]').click()
+  }
   async function pick() {
     await row.locator('.chatom-message__bubble').hover()
     await row.getByLabel('Действия с сообщением').click()
     await action(row, 'Прикрепить').click()
-    await writer.getByLabel('Диск', { exact: true }).selectOption(required('DRIVE_ID'))
+    await chooseDrive()
   }
   await pick()
   await writer.keyboard.press('Escape')
@@ -38,7 +42,7 @@ try {
     await row.getByLabel('Действия с сообщением').click()
   }
   await action(row, 'Прикрепить').click()
-  await writer.getByLabel('Диск', { exact: true }).selectOption(required('DRIVE_ID'))
+  await chooseDrive()
   await action(writer, required('FILE_NAME')).click()
   const retry = action(writer, 'Повторить прикрепление')
   await retry.waitFor()

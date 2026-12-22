@@ -42,7 +42,13 @@ const hasBadge = computed(() => (props.entry.badge_count ?? 0) > 0)
         <FxButton
           text
           class="fx-nav-item__link"
-          :aria-label="collapsed ? entry.title : undefined"
+          :aria-label="
+            collapsed
+              ? hasBadge
+                ? `${entry.title}, ${entry.badge_count}`
+                : entry.title
+              : undefined
+          "
           :aria-current="active ? 'page' : undefined"
           @click="emit('select', entry)"
         >

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import FxButton from '~/components/ui/FxButton.vue'
-import FxAlert from '~/components/ui/FxAlert.vue'
+import { FxAlert, FxSelectionBar } from '~/components/ui'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { isDriveDenied } from './driveAdapter'
 import type { Node } from '@vaulter/vue'
@@ -81,17 +80,41 @@ async function apply(starred: boolean) {
 </script>
 
 <template>
-  <div v-if="authoritative && selected.length" class="row" aria-label="Выбранные объекты">
-    <span>Выбрано {{ selected.length }}</span>
-    <FxButton size="small" :disabled="running" @click="apply(true)">В избранное</FxButton>
-    <FxButton size="small" :disabled="running" @click="apply(false)">Убрать из избранного</FxButton>
-    <FxButton size="small" :disabled="running" @click="emit('update', [])">Снять выделение</FxButton>
-  </div>
-  <details v-if="authoritative && receipts.length">
+  <slot
+    v-if="$slots.default"
+    :running="running"
+    :apply="apply"
+    :clear="() => emit('update', [])"
+    :receipts="receipts"
+    :failures="failures"
+  />
+  <FxSelectionBar
+    v-else
+    class="drive-selection-bar"
+    :count="authoritative ? selected.length : 0"
+    label="Выбрано"
+    :busy="running"
+    :actions="[
+      { id: 'star', label: 'В избранное' },
+      { id: 'unstar', label: 'Убрать из избранного' },
+    ]"
+    @action="(id) => apply(id === 'star')"
+    @clear="emit('update', [])"
+  >
+    <template v-if="$slots.idle" #idle><slot name="idle" /></template>
+  </FxSelectionBar>
+  <details v-if="authoritative && receipts.length" class="drive-selection-receipts">
     <summary>Выполнено {{ receipts.length }}</summary>
     <div v-for="receipt in receipts" :key="receipt.id">{{ visible.get(receipt.id)?.name }} — {{ receipt.starred ? 'В избранном' : 'Снято' }}</div>
   </details>
-  <FxAlert v-if="authoritative && failures.length" type="error" role="alert">
+  <FxAlert v-if="authoritative && failures.length" type="error" class="drive-selection-error">
     <div v-for="id in failures" :key="id">{{ visible.get(id)?.name }} — повторите действие</div>
   </FxAlert>
 </template>
+
+<style scoped>
+.drive-selection-receipts,
+.drive-selection-error {
+  margin-bottom: var(--spacing-md);
+}
+</style>

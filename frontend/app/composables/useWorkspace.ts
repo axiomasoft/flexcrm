@@ -5,6 +5,7 @@ import { unavailable } from '~/core/api/cellTransport'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { useWorkspaceChanges } from './useWorkspaceChanges'
 import { invalidateWorkspace, type WorkspaceChange } from '~/core/api/workspaceChanges'
+import { ApiError } from '~/core/contracts/problem.contracts'
 import { type WorkspaceView, WorkspaceSchema } from '~/core/contracts/workspace'
 import { useSessionStore } from '~/stores/session.store'
 
@@ -63,6 +64,12 @@ export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
   const error = computed(() =>
     available ? failure.value || query.error.value?.message || '' : unavailable().message,
   )
+  const errorStatus = computed(() =>
+    query.error.value instanceof ApiError ? query.error.value.status : null,
+  )
+  const isPending = computed(() => available && view !== null && query.isPending.value)
+  const isFetching = computed(() => available && view !== null && query.isFetching.value)
+  const retry = () => query.refetch()
   const can = (permission: string) =>
     permission === 'tasks.task.submit'
       ? !!state.value?.task_submit
@@ -89,7 +96,7 @@ export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
     await invalidateWorkspace(client, scope.value, change)
     assertCurrent()
   }
-  return { state, scope, can, api, name, project, busy, error, run, refresh, notify }
+  return { state, scope, can, api, name, project, busy, error, errorStatus, isPending, isFetching, retry, run, refresh, notify }
 }
 
 export function localDate(value: string | null, time = false) {

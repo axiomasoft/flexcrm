@@ -71,54 +71,63 @@ async function handleTopNav(route: string): Promise<void> {
 
 <template>
   <header class="fx-header --blurred">
-    <div class="fx-header__left">
-      <FxButton
-        v-if="ready"
-        text
-        class="fx-header__burger"
-        aria-label="Открыть меню разделов"
-        @click="shell.setMobileDrawer(true)"
-      >
-        <FxIcon name="menu" :size="20" />
-      </FxButton>
+    <div class="fx-header__top">
+      <div class="fx-header__left">
+        <FxButton
+          v-if="ready"
+          text
+          class="fx-header__burger"
+          data-mobile-menu-trigger
+          aria-label="Открыть меню разделов"
+          aria-haspopup="dialog"
+          :aria-expanded="shell.mobileDrawerOpen"
+          @click="shell.setMobileDrawer(true)"
+        >
+          <FxIcon name="menu" :size="20" />
+        </FxButton>
 
+        <FxTooltip v-if="ready && searchEnabled" trigger="hover">
+          <template #trigger>
+            <FxButton
+              text
+              class="fx-header__search-btn"
+              aria-label="Глобальный поиск"
+              aria-keyshortcuts="Control+K Meta+K"
+              @click="shell.setGlobalSearchOpen(true)"
+            >
+              <FxIcon name="search" :size="16" />
+              <span class="fx-header__search-label">Поиск</span>
+              <kbd class="fx-header__kbd">Ctrl K</kbd>
+            </FxButton>
+          </template>
+          Глобальный поиск (Ctrl/Cmd + K)
+        </FxTooltip>
+      </div>
+
+      <div class="fx-header__right">
+        <FxButton v-if="ready" text class="fx-header__icon-btn" aria-label="Уведомления"
+          data-notification-bell aria-haspopup="dialog" :aria-expanded="notificationShown" @click="showNotifications">
+          <FxIcon name="bell" :size="18" />
+          <FxCounterBadge v-if="unreadNotifications > 0" :count="unreadNotifications" tone="alert" class="fx-header__bell-badge" />
+        </FxButton>
+
+        <NotificationCenter v-if="ready && mountedCenter && NotificationCenter" :key="scope"
+          :show="notificationShown" @close="hideNotifications" @unread="updateUnread" @after-leave="restoreBell" />
+
+        <FxThemeSwitch />
+
+        <slot name="utility" />
+
+        <ShellUserMenu v-if="ready" />
+      </div>
+    </div>
+
+    <div v-if="ready && shell.activeTopMenu.length > 0" class="fx-header__subnav">
       <NavHorizontalBar
-        v-if="ready"
         :items="shell.activeTopMenu"
         :active-item-id="shell.activeMatch?.topItem?.id ?? null"
         @navigate="handleTopNav"
       />
-    </div>
-
-    <div class="fx-header__right">
-      <FxTooltip v-if="ready && searchEnabled" trigger="hover">
-        <template #trigger>
-          <FxButton
-            text
-            class="fx-header__search-btn"
-            aria-label="Глобальный поиск"
-            @click="shell.setGlobalSearchOpen(true)"
-          >
-            <FxIcon name="search" :size="16" />
-            <span class="fx-header__search-label">Поиск</span>
-            <kbd class="fx-header__kbd">⌘K</kbd>
-          </FxButton>
-        </template>
-        Глобальный поиск (Ctrl/Cmd + K)
-      </FxTooltip>
-
-      <FxButton v-if="ready" text class="fx-header__icon-btn" aria-label="Уведомления"
-        data-notification-bell aria-haspopup="dialog" :aria-expanded="notificationShown" @click="showNotifications">
-        <FxIcon name="bell" :size="18" />
-        <FxCounterBadge v-if="unreadNotifications > 0" :count="unreadNotifications" tone="alert" class="fx-header__bell-badge" />
-      </FxButton>
-
-      <NotificationCenter v-if="ready && mountedCenter && NotificationCenter" :key="scope"
-        :show="notificationShown" @close="hideNotifications" @unread="updateUnread" @after-leave="restoreBell" />
-
-      <FxThemeSwitch />
-
-      <ShellUserMenu v-if="ready" />
     </div>
   </header>
 </template>
@@ -126,17 +135,42 @@ async function handleTopNav(route: string): Promise<void> {
 <style scoped lang="scss">
 .fx-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: var(--layout-header-height);
-  padding: 0 16px;
-  border-bottom: 1px solid var(--color-border);
+  flex-direction: column;
   z-index: $z-header;
   flex-shrink: 0;
+  border-bottom: 1px solid var(--color-border);
 
   &.--blurred {
     @include fx-glass-surface(var(--color-shell-header-bg));
+  }
+
+  &__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 48px;
+    padding: 0 16px;
+
+    @include fx-respond-below($bp-mobile) {
+      gap: 6px;
+      height: 52px;
+      padding: 0 10px;
+    }
+  }
+
+  &__subnav {
+    display: flex;
+    align-items: center;
+    height: 40px;
+    padding: 0 16px;
+    border-top: 1px solid var(--color-border);
+    min-width: 0;
+
+    @include fx-respond-below($bp-mobile) {
+      height: 42px;
+      padding: 0 10px;
+    }
   }
 
   &__left {
@@ -154,13 +188,14 @@ async function handleTopNav(route: string): Promise<void> {
     display: none;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-text);
     cursor: pointer;
+    flex-shrink: 0;
 
     @include fx-respond-below($bp-mobile) {
       display: inline-flex;
@@ -174,7 +209,7 @@ async function handleTopNav(route: string): Promise<void> {
   &__right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -186,6 +221,9 @@ async function handleTopNav(route: string): Promise<void> {
     gap: 8px;
     height: 34px;
     padding: 0 10px;
+    @media (min-width: 769px) {
+      width: clamp(192px, 24vw, 340px);
+    }
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-bg-subtle);
@@ -199,7 +237,10 @@ async function handleTopNav(route: string): Promise<void> {
     }
 
     @include fx-respond-below($bp-mobile) {
-      padding: 0 8px;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      justify-content: center;
     }
   }
 
@@ -211,6 +252,7 @@ async function handleTopNav(route: string): Promise<void> {
   }
 
   &__kbd {
+    margin-inline-start: auto;
     padding: 1px 5px;
     border: 1px solid var(--color-border);
     border-radius: 4px;
@@ -235,6 +277,11 @@ async function handleTopNav(route: string): Promise<void> {
     color: var(--color-text-muted);
     cursor: pointer;
 
+    @include fx-respond-below($bp-mobile) {
+      width: 40px;
+      height: 40px;
+    }
+
     &:hover {
       background: var(--color-shell-sidebar-hover);
       color: var(--color-text);
@@ -247,6 +294,5 @@ async function handleTopNav(route: string): Promise<void> {
     right: 2px;
     transform: scale(0.86);
   }
-
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { SidebarEntry } from '~/core/contracts/shell.contracts'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import NavGroup from './NavGroup.vue'
@@ -33,6 +33,25 @@ const secondaryEntries = computed(() =>
   props.entries.filter((e) => e.section_group === 'secondary'),
 )
 const moreEntries = computed(() => props.entries.filter((e) => e.section_group === 'more'))
+
+function containsActive(entries: readonly SidebarEntry[], activeId: string | null): boolean {
+  if (!activeId) return false
+  for (const entry of entries) {
+    if (entry.id === activeId) return true
+    if (entry.children?.length && containsActive(entry.children, activeId)) return true
+  }
+  return false
+}
+
+const hasActiveMore = computed(() => containsActive(moreEntries.value, props.activeSectionId))
+
+watch(
+  hasActiveMore,
+  (active) => {
+    if (active) showMore.value = true
+  },
+  { immediate: true },
+)
 
 function isGroupExpanded(id: string): boolean {
   return props.expandedGroupIds.includes(id)
@@ -95,7 +114,8 @@ function isGroupExpanded(id: string): boolean {
       <FxButton
         text
         class="fx-nav-tree__more-btn"
-        :class="{ '--collapsed': collapsed }"
+        :class="{ '--collapsed': collapsed, '--has-active-child': hasActiveMore }"
+        :aria-label="collapsed ? (showMore ? 'Свернуть дополнительные разделы' : 'Ещё разделы') : undefined"
         :aria-expanded="showMore"
         @click="showMore = !showMore"
       >
@@ -105,7 +125,19 @@ function isGroupExpanded(id: string): boolean {
 
       <ul v-if="showMore" class="fx-nav-tree__list --more">
         <li v-for="entry in moreEntries" :key="entry.id">
+          <NavGroup
+            v-if="entry.type === 'group'"
+            :entry="entry"
+            :active-section-id="activeSectionId"
+            :expanded="isGroupExpanded(entry.id)"
+            :collapsed="collapsed"
+            :is-group-expanded-fn="isGroupExpanded"
+            @toggle="emit('toggleGroup', $event)"
+            @select="emit('select', $event)"
+            @quick-create="emit('quickCreate', $event)"
+          />
           <NavItem
+            v-else
             :entry="entry"
             :active="entry.id === activeSectionId"
             :collapsed="collapsed"
@@ -164,6 +196,12 @@ function isGroupExpanded(id: string): boolean {
     &:hover {
       background: var(--color-shell-sidebar-hover);
       color: var(--color-text);
+    }
+
+    &.--has-active-child {
+      color: var(--color-action-primary);
+      background: var(--color-shell-sidebar-active);
+      font-weight: 600;
     }
 
     &.--collapsed {

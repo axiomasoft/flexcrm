@@ -3,6 +3,7 @@ import FxButton from '~/components/ui/FxButton.vue'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { FxDivider, FxPopover, FxTag, useMessage } from '~/components/ui/controls'
+import FxAppearanceControls from '~/components/ui/FxAppearanceControls.vue'
 import FxAvatar from '~/components/ui/FxAvatar.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import FxStatusDot from '~/components/ui/FxStatusDot.vue'
@@ -128,6 +129,7 @@ onBeforeUnmount(() => {
       <FxButton
         text
         class="fx-user-trigger"
+        data-fx-appearance
         :aria-expanded="showPopover"
         aria-label="Меню профиля"
         @mouseenter="handleMouseEnter"
@@ -172,6 +174,10 @@ onBeforeUnmount(() => {
           </FxButton>
         </div>
       </template>
+
+      <FxDivider style="margin: 10px 0 8px" />
+
+      <FxAppearanceControls compact />
 
       <FxDivider style="margin: 10px 0 8px" />
 
@@ -220,12 +226,12 @@ onBeforeUnmount(() => {
     position: absolute;
     right: 1px;
     bottom: 1px;
-    box-shadow: 0 0 0 2px var(--color-bg-elevated);
+    box-shadow: 0 0 0 2px var(--color-shell-backdrop);
   }
 }
 
 .fx-user-menu {
-  width: 276px;
+  width: min(276px, calc(100vw - 24px));
 
   &__head {
     display: flex;
@@ -299,7 +305,7 @@ onBeforeUnmount(() => {
 
     &.--active {
       background: var(--color-shell-sidebar-active);
-      color: var(--color-action-primary);
+      color: var(--color-link-hover);
       font-weight: 600;
     }
 

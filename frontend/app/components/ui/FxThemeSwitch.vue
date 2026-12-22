@@ -1,49 +1,42 @@
 <script setup lang="ts">
-import FxButton from '~/components/ui/FxButton.vue'
-import { computed } from 'vue'
-import { useTheme } from '@themeply/vue'
-import { NTooltip } from 'naive-ui'
-import FxIcon from './FxIcon.vue'
-
-const { isDark, preference, toggle } = useTheme()
-
-const title = computed(() => {
-  if (preference.value === 'system') {
-    return isDark.value ? 'Тема: системная (тёмная)' : 'Тема: системная (светлая)'
-  }
-  return isDark.value ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'
-})
+import { NPopover } from 'naive-ui'
+import { Palette } from 'lucide-vue-next'
+import FxAppearanceControls from './FxAppearanceControls.vue'
+import FxButton from './FxButton.vue'
 </script>
 
 <template>
-  <NTooltip trigger="hover">
+  <NPopover
+    data-fx-appearance
+    trigger="click"
+    placement="bottom-end"
+    :width="288"
+    style="max-width: calc(100vw - 24px)"
+  >
     <template #trigger>
-      <FxButton text class="fx-theme-switch" :aria-label="title" @click="toggle()">
-        <FxIcon :name="isDark ? 'sun' : 'moon'" :size="18" />
+      <FxButton text data-fx-appearance class="fx-theme-switch" aria-label="Оформление" title="Оформление">
+        <Palette :size="19" />
       </FxButton>
     </template>
-    {{ title }}
-  </NTooltip>
+    <div class="appearance">
+      <strong>Оформление</strong>
+      <FxAppearanceControls />
+    </div>
+  </NPopover>
 </template>
 
 <style scoped lang="scss">
 .fx-theme-switch {
   @include fx-focus-ring;
-  @include fx-interactive-item;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 34px;
   height: 34px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
   color: var(--color-text-muted);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--color-shell-sidebar-hover);
-    color: var(--color-text);
-  }
+  border-radius: var(--radius-md);
+  &:hover { background: var(--color-shell-sidebar-hover); }
+}
+.appearance {
+  display: grid;
+  gap: var(--spacing-sm);
+  padding-block: var(--spacing-xs);
 }
 </style>

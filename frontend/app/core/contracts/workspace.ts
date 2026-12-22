@@ -63,7 +63,7 @@ export const WorkspaceSchema = v.object({
       title: str,
       task_count: v.optional(count),
       member_count: v.optional(count),
-      drive_id: str,
+      drive_id: nullable,
       owner_user_id: str,
       members: v.array(str),
     }),

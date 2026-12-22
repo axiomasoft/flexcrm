@@ -52,7 +52,7 @@ const ariaLabel = computed(() => `${props.count} непрочитанных`)
 
   &.--alert {
     background-color: var(--color-shell-counter-alert);
-    color: #ffffff;
+    color: var(--color-shell-foreground);
   }
 
   &.--muted {

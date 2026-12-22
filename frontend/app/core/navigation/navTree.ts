@@ -1,5 +1,16 @@
 import type { SidebarEntry, TopNavItem, WorkspaceRailTab } from '~/core/contracts/shell.contracts'
 
+export interface SectionAliasRule {
+  readonly targetPath: string
+  readonly defaultQuery?: Readonly<Record<string, string>>
+}
+
+export const SECTION_ROUTE_ALIASES: Readonly<Record<string, SectionAliasRule>> = {
+  '/feed/all': { targetPath: '/work/feed' },
+  '/sales/deals': { targetPath: '/sales', defaultQuery: { view: 'pipeline' } },
+  '/sales/deals/list': { targetPath: '/sales', defaultQuery: { view: 'list' } },
+}
+
 export interface ActiveNavMatch {
   readonly section: SidebarEntry
   readonly topItem: TopNavItem | null
@@ -13,15 +24,20 @@ export interface OverflowSplit {
   readonly overflow: readonly TopNavItem[]
 }
 
-function normalizePath(path: string): string {
-  const clean = path.split('?')[0]?.split('#')[0] ?? '/'
-  return clean.length > 1 ? clean.replace(/\/+$/, '') : clean
+export function normalizeSectionPath(rawPath: string): string {
+  const withoutFragment = rawPath.split('#')[0] ?? '/'
+  const withoutQuery = withoutFragment.split('?')[0] ?? '/'
+  const collapsed = withoutQuery.replace(/\/{2,}/g, '/').trim()
+  if (!collapsed || collapsed === '/') return '/'
+  const leading = collapsed.startsWith('/') ? collapsed : `/${collapsed}`
+  return leading.length > 1 ? leading.replace(/\/+$/, '') : leading
 }
 
 function pathScore(candidate: string | undefined, target: string): number {
   if (!candidate) return 0
-  const normCandidate = normalizePath(candidate)
+  const normCandidate = normalizeSectionPath(candidate)
   if (normCandidate === target) return normCandidate.length + 1000
+  if (SECTION_ROUTE_ALIASES[normCandidate]?.targetPath === target) return 1000
   if (target.startsWith(`${normCandidate}/`)) return normCandidate.length
   return 0
 }
@@ -75,7 +91,7 @@ export function findActiveNavMatch(
   entries: readonly SidebarEntry[],
   currentPath: string,
 ): ActiveNavMatch | null {
-  const target = normalizePath(currentPath)
+  const target = normalizeSectionPath(currentPath)
   const state: { best: BestCandidate | null } = { best: null }
 
   function walk(list: readonly SidebarEntry[], ancestors: string[]): void {

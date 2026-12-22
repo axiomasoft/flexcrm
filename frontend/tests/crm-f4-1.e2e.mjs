@@ -290,13 +290,9 @@ try {
 
   // Light / Dark theme check
   const lightBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  const themeBtn = page.getByRole('button', { name: /Переключить на тёмную тему|Переключить на светлую тему|Тема: системная/ }).first()
-  if (await themeBtn.count()) {
-    await themeBtn.click()
-    await page.waitForTimeout(100)
-    const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-    assert.notEqual(darkBg, lightBg, 'Theme switch should update computed background color')
-  }
+  await page.getByRole('button', { name: 'Оформление', exact: true }).click()
+  await page.getByText('Тёмный', { exact: true }).click()
+  await page.waitForFunction((initial) => getComputedStyle(document.body).backgroundColor !== initial, lightBg)
 
   assert.deepEqual(errors, [], `Desktop page errors: ${errors.join('; ')}`)
 

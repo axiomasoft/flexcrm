@@ -148,12 +148,11 @@ function mergeMeta(incoming: SalesMeta): void {
 }
 
 async function syncQuery(tab: SalesTab, viewId: string | null): Promise<void> {
-  const nextQuery: Record<string, string> = { tab }
-  if (viewId) nextQuery.viewId = viewId
-  const currentTab = typeof route.query.tab === 'string' ? route.query.tab : ''
-  const currentView = typeof route.query.viewId === 'string' ? route.query.viewId : ''
-  if (currentTab === tab && currentView === (viewId ?? '')) return
-  await router.replace({ query: nextQuery })
+  if (route.query.tab === tab && route.query.viewId === (viewId ?? undefined)) return
+  await router.replace({
+    query: { ...route.query, tab, viewId: viewId ?? undefined },
+    hash: route.hash,
+  })
 }
 
 async function loadTabData(): Promise<void> {

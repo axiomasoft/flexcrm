@@ -40,11 +40,25 @@ function layer(index: number, parent?: { approved: () => { panel: PanelDescripto
     return { panel, data: query.data.value }
   }
   const hidden = (): boolean => !!rejected.value || !!parent?.hidden()
+  const slot = useSheetContent(() => approved()?.panel)
 
-  function reject(panel: PanelDescriptor, unauthorized = true) {
-    rejected.value = panelKey(panel)
-    message.warning(unauthorized ? 'Панель недоступна' : 'Не удалось загрузить панель. Повторите попытку.')
-    void panels.rejectFrom(index, unauthorized)
+  function reject(panel: PanelDescriptor, reason: 'unauthorized' | 'unsupported' | 'transient' = 'unauthorized') {
+    const panelId = panelKey(panel)
+    if (rejected.value === panelId) return
+    const wasAdmitted = admitted.value === panelId
+    rejected.value = panelId
+    const notice = reason === 'unsupported'
+      ? 'Карточка этого типа пока не подключена'
+      : reason === 'unauthorized'
+        ? 'Панель недоступна'
+        : 'Не удалось загрузить панель. Повторите попытку.'
+    message.warning(notice)
+    void panels.rejectFrom(index, reason !== 'transient')
+    if (wasAdmitted && !parent?.hidden()) {
+      void nextTick().then(() => {
+        if (session.queryScope === owner && !slot.visible.value) panels.restoreFocus(panel, index)
+      })
+    }
   }
 
   watch([key, () => !parent || !!parent.approved()], ([next, parentAllowed], _, onCleanup) => {
@@ -52,8 +66,9 @@ function layer(index: number, parent?: { approved: () => { panel: PanelDescripto
     if (!next || !parentAllowed) return
     rejected.value = undefined
     const panel = requested.value!
+    if (!registry[panel.kind]) return reject(panel, 'unsupported')
     const check = access.value
-    if (!check) return reject(panel)
+    if (!check) return reject(panel, 'unauthorized')
     const identity = queryKey.value
     let active = true
     onCleanup(() => {
@@ -70,15 +85,15 @@ function layer(index: number, parent?: { approved: () => { panel: PanelDescripto
       if (check.allows(panel.id, data, parent?.approved())) {
         panels.allow(panel)
         admitted.value = next
-      } else reject(panel)
+      } else reject(panel, 'unauthorized')
     }, (error) => {
-      if (active && key.value === next) reject(panel, deniesAccess(error))
+      if (active && key.value === next) reject(panel, deniesAccess(error) ? 'unauthorized' : 'transient')
     })
   }, { immediate: true })
 
   watch(approved, (record) => {
     if (!record && requested.value && admitted.value === key.value && (!parent || parent.approved()))
-      reject(requested.value)
+      reject(requested.value, 'unauthorized')
   })
 
   let retried: string | undefined
@@ -99,7 +114,6 @@ function layer(index: number, parent?: { approved: () => { panel: PanelDescripto
     onCleanup(() => window.clearTimeout(timer))
   })
 
-  const slot = useSheetContent(() => approved()?.panel)
   async function afterLeave() {
     const closed = slot.content.value
     slot.afterLeave()
@@ -124,6 +138,8 @@ const top = computed(() => slots.findLastIndex((slot) => slot.visible.value))
       :id="slot.content.value.id"
       :show="slot.visible.value"
       :data-workspace-panel="i"
+      :data-workspace-panel-kind="slot.content.value.kind"
+      :data-workspace-panel-top="i === top ? 'true' : 'false'"
       :inert="i !== top"
       tabindex="-1"
       @close="i === top && panels.requestClose()"
@@ -133,11 +149,17 @@ const top = computed(() => slots.findLastIndex((slot) => slot.visible.value))
 </template>
 
 <style lang="scss">
+[data-workspace-panel]:not([inert]) {
+  box-shadow: var(--shadow-lg);
+}
+
 @include fx-respond-below($bp-mobile) {
   [data-workspace-panel] {
     width: 100% !important;
     max-width: 100% !important;
-    min-height: 100dvh;
+    height: var(--fx-sheet-vh, 100dvh);
+    max-height: var(--fx-sheet-vh, 100dvh);
+    min-height: 0;
     margin: 0;
     border-radius: 0;
   }

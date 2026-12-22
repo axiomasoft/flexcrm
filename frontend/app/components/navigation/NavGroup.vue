@@ -65,7 +65,7 @@ function handleSelectChild(item: SidebarEntry): void {
     <FxPopover
       v-if="collapsed"
       v-model:show="flyoutOpen"
-      trigger="hover"
+      trigger="click"
       placement="right-start"
       :show-arrow="false"
       :raw="false"
@@ -75,7 +75,8 @@ function handleSelectChild(item: SidebarEntry): void {
           text
           class="fx-nav-group__trigger --collapsed"
           :class="{ '--has-active-child': hasActiveChild }"
-          :aria-label="entry.title"
+          :aria-label="unreadTotal > 0 ? `${entry.title}, ${unreadTotal}` : entry.title"
+          aria-haspopup="true"
           :aria-expanded="flyoutOpen"
         >
           <span class="fx-nav-group__icon">
@@ -91,8 +92,19 @@ function handleSelectChild(item: SidebarEntry): void {
         <div class="fx-nav-group__flyout-title">{{ entry.title }}</div>
         <div class="fx-nav-group__flyout-list">
           <template v-for="child in entry.children ?? []" :key="child.id">
+            <NavGroup
+              v-if="child.type === 'group'"
+              :entry="child"
+              :active-section-id="activeSectionId"
+              :expanded="true"
+              :collapsed="false"
+              :is-group-expanded-fn="isGroupExpandedFn"
+              @toggle="emit('toggle', $event)"
+              @select="handleSelectChild"
+              @quick-create="emit('quickCreate', $event)"
+            />
             <NavItem
-              v-if="child.type === 'item'"
+              v-else
               :entry="child"
               :active="child.id === activeSectionId"
               @select="handleSelectChild"
@@ -181,6 +193,19 @@ function handleSelectChild(item: SidebarEntry): void {
 
     &.--has-active-child {
       color: var(--color-action-primary);
+      background: color-mix(in srgb, var(--color-shell-sidebar-active) 72%, transparent);
+      font-weight: 600;
+
+      &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 7px;
+        bottom: 7px;
+        width: 3px;
+        border-radius: var(--radius-full);
+        background: var(--color-action-primary);
+      }
     }
 
     &.--collapsed {

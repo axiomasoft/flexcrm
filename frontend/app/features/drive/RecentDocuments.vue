@@ -7,7 +7,7 @@ import { FileText, Sheet } from 'lucide-vue-next'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxViewBar from '~/components/ui/FxViewBar.vue'
-import { FxEmpty, FxSpin } from '~/components/ui/controls'
+import { FxEmpty, FxSelect, FxSpin, FxTextField } from '~/components/ui/controls'
 import { useDriveLink } from '~/composables/useDriveLink'
 import { useSessionStore } from '~/stores/session.store'
 import { createDriveAdapter } from './driveAdapter'
@@ -180,14 +180,14 @@ watch(selected, async (id, previous, cleanup) => {
       ]" />
     </header>
     <form v-if="destination.data.value && !destination.isError.value" class="bar" @submit.prevent="create">
-      <label>Создать на диске компании
-        <select v-model="format" :disabled="!!opening">
-          <option value="vaulter/rich-text">Текстовый документ</option>
-          <option value="vaulter/spreadsheet">Таблица</option>
-          <option disabled>Шаблон — редактор недоступен</option>
-        </select>
-      </label>
-      <input v-model="title" placeholder="Название" aria-label="Название" maxlength="180" required :disabled="!!opening">
+      <span>Создать на диске компании</span>
+      <FxSelect v-model:value="format" aria-label="Формат документа" :disabled="!!opening" :options="[
+        { value: 'vaulter/rich-text', label: 'Текстовый документ' },
+        { value: 'vaulter/spreadsheet', label: 'Таблица' },
+        { value: 'template', label: 'Шаблон — редактор недоступен', disabled: true },
+      ]" />
+      <FxTextField v-model:value="title" placeholder="Название" :input-props="{ 'aria-label': 'Название', required: true }"
+        :maxlength="180" :disabled="!!opening" />
       <FxButton type="primary" attr-type="submit" :disabled="!!opening || !title.trim()">Создать</FxButton>
     </form>
     <p class="hint">Текст открывается в Editor Pro. При импорте DOCX оформление может измениться.</p>
@@ -219,6 +219,7 @@ watch(selected, async (id, previous, cleanup) => {
 .opened { display: grid; height: 100%; grid-template-rows: auto minmax(0, 1fr); }
 .opened > :first-child { justify-self: start; }
 .bar { flex-wrap: wrap; }
+form.bar > :is(.n-select, .n-input) { width: min(250px, 100%); }
 .documents { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
 .documents li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px; min-width: 0; }
 .documents button { max-width: 100%; min-width: 0; }

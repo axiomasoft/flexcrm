@@ -12,12 +12,14 @@ import {
 } from '~/components/ui/controls'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
+import FxDraftOptions from '~/components/ui/FxDraftOptions.vue'
 import { useDraft } from '~/composables/useDraft'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { unavailable } from '~/core/api/cellTransport'
 import { ApiError } from '~/core/contracts/problem.contracts'
 import { useSessionStore } from '~/stores/session.store'
+import { describeTaskError, type TaskErrorInfo } from './taskList'
 import type { taskFromMessage } from './index'
 import * as v from 'valibot'
 import { CreatedSchema } from '~/core/contracts/workspace'
@@ -27,13 +29,17 @@ const session = useSessionStore()
 const controller = new AbortController()
 onScopeDispose(() => controller.abort())
 const awaitingConfirmation = ref(false)
+const submitted = ref(false)
+const inFlight = ref(false)
+const submitError = ref<TaskErrorInfo | null>(null)
 const emit = defineEmits<{ close: []; created: [id: string] }>()
-const { api, state, project, refresh, busy, run, error, can } = useWorkspace({ view: 'options' })
+const { api, state, project, refresh, busy, run, error: optionsError, retry: retryOptions, can } = useWorkspace({ view: 'options' })
+const isBusy = computed(() => busy.value || inFlight.value)
 watch(() => session.queryScope, () => {
   controller.abort()
   emit('close')
 }, { flush: 'sync' })
-defineExpose({ busy })
+defineExpose({ busy: isBusy })
 const formSchema = v.object({
   title: v.pipe(v.string(), v.maxLength(255)),
   description: v.pipe(v.string(), v.maxLength(10000)),
@@ -52,25 +58,78 @@ const initial = (): v.InferOutput<typeof formSchema> => ({
   priority: 2,
   requires_acceptance: false,
 })
+const isEmpty = (item: v.InferOutput<typeof formSchema>) =>
+  !item.title &&
+  !item.description &&
+  !item.due_at &&
+  !item.requires_acceptance &&
+  item.priority === 2 &&
+  item.project_id === (props.projectId || null) &&
+  (!item.assignee_id || item.assignee_id === state.value?.actor)
 // A message command belongs to this opening, never to the ordinary task draft.
 const draft = props.fromMessage ? undefined : useDraft(
   ['task', 'new', props.projectId],
   formSchema,
   initial,
-  (item) =>
-    !item.title &&
-    !item.description &&
-    !item.due_at &&
-    !item.requires_acceptance &&
-    item.priority === 2 &&
-    item.project_id === (props.projectId || null) &&
-    (!item.assignee_id || item.assignee_id === state.value?.actor),
+  isEmpty,
 )
 const form = draft?.value ?? ref(initial())
+const isDirty = computed(() => !isEmpty(form.value))
+const moreOpen = ref(
+  Boolean(form.value.description || form.value.priority !== 2 || form.value.requires_acceptance),
+)
+watch(
+  () => Boolean(form.value.description || form.value.priority !== 2 || form.value.requires_acceptance),
+  (hasExtras) => {
+    if (hasExtras) moreOpen.value = true
+  },
+)
+const fieldErrors = computed(() => {
+  const errors: { title?: string; assignee_id?: string; due_at?: string; description?: string } = {}
+  const trimmedTitle = form.value.title.trim()
+  if (!trimmedTitle) {
+    errors.title = 'Укажите название задачи.'
+  } else if (props.fromMessage && /[\x00-\x1f\x7f]/.test(trimmedTitle)) {
+    errors.title = 'Название не должно содержать управляющих символов.'
+  } else if (trimmedTitle.length > 255) {
+    errors.title = 'Название не должно превышать 255 символов.'
+  }
+  if (!form.value.assignee_id) {
+    errors.assignee_id = 'Выберите исполнителя.'
+  }
+  if (
+    form.value.due_at !== null &&
+    (!Number.isFinite(form.value.due_at) || Number.isNaN(new Date(form.value.due_at).getTime()))
+  ) {
+    errors.due_at = 'Укажите корректную дату и время.'
+  }
+  if (!props.fromMessage && form.value.description.length > 10000) {
+    errors.description = 'Описание не должно превышать 10 000 символов.'
+  }
+  return errors
+})
+const hasValidationErrors = computed(() => Object.keys(fieldErrors.value).length > 0)
+const optionsErrorInfo = computed(() =>
+  optionsError.value ? describeTaskError(new Error(optionsError.value), 'Не удалось загрузить справочники.') : null,
+)
+const errorMessage = computed(() => submitError.value?.message || '')
+const canRetrySubmit = computed(() =>
+  Boolean(submitError.value && (submitError.value.retryable || awaitingConfirmation.value)),
+)
 function discard() {
-  if ((form.value.title || form.value.description) && !window.confirm('Удалить черновик задачи?'))
-    return
+  if (isDirty.value && !window.confirm('Удалить черновик задачи?')) return
+  submitError.value = null
+  submitted.value = false
   draft?.clear()
+  emit('close')
+}
+function cancelFromMessage() {
+  if (
+    awaitingConfirmation.value &&
+    !window.confirm('Создание задачи ещё не подтверждено. Закрыть форму?')
+  ) {
+    return
+  }
   emit('close')
 }
 const members = computed(() => new Set(project(form.value.project_id)?.members))
@@ -96,52 +155,102 @@ const projectOptions = computed(() =>
 )
 const userOptions = computed(() => users.value?.map((u) => ({ label: u.name, value: u.id })))
 function create() {
-  if (controller.signal.aborted || !can('tasks.task.create') || !form.value.title.trim() || !form.value.assignee_id) return
+  if (controller.signal.aborted || isBusy.value || !can('tasks.task.create')) return
+  submitted.value = true
+  submitError.value = null
+  if (hasValidationErrors.value) {
+    if (fieldErrors.value.description) moreOpen.value = true
+    return
+  }
+  inFlight.value = true
   void run(async () => {
-    if (props.fromMessage) {
-      const call = getApiClient().call
-      if (!call) throw unavailable()
-      const command = props.fromMessage.submit(form.value, session.contextHeaders)
-      let result
-      try {
-        result = await call('tasks.task.create_from_source', command.body, command.context, controller.signal)
-      } catch (failure) {
-        if (failure instanceof ApiError && [400, 401, 403, 404, 422].includes(failure.status)) {
-          props.fromMessage.settled()
-          awaitingConfirmation.value = false
-          throw failure
+    try {
+      if (props.fromMessage) {
+        const call = getApiClient().call
+        if (!call) throw unavailable()
+        const command = props.fromMessage.submit(form.value, session.contextHeaders)
+        let result
+        try {
+          result = await call('tasks.task.create_from_source', command.body, command.context, controller.signal)
+        } catch (failure) {
+          const info = describeTaskError(failure, 'Не удалось создать задачу из сообщения.')
+          if (
+            failure instanceof ApiError &&
+            [400, 401, 403, 404, 422].includes(failure.status)
+          ) {
+            props.fromMessage.settled()
+            awaitingConfirmation.value = false
+            submitError.value = info
+            return
+          }
+          if (failure instanceof ApiError && failure.status === 409 && info.code !== 'command_in_progress') {
+            props.fromMessage.settled()
+            awaitingConfirmation.value = false
+            submitError.value = info
+            return
+          }
+          awaitingConfirmation.value = true
+          submitError.value = {
+            ...info,
+            retryable: true,
+            message: 'Создание не подтверждено. Повторите отправку, чтобы проверить результат.',
+          }
+          return
         }
-        awaitingConfirmation.value = true
-        throw new Error('Создание не подтверждено. Повторите отправку, чтобы проверить результат.')
+        controller.signal.throwIfAborted()
+        props.fromMessage.settled()
+        awaitingConfirmation.value = false
+        emit('created', result.id)
+        await refresh('task')
+        return
+      }
+      const submittedPayload = JSON.stringify(form.value)
+      let task
+      try {
+        task = v.parse(
+          CreatedSchema,
+          await api('task', {
+            ...form.value,
+            title: form.value.title.trim(),
+            project_id: form.value.project_id || null,
+            due_at: form.value.due_at ? new Date(form.value.due_at).toISOString() : null,
+          }),
+        )
+      } catch (failure) {
+        submitError.value = describeTaskError(failure, 'Не удалось создать задачу.')
+        return
       }
       controller.signal.throwIfAborted()
-      props.fromMessage.settled()
-      emit('created', result.id)
+      if (JSON.stringify(form.value) === submittedPayload) draft?.clear()
       await refresh('task')
-      return
+      controller.signal.throwIfAborted()
+      emit('created', task.id)
+    } finally {
+      inFlight.value = false
     }
-    const submitted = JSON.stringify(form.value)
-    const task = v.parse(
-      CreatedSchema,
-      await api('task', {
-        ...form.value,
-        title: form.value.title.trim(),
-        project_id: form.value.project_id || null,
-        due_at: form.value.due_at ? new Date(form.value.due_at).toISOString() : null,
-      }),
-    )
-    controller.signal.throwIfAborted()
-    if (JSON.stringify(form.value) === submitted) draft?.clear()
-    await refresh('task')
-    controller.signal.throwIfAborted()
-    emit('created', task.id)
   })
 }
 </script>
 <template>
-  <FxForm @submit.prevent="create" :disabled="busy || !can('tasks.task.create')">
-    <p v-if="fromMessage">Исходное сообщение будет доступно только участникам с правом чтения.</p>
-    <FxFormItem label="Название" required>
+  <FxForm class="task-form" @submit.prevent="create" :disabled="isBusy || !can('tasks.task.create')">
+    <p v-if="fromMessage" class="task-form__hint">
+      Исходное сообщение будет доступно только участникам с правом чтения.
+    </p>
+    <FxAlert
+      v-if="optionsErrorInfo"
+      type="warning"
+      retry-label="Повторить"
+      :retrying="isBusy"
+      @retry="retryOptions()"
+    >
+      {{ optionsErrorInfo.message }}
+    </FxAlert>
+    <FxFormItem
+      label="Название"
+      required
+      :validation-status="submitted && fieldErrors.title ? 'error' : undefined"
+      :feedback="submitted ? fieldErrors.title : undefined"
+    >
       <FxTextField
         v-model:value="form.title"
         :input-props="{ 'aria-label': 'Название' }"
@@ -151,17 +260,20 @@ function create() {
         :maxlength="255"
       />
     </FxFormItem>
-    <FxFormItem v-if="!fromMessage" label="Описание">
-      <FxTextField
-        v-model:value="form.description"
-        :input-props="{ 'aria-label': 'Описание' }"
-        type="textarea"
-        :autosize="{ minRows: 3, maxRows: 7 }"
-        :maxlength="10000"
-        placeholder="Детали и ожидаемый результат"
-      />
-    </FxFormItem>
     <FxGrid cols="1 540:2" responsive="self" :x-gap="16">
+      <FxGi
+        ><FxFormItem
+          label="Исполнитель"
+          required
+          :validation-status="submitted && fieldErrors.assignee_id ? 'error' : undefined"
+          :feedback="submitted ? fieldErrors.assignee_id : undefined"
+          ><FxSelect
+            v-model:value="form.assignee_id"
+            :disabled="awaitingConfirmation"
+            aria-label="Исполнитель"
+            filterable
+            :options="userOptions" /></FxFormItem
+      ></FxGi>
       <FxGi
         ><FxFormItem label="Проект"
           ><FxSelect
@@ -174,16 +286,10 @@ function create() {
             :options="projectOptions" /></FxFormItem
       ></FxGi>
       <FxGi
-        ><FxFormItem label="Исполнитель" required
-          ><FxSelect
-            v-model:value="form.assignee_id"
-            :disabled="awaitingConfirmation"
-            aria-label="Исполнитель"
-            filterable
-            :options="userOptions" /></FxFormItem
-      ></FxGi>
-      <FxGi
-        ><FxFormItem label="Крайний срок"
+        ><FxFormItem
+          label="Крайний срок"
+          :validation-status="submitted && fieldErrors.due_at ? 'error' : undefined"
+          :feedback="submitted ? fieldErrors.due_at : undefined"
           ><FxDatePicker
             v-model:value="form.due_at"
             :disabled="awaitingConfirmation"
@@ -202,33 +308,126 @@ function create() {
             :options="priorities" /></FxFormItem
       ></FxGi>
     </FxGrid>
-    <FxFlex vertical :size="16">
-      <FxCheckbox v-if="can('tasks.task.accept')" v-model:checked="form.requires_acceptance" :disabled="awaitingConfirmation"
-        >Проверить результат перед завершением</FxCheckbox
+    <details v-if="!fromMessage" class="task-form__more" :open="moreOpen" @toggle="moreOpen = ($event.target as HTMLDetailsElement).open">
+      <summary>Дополнительно: описание, приёмка, файлы и связи</summary>
+      <FxFlex vertical :size="12" class="task-form__more-body">
+        <FxFormItem
+          label="Описание"
+          :validation-status="submitted && fieldErrors.description ? 'error' : undefined"
+          :feedback="submitted ? fieldErrors.description : undefined"
+        >
+          <FxTextField
+            v-model:value="form.description"
+            :input-props="{ 'aria-label': 'Описание' }"
+            type="textarea"
+            :autosize="{ minRows: 3, maxRows: 7 }"
+            :maxlength="10000"
+            placeholder="Детали и ожидаемый результат"
+          />
+        </FxFormItem>
+        <FxCheckbox
+          v-if="can('tasks.task.accept')"
+          v-model:checked="form.requires_acceptance"
+          :disabled="awaitingConfirmation"
+        >
+          Проверить результат перед завершением
+        </FxCheckbox>
+        <small v-if="form.requires_acceptance && can('tasks.task.accept')" class="task-form__hint">
+          Исполнитель сдаст текст, ссылку или редакцию файла. После проверки результат можно принять или вернуть на доработку.
+        </small>
+        <small class="task-form__hint" data-task-attachments-note>
+          Файлы с Диска, чек-лист, подзадачи и напоминания не передаются в запросе создания задачи. Редакции файлов можно прикрепить в карточке задачи после создания (блок «Результат задачи»).
+        </small>
+      </FxFlex>
+    </details>
+    <template v-else>
+      <FxCheckbox
+        v-if="can('tasks.task.accept')"
+        v-model:checked="form.requires_acceptance"
+        :disabled="awaitingConfirmation"
       >
-      <small v-if="form.requires_acceptance && can('tasks.task.accept')">
-        Исполнитель сдаст текст или ссылку. После проверки результат можно принять или вернуть на доработку.
+        Проверить результат перед завершением
+      </FxCheckbox>
+      <small v-if="form.requires_acceptance && can('tasks.task.accept')" class="task-form__hint">
+        Исполнитель сдаст текст, ссылку или редакцию файла. После проверки результат можно принять или вернуть на доработку.
       </small>
+    </template>
+    <FxFlex vertical :size="12">
       <FxDraftOptions
         v-if="draft"
         :shared="draft.shared.value"
         :conflict="draft.conflict.value"
         :failed="draft.failed.value"
+        :dirty="isDirty"
         @toggle="draft.toggle"
         @reconcile="draft.reconcile"
       />
-      <FxAlert type="error" v-if="error" role="alert">{{ error }}</FxAlert>
-      <FxFlex justify="end">
-        <FxButton v-if="fromMessage" :disabled="busy" @click="emit('close')">Отмена</FxButton>
-        <FxButton v-else :disabled="busy" @click="discard">Удалить черновик</FxButton>
+      <FxAlert
+        v-if="errorMessage"
+        type="error"
+        role="alert"
+        :retry-label="canRetrySubmit ? 'Повторить' : ''"
+        :retrying="isBusy"
+        @retry="create"
+      >
+        {{ errorMessage }}
+      </FxAlert>
+      <div class="task-form__actions">
+        <FxButton v-if="fromMessage" :disabled="isBusy" @click="cancelFromMessage">Отмена</FxButton>
+        <FxButton v-else :disabled="isBusy" @click="discard">Удалить черновик</FxButton>
         <FxButton
           attr-type="submit"
           type="primary"
-          :disabled="!form.title.trim() || !form.assignee_id"
-          :loading="busy"
+          :disabled="!can('tasks.task.create')"
+          :loading="isBusy"
           >Создать задачу</FxButton
         >
-      </FxFlex>
+      </div>
     </FxFlex>
   </FxForm>
 </template>
+
+<style scoped lang="scss">
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+.task-form__hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.task-form__more {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-xs) var(--spacing-sm);
+}
+.task-form__more > summary {
+  cursor: pointer;
+  font-weight: 500;
+  font-size: var(--text-sm);
+  user-select: none;
+}
+.task-form__more-body {
+  padding-top: var(--spacing-sm);
+}
+.task-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--spacing-xs);
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-top: var(--spacing-xs);
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
+  background: var(--color-bg-elevated);
+  border-top: 1px solid var(--color-border);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .task-form__actions :deep(button) {
+    min-height: var(--layout-touch-target);
+  }
+}
+</style>
