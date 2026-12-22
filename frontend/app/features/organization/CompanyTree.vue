@@ -23,7 +23,7 @@ type Selection = { departmentIds: string[]; employeeIds: string[] }
 type PendingCommand = { scope: string; run: (signal: AbortSignal) => Promise<string | undefined> }
 
 const props = defineProps<{ picking?: boolean }>()
-const emit = defineEmits<{ confirmed: [selection: Selection]; draftChanged: [hasSelection: boolean] }>()
+const emit = defineEmits<{ changed: []; confirmed: [selection: Selection]; draftChanged: [hasSelection: boolean] }>()
 const session = useSessionStore()
 const scopeKey = computed(() => JSON.stringify(session.queryScope))
 
@@ -265,26 +265,27 @@ const blockedDestinationIds = computed(() => {
   const blocked = new Set<string>()
   const currentId = selected.value?.id
   if (!currentId || mode.value === 'new' || mode.value === 'reassign') return blocked
-  blocked.add(currentId)
-  const queue = [currentId]
-  while (queue.length) {
-    const id = queue.shift()!
-    const children = branches.value.get(id)?.nodes ?? []
-    for (const child of children) {
-      if (child.id && !blocked.has(child.id)) {
-        blocked.add(child.id)
-        queue.push(child.id)
-      }
+  const currentPath = selected.value?.path_ltree
+  const children = new Map<string, string[]>()
+  function indexNode(node: Node, parentId = node.parent_id) {
+    if (!node.id) return
+    if (parentId) {
+      if (!children.has(parentId)) children.set(parentId, [])
+      children.get(parentId)!.push(node.id)
+    }
+    if (currentPath && (node.path_ltree === currentPath || node.path_ltree?.startsWith(currentPath + '.'))) {
+      blocked.add(node.id)
     }
   }
-  const currentPath = selected.value?.path_ltree
-  if (currentPath) {
-    const prefix = currentPath + '.'
-    for (const node of departments.value) {
-      if (node.id && node.path_ltree && (node.path_ltree === currentPath || node.path_ltree.startsWith(prefix))) {
-        blocked.add(node.id)
-      }
-    }
+  for (const node of roots.value) indexNode(node)
+  for (const node of departments.value) indexNode(node)
+  for (const [parentId, branch] of branches.value) {
+    for (const node of branch.nodes) indexNode(node, parentId)
+  }
+  blocked.add(currentId)
+  // Set iteration visits newly added descendants once, even for cyclic input.
+  for (const id of blocked) {
+    for (const child of children.get(id) ?? []) blocked.add(child)
   }
   return blocked
 })
@@ -439,9 +440,9 @@ async function loadLeadership(id: string, append = false) {
     leadership.value = value
   } catch (error) {
     if (run.signal.aborted || runScope !== scopeKey.value || selected.value?.id !== id) return
-    if (!(error instanceof ApiError && [403, 404].includes(error.status))) {
-      rowFailure.value = message(error)
-    }
+    if (isForbidden(error)) failClosed(error)
+    else if (error instanceof ApiError && error.status === 404) leadership.value = undefined
+    else rowFailure.value = message(error)
   }
 }
 
@@ -754,8 +755,9 @@ async function save() {
   } finally {
     if (runScope === scopeKey.value) busy.value = false
   }
-  if (runScope !== scopeKey.value) return
+  if (run.signal.aborted || runScope !== scopeKey.value) return
   pending.value = undefined
+  emit('changed')
   if (submittedMode && successNotices[submittedMode]) notice.value = successNotices[submittedMode]!
   mode.value = undefined
   branches.value.clear()

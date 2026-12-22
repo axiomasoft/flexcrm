@@ -368,6 +368,35 @@ describe('UI-38 access matrix and explanation inspector', () => {
     expect(text).toContain('Пропущено')
   })
 
+  it.each(['.matrix-desktop', '.matrix-mobile'])('explains a field denial from a permitted action in %s', async (layout) => {
+    const { wrapper, callSpy } = await mountInspector(baseHandler({
+      'access.effective_permissions': () => perms({
+        'access.audit.explain': {},
+        'org.department.view': { field_policy: { default_mode: 'read_only' } },
+        'org.department.edit': { field_policy: {} },
+      }),
+      'access.explain': () => ({
+        allowed: false, deny_reason: 'fls_denied', trace: fullTrace('FLS', 'fls_denied'),
+      }),
+    }))
+    await openAndSelect(wrapper, { user: USER_BORIS, role: ROLE_OBSERVER, object: DEPT_SALES })
+    await wrapper.get('input[aria-label="Поле"]').setValue('head_user_id')
+    const matrix = wrapper.get(layout)
+    expect(matrix.text()).not.toContain('Без ограничений')
+    expect(matrix.text()).toContain('По умолчанию поля скрыты')
+    expect(matrix.text()).toContain('только чтение')
+    await matrix.get('button[aria-label="Проверить право «Изменить отдел»"]').trigger('click')
+    await flushPromises()
+    expect(callSpy).toHaveBeenLastCalledWith('access.explain', {
+      subject_id: USER_BORIS, role_id: ROLE_OBSERVER, resource_id: DEPT_SALES,
+      resource_type: 'org_department', capability: 'org.department.edit', field: 'head_user_id',
+    }, expect.anything(), expect.any(AbortSignal))
+    const stages = wrapper.findAll('.trace-step')
+    expect(stages[2]!.text()).toContain('Пройдено')
+    expect(stages[3]!.text()).toContain('Роль не открывает это поле.')
+    expect(wrapper.text()).toContain('Доступ закрыт')
+  })
+
   it('hides management commands for read-only auditor and filters effective permissions matrix', async () => {
     const { wrapper } = await mountInspector(
       baseHandler({
@@ -477,6 +506,34 @@ describe('UI-38 access matrix and explanation inspector', () => {
     expect(wrapper.emitted('changed')).toHaveLength(1)
   })
 
+  it.each(['grant', 'revoke'])('retries only the explanation after a confirmed %s', async (change) => {
+    const grant = change === 'grant'
+    let reads = 0
+    const { wrapper, callSpy } = await mountInspector(baseHandler({
+      'access.assignments.preview': () => ({
+        change, ifMatch: ASSIGNMENT_TAG, assignmentId: grant ? null : ASSIGNMENT_1,
+      }),
+      'access.explain': () => {
+        if (++reads === 1) throw new Error('offline')
+        return { allowed: true, deny_reason: null, trace: fullTrace() }
+      },
+    }))
+    await openAndSelect(wrapper, { user: USER_BORIS, role: ROLE_OBSERVER, object: DEPT_SALES })
+    await findButton(wrapper, grant ? 'Проверить выдачу' : 'Проверить отзыв')!.trigger('click')
+    await flushPromises()
+    await findButton(wrapper, grant ? 'Назначить роль' : 'Отозвать роль')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain(grant ? 'Роль назначена.' : 'Роль отозвана.')
+    await findButton(wrapper, 'Повторить')!.trigger('click')
+    await flushPromises()
+    expect(callSpy.mock.calls.map(([op]) => op).filter((op) => op.startsWith('access.assignments.') || op === 'access.explain')).toEqual([
+      'access.assignments.preview', grant ? 'access.assignments.store' : 'access.assignments.destroy',
+      'access.explain', 'access.explain',
+    ])
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Доступ разрешён')
+  })
+
   it('handles 409 conflict with local retry and 422 validation error preserving selection', async () => {
     let previewAttempts = 0
     const { wrapper } = await mountInspector(
@@ -552,17 +609,28 @@ describe('UI-38 access matrix and explanation inspector', () => {
     expect(deptDenied.emitted('revoked')).toBeUndefined()
   })
 
-  it('shows lockout protection message when removing last company owner', async () => {
+  it('closes access on an ordinary 403 during a revoke preview', async () => {
+    const { wrapper } = await mountInspector(baseHandler({
+      'access.assignments.preview': () => { throw makeError(403, 'forbidden') },
+    }))
+    await openAndSelect(wrapper, { user: USER_ANNA, role: ROLE_ADMIN })
+    await findButton(wrapper, 'Проверить отзыв')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('revoked')).toHaveLength(1)
+    expect(wrapper.find('.matrix-panel').exists()).toBe(false)
+    expect(findButton(wrapper, 'Проверить отзыв')).toBeUndefined()
+  })
+
+  it.each(['preview', 'destroy'])('handles last owner protection on 403 during %s without revoking access', async (phase) => {
+    const lockout = makeError(403, 'lockout_prevented_last_company_owner')
     const { wrapper } = await mountInspector(
       baseHandler({
-        'access.assignments.preview': () => ({
-          change: 'revoke',
-          ifMatch: ASSIGNMENT_TAG,
-          assignmentId: ASSIGNMENT_1,
-          remaining: [],
-        }),
+        'access.assignments.preview': () => {
+          if (phase === 'preview') throw lockout
+          return { change: 'revoke', ifMatch: ASSIGNMENT_TAG, assignmentId: ASSIGNMENT_1, remaining: [] }
+        },
         'access.assignments.destroy': () => {
-          throw makeError(409, 'lockout_prevented_last_company_owner')
+          throw lockout
         },
       }),
     )
@@ -570,10 +638,16 @@ describe('UI-38 access matrix and explanation inspector', () => {
     await openAndSelect(wrapper, { user: USER_ANNA, role: ROLE_ADMIN, object: DEPT_SALES })
     await findButton(wrapper, 'Проверить отзыв')!.trigger('click')
     await flushPromises()
-    await findButton(wrapper, 'Отозвать роль')!.trigger('click')
-    await flushPromises()
+    if (phase === 'destroy') {
+      await findButton(wrapper, 'Отозвать роль')!.trigger('click')
+      await flushPromises()
+    }
 
-    expect(wrapper.text()).toContain('Нельзя снять роль последнего администратора компании.')
+    expect(wrapper.text()).toContain('Нельзя снять роль последнего владельца компании.')
+    expect(wrapper.emitted('revoked')).toBeUndefined()
+    expect(wrapper.emitted('changed')).toBeUndefined()
+    expect(findButton(wrapper, 'Отозвать роль')).toBeUndefined()
+    expect(findButton(wrapper, 'Проверить отзыв')).toBeDefined()
   })
 
   it('isolates state and drops stale responses when queryScope changes', async () => {

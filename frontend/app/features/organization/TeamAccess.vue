@@ -16,6 +16,7 @@ import {
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import { computed, ref, reactive, watch } from 'vue'
 import { useListRoute } from '~/composables/useListRoute'
 import { useWorkspace } from '~/composables/useWorkspace'
@@ -33,7 +34,13 @@ const emit = defineEmits<{ selectionConfirmed: [selection: { employeeIds: string
 const shell = useShellStore()
 const session = useSessionStore()
 const scopeKey = computed(() => JSON.stringify(session.queryScope))
-const { api, state, run, can, busy, error, errorStatus, retry, refresh, name } = useWorkspace(props.access ? { view: 'team' } : null)
+const cache = useQueryClient()
+const { api, state, scope, run, can, busy, error, errorStatus, retry, refresh, name } = useWorkspace(props.access ? { view: 'team' } : null)
+function organizationChanged() {
+  // Don't render the former roster while the next visit waits for a fresh response.
+  cache.removeQueries({ queryKey: [...scope.value, 'team'], type: 'inactive' })
+  return refresh('access')
+}
 const modal = ref<'employee' | 'assignment'>()
 const visible = ref(false)
 const discardConfirm = ref(false)
@@ -43,12 +50,13 @@ const roleFilter = ref<string | null>(null)
 const { search } = useListRoute()
 const form = reactive({ name: '', email: '', password: '', operation: '' })
 const role = ref('')
-const rights = reactive({
+const defaultRights = {
   chat_write: true,
   disk_write: false,
   all_projects: false,
   task_submit: true,
-})
+}
+const rights = reactive({ ...defaultRights })
 const accessDenied = computed(() => revoked.value || errorStatus.value === 401 || errorStatus.value === 403)
 const departmentOptions = computed(() =>
   (state.value?.departments ?? []).map((d) => ({ value: d.id, label: d.name })),
@@ -153,6 +161,8 @@ function close() {
 function clearForm() {
   discardConfirm.value = false
   modal.value = undefined
+  selected.value = role.value = savedRights = ''
+  Object.assign(rights, defaultRights)
   Object.assign(form, { name: '', email: '', password: '', operation: '' })
 }
 function resetFilters() {
@@ -196,17 +206,21 @@ const valid = computed(() => {
       return false
   }
 })
-watch(scopeKey, () => {
-  revoked.value = false
+function resetAccess() {
   visible.value = false
-  discardConfirm.value = false
   departmentFilter.value = null
   roleFilter.value = null
-  selected.value = role.value = savedRights = ''
   clearForm()
+}
+watch(accessDenied, (denied) => {
+  if (denied) resetAccess()
+}, { flush: 'sync' })
+watch(scopeKey, () => {
+  revoked.value = false
+  resetAccess()
 }, { flush: 'sync' })
 function save() {
-  if (busy.value || !valid.value || (modal.value === 'assignment' && !assigned.value)) return
+  if (accessDenied.value || !visible.value || busy.value || !valid.value || (modal.value === 'assignment' && !assigned.value)) return
   void run(async () => {
     try {
       switch (modal.value) {
@@ -225,8 +239,6 @@ function save() {
     } catch (reason) {
       if (reason instanceof ApiError && [401, 403].includes(reason.status)) {
         revoked.value = true
-        visible.value = false
-        discardConfirm.value = false
       }
       throw reason
     }
@@ -238,14 +250,14 @@ function save() {
 </script>
 <template>
   <template v-if="!props.access">
-    <MemberSheet v-if="!props.picking" ref="sheet" :key="scopeKey" @removed="treeRevision++" @revoked="revoked = true" />
+    <MemberSheet v-if="!props.picking" ref="sheet" :key="scopeKey" @removed="treeRevision++; organizationChanged()" @revoked="revoked = true" />
     <section v-if="revoked" class="fx-work">
       <FxAlert type="error" role="alert">
         Нет доступа в текущей рабочей области.
         <FxButton size="small" @click="revoked = false; treeRevision++">Повторить</FxButton>
       </FxAlert>
     </section>
-    <CompanyTree v-else :key="scopeKey + '-' + treeRevision" :picking="props.picking" @confirmed="emit('selectionConfirmed', $event)">
+    <CompanyTree v-else :key="scopeKey + '-' + treeRevision" :picking="props.picking" @changed="organizationChanged" @confirmed="emit('selectionConfirmed', $event)">
       <template #member="{ person, department }">
         <FxButton v-if="sheet" text :aria-label="'Карточка ' + person.full_name" @click="sheet?.open($event, person, department)">
           {{ person.full_name }}
@@ -411,6 +423,7 @@ function save() {
       </div>
     </div>
     <FxSheet
+      v-if="!accessDenied"
       :busy="busy"
       :show="visible"
       :title="modal === 'employee' ? 'Новый сотрудник' : name(selected)"

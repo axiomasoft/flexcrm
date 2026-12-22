@@ -1,8 +1,8 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { defineComponent, h, nextTick } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { defineComponent, h, nextTick, vaporInteropPlugin } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '~/core/contracts/problem.contracts'
 import { setApiRuntime } from '~/core/api/clientSingleton'
@@ -93,7 +93,8 @@ vi.mock('~/components/ui/controls', async () => {
 })
 
 import MemberSheet from '~/features/organization/MemberSheet.vue'
-import TeamAccess from '~/features/organization/TeamAccess.vue'
+import AccessPage from '~/pages/admin/access.vue'
+import OrganizationPage from '~/pages/admin/organization.vue'
 
 const ACCOUNT_A = '01950000-0000-7000-8000-00000000aa01'
 const COMPANY_A = '01950000-0000-7000-8000-00000000ca01'
@@ -184,21 +185,18 @@ function seedSession(companyId = COMPANY_A, roleId = ROLE_ADMIN) {
   session.identity = {
     id: USER_1,
     email: 'admin@example.org',
-    displayName: 'Анна Админ',
     fullName: 'Анна Админ',
-    mfaEnabled: false,
-    status: 'active',
+    avatarUrl: null,
+    locale: 'ru',
+    timezone: 'Europe/Moscow',
   }
   session.accounts = [
     {
       account_id: ACCOUNT_A,
-      company_id: COMPANY_A,
-      name: 'Север',
+      last_company_id: companyId,
+      display_name: 'Север',
       slug: 'north',
       status: 'active',
-      role_id: ROLE_ADMIN,
-      role_code: 'company_owner',
-      role_name: 'Владелец',
     },
   ]
   session.activeAccountId = ACCOUNT_A
@@ -314,12 +312,15 @@ function makeWorkspaceState(overrides: Partial<Workspace> = {}): Workspace {
   }
 }
 
-async function mountTeamAccess(workspaceHandler: (context: unknown, action: string, data: unknown, signal?: AbortSignal) => Promise<unknown>) {
+async function mountTeamAccess(
+  workspaceHandler: (context: unknown, action: string, data: unknown, signal?: AbortSignal) => Promise<unknown>,
+  handler?: CallHandler,
+) {
   const workspaceSpy = vi.fn(workspaceHandler)
-  const callSpy = vi.fn(async (op: CellOperation) => {
+  const callSpy = vi.fn(handler ?? (async (op: CellOperation) => {
     if (op === 'access.effective_permissions') return perms(['org.member.edit', 'org.member.invite'])
     return {}
-  })
+  }))
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   setApiRuntime({
     api: {
@@ -332,17 +333,16 @@ async function mountTeamAccess(workspaceHandler: (context: unknown, action: stri
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/admin/access', component: { template: '<div />' } },
-      { path: '/admin/organization', component: { template: '<div />' } },
+      { path: '/admin/access', component: AccessPage },
+      { path: '/admin/organization', component: OrganizationPage },
       { path: '/work/projects', component: { template: '<div />' } },
     ],
   })
   await router.push('/admin/access')
   await router.isReady()
-  const wrapper = mount(TeamAccess, {
-    props: { access: true },
+  const wrapper = mount(RouterView, {
     global: {
-      plugins: [router, [VueQueryPlugin, { queryClient }]],
+      plugins: [router, vaporInteropPlugin, [VueQueryPlugin, { queryClient }]],
       stubs: {
         FxSheet: FxSheetStub,
         FxIcon: true,
@@ -362,7 +362,6 @@ async function mountTeamAccess(workspaceHandler: (context: unknown, action: stri
           },
         }),
         AccessInspector: true,
-        CompanyTree: true,
         NuxtLink: defineComponent({
           props: { to: String },
           setup(props, { slots }) {
@@ -373,7 +372,7 @@ async function mountTeamAccess(workspaceHandler: (context: unknown, action: stri
     },
   })
   await flushPromises()
-  return { wrapper, workspaceSpy, router }
+  return { wrapper, workspaceSpy, router, queryClient }
 }
 
 function createMemoryStorage() {
@@ -606,6 +605,74 @@ describe('UI-37 organization members, invitations & offboarding', () => {
   })
 
   describe('MemberSheet offboarding & isolation', () => {
+    it('restores an uncertain removal only for the same member and replays its original request', async () => {
+      const people = [
+        { id: USER_2, full_name: 'Борис Петров', currentVersion: 1 },
+        { id: USER_1, full_name: 'Анна Админ', currentVersion: 1 },
+      ]
+      let attempts = 0
+      const { wrapper, callSpy } = await mountMemberSheet(async (op) => {
+        if (op === 'access.effective_permissions') return perms(['org.member.edit'])
+        if (op === 'org.users.index') return { data: people, meta: emptyMeta() }
+        if (op === 'org.members.removal_preview') return removalPreview()
+        if (op === 'org.companies.members.remove' && ++attempts === 1) throw makeError(503, 'org.command_in_progress')
+        return {}
+      })
+      const open = async (index: number) => {
+        wrapper.vm.open(makeFakeClickEvent(), people[index]!)
+        await flushPromises()
+      }
+      await open(0)
+      await findButton(wrapper, 'Исключить из компании')!.trigger('click')
+      await findButton(wrapper, 'Подтвердить исключение')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Ответ не подтверждён')
+      await wrapper.get('[data-sheet-close]').trigger('click')
+      await open(1)
+      expect(findButton(wrapper, 'Проверить результат')).toBeUndefined()
+      await wrapper.get('[data-sheet-close]').trigger('click')
+      await open(0)
+      expect(findButton(wrapper, 'Исключить из компании')).toBeUndefined()
+      await findButton(wrapper, 'Проверить результат')!.trigger('click')
+      await flushPromises()
+      const requests = callSpy.mock.calls.filter(([op]) => op === 'org.companies.members.remove')
+        .map(([, body, { idempotencyKey, ifMatch }]) => ({ body, idempotencyKey, ifMatch }))
+      expect(requests).toHaveLength(2)
+      expect(requests[0]).toEqual({
+        body: { id: COMPANY_A, user_id: USER_2, previewRef: PREVIEW_REF },
+        idempotencyKey: expect.any(String), ifMatch: ETAG_V1,
+      })
+      expect(requests[1]).toEqual(requests[0])
+      expect(wrapper.emitted('removed')).toHaveLength(1)
+      wrapper.unmount()
+    })
+
+    it.each(['version', 'scope'])('does not replay an uncertain removal after changing %s', async (change) => {
+      const person = { id: USER_2, full_name: 'Борис Петров', currentVersion: 1 }
+      const { wrapper } = await mountMemberSheet(async (op) => {
+        if (op === 'access.effective_permissions') return perms(['org.member.edit'])
+        if (op === 'org.users.index') return { data: [person], meta: emptyMeta() }
+        if (op === 'org.members.removal_preview') return removalPreview({ currentVersion: person.currentVersion })
+        if (op === 'org.companies.members.remove') throw makeError(503, 'org.command_in_progress')
+        return {}
+      })
+      wrapper.vm.open(makeFakeClickEvent(), person)
+      await flushPromises()
+      await findButton(wrapper, 'Исключить из компании')!.trigger('click')
+      await findButton(wrapper, 'Подтвердить исключение')!.trigger('click')
+      await flushPromises()
+      expect(findButton(wrapper, 'Проверить результат')).toBeDefined()
+      await wrapper.get('[data-sheet-close]').trigger('click')
+      if (change === 'version') person.currentVersion++
+      else useSessionStore().invalidateContext()
+      await flushPromises()
+      wrapper.vm.open(makeFakeClickEvent(), person)
+      await flushPromises()
+      expect(findButton(wrapper, 'Проверить результат')).toBeUndefined()
+      expect(findButton(wrapper, 'Исключить из компании')).toBeDefined()
+      wrapper.unmount()
+    })
+
     it('shows separate member view without invite form, names employee in confirmation, and avoids window.confirm', async () => {
       const confirmSpy = vi.fn(() => true)
       vi.stubGlobal('confirm', confirmSpy)
@@ -758,6 +825,122 @@ describe('UI-37 organization members, invitations & offboarding', () => {
   })
 
   describe('TeamAccess access mode', () => {
+    it('clears an open employee form and ignores a stale submit after a background 403', async () => {
+      let denied = false
+      const { wrapper, workspaceSpy, queryClient } = await mountTeamAccess(async () => {
+        if (denied) throw makeError(403, 'forbidden')
+        return makeWorkspaceState()
+      })
+      await findButton(wrapper, 'Добавить сотрудника')!.trigger('click')
+      await wrapper.get('input[aria-label="Имя и фамилия"]').setValue('Тест')
+      await wrapper.get('input[aria-label="Электронная почта"]').setValue('test@company.ru')
+      await wrapper.get('input[aria-label="Пароль для локального входа"]').setValue('StrongPassword123!')
+      const form = wrapper.get('form')
+      expect(findButton(wrapper, 'Создать')!.attributes('disabled')).toBeUndefined()
+      denied = true
+      await queryClient.invalidateQueries()
+      await flushPromises()
+      expect(wrapper.text()).toContain('Нет доступа')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      await form.trigger('submit.prevent')
+      await flushPromises()
+      expect(workspaceSpy.mock.calls.map(([, action]) => action)).toEqual(['view', 'view'])
+      denied = false
+      await findButton(wrapper, 'Повторить')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it.each(['transfer', 'remove'])('refreshes the roster on immediate return from organization after %s', async (operation) => {
+      const transfer = operation === 'transfer'
+      const original = makeWorkspaceState()
+      const updated = makeWorkspaceState()
+      updated.departments[1]!.members = []
+      if (transfer) updated.departments[0]!.members.push(USER_2)
+      else {
+        updated.users = updated.users.filter((user) => user.id !== USER_2)
+        updated.assignments = updated.assignments.filter((item) => item.user_id !== USER_2)
+      }
+      const person = {
+        id: USER_2, full_name: 'Борис Петров', currentVersion: 1,
+        status: 'active', member_role: 'member', is_primary: true,
+      }
+      let changed = false
+      let resolveRefresh!: (data: Workspace) => void
+      const refreshed = new Promise<Workspace>((resolve) => { resolveRefresh = resolve })
+      const { wrapper, router, workspaceSpy } = await mountTeamAccess(async () => changed ? refreshed : original, async (op, input) => {
+        const data = changed ? updated : original
+        const { departmentId, id } = (input ?? {}) as { departmentId?: string; id?: string }
+        switch (op) {
+          case 'access.effective_permissions': return perms(['org.member.edit'])
+          case 'org.departments.index':
+            return { data: data.departments, permissions: ['org.department.edit'], meta: emptyMeta() }
+          case 'org.departments.show':
+            return { ...data.departments.find((item) => item.id === id), version: 1, etag: ETAG_V1 }
+          case 'org.departments.leadership': return { head: null }
+          case 'org.users.index': {
+            const present = data.departments.some((item) => (!departmentId || item.id === departmentId) && item.members.includes(USER_2))
+            return { data: present ? [person] : [], meta: emptyMeta() }
+          }
+          case 'org.departments.change_preview': return { previewRef: PREVIEW_REF, expectedOrgEpoch: 1, impact: {} }
+          case 'org.members.removal_preview': return removalPreview()
+          case 'org.departments.transfer_member':
+            expect(input).toMatchObject({ id: DEPT_DEV, userId: USER_2, targetDepartmentId: DEPT_SALES })
+            changed = true
+            return { departmentId: DEPT_SALES }
+          case 'org.companies.members.remove':
+            expect(input).toMatchObject({ user_id: USER_2 })
+            changed = true
+            return {}
+          default: throw new Error(op)
+        }
+      })
+      const click = async (label: string) => {
+        await findButton(wrapper, label)!.trigger('click')
+        await flushPromises()
+      }
+      const row = () => wrapper.findAll('tr').find((item) => item.text().includes(person.full_name))
+      expect(row()!.text()).toContain('Разработка')
+      expect(row()!.text()).toContain('Настроить')
+      await router.push('/admin/organization')
+      await flushPromises()
+      await click('Разработка')
+      if (transfer) {
+        await click('Перевести')
+        await wrapper.get('select[aria-label="Целевой отдел"]').setValue(DEPT_SALES)
+        await click('Предпросмотр последствий')
+        await click('Подтвердить изменение')
+      } else {
+        await click(person.full_name)
+        await click('Исключить из компании')
+        await click('Подтвердить исключение')
+      }
+      expect(changed).toBe(true)
+      await click('Разработка')
+      expect(wrapper.text()).toContain('Сотрудники не найдены')
+      expect(findButton(wrapper, 'Перевести')).toBeUndefined()
+      expect(findButton(wrapper, person.full_name)).toBeUndefined()
+      await router.push('/admin/access')
+      await flushPromises()
+      expect(workspaceSpy.mock.calls.map(([, action]) => action)).toEqual(['view', 'view'])
+      expect(row()).toBeUndefined()
+      resolveRefresh(updated)
+      await flushPromises()
+      expect(wrapper.text()).toContain('Анна Админ')
+      if (transfer) {
+        expect(row()!.text()).toContain('Продажи')
+        expect(row()!.text()).not.toContain('Разработка')
+        expect(row()!.text()).toContain('Настроить')
+      } else {
+        expect(row()).toBeUndefined()
+        expect(findButton(wrapper, 'Настроить')).toBeUndefined()
+      }
+      await wrapper.get('select[aria-label="Отдел"]').setValue(DEPT_DEV)
+      expect(row()).toBeUndefined()
+      wrapper.unmount()
+    })
+
     it('filters employees by department and search, avoids window.confirm, and preserves input on error', async () => {
       const confirmSpy = vi.fn(() => true)
       vi.stubGlobal('confirm', confirmSpy)

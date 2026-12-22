@@ -24,6 +24,7 @@ const call: CellCall = (operation, input, headers, signal) => {
   return request(operation, input, headers, signal)
 }
 
+const inspector = ref<HTMLElement>()
 const visible = ref(false)
 const busy = ref(false)
 const denied = ref(false)
@@ -114,20 +115,36 @@ const grantedByLabel = computed(() => {
   return people.value.find((item) => item.value === id)?.label || id
 })
 
+const fieldModes: Record<string, string> = {
+  hidden: 'поля скрыты',
+  masked: 'поля частично скрыты',
+  read_only: 'доступно только чтение',
+  read_write: 'доступны чтение и запись',
+}
+function describeFields(policy: Record<string, unknown>) {
+  const { default_mode, ...rules } = policy
+  const fallback = typeof default_mode === 'string' ? fieldModes[default_mode] : undefined
+  return [
+    `По умолчанию ${fallback ?? fieldModes.hidden}`,
+    ...Object.entries(rules).map(([name, rule]) =>
+      `${name}: ${typeof rule === 'string' ? rule : JSON.stringify(rule)}`),
+  ].join('. ')
+}
+
 const permissionRows = computed(() =>
   Object.entries(effectivePermissions.value)
     .map(([key, meta]) => {
       const domain = key.split('.')[0] || 'other'
-      const fieldEntries = Object.entries(meta.field_policy ?? {})
+      const supported = actions.find((item) => item.value === key)
+      const canExplain = diagnose.value && (showDepartments.value || key === 'org.member.view')
       return {
         key,
         domain,
         domainLabel: domainLabels[domain] || domain,
         scope: meta.data_scope,
         scopeLabel: scopes[meta.data_scope] || meta.data_scope || 'В области роли',
-        fieldPolicyText: fieldEntries.length
-          ? fieldEntries.map(([name, rule]) => `${name}: ${typeof rule === 'string' ? rule : JSON.stringify(rule)}`).join(', ')
-          : 'Без ограничений',
+        fieldPolicyText: describeFields(meta.field_policy),
+        explainLabel: canExplain && supported ? 'Проверить право «' + supported.label + '»' : undefined,
       }
     })
     .sort((a, b) => a.domainLabel.localeCompare(b.domainLabel, 'ru') || a.key.localeCompare(b.key)),
@@ -240,18 +257,18 @@ function explainDeny(code: string | null | undefined): string {
 }
 
 watch([user, role, object, action, field], clear, { flush: 'sync' })
-watch(action, () => {
+watch(person, (isPerson) => {
   object.value = null
-  field.value = person.value ? 'full_name' : 'name'
-})
+  field.value = isPerson ? 'full_name' : 'name'
+}, { flush: 'sync' })
 watch(scopeKey, () => {
   focused = null
   resetAll()
 }, { flush: 'sync' })
 onBeforeUnmount(clear)
 
-async function run(
-  work: (signal: AbortSignal, reqContext: ReturnType<typeof session.contextHeaders>, isCurrent: () => boolean) => Promise<void>,
+async function run<T>(
+  work: (signal: AbortSignal, reqContext: typeof session.contextHeaders, isCurrent: () => boolean) => Promise<T>,
   options?: { confirm?: boolean; retry?: { kind: RetryKind; change?: Forecast['change'] } },
 ) {
   if (busy.value) return
@@ -267,10 +284,19 @@ async function run(
   error.value = ''
   lastFailed.value = null
   try {
-    await work(task.signal, reqContext, isCurrent)
+    const result = await work(task.signal, reqContext, isCurrent)
+    if (isCurrent()) return result
   } catch (reason) {
     if (!isCurrent()) return
     const code = reason instanceof ApiError ? reason.status : 0
+    if (options?.retry?.change === 'revoke' && reason instanceof ApiError &&
+      (code === 403 || code === 409) && reason.errorCode === 'lockout_prevented_last_company_owner') {
+      unknown.value = false
+      preview.value = decision.value = undefined
+      command.value = ''
+      error.value = 'Нельзя снять роль последнего владельца компании.'
+      return
+    }
     if (code === 401 || code === 403) {
       failClosed('Нет права на это действие.')
       return
@@ -280,8 +306,6 @@ async function run(
     decision.value = undefined
     if (unknown.value) {
       error.value = 'Ответ не получен. Проверьте результат той же командой.'
-    } else if (reason instanceof ApiError && reason.errorCode === 'lockout_prevented_last_company_owner') {
-      error.value = 'Нельзя снять роль последнего администратора компании.'
     } else if (code === 404) {
       error.value = 'Запись недоступна.'
     } else if (code === 409 || code === 412) {
@@ -300,7 +324,7 @@ async function run(
 
 async function loadPeople(
   signal: AbortSignal,
-  reqContext: ReturnType<typeof session.contextHeaders>,
+  reqContext: typeof session.contextHeaders,
   isCurrent: () => boolean,
 ) {
   const result = await call('org.users.index', { q: '', limit: 100, cursor: peopleNext.value ?? undefined }, reqContext, signal)
@@ -311,7 +335,7 @@ async function loadPeople(
 
 async function loadDepartments(
   signal: AbortSignal,
-  reqContext: ReturnType<typeof session.contextHeaders>,
+  reqContext: typeof session.contextHeaders,
   isCurrent: () => boolean,
 ) {
   departmentError.value = false
@@ -371,7 +395,7 @@ function open(event: MouseEvent) {
 
 async function inspect(
   signal: AbortSignal,
-  reqContext: ReturnType<typeof session.contextHeaders>,
+  reqContext: typeof session.contextHeaders,
   isCurrent: () => boolean,
 ) {
   if (!user.value || !role.value || !object.value) return
@@ -386,6 +410,13 @@ async function inspect(
   }, reqContext, signal)
   if (!isCurrent()) return
   decision.value = result
+}
+
+function explainAction(key: string) {
+  if (!diagnose.value || busy.value || unknown.value) return
+  action.value = key
+  inspector.value?.focus()
+  if (complete.value && object.value) void run(inspect, { retry: { kind: 'inspect' } })
 }
 
 function forecast(change: Forecast['change']) {
@@ -416,14 +447,15 @@ function retryLast() {
   else if (target.kind === 'departments') void run(loadDepartments, { retry: { kind: 'departments' } })
 }
 
-function confirmChange() {
-  if (busy.value || pending.value) return
-  void run(async (signal, reqContext, isCurrent) => {
-    const change = preview.value
-    if (!change || !role.value || !user.value || !command.value) return
+async function confirmChange() {
+  const change = preview.value
+  const userId = user.value
+  const roleId = role.value
+  if (busy.value || pending.value || !change || !roleId || !userId || !command.value) return
+  const confirmed = await run(async (signal, reqContext, isCurrent) => {
     const headers = { ...reqContext, idempotencyKey: command.value, ifMatch: change.ifMatch }
     if (change.change === 'grant') {
-      await call('access.assignments.store', { user_id: user.value, role_id: role.value }, headers, signal)
+      await call('access.assignments.store', { user_id: userId, role_id: roleId }, headers, signal)
     } else if (change.assignmentId) {
       await call('access.assignments.destroy', { assignment_id: change.assignmentId }, headers, signal)
     } else return
@@ -433,8 +465,9 @@ function confirmChange() {
     command.value = ''
     notice.value = change.change === 'grant' ? 'Роль назначена.' : 'Роль отозвана.'
     emit('changed')
-    if (diagnose.value && object.value) await inspect(signal, reqContext, isCurrent)
-  }, { confirm: true, retry: preview.value ? { kind: 'preview', change: preview.value.change } : undefined })
+    return true
+  }, { confirm: true, retry: { kind: 'preview', change: change.change } })
+  if (confirmed && diagnose.value && object.value) await run(inspect, { retry: { kind: 'inspect' } })
 }
 </script>
 
@@ -446,7 +479,7 @@ function confirmChange() {
   </div>
   <FxSheet :show="visible" title="Проверка доступа" :width="720" :busy="pending" @close="close" @after-leave="focused?.focus()">
     <p>{{ shell.bootstrap?.context.company_name }} · {{ shell.bootstrap?.context.active_role_name }}</p>
-    <div v-if="!denied" class="inspector">
+    <div v-if="!denied" ref="inspector" tabindex="-1" class="inspector">
       <FxFormItem label="Сотрудник">
         <FxSelect v-model:value="user" aria-label="Сотрудник" filterable :options="people"
           :virtual-scroll="false" :menu-props="listboxProps" :node-props="(option) => optionProps(option, user)"
@@ -545,6 +578,7 @@ function confirmChange() {
     </section>
     <details v-if="!denied && permissionRows.length" class="matrix-panel">
       <summary>Права активной роли ({{ filteredPermissions.length }} из {{ permissionRows.length }})</summary>
+      <p v-if="diagnose">Проверка использует сотрудника, роль, объект и поле из формы выше.</p>
       <div class="matrix-controls">
         <FxTextField
           v-model:value="matrixSearch"
@@ -574,7 +608,11 @@ function confirmChange() {
             <tbody>
               <tr v-for="item in filteredPermissions" :key="item.key">
                 <td>{{ item.domainLabel }}</td>
-                <td><code>{{ item.key }}</code></td>
+                <td>
+                  <FxButton v-if="item.explainLabel" text type="primary" :aria-label="item.explainLabel"
+                    :disabled="busy || unknown" @click="explainAction(item.key)">{{ item.key }}</FxButton>
+                  <code v-else>{{ item.key }}</code>
+                </td>
                 <td><FxTag size="small" type="info" round>{{ item.scopeLabel }}</FxTag></td>
                 <td>{{ item.fieldPolicyText }}</td>
               </tr>
@@ -586,7 +624,9 @@ function confirmChange() {
             <h4>{{ group.label }}</h4>
             <ul>
               <li v-for="item in group.items" :key="item.key">
-                <code>{{ item.key }}</code>
+                <FxButton v-if="item.explainLabel" text type="primary" :aria-label="item.explainLabel"
+                  :disabled="busy || unknown" @click="explainAction(item.key)">{{ item.key }}</FxButton>
+                <code v-else>{{ item.key }}</code>
                 <span class="matrix-meta">{{ item.scopeLabel }} · {{ item.fieldPolicyText }}</span>
               </li>
             </ul>

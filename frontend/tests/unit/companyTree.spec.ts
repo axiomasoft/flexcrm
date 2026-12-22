@@ -169,7 +169,7 @@ function makeBaseHandler(overrides?: Partial<Record<CellOperation, CallHandler>>
     },
   ]
 
-  const childMap: Record<string, typeof departments> = {
+  const childMap: Record<string, CellResult<'org.departments.index'>['data']> = {
     [DEPT_ROOT]: [
       {
         id: DEPT_CHILD,
@@ -202,7 +202,7 @@ function makeBaseHandler(overrides?: Partial<Record<CellOperation, CallHandler>>
       if (input.q) {
         const needle = input.q.toLowerCase()
         return {
-          data: allNodes.filter((n) => n.name.toLowerCase().includes(needle)),
+          data: allNodes.filter((n) => n.name?.toLowerCase().includes(needle)),
           permissions: ALL_PERMS,
           meta: emptyMeta(),
         }
@@ -408,6 +408,41 @@ describe('CompanyTree (UI-36)', () => {
     expect(wrapper.text()).toContain('Не назначен')
   })
 
+  it('discards leadership on a forbidden next page and restarts at the first page after recovery', async () => {
+    const cursors: Array<string | undefined> = []
+    const { wrapper } = await mountTree(makeBaseHandler({
+      'org.departments.leadership': async (_op, input) => {
+        const { cursor } = input as { cursor?: string }
+        cursors.push(cursor)
+        if (cursor) throw makeError(403, 'forbidden')
+        return {
+          head: { id: USER_1, full_name: 'Начальник отдела' },
+          deputies: {
+            data: [{ id: USER_3, full_name: cursors.length === 1 ? 'Прежний заместитель' : 'Новый заместитель' }],
+            meta: { ...emptyMeta(), next_cursor: 'more' },
+          },
+        }
+      },
+    }))
+    await findButton(wrapper, 'Продажи')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Прежний заместитель')
+    await findButton(wrapper, 'Показать ещё заместителей')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Нет доступа')
+    expect(wrapper.text()).not.toContain('Начальник отдела')
+    expect(wrapper.text()).not.toContain('Прежний заместитель')
+    expect(findButton(wrapper, 'Показать ещё заместителей')).toBeUndefined()
+
+    await findButton(wrapper, 'Повторить')!.trigger('click')
+    await flushPromises()
+    await findButton(wrapper, 'Продажи')!.trigger('click')
+    await flushPromises()
+    expect(cursors).toEqual([undefined, 'more', undefined])
+    expect(wrapper.text()).toContain('Новый заместитель')
+    expect(wrapper.text()).not.toContain('Прежний заместитель')
+  })
+
   it('navigates to parent department via back button', async () => {
     const { wrapper } = await mountTree(makeBaseHandler())
 
@@ -543,6 +578,28 @@ describe('CompanyTree (UI-36)', () => {
       expect.any(AbortSignal),
     )
     expect(wrapper.text()).toContain('Отдел переименован.')
+  })
+
+  it('blocks descendants by parent_id in a collapsed branch without path_ltree', async () => {
+    const root = { id: DEPT_ROOT, name: 'Продажи', parent_id: null, version: 1, hasChildren: true }
+    const other = { id: DEPT_OTHER, name: 'Финансы', parent_id: null }
+    const { wrapper } = await mountTree(makeBaseHandler({
+      'org.departments.index': async (_op, input) => ({
+        data: (input as { parentId?: string | null }).parentId === null ? [root, other] : [
+          { id: DEPT_GRANDCHILD, name: 'Клиенты', parent_id: DEPT_CHILD },
+          { id: DEPT_CHILD, name: 'B2B', parent_id: DEPT_ROOT },
+          root, other,
+        ],
+        permissions: ALL_PERMS, meta: emptyMeta(),
+      }),
+      'org.departments.show': async () => ({ ...root, etag: ETAG_V1 }),
+    }))
+    await findButton(wrapper, 'Продажи')!.trigger('click')
+    await flushPromises()
+    await findButton(wrapper, 'Переместить отдел')!.trigger('click')
+    await flushPromises()
+    const options = wrapper.get('select[aria-label="Целевой отдел"]').findAll('option')
+    expect(options.map((option) => option.attributes('value')).filter(Boolean)).toEqual([DEPT_OTHER])
   })
 
   it('prevents cycles in move destinations and previews impact before confirming move', async () => {

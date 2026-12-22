@@ -63,6 +63,7 @@ let contextSignal: AbortSignal | undefined
 let monitor: ReturnType<typeof setInterval> | undefined
 let checking: AbortSignal | undefined
 let pendingIssue: Command | undefined
+const pendingRemovals = new Map<string, { version: number; command: Command }>()
 let memberLookup: { id: string; name: string; departmentId?: string } | undefined
 
 function close() {
@@ -79,6 +80,7 @@ function close() {
 function forget() {
   initialPermissions.abort()
   pendingIssue = undefined
+  pendingRemovals.clear()
   focused = null
   canInvite.value = canEdit.value = false
   close()
@@ -136,6 +138,11 @@ async function revalidate() {
         return
       }
       name.value = row.full_name
+      if (retry.value && pendingRemovals.get(row.id)?.version !== row.currentVersion) {
+        pendingRemovals.delete(row.id)
+        close()
+        return
+      }
     }
     if ((lookup && canEdit.value) || (!lookup && canInvite.value)) {
       const { permissions } = await call('access.effective_permissions', undefined, context, signal)
@@ -205,6 +212,7 @@ async function run(command: Command, write = false) {
     if (!pending) {
       if (command === pendingIssue) pendingIssue = undefined
       if (member.value) {
+        if (pendingRemovals.get(member.value)?.command === command) pendingRemovals.delete(member.value)
         preview.value = undefined
         confirm.value = false
       }
@@ -262,9 +270,18 @@ function open(event: MouseEvent, person?: Person, unit?: Department) {
       if (!row) throw unavailable()
       memberLookup = lookup
       if (canEdit.value && row.currentVersion) {
-        preview.value = await call('org.members.removal_preview', {
-          userId: row.id, expectedVersion: row.currentVersion,
-        }, { ...context, idempotencyKey: crypto.randomUUID() }, signal)
+        const pending = pendingRemovals.get(row.id)
+        if (pending?.version === row.currentVersion) {
+          retry.value = pending.command
+          notice.value = 'Исключение сотрудника ещё не подтверждено.'
+        } else {
+          pendingRemovals.delete(row.id)
+          const result = await call('org.members.removal_preview', {
+            userId: row.id, expectedVersion: row.currentVersion,
+          }, { ...context, idempotencyKey: crypto.randomUUID() }, signal)
+          if (signal.aborted || runScope !== scopeKey.value) return
+          preview.value = result
+        }
       }
       if (signal.aborted || runScope !== scopeKey.value) return
       member.value = row.id
@@ -349,18 +366,20 @@ function revoke(item: Invitation, correct: boolean) {
 }
 function remove() {
   const before = preview.value
-  if (!confirm.value || !before?.canRemove || busy.value) return
+  if (!confirm.value || !before?.canRemove || busy.value || retry.value) return
   const input = { id: before.companyId, user_id: member.value, previewRef: before.previewRef }
-  const idempotencyKey = crypto.randomUUID()
+  const headers = { ...currentContext(), idempotencyKey: crypto.randomUUID(), ifMatch: before.membershipETag }
   const runScope = scopeKey.value
-  const context = currentContext()
-  void run(async (signal) => {
-    await call('org.companies.members.remove', input, { ...context, idempotencyKey, ifMatch: before.membershipETag }, signal)
+  const command: Command = async (signal) => {
+    await call('org.companies.members.remove', input, headers, signal)
     if (signal.aborted || runScope !== scopeKey.value) return
+    pendingRemovals.delete(input.user_id)
     close()
     notice.value = 'Сотрудник исключён из компании.'
     emit('removed')
-  }, true)
+  }
+  pendingRemovals.set(input.user_id, { version: before.currentVersion, command })
+  void run(command, true)
 }
 </script>
 
