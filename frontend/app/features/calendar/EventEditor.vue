@@ -15,15 +15,19 @@ import {
   FxText,
   FxTextField,
 } from '~/components/ui/controls'
+import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
 import {
+  CALENDAR_TIMEZONES,
   createCalendarSourceAdapter,
   createIdempotencyGuard,
   formatOffsetMinutes,
   inspectLocalDateTimeDst,
   isCalendarDenied,
+  isSourceRefOpenableInPanel,
   isValidIanaTimezone,
   parsePgRangeSlot,
+  parseScheduleSourceRef,
   reminderHasAccessibleSource,
   resolveDefaultTimezone,
   type CalendarApiError,
@@ -96,19 +100,7 @@ const emit = defineEmits<{
 }>()
 
 const session = useSessionStore()
-
-const COMMON_TIMEZONES = [
-  'Europe/Moscow',
-  'Europe/Astrakhan',
-  'Europe/Samara',
-  'Asia/Yekaterinburg',
-  'Asia/Novosibirsk',
-  'Asia/Vladivostok',
-  'Europe/Berlin',
-  'Europe/London',
-  'America/New_York',
-  'UTC',
-]
+const panels = usePanelStackStore()
 
 const VISIBILITY_OPTIONS = [
   { label: 'По умолчанию', value: 'default' },
@@ -271,11 +263,20 @@ const calendarOptions = computed(() =>
 )
 
 const timezoneOptions = computed(() => {
-  const set = new Set(COMMON_TIMEZONES)
+  const set = new Set<string>(CALENDAR_TIMEZONES)
   if (draft.timezone && isValidIanaTimezone(draft.timezone)) set.add(draft.timezone)
   if (props.tzid && isValidIanaTimezone(props.tzid)) set.add(props.tzid)
   return [...set].map((tz) => ({ label: tz, value: tz }))
 })
+
+const parsedDraftSubjectRef = computed(() => parseScheduleSourceRef(draft.subject_ref))
+
+function openDraftSubjectSource() {
+  const ref = parsedDraftSubjectRef.value
+  if (!isSourceRefOpenableInPanel(ref)) return
+  emit('close')
+  void panels.open({ kind: ref.kind, id: ref.id })
+}
 
 const resourceOptions = computed(() => [
   { label: 'Без переговорной', value: '' },
@@ -1283,6 +1284,23 @@ onScopeDispose(() => {
           <FxIcon name="attachment" :size="14" />
           <FxText depth="3">Привязка:</FxText>
           <FxTag size="tiny">{{ draft.subject_ref }}</FxTag>
+          <FxButton
+            v-if="isSourceRefOpenableInPanel(parsedDraftSubjectRef)"
+            size="tiny"
+            secondary
+            data-open-subject-source
+            @click="openDraftSubjectSource"
+          >
+            {{ parsedDraftSubjectRef.kind === 'task' ? 'Открыть задачу' : 'Открыть проект' }}
+          </FxButton>
+          <FxText
+            v-else-if="parsedDraftSubjectRef?.kind === 'deal'"
+            depth="3"
+            class="fx-ev-subject__note"
+            data-source-unavailable="deal"
+          >
+            Карточка сделки пока не подключена в боковой панели.
+          </FxText>
         </div>
 
         <!-- Room selector visible even in quick mode -->
@@ -1791,8 +1809,13 @@ onScopeDispose(() => {
 .fx-ev-subject {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   font-size: 12px;
+}
+
+.fx-ev-subject__note {
+  font-size: 11px;
 }
 
 .fx-ev-dst-content,

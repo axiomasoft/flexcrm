@@ -25,8 +25,59 @@ export type ScheduleItemKind =
   | 'project_span'
 
 export const SCHEDULE_SOURCES: readonly ScheduleSourceKey[] = ['calendar', 'tasks', 'projects']
+export const CALENDAR_TIMEZONES = [
+  'Europe/Moscow',
+  'Europe/Astrakhan',
+  'Europe/Samara',
+  'Asia/Yekaterinburg',
+  'Asia/Novosibirsk',
+  'Asia/Vladivostok',
+  'Europe/Berlin',
+  'Europe/London',
+  'America/New_York',
+  'UTC',
+] as const
 export const MAX_WINDOW_DAYS = 62
 const MAX_WINDOW_MS = MAX_WINDOW_DAYS * 86_400_000
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export type ScheduleSourceRefKind = 'task' | 'project' | 'deal' | 'event'
+
+export interface ParsedScheduleSourceRef {
+  kind: ScheduleSourceRefKind
+  id: string
+  raw: string
+}
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_RE.test(value.trim())
+}
+
+export function parseScheduleSourceRef(raw: string | null | undefined): ParsedScheduleSourceRef | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  const m = trimmed.match(/^(tasks\.task|task|projects\.project|project|crm\.deal|deal|calendar\.event|event):([0-9a-f-]{36})$/i)
+  if (!m || !m[1] || !m[2] || !UUID_RE.test(m[2])) return null
+  const prefix = m[1].toLowerCase()
+  const kind: ScheduleSourceRefKind = prefix.includes('task')
+    ? 'task'
+    : prefix.includes('project')
+      ? 'project'
+      : prefix.includes('deal')
+        ? 'deal'
+        : 'event'
+  return { kind, id: m[2].toLowerCase(), raw: trimmed }
+}
+
+/**
+ * Only `task` and `project` are currently registered in the workspace panel stack.
+ * `deal` must fail safely without calling `panels.open({ kind: 'deal', ... })`.
+ */
+export function isSourceRefOpenableInPanel(
+  ref: ParsedScheduleSourceRef | null | undefined,
+): ref is ParsedScheduleSourceRef & { kind: 'task' | 'project' } {
+  return ref?.kind === 'task' || ref?.kind === 'project'
+}
 
 export const CalendarViewModeSchema = v.picklist(['month', 'week', 'day', 'agenda'])
 export const ScheduleSourceKeySchema = v.picklist(['calendar', 'tasks', 'projects'])

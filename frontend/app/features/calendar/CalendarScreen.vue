@@ -9,21 +9,27 @@ import FxPageHeader from '~/components/ui/FxPageHeader.vue'
 import FxSheet from '~/components/ui/FxSheet.vue'
 import FxStatusDot from '~/components/ui/FxStatusDot.vue'
 import FxViewBar from '~/components/ui/FxViewBar.vue'
-import { FxCheckbox, FxSpin, FxTag, FxText } from '~/components/ui/controls'
+import { FxCheckbox, FxSelect, FxSpin, FxTag, FxText } from '~/components/ui/controls'
+import { useWorkspace } from '~/composables/useWorkspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
 import {
+  CALENDAR_TIMEZONES,
   SCHEDULE_SOURCES,
   createCalendarSourceAdapter,
   isBusyOnlyItem,
   isCalendarDenied,
+  isSourceRefOpenableInPanel,
+  isUuid,
   isValidIanaTimezone,
   mergeScheduleItems,
+  parseScheduleSourceRef,
   reminderHasAccessibleSource,
   resolveDefaultTimezone,
   scheduleItemKey,
   type CalendarResource,
   type CalendarViewMode,
+  type ParsedScheduleSourceRef,
   type PersonalReminder,
   type ScheduleLayerState,
   type ScheduleSourceKey,
@@ -180,12 +186,13 @@ function hmInTz(iso: string, tzid: string): string {
   const dt = new Date(iso)
   if (!Number.isFinite(dt.getTime())) return ''
   try {
-    return new Intl.DateTimeFormat('ru-RU', {
+    const formatted = new Intl.DateTimeFormat('ru-RU', {
       timeZone: tzid,
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
     }).format(dt)
+    return formatted.startsWith('24:') ? `00:${formatted.slice(3)}` : formatted
   } catch {
     return `${pad2(dt.getUTCHours())}:${pad2(dt.getUTCMinutes())}`
   }
@@ -231,17 +238,29 @@ function isValidView(value: unknown): value is CalendarViewMode {
   return value === 'month' || value === 'week' || value === 'day' || value === 'agenda'
 }
 
+function readValidProjectId(value: unknown): string {
+  return isUuid(value) ? value.trim().toLowerCase() : ''
+}
+
 const route = useRoute()
 const router = useRouter()
 const session = useSessionStore()
 const panels = usePanelStackStore()
 
+const defaultTzid = resolveDefaultTimezone()
 const tzid = ref<string>(
   typeof route.query.tzid === 'string' && isValidIanaTimezone(route.query.tzid)
     ? route.query.tzid
-    : resolveDefaultTimezone(),
+    : defaultTzid,
 )
+const selectedProjectId = ref<string>(readValidProjectId(route.query.project))
 const todayYmd = computed(() => ymdInTz(new Date(), tzid.value))
+
+const projectsWorkspace = useWorkspace(computed(() => (
+  session.activeCompanyId && session.activeRoleId
+    ? { view: 'projects' as const, page: 1, q: '' }
+    : null
+)))
 
 function initialView(): CalendarViewMode {
   if (isValidView(route.query.view)) return route.query.view
@@ -290,9 +309,11 @@ const loading = ref(false)
 const retryingSources = ref<Set<ScheduleSourceKey>>(new Set())
 const loadingMoreSources = ref<Set<ScheduleSourceKey>>(new Set())
 const globalError = ref<string | null>(null)
+const globalDenied = ref(false)
 const hasLoadedOnce = ref(false)
 const fallbackAgenda = ref(false)
 const lastWindowKey = ref('')
+let previousScopeKey: string | null = null
 
 // Detail / Overflow sheets with focus restoration
 const selectedItem = ref<ScheduleWindowItem | null>(null)
@@ -513,12 +534,85 @@ const failedRetryableSources = computed(() =>
   }),
 )
 
+const timezoneOptions = computed(() => {
+  const set = new Set<string>(CALENDAR_TIMEZONES)
+  if (isValidIanaTimezone(defaultTzid)) set.add(defaultTzid)
+  if (isValidIanaTimezone(tzid.value)) set.add(tzid.value)
+  return [...set].map((tz) => ({ label: tz, value: tz }))
+})
+
+const projectOptions = computed(() => {
+  const byId = new Map<string, string>()
+  if (!globalDenied.value) {
+    for (const proj of projectsWorkspace.state.value?.projects ?? []) {
+      if (isUuid(proj.id)) byId.set(proj.id.toLowerCase(), proj.title?.trim() || proj.id)
+    }
+    for (const item of slices.projects.items) {
+      const id = item.ownerId || item.entityId || item.id
+      if (isUuid(id) && !byId.has(id.toLowerCase())) {
+        byId.set(id.toLowerCase(), item.title?.trim() || id)
+      }
+    }
+  }
+  if (selectedProjectId.value && !byId.has(selectedProjectId.value)) {
+    byId.set(selectedProjectId.value, `Проект ${selectedProjectId.value.slice(0, 8)}…`)
+  }
+  return [
+    { label: 'Все проекты', value: '' },
+    ...[...byId.entries()].map(([value, label]) => ({ label, value })),
+  ]
+})
+
+const anyLayerVisible = computed(() =>
+  SCHEDULE_SOURCES.some((s) => visibleSources[s]) || showRemindersLayer.value,
+)
+
+const hasActiveFilters = computed(() =>
+  Boolean(selectedProjectId.value) ||
+  tzid.value !== defaultTzid ||
+  SCHEDULE_SOURCES.some((s) => !visibleSources[s]) ||
+  !showRemindersLayer.value ||
+  hiddenCalendarIds.value.size > 0,
+)
+
+const overlappingItemKeys = computed<Set<string>>(() => {
+  const intervals = allVisibleItems.value
+    .filter((item) => item.source === 'calendar' && (item.busy || isBusyOnlyItem(item)) && !item.allDay)
+    .map((item) => ({
+      key: scheduleItemKey(item),
+      startMs: Date.parse(item.start),
+      endMs: item.end ? Date.parse(item.end) : NaN,
+    }))
+    .filter((entry) => Number.isFinite(entry.startMs) && Number.isFinite(entry.endMs) && entry.endMs > entry.startMs)
+    .sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs)
+
+  const overlaps = new Set<string>()
+  for (let i = 0; i < intervals.length; i++) {
+    const a = intervals[i]!
+    for (let j = i + 1; j < intervals.length; j++) {
+      const b = intervals[j]!
+      if (b.startMs >= a.endMs) break
+      overlaps.add(a.key)
+      overlaps.add(b.key)
+    }
+  }
+  return overlaps
+})
+
+function isOverlapping(item: ScheduleWindowItem): boolean {
+  return overlappingItemKeys.value.has(scheduleItemKey(item))
+}
+
 const forbiddenSources = computed(() =>
   SCHEDULE_SOURCES.filter((s) => slices[s].state === 'forbidden'),
 )
 
+const dayAllDayItems = computed(() =>
+  itemsForDay(anchorDate.value).filter((entry) => entry.item.source === 'calendar' && entry.item.allDay),
+)
+
 const dayOccupancyItems = computed(() =>
-  itemsForDay(anchorDate.value).filter((entry) => entry.item.source === 'calendar'),
+  itemsForDay(anchorDate.value).filter((entry) => entry.item.source === 'calendar' && !entry.item.allDay),
 )
 
 const dayNonOccupancyItems = computed(() =>
@@ -530,11 +624,18 @@ function itemLabel(item: ScheduleWindowItem): string {
   return item.title?.trim() || SOURCE_META[item.source].shortLabel
 }
 
+function itemOriginalTz(item: ScheduleWindowItem): string | null {
+  if (isBusyOnlyItem(item)) return null
+  const candidate = item.eventTimezone || (item.source === 'calendar' ? item.tzid : null)
+  if (!candidate || candidate === tzid.value || !isValidIanaTimezone(candidate)) return null
+  return candidate
+}
+
 function itemTimeLabel(item: ScheduleWindowItem): string {
   if (item.allDay) return 'Весь день'
-  const startHm = hmInTz(item.start, item.tzid || tzid.value)
+  const startHm = hmInTz(item.start, tzid.value)
   if (item.isPoint || item.kind === 'task_due' || !item.end) return startHm ? `до ${startHm}` : 'Срок'
-  const endHm = hmInTz(item.end, item.tzid || tzid.value)
+  const endHm = hmInTz(item.end, tzid.value)
   return startHm && endHm ? `${startHm}–${endHm}` : startHm
 }
 
@@ -547,6 +648,7 @@ function itemClasses(item: ScheduleWindowItem, extra?: { continuesFromPrev?: boo
     {
       '--busy-only': busyOnly,
       '--overdue': Boolean(item.overdue && !busyOnly),
+      '--overlap': isOverlapping(item),
       '--cont-prev': Boolean(extra?.continuesFromPrev),
       '--cont-next': Boolean(extra?.continuesToNext),
     },
@@ -579,14 +681,58 @@ function layerStatusText(source: ScheduleSourceKey): string {
 }
 
 function syncRouteQuery() {
-  const nextQuery = {
+  const nextQuery: Record<string, typeof route.query[string]> = {
     ...route.query,
     view: view.value,
     date: anchorDate.value,
+    tzid: tzid.value,
   }
-  if (route.query.view !== nextQuery.view || route.query.date !== nextQuery.date) {
+  if (selectedProjectId.value) nextQuery.project = selectedProjectId.value
+  else delete nextQuery.project
+
+  if (
+    route.query.view !== nextQuery.view ||
+    route.query.date !== nextQuery.date ||
+    route.query.tzid !== nextQuery.tzid ||
+    (route.query.project ?? undefined) !== nextQuery.project
+  ) {
     void router.replace({ query: nextQuery })
   }
+}
+
+function selectTimezone(next: string | null) {
+  if (!next || !isValidIanaTimezone(next) || next === tzid.value) return
+  tzid.value = next
+  for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
+  lastWindowKey.value = ''
+  syncRouteQuery()
+}
+
+function selectProject(next: string | null) {
+  const normalized = next ? readValidProjectId(next) : ''
+  if (normalized === selectedProjectId.value) return
+  selectedProjectId.value = normalized
+  for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
+  lastWindowKey.value = ''
+  syncRouteQuery()
+}
+
+function showAllLayers() {
+  for (const source of SCHEDULE_SOURCES) visibleSources[source] = true
+  showRemindersLayer.value = true
+  hiddenCalendarIds.value = new Set()
+}
+
+function resetFilters() {
+  showAllLayers()
+  const changedWindow = selectedProjectId.value !== '' || tzid.value !== defaultTzid
+  selectedProjectId.value = ''
+  tzid.value = defaultTzid
+  if (changedWindow) {
+    for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
+    lastWindowKey.value = ''
+  }
+  syncRouteQuery()
 }
 
 function selectView(next: string) {
@@ -640,8 +786,45 @@ function abortAllRequests() {
   retryControllers.clear()
 }
 
-function resetStateForContext() {
+function clearAllDataForDenied() {
   abortAllRequests()
+  for (const source of SCHEDULE_SOURCES) {
+    slices[source] = {
+      state: 'forbidden',
+      items: [],
+      nextCursor: null,
+      retryable: false,
+      error: null,
+      errorCode: null,
+    }
+    lastCursors[source] = null
+  }
+  calendars.value = []
+  hiddenCalendarIds.value = new Set()
+  remindersItems.value = []
+  remindersState.value = 'forbidden'
+  remindersError.value = null
+  retryingReminders.value = false
+  retryingSources.value = new Set()
+  loadingMoreSources.value = new Set()
+  detailOpen.value = false
+  selectedItem.value = null
+  overflowOpen.value = false
+  overflowDay.value = null
+  editorOpen.value = false
+  editorEventId.value = null
+  editorRecurrenceId.value = null
+  editorSubjectRef.value = null
+  editorInitialDraft.value = null
+  fallbackAgenda.value = false
+  lastWindowKey.value = ''
+  globalDenied.value = true
+  globalError.value = 'Доступ к календарю ограничен для текущей роли.'
+}
+
+function resetStateForContext(scopeChanged: boolean) {
+  abortAllRequests()
+  loading.value = false
   for (const source of SCHEDULE_SOURCES) {
     slices[source] = emptySlice()
     lastCursors[source] = null
@@ -652,19 +835,29 @@ function resetStateForContext() {
   retryingReminders.value = false
   calendars.value = []
   hiddenCalendarIds.value = new Set()
+  if (scopeChanged) {
+    selectedProjectId.value = ''
+  }
   retryingSources.value = new Set()
   loadingMoreSources.value = new Set()
   globalError.value = null
+  globalDenied.value = false
   hasLoadedOnce.value = false
   fallbackAgenda.value = false
   lastWindowKey.value = ''
   detailOpen.value = false
   selectedItem.value = null
+  detailTrigger = null
   overflowOpen.value = false
   overflowDay.value = null
+  overflowTrigger = null
   editorOpen.value = false
   editorEventId.value = null
+  editorRecurrenceId.value = null
+  editorSubjectRef.value = null
+  editorDefaultTab.value = 'event'
   editorInitialDraft.value = null
+  editorTrigger = null
 }
 
 async function loadRemindersLayer(isRetry = false) {
@@ -717,7 +910,8 @@ async function loadCalendars(signal: AbortSignal) {
 async function loadWindow(force = false) {
   if (!session.activeCompanyId || !session.activeRoleId) return
   const range = activeWindowRange.value
-  const windowKey = `${range.start}|${range.end}|${tzid.value}`
+  const projectId = selectedProjectId.value || undefined
+  const windowKey = `${range.start}|${range.end}|${tzid.value}|${projectId ?? ''}`
   if (!force && windowKey === lastWindowKey.value && hasLoadedOnce.value) return
 
   activeController?.abort()
@@ -725,12 +919,13 @@ async function loadWindow(force = false) {
   activeController = controller
   loading.value = true
   globalError.value = null
+  globalDenied.value = false
 
   const adapter = createCalendarSourceAdapter({
     signal: controller.signal,
     onDenied: () => {
       if (!controller.signal.aborted) {
-        globalError.value = 'Доступ к календарю в выбранной компании отсутствует.'
+        clearAllDataForDenied()
       }
     },
   })
@@ -743,6 +938,7 @@ async function loadWindow(force = false) {
           end: range.end,
           tzid: tzid.value,
           sources: SCHEDULE_SOURCES,
+          projectId,
         },
         controller.signal,
       ),
@@ -760,15 +956,17 @@ async function loadWindow(force = false) {
     fallbackAgenda.value = false
   } catch (err) {
     if (controller.signal.aborted) return
-    const message = isCalendarDenied(err)
-      ? 'Доступ к календарю ограничен для текущей роли.'
-      : err instanceof Error
+    if (isCalendarDenied(err)) {
+      clearAllDataForDenied()
+    } else {
+      globalDenied.value = false
+      globalError.value = err instanceof Error
         ? err.message
         : 'Не удалось загрузить окно календаря.'
-    globalError.value = message
-    // Fallback to agenda with any available data; disallow rescheduling for unavailable sources.
-    view.value = 'agenda'
-    fallbackAgenda.value = true
+      // Fallback to agenda with any available data; disallow rescheduling for unavailable sources.
+      view.value = 'agenda'
+      fallbackAgenda.value = true
+    }
   } finally {
     if (activeController === controller) {
       loading.value = false
@@ -797,6 +995,7 @@ async function retryLayer(source: ScheduleSourceKey) {
         start: range.start,
         end: range.end,
         tzid: tzid.value,
+        projectId: selectedProjectId.value || undefined,
       },
       source,
       cursor,
@@ -814,11 +1013,23 @@ async function retryLayer(source: ScheduleSourceKey) {
     lastCursors[source] = result.nextCursor ?? null
   } catch (err) {
     if (controller.signal.aborted) return
-    slices[source] = {
-      ...slices[source],
-      state: 'error',
-      retryable: true,
-      error: err instanceof Error ? err.message : 'Не удалось повторить загрузку слоя.',
+    if (isCalendarDenied(err)) {
+      slices[source] = {
+        state: 'forbidden',
+        items: [],
+        nextCursor: null,
+        retryable: false,
+        error: null,
+        errorCode: null,
+      }
+      lastCursors[source] = null
+    } else {
+      slices[source] = {
+        ...slices[source],
+        state: 'error',
+        retryable: true,
+        error: err instanceof Error ? err.message : 'Не удалось повторить загрузку слоя.',
+      }
     }
   } finally {
     if (retryControllers.get(source) === controller) {
@@ -849,6 +1060,7 @@ async function loadMoreLayer(source: ScheduleSourceKey) {
         start: range.start,
         end: range.end,
         tzid: tzid.value,
+        projectId: selectedProjectId.value || undefined,
       },
       source,
       cursor,
@@ -863,19 +1075,31 @@ async function loadMoreLayer(source: ScheduleSourceKey) {
     } else {
       slices[source] = {
         ...result,
-        items: slices[source].items,
-        nextCursor: result.nextCursor ?? cursor,
+        items: result.state === 'forbidden' ? [] : slices[source].items,
+        nextCursor: result.state === 'forbidden' ? null : (result.nextCursor ?? cursor),
       }
     }
     lastCursors[source] = slices[source].nextCursor ?? null
   } catch (err) {
     if (controller.signal.aborted) return
-    slices[source] = {
-      ...slices[source],
-      state: 'error',
-      retryable: true,
-      nextCursor: cursor,
-      error: err instanceof Error ? err.message : 'Не удалось догрузить записи слоя.',
+    if (isCalendarDenied(err)) {
+      slices[source] = {
+        state: 'forbidden',
+        items: [],
+        nextCursor: null,
+        retryable: false,
+        error: null,
+        errorCode: null,
+      }
+      lastCursors[source] = null
+    } else {
+      slices[source] = {
+        ...slices[source],
+        state: 'error',
+        retryable: true,
+        nextCursor: cursor,
+        error: err instanceof Error ? err.message : 'Не удалось догрузить записи слоя.',
+      }
     }
   } finally {
     if (retryControllers.get(source) === controller) {
@@ -936,7 +1160,28 @@ function openItem(item: ScheduleWindowItem, event: Event) {
   detailOpen.value = true
 }
 
+const selectedItemSourceRef = computed<ParsedScheduleSourceRef | null>(() => {
+  const item = selectedItem.value
+  if (!item || isBusyOnlyItem(item)) return null
+  if (item.ownerKind === 'task' && item.ownerId && isUuid(item.ownerId)) {
+    return { kind: 'task', id: item.ownerId, raw: `tasks.task:${item.ownerId}` }
+  }
+  if (item.ownerKind === 'project' && item.ownerId && isUuid(item.ownerId)) {
+    return { kind: 'project', id: item.ownerId, raw: `projects.project:${item.ownerId}` }
+  }
+  return parseScheduleSourceRef(item.subjectRef)
+})
+
+function openSelectedSource(event?: Event) {
+  const ref = selectedItemSourceRef.value
+  if (!isSourceRefOpenableInPanel(ref)) return
+  const trigger = detailTrigger ?? (event?.currentTarget instanceof HTMLElement ? event.currentTarget : undefined)
+  closeDetail()
+  void panels.open({ kind: ref.kind, id: ref.id }, trigger)
+}
+
 function openCreateEditor(dateYmd?: string, timeHm?: string, event?: Event) {
+  if (globalDenied.value) return
   editorTrigger = event?.currentTarget instanceof HTMLElement
     ? event.currentTarget
     : (document.activeElement instanceof HTMLElement ? document.activeElement : null)
@@ -1040,18 +1285,45 @@ async function onOverflowAfterLeave() {
 
 watch(
   () => session.queryScope,
-  () => {
-    resetStateForContext()
+  (nextScope) => {
+    const scopeKey = JSON.stringify(nextScope)
+    const scopeChanged = previousScopeKey !== null && previousScopeKey !== scopeKey
+    previousScopeKey = scopeKey
+    resetStateForContext(scopeChanged)
     void loadWindow(true)
   },
   { immediate: true },
 )
 
 watch(
-  () => `${activeWindowRange.value.start}|${activeWindowRange.value.end}|${tzid.value}`,
+  () => `${activeWindowRange.value.start}|${activeWindowRange.value.end}|${tzid.value}|${selectedProjectId.value}`,
   () => {
     if (hasLoadedOnce.value || !loading.value) {
       void loadWindow(false)
+    }
+  },
+)
+
+watch(
+  () => [route.query.tzid, route.query.project, route.query.view, route.query.date] as const,
+  ([nextTz, nextProject, nextView, nextDate]) => {
+    if (typeof nextTz === 'string' && isValidIanaTimezone(nextTz) && nextTz !== tzid.value) {
+      tzid.value = nextTz
+      for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
+      lastWindowKey.value = ''
+    }
+    const normalizedProject = readValidProjectId(nextProject)
+    if (normalizedProject !== selectedProjectId.value) {
+      selectedProjectId.value = normalizedProject
+      for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
+      lastWindowKey.value = ''
+    }
+    if (isValidView(nextView) && nextView !== view.value) {
+      view.value = nextView
+    }
+    if (isValidYmd(nextDate) && nextDate !== anchorDate.value) {
+      anchorDate.value = nextDate
+      miniPickerMonth.value = startOfMonthYmd(nextDate)
     }
   },
 )
@@ -1117,6 +1389,7 @@ onScopeDispose(() => {
         <FxButton
           size="small"
           type="primary"
+          :disabled="globalDenied"
           data-create-event
           @click="openCreateEditor(anchorDate, '10:00', $event)"
         >
@@ -1135,7 +1408,7 @@ onScopeDispose(() => {
       </template>
     </FxPageHeader>
 
-    <div v-if="globalError" class="fx-cal-banner">
+    <div v-if="globalError && !globalDenied" class="fx-cal-banner">
       <FxAlert type="error">
         <div class="fx-cal-banner__row">
           <span>
@@ -1144,14 +1417,14 @@ onScopeDispose(() => {
               Открыта повестка с доступными данными. Перенос для неподключённых источников отключён.
             </template>
           </span>
-          <FxButton size="small" secondary type="error" @click="loadWindow(true)">
+          <FxButton size="small" secondary type="error" data-retry-window @click="loadWindow(true)">
             Повторить
           </FxButton>
         </div>
       </FxAlert>
     </div>
 
-    <div v-if="failedRetryableSources.length" class="fx-cal-banner">
+    <div v-if="!globalDenied && failedRetryableSources.length" class="fx-cal-banner">
       <FxAlert
         v-for="source in failedRetryableSources"
         :key="source"
@@ -1179,7 +1452,7 @@ onScopeDispose(() => {
       </FxAlert>
     </div>
 
-    <div v-if="forbiddenSources.length" class="fx-cal-banner">
+    <div v-if="!globalDenied && forbiddenSources.length" class="fx-cal-banner">
       <FxAlert type="info">
         <div class="fx-cal-banner__row">
           <span>
@@ -1198,6 +1471,53 @@ onScopeDispose(() => {
         :class="{ '--open': sidebarOpen }"
         aria-label="Мини-календарь и слои"
       >
+        <div class="fx-cal-sidebar__mobile-head">
+          <strong>Фильтры и слои</strong>
+          <FxButton size="tiny" quaternary aria-label="Скрыть фильтры и слои" @click="sidebarOpen = false">
+            Готово
+          </FxButton>
+        </div>
+        <section class="fx-cal-panel" aria-label="Фильтры расписания">
+          <div class="fx-cal-panel__head">
+            <h2 class="fx-cal-panel__title">Фильтры</h2>
+            <FxButton
+              v-if="hasActiveFilters"
+              size="tiny"
+              quaternary
+              data-reset-filters
+              @click="resetFilters"
+            >
+              Сбросить
+            </FxButton>
+          </div>
+          <label class="fx-cal-filter">
+            <span class="fx-cal-filter__label">Проект</span>
+            <FxSelect
+              :value="selectedProjectId"
+              :options="projectOptions"
+              filterable
+              clearable
+              placeholder="Все проекты"
+              aria-label="Фильтр по проекту"
+              data-filter-project
+              @update:value="(val: string | null) => selectProject(val)"
+            />
+          </label>
+          <p class="fx-cal-panel__note">
+            Фильтр проекта применяется к задачам и проектам.
+          </p>
+          <label class="fx-cal-filter">
+            <span class="fx-cal-filter__label">Часовой пояс</span>
+            <FxSelect
+              :value="tzid"
+              :options="timezoneOptions"
+              filterable
+              aria-label="Часовой пояс календаря"
+              data-filter-tzid
+              @update:value="(val: string | null) => selectTimezone(val)"
+            />
+          </label>
+        </section>
         <section class="fx-cal-panel fx-cal-mini" aria-label="Выбор даты">
           <div class="fx-cal-mini__head">
             <strong class="fx-cal-mini__title">{{ monthTitleRu(miniPickerMonth, tzid) }}</strong>
@@ -1338,6 +1658,7 @@ onScopeDispose(() => {
             <li><span class="fx-cal-swatch --due" aria-hidden="true" />Срок задачи (не занятость)</li>
             <li><span class="fx-cal-swatch --overdue" aria-hidden="true" />Просрочено</li>
             <li><span class="fx-cal-swatch --project" aria-hidden="true" />Границы проекта</li>
+            <li><span class="fx-cal-swatch --overlap" aria-hidden="true" />Пересечение встреч</li>
             <li><span class="fx-cal-swatch --reminders" aria-hidden="true" />Личные напоминания</li>
           </ul>
         </section>
@@ -1348,6 +1669,24 @@ onScopeDispose(() => {
           <FxSpin size="medium" />
           <span>Загрузка расписания…</span>
         </div>
+
+        <FxEmptyState
+          v-else-if="globalDenied"
+          variant="forbidden"
+          title="Доступ к календарю ограничен"
+          description="У текущей роли нет доступа к расписанию в выбранной компании."
+          data-calendar-forbidden
+        />
+
+        <FxEmptyState
+          v-else-if="globalError && !allVisibleItems.length && !remindersItems.length"
+          icon="alert-circle"
+          title="Не удалось загрузить календарь"
+          :description="globalError"
+          action-label="Повторить"
+          data-calendar-error
+          @action="loadWindow(true)"
+        />
 
         <!-- MONTH VIEW -->
         <section
@@ -1403,12 +1742,14 @@ onScopeDispose(() => {
                   :data-item-kind="entry.item.kind"
                   :data-item-overdue="entry.item.overdue ? 'true' : undefined"
                   :data-item-busy-only="isBusyOnlyItem(entry.item) ? 'true' : undefined"
+                  :data-item-overlap="isOverlapping(entry.item) ? 'true' : undefined"
                   :data-panel-trigger="itemTriggerAttr(entry.item)"
                   @click="openItem(entry.item, $event)"
                 >
                   <span v-if="entry.continuesFromPrev" class="fx-cal-item__cont" aria-label="продолжение">←</span>
                   <span class="fx-cal-item__time">{{ itemTimeLabel(entry.item) }}</span>
                   <span class="fx-cal-item__title">{{ itemLabel(entry.item) }}</span>
+                  <span v-if="isOverlapping(entry.item)" class="fx-cal-item__overlap" aria-label="пересечение">×</span>
                   <span v-if="entry.item.overdue && !isBusyOnlyItem(entry.item)" class="fx-cal-item__badge">
                     Просрочено
                   </span>
@@ -1470,12 +1811,14 @@ onScopeDispose(() => {
                   :data-item-id="entry.item.id"
                   :data-item-overdue="entry.item.overdue ? 'true' : undefined"
                   :data-item-busy-only="isBusyOnlyItem(entry.item) ? 'true' : undefined"
+                  :data-item-overlap="isOverlapping(entry.item) ? 'true' : undefined"
                   :data-panel-trigger="itemTriggerAttr(entry.item)"
                   @click="openItem(entry.item, $event)"
                 >
                   <span v-if="entry.continuesFromPrev" class="fx-cal-item__cont">←</span>
                   <span class="fx-cal-item__time">{{ itemTimeLabel(entry.item) }}</span>
                   <span class="fx-cal-item__title">{{ itemLabel(entry.item) }}</span>
+                  <span v-if="isOverlapping(entry.item)" class="fx-cal-item__overlap">Пересечение</span>
                   <span v-if="entry.item.overdue && !isBusyOnlyItem(entry.item)" class="fx-cal-item__badge">
                     Просрочено
                   </span>
@@ -1506,7 +1849,37 @@ onScopeDispose(() => {
           aria-label="Расписание на день"
           data-calendar-view="day"
         >
-          <h2 class="fx-cal-day__title">{{ dayHeadingRu(anchorDate, tzid) }}</h2>
+          <div class="fx-cal-day__head">
+            <h2 class="fx-cal-day__title">{{ dayHeadingRu(anchorDate, tzid) }}</h2>
+            <FxButton
+              v-if="itemsForDay(anchorDate).length + remindersForDay(anchorDate).length > 0"
+              size="tiny"
+              secondary
+              data-open-day-list
+              @click="openDayOverflow(anchorDate, $event)"
+            >
+              Список дня ({{ itemsForDay(anchorDate).length + remindersForDay(anchorDate).length }})
+            </FxButton>
+          </div>
+
+          <div v-if="dayAllDayItems.length" class="fx-cal-day__section">
+            <h3>Весь день</h3>
+            <div class="fx-cal-day__list">
+              <button
+                v-for="entry in dayAllDayItems"
+                :key="entry.key"
+                type="button"
+                :class="itemClasses(entry.item, entry)"
+                :data-item-id="entry.item.id"
+                :data-item-busy-only="isBusyOnlyItem(entry.item) ? 'true' : undefined"
+                @click="openItem(entry.item, $event)"
+              >
+                <span class="fx-cal-item__time">Весь день</span>
+                <span class="fx-cal-item__title">{{ itemLabel(entry.item) }}</span>
+                <FxTag v-if="itemOriginalTz(entry.item)" size="tiny">{{ itemOriginalTz(entry.item) }}</FxTag>
+              </button>
+            </div>
+          </div>
 
           <div class="fx-cal-day__section">
             <h3>Сроки и границы (без занятости)</h3>
@@ -1531,6 +1904,26 @@ onScopeDispose(() => {
             <p v-else class="muted">На этот день сроков и границ проектов нет.</p>
           </div>
 
+          <div v-if="remindersForDay(anchorDate).length" class="fx-cal-day__section">
+            <h3>Напоминания</h3>
+            <div class="fx-cal-day__list">
+              <button
+                v-for="rem in remindersForDay(anchorDate)"
+                :key="`day:rem:${rem.id}`"
+                type="button"
+                class="fx-cal-item --source-reminders"
+                :data-reminder-item-id="rem.id"
+                :data-reminder-source-lost="rem.source && !reminderHasAccessibleSource(rem) ? 'true' : undefined"
+                @click="openReminderEditor(rem, $event)"
+              >
+                <FxIcon name="bell" :size="12" />
+                <span class="fx-cal-item__time">{{ hmInTz(rem.fireAt, tzid) }}</span>
+                <span class="fx-cal-item__title">{{ reminderDisplayLabel(rem) }}</span>
+                <FxTag size="tiny" type="info">Напоминание</FxTag>
+              </button>
+            </div>
+          </div>
+
           <div class="fx-cal-day__section">
             <h3>Встречи и занятость</h3>
             <div class="fx-cal-day__timeline">
@@ -1544,11 +1937,14 @@ onScopeDispose(() => {
                     :class="itemClasses(entry.item, entry)"
                     :data-item-id="entry.item.id"
                     :data-item-busy-only="isBusyOnlyItem(entry.item) ? 'true' : undefined"
+                    :data-item-overlap="isOverlapping(entry.item) ? 'true' : undefined"
                     @click="openItem(entry.item, $event)"
                   >
                     <span v-if="entry.continuesFromPrev" class="fx-cal-item__cont">←</span>
                     <span class="fx-cal-item__time">{{ itemTimeLabel(entry.item) }}</span>
                     <span class="fx-cal-item__title">{{ itemLabel(entry.item) }}</span>
+                    <FxTag v-if="isOverlapping(entry.item)" size="tiny" type="warning">Пересечение</FxTag>
+                    <FxTag v-if="itemOriginalTz(entry.item)" size="tiny">{{ itemOriginalTz(entry.item) }}</FxTag>
                     <span v-if="entry.continuesToNext" class="fx-cal-item__cont">→</span>
                   </button>
                 </template>
@@ -1613,12 +2009,14 @@ onScopeDispose(() => {
                   :data-item-source="entry.item.source"
                   :data-item-overdue="entry.item.overdue ? 'true' : undefined"
                   :data-item-busy-only="isBusyOnlyItem(entry.item) ? 'true' : undefined"
+                  :data-item-overlap="isOverlapping(entry.item) ? 'true' : undefined"
                   :data-panel-trigger="itemTriggerAttr(entry.item)"
                   @click="openItem(entry.item, $event)"
                 >
                   <span v-if="entry.continuesFromPrev" class="fx-cal-item__cont">←</span>
                   <span class="fx-cal-item__time">{{ itemTimeLabel(entry.item) }}</span>
                   <span class="fx-cal-item__title">{{ itemLabel(entry.item) }}</span>
+                  <FxTag v-if="isOverlapping(entry.item)" size="tiny" type="warning">Пересечение</FxTag>
                   <FxTag v-if="entry.item.overdue && !isBusyOnlyItem(entry.item)" size="tiny" type="error">
                     Просрочено
                   </FxTag>
@@ -1645,7 +2043,25 @@ onScopeDispose(() => {
           </div>
 
           <FxEmptyState
-            v-else
+            v-else-if="!overdueItems.length && !anyLayerVisible"
+            icon="layers"
+            title="Все слои скрыты"
+            description="Включите хотя бы один слой расписания, чтобы увидеть события и сроки."
+            action-label="Показать все слои"
+            @action="showAllLayers"
+          />
+
+          <FxEmptyState
+            v-else-if="!overdueItems.length && selectedProjectId"
+            icon="calendar"
+            title="В выбранном проекте нет записей"
+            description="Попробуйте переключить период или сбросить фильтр проекта."
+            reset-label="Сбросить фильтр проекта"
+            @reset="selectProject(null)"
+          />
+
+          <FxEmptyState
+            v-else-if="!overdueItems.length"
             icon="calendar"
             title="В выбранном диапазоне нет записей"
             description="Попробуйте переключить месяц или проверить фильтры слоёв."
@@ -1687,20 +2103,23 @@ onScopeDispose(() => {
             <dt>Интервал</dt>
             <dd class="fx-tabular">{{ itemTimeLabel(selectedItem) }}</dd>
             <dt>Дата</dt>
-            <dd>{{ dayHeadingRu(ymdInTz(selectedItem.start, selectedItem.tzid || tzid), selectedItem.tzid || tzid) }}</dd>
+            <dd>{{ dayHeadingRu(ymdInTz(selectedItem.start, tzid), tzid) }}</dd>
             <dt>Часовой пояс</dt>
-            <dd>{{ selectedItem.eventTimezone || selectedItem.tzid || tzid }}</dd>
+            <dd>{{ tzid }}</dd>
           </dl>
         </template>
         <template v-else>
           <div class="fx-cal-detail__tags">
             <FxTag size="small">{{ SOURCE_META[selectedItem.source].shortLabel }}</FxTag>
+            <FxTag v-if="isOverlapping(selectedItem)" size="small" type="warning">Пересечение</FxTag>
             <FxTag v-if="selectedItem.overdue" size="small" type="error">Просрочено</FxTag>
             <FxTag v-if="selectedItem.busy" size="small" type="info">Занятость</FxTag>
           </div>
           <dl class="fx-cal-detail__list">
             <dt>Время</dt>
             <dd class="fx-tabular">{{ itemTimeLabel(selectedItem) }}</dd>
+            <dt>Дата</dt>
+            <dd>{{ dayHeadingRu(ymdInTz(selectedItem.start, tzid), tzid) }}</dd>
             <dt>Начало</dt>
             <dd class="fx-tabular">{{ selectedItem.start }}</dd>
             <template v-if="selectedItem.end">
@@ -1708,7 +2127,11 @@ onScopeDispose(() => {
               <dd class="fx-tabular">{{ selectedItem.end }}</dd>
             </template>
             <dt>Часовой пояс</dt>
-            <dd>{{ selectedItem.eventTimezone || selectedItem.tzid || tzid }}</dd>
+            <dd>{{ tzid }}</dd>
+            <template v-if="itemOriginalTz(selectedItem)">
+              <dt>Пояс события</dt>
+              <dd>{{ itemOriginalTz(selectedItem) }}</dd>
+            </template>
             <template v-if="selectedItem.version !== null">
               <dt>Версия</dt>
               <dd class="fx-tabular">{{ selectedItem.version }}</dd>
@@ -1718,6 +2141,20 @@ onScopeDispose(() => {
               <dd>{{ selectedItem.status }}</dd>
             </template>
           </dl>
+          <div v-if="selectedItemSourceRef" class="fx-cal-detail__source" data-detail-source>
+            <FxButton
+              v-if="isSourceRefOpenableInPanel(selectedItemSourceRef)"
+              size="small"
+              secondary
+              data-open-source
+              @click="openSelectedSource"
+            >
+              {{ selectedItemSourceRef.kind === 'task' ? 'Открыть задачу' : 'Открыть проект' }}
+            </FxButton>
+            <FxAlert v-else-if="selectedItemSourceRef.kind === 'deal'" type="info" data-source-unavailable="deal">
+              Карточка сделки пока не подключена в боковой панели.
+            </FxAlert>
+          </div>
           <FxText depth="3" class="fx-cal-detail__note">
             Изменение времени и состава участников выполняется в карточке предметного владельца.
           </FxText>
@@ -1836,6 +2273,31 @@ onScopeDispose(() => {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.fx-cal-sidebar__mobile-head {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fx-cal-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fx-cal-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fx-cal-filter__label {
+  font-size: 12px;
+  color: var(--color-text-muted);
 }
 
 .fx-cal-panel {
@@ -2045,6 +2507,12 @@ onScopeDispose(() => {
   &.--project {
     background: color-mix(in srgb, var(--color-status-success) 14%, var(--color-bg-elevated));
     border: 1px dashed var(--color-status-success);
+  }
+
+  &.--overlap {
+    background: color-mix(in srgb, var(--color-status-warning) 20%, var(--color-bg-elevated));
+    border: 1px solid var(--color-status-warning);
+    border-left: 3px solid var(--color-status-warning);
   }
 
   &.--reminders {
@@ -2268,6 +2736,10 @@ onScopeDispose(() => {
     border-left: 3px solid var(--color-status-error);
   }
 
+  &.--overlap {
+    box-shadow: inset 0 0 0 1px var(--color-status-warning);
+  }
+
   &.--source-reminders {
     background: var(--color-bg-elevated);
     border: 1px dotted var(--color-action-primary);
@@ -2295,6 +2767,14 @@ onScopeDispose(() => {
   font-size: 10px;
   font-weight: 600;
   color: var(--color-status-error);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fx-cal-item__overlap {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--color-status-warning);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -2375,6 +2855,14 @@ onScopeDispose(() => {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.fx-cal-day__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .fx-cal-day__title {
@@ -2519,6 +3007,12 @@ onScopeDispose(() => {
   }
 }
 
+.fx-cal-detail__source {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .fx-cal-detail__note {
   font-size: 12px;
 }
@@ -2538,6 +3032,10 @@ onScopeDispose(() => {
     &.--open {
       display: flex;
     }
+  }
+
+  .fx-cal-sidebar__mobile-head {
+    display: flex;
   }
 
   .fx-cal-cell {
