@@ -1,19 +1,79 @@
 <script setup lang="ts">
 import type { UnwrapNestedRefs } from 'vue'
-import { Check, RotateCcw } from 'lucide-vue-next'
+import { Check, ChevronDown, ChevronUp, RotateCcw } from 'lucide-vue-next'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import { FxIconBox, FxTextField } from '~/components/ui/controls'
 import { localDate } from '~/composables/useWorkspace'
-import type { useDocumentComments } from './useDocumentComments'
+import type { CommentFilter, useDocumentComments } from './useDocumentComments'
 
-defineProps<{
+const props = defineProps<{
   comments: UnwrapNestedRefs<ReturnType<typeof useDocumentComments>>
   writable: boolean
 }>()
+
+const filters: { key: CommentFilter; label: string }[] = [
+  { key: 'all', label: 'Все' },
+  { key: 'open', label: 'Открытые' },
+  { key: 'resolved', label: 'Завершённые' },
+  { key: 'detached', label: 'Без привязки' },
+]
+
+function filterCount(key: CommentFilter) {
+  if (key === 'open') return props.comments.openThreads.length
+  if (key === 'resolved') return props.comments.resolvedThreads.length
+  if (key === 'detached') return props.comments.detachedThreads.length
+  return props.comments.threads.length
+}
 </script>
 <template>
-  <div class="threads">
+  <div v-if="!comments.denied && !comments.failed && comments.threads.length" class="controls">
+    <FxTextField
+      v-model:value="comments.search"
+      size="small"
+      clearable
+      :input-props="{ 'aria-label': 'Поиск по обсуждениям' }"
+      placeholder="Поиск по цитате или автору…"
+    />
+    <div class="filter-row" role="group" aria-label="Фильтр обсуждений">
+      <FxButton
+        v-for="item in filters"
+        :key="item.key"
+        size="tiny"
+        :secondary="comments.filter === item.key"
+        :quaternary="comments.filter !== item.key"
+        :aria-pressed="comments.filter === item.key"
+        @click="comments.filter = item.key"
+      >
+        {{ item.label }} {{ filterCount(item.key) }}
+      </FxButton>
+      <div v-if="comments.openThreads.length > 1" class="nav-arrows">
+        <FxButton
+          size="tiny"
+          quaternary
+          circle
+          aria-label="Предыдущее обсуждение"
+          title="Предыдущее обсуждение (Alt+↑)"
+          @mousedown.prevent
+          @click="comments.stepThread(-1)"
+        >
+          <template #icon><FxIconBox :component="ChevronUp" :size="14" /></template>
+        </FxButton>
+        <FxButton
+          size="tiny"
+          quaternary
+          circle
+          aria-label="Следующее обсуждение"
+          title="Следующее обсуждение (Alt+↓)"
+          @mousedown.prevent
+          @click="comments.stepThread(1)"
+        >
+          <template #icon><FxIconBox :component="ChevronDown" :size="14" /></template>
+        </FxButton>
+      </div>
+    </div>
+  </div>
+  <div class="threads" role="region" aria-label="Список обсуждений">
     <FxAlert v-if="comments.denied" type="error" role="alert">
       Обсуждения недоступны.
     </FxAlert>
@@ -35,16 +95,31 @@ defineProps<{
             : 'Обсуждений пока нет.'
         }}
       </p>
-      <FxButton v-if="writable && comments.permitted && !comments.anchor" secondary block @click="comments.begin()"
+      <FxButton
+        v-if="writable && comments.permitted && !comments.anchor"
+        secondary
+        block
+        @mousedown.prevent
+        @click="comments.begin()"
         >Добавить комментарий</FxButton
       >
+      <p v-if="comments.threads.length && !comments.filteredThreads.length" class="hint">
+        По выбранному фильтру обсуждений не найдено.
+      </p>
       <article
-        v-for="t in comments.threads"
+        v-for="t in comments.filteredThreads"
         :id="'thread-' + t.id"
         :key="t.id"
-        :class="{ active: comments.active === t.id }"
+        :class="{ active: comments.active === t.id, resolved: t.resolved, detached: !t.attached }"
+        @mouseenter="t.attached && (comments.hoveredId = t.id)"
+        @mouseleave="comments.hoveredId === t.id && (comments.hoveredId = '')"
       >
-        <button class="quote" @click="comments.select(t.id)">
+        <button
+          type="button"
+          class="quote"
+          :aria-label="'Перейти к фрагменту: ' + (t.quote || 'К документу')"
+          @click="comments.select(t.id)"
+        >
           <small v-if="t.source !== null">
             Версия {{ t.source }}<template v-if="t.outdated"> · требуется сверка (текущая {{ comments.currentVersion }})</template>
           </small>
@@ -52,10 +127,15 @@ defineProps<{
           <small v-if="!t.attached">Фрагмент удалён или недоступен</small>
           {{ t.quote || 'К документу' }}
         </button>
-        <div v-for="c in [t, ...t.replies]" :key="c.id" class="entry">
-          <strong>{{ comments.name(c.author) }}</strong>
-          <small>{{ localDate(c.at, true) }}</small>
-          <p>{{ c.body }}</p>
+        <div class="entries" :class="{ scrollable: comments.active === t.id && t.replies.length > 2 }">
+          <div v-for="c in [t, ...t.replies]" :key="c.id" class="entry">
+            <strong>{{ comments.name(c.author) }}</strong>
+            <small>{{ localDate(c.at, true) }}</small>
+            <p>{{ c.body }}</p>
+          </div>
+        </div>
+        <div v-if="t.replies.length" class="reply-meta">
+          <small>{{ comments.replyCountLabel(t.replies.length) }}</small>
         </div>
         <div v-if="writable && comments.permitted" class="actions">
           <FxButton
@@ -92,7 +172,7 @@ defineProps<{
       Версия фрагмента {{ comments.anchor.version }}, текущая версия {{ comments.currentVersion }}.
       Выделите текст в документе и подтвердите привязку.
       <template #actions>
-        <FxButton size="small" :disabled="comments.pending || comments.revisionFailed" @click="comments.begin()">
+        <FxButton size="small" :disabled="comments.pending || comments.revisionFailed" @mousedown.prevent @click="comments.begin()">
           Привязать к выделению
         </FxButton>
       </template>
@@ -123,6 +203,23 @@ defineProps<{
   </form>
 </template>
 <style scoped>
+.controls {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border);
+  display: grid;
+  gap: 8px;
+}
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.nav-arrows {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
 .threads {
   flex: 1;
   overflow: auto;
@@ -141,9 +238,21 @@ article {
   margin-top: 12px;
   border: 1px solid var(--color-border);
   border-radius: 10px;
+  background: var(--color-bg-subtle);
+  transition: border-color 160ms ease, background 160ms ease;
 }
 article.active {
   border-color: var(--color-action-primary);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-sm);
+}
+article.resolved {
+  opacity: 0.78;
+}
+.entries.scrollable {
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
 .entry {
   margin-top: 12px;
@@ -157,6 +266,9 @@ article.active {
   white-space: pre-wrap;
   margin: 4px 0;
 }
+.reply-meta {
+  margin-top: 6px;
+}
 .quote {
   display: block;
   width: 100%;
@@ -166,8 +278,9 @@ article.active {
   font-size: 13px;
   padding: 4px 8px;
   border: none;
-  border-left: 3px solid #e8ad29;
-  background: var(--color-bg-subtle);
+  border-left: 3px solid var(--color-warning, #e8ad29);
+  background: var(--color-bg-elevated);
+  border-radius: 4px;
   overflow: auto;
   line-height: 1.5;
   max-height: calc(6em + 8px);
@@ -194,8 +307,14 @@ button.quote {
 form {
   padding: 12px;
   border-top: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
 }
 form .quote {
   margin-bottom: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  article {
+    transition: none;
+  }
 }
 </style>

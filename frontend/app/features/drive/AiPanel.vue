@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { nextTick, ref, watch, type UnwrapNestedRefs } from 'vue'
 import { ArrowUp, Table2, Mail, ListChecks } from 'lucide-vue-next'
+import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
-import { FxIconBox, FxTextField } from '~/components/ui/controls'
-import type { useDocumentAi } from './useDocumentAi'
+import { FxIconBox, FxTag, FxTextField } from '~/components/ui/controls'
+import { AI_MAX_PROMPT_LENGTH, type useDocumentAi } from './useDocumentAi'
 
 const props = defineProps<{ chat: UnwrapNestedRefs<ReturnType<typeof useDocumentAi>['state']> }>()
 const log = ref<HTMLElement>()
@@ -20,9 +21,20 @@ watch(
   },
   { immediate: true }
 )
+function handleEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.shiftKey) return
+  event.preventDefault()
+  props.chat.ask()
+}
 </script>
 <template>
   <div ref="log" role="log" class="conversation">
+    <div class="scope-row">
+      <FxTag size="small" :bordered="false" type="info">{{ chat.scopeLabel }}</FxTag>
+      <small v-if="chat.hasSelection && chat.capturedSelection?.text" class="quote-snippet">
+        «{{ chat.capturedSelection.text.slice(0, 80) }}{{ chat.capturedSelection.text.length > 80 ? '…' : '' }}»
+      </small>
+    </div>
     <strong>Локальный режим · без ключа</strong>
     <p>
       Проверка команд без языковой модели. Доступны шаблоны, таблицы и текст в кавычках. Выделение
@@ -47,17 +59,24 @@ watch(
     >
       {{ line.text }}
     </div>
-    <p v-if="chat.pending">Готовлю предложение…</p>
-    <p v-if="chat.error" role="alert">{{ chat.error }}</p>
-    <template v-if="chat.proposal">
-      <p v-if="chat.proposal.tool === 'insert_table'">
+    <p v-if="chat.pending" role="status">Готовлю предложение…</p>
+    <FxAlert v-if="chat.error" type="warning" role="alert">{{ chat.error }}</FxAlert>
+    <div v-if="chat.proposal" class="proposal-box">
+      <p class="proposal-hint">Предложение готово. Документ изменится только после подтверждения.</p>
+      <p v-if="chat.proposal.tool === 'insert_table'" class="proposal-preview">
         {{ chat.proposal.headers.join(' · ') }}
       </p>
+      <p v-else class="proposal-preview">{{ chat.proposal.text }}</p>
       <FxButton type="primary" block @click="chat.apply">{{
         chat.replacing ? 'Заменить выделение' : 'Вставить в документ'
       }}</FxButton>
-    </template>
-    <FxButton v-if="chat.proposal || chat.pending" block quaternary @click="chat.discard"
+    </div>
+    <FxButton
+      v-if="chat.proposal || chat.pending"
+      block
+      quaternary
+      :aria-label="chat.proposal ? 'Отклонить предложение' : 'Отменить запрос'"
+      @click="chat.discard"
       >Отмена</FxButton
     >
   </div>
@@ -65,18 +84,18 @@ watch(
     <FxTextField
       v-model:value="chat.prompt"
       type="textarea"
-      :maxlength="2000"
+      :maxlength="AI_MAX_PROMPT_LENGTH"
       :input-props="{ 'aria-label': 'Запрос Vaulter AI' }"
       :autosize="{ minRows: 2, maxRows: 6 }"
-      placeholder="Напишите запрос…"
-      @keydown.enter.exact.prevent="chat.ask"
+      placeholder="Какие изменения внести?"
+      @keydown.enter.exact="handleEnter"
     />
     <FxButton
       circle
       attr-type="submit"
       type="primary"
       aria-label="Отправить запрос"
-      :disabled="!chat.prompt.trim() || !!chat.proposal"
+      :disabled="!chat.prompt.trim() || chat.prompt.length > AI_MAX_PROMPT_LENGTH || !!chat.proposal || chat.pending"
       :loading="chat.pending"
     >
       <template #icon><FxIconBox :component="ArrowUp" /></template>
@@ -89,6 +108,18 @@ watch(
   flex: 1;
   padding: 18px 14px;
   line-height: 1.5;
+}
+.scope-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.quote-snippet {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 p {
   color: var(--color-text-muted);
@@ -108,6 +139,25 @@ p {
 .user {
   margin-left: 20px;
   background: color-mix(in srgb, var(--color-action-primary) 12%, transparent);
+}
+.proposal-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-subtle);
+}
+.proposal-hint {
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+.proposal-preview {
+  color: var(--color-text);
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow-y: auto;
 }
 form {
   display: flex;

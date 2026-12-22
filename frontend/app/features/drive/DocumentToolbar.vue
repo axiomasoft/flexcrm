@@ -63,6 +63,7 @@ const props = defineProps<{
   name: string
   parent: string
   zoom: number
+  commentsMode?: 'cards' | 'markers' | 'hidden'
 }>()
 const emit = defineEmits<{
   share: []
@@ -70,6 +71,7 @@ const emit = defineEmits<{
   comment: []
   panel: [panel: 'comments' | 'ai']
   zoom: [value: number]
+  commentsMode: [mode: 'cards' | 'markers' | 'hidden']
 }>()
 const { api, notify } = useWorkspace(null)
 const message = useMessage()
@@ -265,10 +267,34 @@ const commands = computed<Record<string, Command>>(() => {
     line: item('Горизонтальная линия', Minus, () => chain().setHorizontalRule().run()),
     comment: item('Комментарий', MessageSquarePlus, () => emit('comment')),
     comments: item(
-      'Комментарии',
+      'Все обсуждения',
       MessageSquare,
       () => emit('panel', 'comments'),
       undefined,
+      false,
+      true
+    ),
+    commentsCards: item(
+      'Карточки на полях',
+      MessageSquare,
+      () => emit('commentsMode', 'cards'),
+      props.commentsMode === 'cards',
+      false,
+      true
+    ),
+    commentsMarkers: item(
+      'Значки у строк',
+      MessageSquare,
+      () => emit('commentsMode', 'markers'),
+      props.commentsMode === 'markers',
+      false,
+      true
+    ),
+    commentsHidden: item(
+      'Скрыть обсуждения',
+      MessageSquare,
+      () => emit('commentsMode', 'hidden'),
+      props.commentsMode === 'hidden',
       false,
       true
     ),
@@ -351,7 +377,7 @@ const menus = computed(() =>
   [
     { title: 'Файл', keys: ['rename', 'save', 'share', '-', 'print'] },
     { title: 'Правка', keys: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'select'] },
-    { title: 'Вид', keys: ['bigger', 'smaller', 'reset', '-', 'comments'] },
+    { title: 'Вид', keys: ['bigger', 'smaller', 'reset', '-', 'commentsCards', 'commentsMarkers', 'commentsHidden', '-', 'comments'] },
     { title: 'Вставка', keys: ['image', 'table', 'link', 'unlink', 'line', '-', 'comment'] },
     {
       title: 'Формат',

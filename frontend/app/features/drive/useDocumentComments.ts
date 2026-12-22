@@ -13,6 +13,9 @@ import { useWorkspace } from '~/composables/useWorkspace'
 import { isDriveDenied } from './driveAdapter'
 import { documentContext } from './useDocumentSession'
 import { useMessage } from '~/components/ui/controls'
+import { formatRepliesLabel } from './commentLayout'
+
+export type CommentFilter = 'all' | 'open' | 'resolved' | 'detached'
 
 const nullable = v.nullable(v.string())
 const Comments = v.object({
@@ -39,7 +42,7 @@ function resolve(editor: Editor, payload: YjsRelativePayload) {
   const sync = ySyncPluginKey.getState(editor.state)
   if (!sync?.binding) return
   const { from, to } = resolveYjsRangeAnchor(sync.doc, sync.type, payload, sync.binding.mapping)
-  if (from !== null && to !== null && from >= 0 && to <= editor.state.doc.content.size)
+  if (from !== null && to !== null && from >= 0 && from < to && to <= editor.state.doc.content.size)
     return { from, to }
 }
 
@@ -73,6 +76,9 @@ export function useDocumentComments(
   const currentVersion = computed(() => current()?.revision.head.version)
   const message = useMessage()
   const active = ref('')
+  const hoveredId = ref('')
+  const filter = ref<CommentFilter>('all')
+  const search = ref('')
   const draft = ref('')
   const mutationError = shallowRef<CommentMutationError>()
   type Anchor = { payload: YjsRelativePayload; quote: string; version: number; generation: number; schema: number }
@@ -108,6 +114,7 @@ export function useDocumentComments(
     clearDraftAndError()
     attempts.clear()
     active.value = ''
+    hoveredId.value = ''
     ranges.value = []
     const e = editor.value
     if (e && !e.isDestroyed) e.view.dispatch(e.state.tr.setMeta('addToHistory', false))
@@ -175,21 +182,60 @@ export function useDocumentComments(
       if (!replies.has(comment.parent)) replies.set(comment.parent, [])
       replies.get(comment.parent)!.push(comment)
     }
+    const rangeById = new Map(ranges.value.map((r) => [r.commentId, r]))
     return items.value
       .filter((c) => !c.parent)
       .reverse()
-      .map((c) => ({
-        ...c,
-        replies: replies.get(c.id) ?? [],
-        attached: ranges.value.some((r) => r.commentId === c.id),
-        outdated:
-          !c.resolved &&
-          c.source !== null &&
-          currentVersion.value !== undefined &&
-          c.source !== currentVersion.value,
-      }))
+      .map((c) => {
+        const range = rangeById.get(c.id)
+        const threadReplies = replies.get(c.id) ?? []
+        return {
+          ...c,
+          replies: threadReplies,
+          attached: !!range,
+          rangeFrom: range?.from ?? null,
+          rangeTo: range?.to ?? null,
+          outdated:
+            !c.resolved &&
+            c.source !== null &&
+            currentVersion.value !== undefined &&
+            c.source !== currentVersion.value,
+        }
+      })
   })
-  const count = computed(() => threads.value.filter((t) => !t.resolved).length)
+  const openThreads = computed(() =>
+    [...threads.value]
+      .filter((t) => !t.resolved)
+      .sort((a, b) => {
+        if (a.rangeFrom !== null && b.rangeFrom !== null && a.rangeFrom !== b.rangeFrom)
+          return a.rangeFrom - b.rangeFrom
+        if (a.rangeFrom !== null && b.rangeFrom === null) return -1
+        if (a.rangeFrom === null && b.rangeFrom !== null) return 1
+        if (a.at !== b.at) return a.at.localeCompare(b.at)
+        return a.id.localeCompare(b.id)
+      }),
+  )
+  const resolvedThreads = computed(() => threads.value.filter((t) => t.resolved))
+  const detachedThreads = computed(() => threads.value.filter((t) => !t.attached))
+  const filteredThreads = computed(() => {
+    const q = search.value.trim().toLocaleLowerCase('ru')
+    return threads.value.filter((t) => {
+      if (filter.value === 'open' && t.resolved) return false
+      if (filter.value === 'resolved' && !t.resolved) return false
+      if (filter.value === 'detached' && t.attached) return false
+      if (!q) return true
+      const haystack = [
+        t.quote ?? '',
+        t.body,
+        name(t.author),
+        ...t.replies.flatMap((r) => [r.body, name(r.author)]),
+      ]
+        .join(' ')
+        .toLocaleLowerCase('ru')
+      return haystack.includes(q)
+    })
+  })
+  const count = computed(() => openThreads.value.length)
   function refresh() {
     const e = editor.value
     if (!e || e.isDestroyed) return
@@ -212,13 +258,13 @@ export function useDocumentComments(
           ...range,
           commentId: c.id,
           resolved: c.resolved,
-          active: active.value === c.id,
+          active: active.value === c.id || hoveredId.value === c.id,
         })
     }
     ranges.value = next
     e.view.dispatch(e.state.tr.setMeta('addToHistory', false))
   }
-  watch([editor, items, active], () => nextTick(refresh))
+  watch([editor, items, active, hoveredId], () => nextTick(refresh))
   function cancel() {
     clearDraftAndError()
     active.value = ''
@@ -260,18 +306,35 @@ export function useDocumentComments(
     e.commands.setTextSelection({ from, to })
     return true
   }
-  function select(thread: string) {
+  function select(thread: string, options?: { scroll?: boolean }) {
     if (denied.value) return
     if (active.value !== thread) {
       if (!canSwitch()) return
       cancel()
       active.value = thread
     }
-    const hit = ranges.value.find((r) => r.commentId === thread)
-    if (hit) editor.value?.chain().setTextSelection(hit).scrollIntoView().run()
+    if (options?.scroll !== false) {
+      const hit = ranges.value.find((r) => r.commentId === thread)
+      if (hit) editor.value?.chain().setTextSelection(hit).scrollIntoView().run()
+    }
     void nextTick(() =>
-      document.getElementById('thread-' + thread)?.scrollIntoView({ block: 'nearest' })
+      document.getElementById('thread-' + thread)?.scrollIntoView?.({ block: 'nearest' })
     )
+  }
+  function stepThread(delta: 1 | -1, groupIds?: readonly string[]) {
+    if (denied.value) return undefined
+    const pool = groupIds?.length ? groupIds : openThreads.value.map((t) => t.id)
+    if (!pool.length) return undefined
+    const currentIndex = pool.indexOf(active.value)
+    const nextIndex =
+      currentIndex < 0
+        ? delta > 0
+          ? 0
+          : pool.length - 1
+        : (currentIndex + delta + pool.length) % pool.length
+    const nextId = pool[nextIndex]!
+    select(nextId)
+    return nextId
   }
   async function mutate(body: string, thread?: string) {
     if (denied.value || !permitted.value || pending.value) return
@@ -368,6 +431,9 @@ export function useDocumentComments(
   })
   return {
     active,
+    hoveredId,
+    filter,
+    search,
     denied,
     permitted,
     currentVersion,
@@ -381,8 +447,13 @@ export function useDocumentComments(
     mutationError,
     ranges,
     threads,
+    openThreads,
+    resolvedThreads,
+    detachedThreads,
+    filteredThreads,
     count,
     name,
+    replyCountLabel: formatRepliesLabel,
     failed: query.isError,
     retry: () => {
       if (!denied.value && !adapter.signal.aborted) return query.refetch()
@@ -391,6 +462,7 @@ export function useDocumentComments(
     refresh,
     begin,
     select,
+    stepThread,
     cancel,
     send,
     toggle,
