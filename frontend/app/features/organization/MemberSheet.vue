@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { FxFormItem, FxSelect, FxTextField } from '~/components/ui/controls'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
@@ -17,8 +17,10 @@ type Status = NonNullable<Invitation['status']>
 type Option = { value: string; label: string }
 type Command = (signal: AbortSignal) => Promise<void>
 const emit = defineEmits<{ removed: []; revoked: [] }>()
-const context = useSessionStore().contextHeaders
+const session = useSessionStore()
 const shell = useShellStore()
+const scopeKey = computed(() => JSON.stringify(session.queryScope))
+const currentContext = () => session.contextHeaders
 const call: CellCall = (operation, input, headers, signal) => {
   const request = getApiClient().call
   if (!request) throw unavailable()
@@ -56,7 +58,8 @@ const seconds = ref(86400)
 const retry = shallowRef<Command>()
 let focused: HTMLElement | null = null
 let task = new AbortController()
-const initialPermissions = new AbortController()
+let initialPermissions = new AbortController()
+let contextSignal: AbortSignal | undefined
 let monitor: ReturnType<typeof setInterval> | undefined
 let checking: AbortSignal | undefined
 let pendingIssue: Command | undefined
@@ -84,16 +87,45 @@ function revoked() {
   forget()
   emit('revoked')
 }
-context.signal.addEventListener('abort', forget, { once: true })
+function bindContextSignal() {
+  contextSignal?.removeEventListener('abort', forget)
+  contextSignal = currentContext().signal
+  contextSignal.addEventListener('abort', forget, { once: true })
+}
+bindContextSignal()
+async function loadPermissions() {
+  initialPermissions.abort()
+  const controller = new AbortController()
+  initialPermissions = controller
+  const runScope = scopeKey.value
+  const context = currentContext()
+  try {
+    const { permissions } = await call('access.effective_permissions', undefined, context, controller.signal)
+    if (context.signal.aborted || controller.signal.aborted || runScope !== scopeKey.value) return
+    canEdit.value = !!permissions['org.member.edit']
+    canInvite.value = !!permissions['org.member.invite']
+  } catch (reason) {
+    if (controller.signal.aborted || runScope !== scopeKey.value) return
+    forget()
+    if (reason instanceof ApiError && [401, 403, 404].includes(reason.status)) emit('revoked')
+  }
+}
+watch(scopeKey, () => {
+  forget()
+  bindContextSignal()
+  void loadPermissions()
+})
 async function revalidate() {
   const { signal } = task
+  const runScope = scopeKey.value
+  const context = currentContext()
   if (!visible.value || signal.aborted || checking === signal) return
   checking = signal
   try {
     const lookup = memberLookup
     if (lookup && !busy.value) {
       const row = await readMember(lookup, signal)
-      if (signal.aborted) return
+      if (signal.aborted || runScope !== scopeKey.value) return
       if (!row) {
         if (retry.value && canEdit.value) {
           name.value = departmentName.value = ''
@@ -107,7 +139,7 @@ async function revalidate() {
     }
     if ((lookup && canEdit.value) || (!lookup && canInvite.value)) {
       const { permissions } = await call('access.effective_permissions', undefined, context, signal)
-      if (signal.aborted) return
+      if (signal.aborted || runScope !== scopeKey.value) return
       if ((lookup && !permissions['org.member.edit']) || (!lookup && !permissions['org.member.invite'])) {
         revoked()
         return
@@ -118,18 +150,19 @@ async function revalidate() {
       const current = await call('org.members.removal_preview', {
         userId: member.value, expectedVersion: before.currentVersion,
       }, { ...context, idempotencyKey: crypto.randomUUID() }, signal)
+      if (signal.aborted || runScope !== scopeKey.value) return
       if (current.previewRef !== before.previewRef && !busy.value) close()
     }
   } catch (reason) {
-    if (signal.aborted) return
+    if (signal.aborted || runScope !== scopeKey.value) return
     if (reason instanceof ApiError && [401, 403, 404].includes(reason.status)) revoked()
-    else close()
+    else if (memberLookup || preview.value) close()
   } finally {
     if (checking === signal) checking = undefined
   }
 }
 onBeforeUnmount(() => {
-  context.signal.removeEventListener('abort', forget)
+  contextSignal?.removeEventListener('abort', forget)
   window.removeEventListener('focus', revalidate)
   clearInterval(monitor)
   forget()
@@ -137,35 +170,30 @@ onBeforeUnmount(() => {
 onMounted(async () => {
   window.addEventListener('focus', revalidate)
   monitor = setInterval(revalidate, 3000)
-  try {
-    const signal = initialPermissions.signal
-    const { permissions } = await call('access.effective_permissions', undefined, context, signal)
-    if (context.signal.aborted || signal.aborted) return
-    canEdit.value = !!permissions['org.member.edit']
-    canInvite.value = !!permissions['org.member.invite']
-  } catch {
-    if (!initialPermissions.signal.aborted) forget()
-  }
+  await loadPermissions()
 })
 async function run(command: Command, write = false) {
   if (busy.value) return
   const { signal } = task
+  const runScope = scopeKey.value
+  const context = currentContext()
   busy.value = true
   error.value = notice.value = ''
   try {
     if (write && command === retry.value) {
       const { permissions } = await call('access.effective_permissions', undefined, context, signal)
+      if (signal.aborted || runScope !== scopeKey.value) return
       if (!(member.value ? permissions['org.member.edit'] : permissions['org.member.invite'])) {
         revoked()
         return
       }
     }
     await command(signal)
-    if (signal.aborted) return
+    if (signal.aborted || runScope !== scopeKey.value) return
     if (command === pendingIssue) pendingIssue = undefined
     if (write) retry.value = undefined
   } catch (reason) {
-    if (signal.aborted || context.signal.aborted) return
+    if (signal.aborted || context.signal.aborted || runScope !== scopeKey.value) return
     const code = reason instanceof ApiError ? reason.status : 0
     if (code === 401 || code === 403 || code === 404) {
       revoked()
@@ -176,22 +204,29 @@ async function run(command: Command, write = false) {
     retry.value = pending ? command : undefined
     if (!pending) {
       if (command === pendingIssue) pendingIssue = undefined
-      preview.value = page.value = undefined
-      confirm.value = false
+      if (member.value) {
+        preview.value = undefined
+        confirm.value = false
+      }
     }
     error.value = pending ? 'Ответ не подтверждён. Повторите проверку той же операции.'
       : code === 402 ? 'Нет свободных мест.'
-        : code === 409 ? 'Приглашение или членство изменилось. Проверьте действующие приглашения.'
+        : code === 409 ? 'Приглашение на этот адрес уже существует или членство изменилось. Проверьте действующие приглашения.'
           : code === 412 ? 'Данные изменились. Откройте карточку заново.' : 'Проверьте данные и повторите попытку.'
   } finally {
-    if (!signal.aborted) busy.value = false
+    if (!signal.aborted && runScope === scopeKey.value) busy.value = false
   }
 }
 async function load(signal: AbortSignal, cursor?: string) {
-  page.value = await call('org.invitations.index', { status: status.value, cursor, limit: 10 }, context, signal)
+  const runScope = scopeKey.value
+  const result = await call('org.invitations.index', { status: status.value, cursor, limit: 10 }, currentContext(), signal)
+  if (signal.aborted || runScope !== scopeKey.value) return
+  page.value = result
 }
 async function loadDepartments(signal: AbortSignal) {
-  const result = await call('org.departments.index', { cursor: moreDepartments.value ?? undefined, limit: 100 }, context, signal)
+  const runScope = scopeKey.value
+  const result = await call('org.departments.index', { cursor: moreDepartments.value ?? undefined, limit: 100 }, currentContext(), signal)
+  if (signal.aborted || runScope !== scopeKey.value) return
   departments.value.push(...result.data.flatMap((d) => d.id && d.name ? [{ value: d.id, label: d.name }] : []))
   moreDepartments.value = result.meta.next_cursor
 }
@@ -204,7 +239,7 @@ async function readMember(lookup: NonNullable<typeof memberLookup>, signal: Abor
   do {
     const { data, meta } = await call('org.users.index', {
       q: lookup.name, departmentId: lookup.departmentId, cursor, limit: 100,
-    }, context, signal)
+    }, currentContext(), signal)
     if (signal.aborted) return
     const row = data.find((item) => item.id === lookup.id)
     if (row?.id && row.full_name) return { ...row, id: row.id, full_name: row.full_name }
@@ -217,11 +252,13 @@ function open(event: MouseEvent, person?: Person, unit?: Department) {
   task = new AbortController()
   focused = event.currentTarget as HTMLElement
   visible.value = true
+  const runScope = scopeKey.value
+  const context = currentContext()
   void run(async (signal) => {
     if (person?.id && person.full_name) {
       const lookup = { id: person.id, name: person.full_name, departmentId: unit?.id }
       const row = await readMember(lookup, signal)
-      if (signal.aborted) return
+      if (signal.aborted || runScope !== scopeKey.value) return
       if (!row) throw unavailable()
       memberLookup = lookup
       if (canEdit.value && row.currentVersion) {
@@ -229,18 +266,20 @@ function open(event: MouseEvent, person?: Person, unit?: Department) {
           userId: row.id, expectedVersion: row.currentVersion,
         }, { ...context, idempotencyKey: crypto.randomUUID() }, signal)
       }
-      if (signal.aborted) return
+      if (signal.aborted || runScope !== scopeKey.value) return
       member.value = row.id
       name.value = row.full_name
       departmentName.value = unit?.name ?? ''
     }
     if (!person && canInvite.value) {
       await load(signal)
+      if (signal.aborted || runScope !== scopeKey.value) return
       if (pendingIssue) {
         retry.value = pendingIssue
         notice.value = 'Для предыдущего приглашения ещё нет подтверждения.'
       }
       const choices = await call('org.invitations.role_options', undefined, context, signal)
+      if (signal.aborted || runScope !== scopeKey.value) return
       roles.value = choices.data.map(({ id, label }) => ({ value: id, label }))
       await loadDepartments(signal)
     }
@@ -248,15 +287,26 @@ function open(event: MouseEvent, person?: Person, unit?: Department) {
 }
 defineExpose({ open })
 function issue() {
-  if (!role.value || retry.value || busy.value) return
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) || email.value.trim().length > 254) {
+  if (!canInvite.value || !role.value || retry.value || busy.value) return
+  const normalizedEmail = email.value.trim().toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
     error.value = 'Проверьте адрес электронной почты.'
+    return
+  }
+  const hasDuplicatePending = page.value?.data.some(
+    (item) => item.status === 'pending' && item.delivery_email?.trim().toLowerCase() === normalizedEmail,
+  )
+  if (hasDuplicatePending) {
+    error.value = 'На этот адрес уже есть активное приглашение. Используйте повторную отправку или отзыв.'
     return
   }
   const body = { delivery_email: email.value.trim(), target_role_id: role.value, department_id: department.value, expires_in_seconds: seconds.value }
   const idempotencyKey = crypto.randomUUID()
+  const runScope = scopeKey.value
+  const context = currentContext()
   pendingIssue = async (signal) => {
     const result = await call('org.invitations.store', body, { ...context, idempotencyKey }, signal)
+    if (signal.aborted || runScope !== scopeKey.value) return
     if (!result.id || !result.operationId) throw unavailable()
     email.value = ''
     status.value = 'pending'
@@ -267,20 +317,27 @@ function issue() {
 }
 function resend(item: Invitation) {
   const { id, etag: ifMatch } = item
-  if (!id || !ifMatch) return
+  if (!id || !ifMatch || busy.value || retry.value) return
   const idempotencyKey = crypto.randomUUID()
+  const runScope = scopeKey.value
+  const context = currentContext()
   void run(async (signal) => {
     const result = await call('org.invitations.resend', { id }, { ...context, idempotencyKey, ifMatch }, signal)
+    if (signal.aborted || runScope !== scopeKey.value) return
     if (result.id !== id) throw unavailable()
+    notice.value = 'Приглашение отправлено повторно.'
     await load(signal)
   }, true)
 }
 function revoke(item: Invitation, correct: boolean) {
   const { id, etag: ifMatch } = item
-  if (!id || !ifMatch) return
+  if (!id || !ifMatch || busy.value || retry.value) return
   const idempotencyKey = crypto.randomUUID()
+  const runScope = scopeKey.value
+  const context = currentContext()
   void run(async (signal) => {
     await call('org.invitations.revoke', { id }, { ...context, idempotencyKey, ifMatch }, signal)
+    if (signal.aborted || runScope !== scopeKey.value) return
     notice.value = correct ? 'Старая ссылка отозвана. Исправьте адрес и отправьте новое приглашение.' : 'Приглашение отозвано.'
     if (correct) {
       email.value = item.delivery_email ?? ''
@@ -292,11 +349,14 @@ function revoke(item: Invitation, correct: boolean) {
 }
 function remove() {
   const before = preview.value
-  if (!confirm.value || !before?.canRemove) return
+  if (!confirm.value || !before?.canRemove || busy.value) return
   const input = { id: before.companyId, user_id: member.value, previewRef: before.previewRef }
   const idempotencyKey = crypto.randomUUID()
+  const runScope = scopeKey.value
+  const context = currentContext()
   void run(async (signal) => {
     await call('org.companies.members.remove', input, { ...context, idempotencyKey, ifMatch: before.membershipETag }, signal)
+    if (signal.aborted || runScope !== scopeKey.value) return
     close()
     notice.value = 'Сотрудник исключён из компании.'
     emit('removed')
@@ -319,19 +379,26 @@ function remove() {
         <p v-if="departmentName">Отдел · {{ departmentName }}</p>
         <div v-if="preview" class="stack">
           <p v-if="preview.roles">Роли · {{ preview.roles.join(', ') || 'Нет назначений' }}</p>
-          <p>Связанные отделы · {{ preview.impact.departmentCount ?? '—' }}. Руководство · {{ preview.impact.headCount ?? '—' }}.</p>
+          <p>Связанные отделы · {{ preview.impact.departmentCount ?? '—' }}. Назначения ролей · {{ preview.impact.roleCount ?? '—' }}. Руководство · {{ preview.impact.headCount ?? '—' }}.</p>
           <p v-for="reason in preview.reasons" :key="reason">{{ reasons[reason] }}</p>
+          <FxAlert type="info">
+            Передача дел (задач и сделок), отключение интеграций и повторный приём сотрудника через этот экран пока недоступны (API не подключён).
+            Перевод между отделами с проверкой последствий доступен в структуре компании.
+          </FxAlert>
           <template v-if="preview.canRemove && !retry">
             <FxButton v-if="!confirm" type="error" :disabled="busy" @click="confirm = true">Исключить из компании</FxButton>
             <template v-else>
-              <p>Сотрудник потеряет доступ к этой компании. Если она последняя, освободится место в аккаунте.</p>
-              <FxButton type="error" :loading="busy" @click="remove">Подтвердить исключение</FxButton>
-              <FxButton :disabled="busy" @click="confirm = false">Отмена</FxButton>
+              <p>Исключить сотрудника «{{ name }}» из компании? Сотрудник потеряет доступ к этой компании. Если она последняя, освободится место в аккаунте.</p>
+              <div class="row wrap">
+                <FxButton type="error" :loading="busy" :disabled="busy" @click="remove">Подтвердить исключение</FxButton>
+                <FxButton :disabled="busy" @click="confirm = false">Отмена</FxButton>
+              </div>
             </template>
           </template>
         </div>
         <p v-if="canInvite && !member && !busy && !roles.length">Нет доступных ролей для назначения.</p>
         <form v-if="canInvite && !member && roles.length" class="stack" @submit.prevent="issue">
+          <p class="hint">Приглашение отправляется по электронной почте (ссылка-токен не раскрывается в интерфейсе).</p>
           <FxFormItem label="Электронная почта">
             <FxTextField v-model:value="email" placeholder="name@example.org" :disabled="busy || !!retry" />
           </FxFormItem>
@@ -346,9 +413,9 @@ function remove() {
           <FxFormItem label="Срок действия">
             <FxSelect v-model:value="seconds" :options="periods" aria-label="Срок действия" :disabled="busy || !!retry" />
           </FxFormItem>
-          <FxButton type="primary" attr-type="submit" :disabled="!role || !email.trim() || !!retry" :loading="busy">Отправить приглашение</FxButton>
+          <FxButton type="primary" attr-type="submit" :disabled="busy || !role || !email.trim() || !!retry" :loading="busy">Отправить приглашение</FxButton>
         </form>
-        <template v-if="canInvite">
+        <template v-if="canInvite && !member">
           <h3>Приглашения компании</h3>
           <FxSelect v-model:value="status" :options="filters" aria-label="Статус приглашения" :disabled="busy || !!retry" @update:value="run(load)" />
           <p v-if="page && !page.data.length">Нет приглашений с этим статусом.</p>
@@ -356,7 +423,7 @@ function remove() {
             <strong>{{ item.delivery_email ?? 'Адрес скрыт' }}</strong>
             <span>{{ item.status ? states[item.status] : 'Статус скрыт' }} <template v-if="item.expires_at">· до {{ new Date(item.expires_at).toLocaleString('ru-RU') }}</template></span>
             <small v-if="item.delivery_status">{{ delivery[item.delivery_status] }}</small>
-            <div v-if="!member && item.id && item.etag && item.status === 'pending'" class="row wrap">
+            <div v-if="item.id && item.etag && item.status === 'pending'" class="row wrap">
               <FxButton v-if="item.delivery_status === 'failed' || item.delivery_status === 'sent'"
                 :disabled="busy || !!retry" @click="resend(item)">Отправить повторно</FxButton>
               <FxButton :disabled="busy || !!retry" @click="revoke(item, false)">Отозвать</FxButton>
@@ -372,3 +439,8 @@ function remove() {
     </FxSheet>
   </div>
 </template>
+
+<style scoped>
+.hint { opacity: .8; margin: 0; font-size: 0.9em; }
+.wrap { flex-wrap: wrap; }
+</style>

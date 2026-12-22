@@ -19,6 +19,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { computed, ref, reactive, watch } from 'vue'
 import { useListRoute } from '~/composables/useListRoute'
 import { useWorkspace } from '~/composables/useWorkspace'
+import { ApiError } from '~/core/contracts/problem.contracts'
 import { useShellStore } from '~/stores/shell.store'
 import { useSessionStore } from '~/stores/session.store'
 import AccessInspector from './AccessInspector.vue'
@@ -31,10 +32,13 @@ const props = defineProps<{ access?: boolean; picking?: boolean }>()
 const emit = defineEmits<{ selectionConfirmed: [selection: { employeeIds: string[]; departmentIds: string[] }] }>()
 const shell = useShellStore()
 const session = useSessionStore()
-const { api, state, run, can, busy, error, refresh, name } = useWorkspace(props.access ? { view: 'team' } : null)
+const scopeKey = computed(() => JSON.stringify(session.queryScope))
+const { api, state, run, can, busy, error, errorStatus, retry, refresh, name } = useWorkspace(props.access ? { view: 'team' } : null)
 const modal = ref<'employee' | 'assignment'>()
 const visible = ref(false)
+const discardConfirm = ref(false)
 const selected = ref('')
+const departmentFilter = ref<string | null>(null)
 const { search } = useListRoute()
 const form = reactive({ name: '', email: '', password: '', operation: '' })
 const role = ref('')
@@ -44,14 +48,21 @@ const rights = reactive({
   all_projects: false,
   task_submit: true,
 })
+const accessDenied = computed(() => revoked.value || errorStatus.value === 401 || errorStatus.value === 403)
+const departmentOptions = computed(() =>
+  (state.value?.departments ?? []).map((d) => ({ value: d.id, label: d.name })),
+)
 const index = computed(() => {
   const data = state.value
   const departments = new Map<string, string[]>()
+  const departmentIds = new Map<string, Set<string>>()
   const projects = new Map<string, number>()
   for (const d of data?.departments ?? []) {
     for (const id of d.members) {
       if (!departments.has(id)) departments.set(id, [])
       departments.get(id)!.push(d.name)
+      if (!departmentIds.has(id)) departmentIds.set(id, new Set())
+      departmentIds.get(id)!.add(d.id)
     }
   }
   for (const p of data?.projects ?? []) {
@@ -59,6 +70,7 @@ const index = computed(() => {
   }
   return {
     departments,
+    departmentIds,
     projects,
     roles: new Set(data?.roles.map((r) => r.id)),
     assignments: Map.groupBy(data?.assignments ?? [], (a) => a.user_id),
@@ -69,31 +81,54 @@ const editable = (id: string) =>
   id !== state.value?.actor &&
   can('access.assignments.manage') &&
   rolesFor(id).every((a) => index.value.roles.has(a.role_id))
-const employees = computed(() =>
-  state.value?.users.filter((u) =>
-    u.name.toLowerCase().includes(search.value.trim().toLowerCase()),
-  ),
-)
+const employees = computed(() => {
+  const term = search.value.trim().toLowerCase()
+  const dept = departmentFilter.value
+  return state.value?.users.filter((u) => {
+    if (term && !u.name.toLowerCase().includes(term)) return false
+    if (dept && !index.value.departmentIds.get(u.id)?.has(dept)) return false
+    return true
+  })
+})
 const assigned = computed(() => rolesFor(selected.value).find((r) => r.role_id === role.value))
 let savedRights = ''
-function mayDiscard() {
+function isModified() {
+  if (!visible.value) return false
+  return modal.value === 'assignment'
+    ? JSON.stringify(rights) !== savedRights
+    : Boolean(form.name.trim() || form.email.trim() || form.password)
+}
+function mayLeave() {
   if (!visible.value) return true
   if (busy.value) return false
-  const modified =
-    modal.value === 'assignment'
-      ? JSON.stringify(rights) !== savedRights
-      : Boolean(
-          form.name.trim() || form.email.trim() || form.password,
-        )
-  return !modified || window.confirm('Закрыть форму без сохранения изменений?')
+  if (isModified()) {
+    discardConfirm.value = true
+    return false
+  }
+  return true
 }
-onBeforeRouteLeave(mayDiscard)
+onBeforeRouteLeave(mayLeave)
+function forceClose() {
+  if (busy.value) return
+  discardConfirm.value = false
+  visible.value = false
+}
 function close() {
-  if (mayDiscard()) visible.value = false
+  if (busy.value) return
+  if (isModified() && !discardConfirm.value) {
+    discardConfirm.value = true
+    return
+  }
+  forceClose()
 }
 function clearForm() {
+  discardConfirm.value = false
   modal.value = undefined
   Object.assign(form, { name: '', email: '', password: '', operation: '' })
+}
+function resetFilters() {
+  search.value = ''
+  departmentFilter.value = null
 }
 function start() {
   clearForm()
@@ -102,6 +137,7 @@ function start() {
   visible.value = true
 }
 function edit(id: string, roleId: string) {
+  discardConfirm.value = false
   selected.value = id
   role.value = roleId
   const value = assigned.value
@@ -130,28 +166,40 @@ const valid = computed(() => {
       return false
   }
 })
-watch(() => session.contextEpoch, () => {
+watch(scopeKey, () => {
   revoked.value = false
   visible.value = false
+  discardConfirm.value = false
+  departmentFilter.value = null
   selected.value = role.value = savedRights = ''
   clearForm()
 }, { flush: 'sync' })
 function save() {
-  if (!valid.value || (modal.value === 'assignment' && !assigned.value)) return
+  if (busy.value || !valid.value || (modal.value === 'assignment' && !assigned.value)) return
   void run(async () => {
-    switch (modal.value) {
-      case 'employee':
-        await api('employee', { ...form })
-        break
-      case 'assignment':
-        await api('assignment', {
-          user: selected.value,
-          role: role.value,
-          enabled: true,
-          ...rights,
-        })
-        break
+    try {
+      switch (modal.value) {
+        case 'employee':
+          await api('employee', { ...form })
+          break
+        case 'assignment':
+          await api('assignment', {
+            user: selected.value,
+            role: role.value,
+            enabled: true,
+            ...rights,
+          })
+          break
+      }
+    } catch (reason) {
+      if (reason instanceof ApiError && [401, 403].includes(reason.status)) {
+        revoked.value = true
+        visible.value = false
+        discardConfirm.value = false
+      }
+      throw reason
     }
+    discardConfirm.value = false
     visible.value = false
     await refresh('access')
   })
@@ -159,14 +207,14 @@ function save() {
 </script>
 <template>
   <template v-if="!props.access">
-    <MemberSheet v-if="!props.picking" ref="sheet" :key="session.contextEpoch" @removed="treeRevision++" @revoked="revoked = true" />
+    <MemberSheet v-if="!props.picking" ref="sheet" :key="scopeKey" @removed="treeRevision++" @revoked="revoked = true" />
     <section v-if="revoked" class="fx-work">
       <FxAlert type="error" role="alert">
         Нет доступа в текущей рабочей области.
         <FxButton size="small" @click="revoked = false; treeRevision++">Повторить</FxButton>
       </FxAlert>
     </section>
-    <CompanyTree v-else :key="session.contextEpoch + '-' + treeRevision" :picking="props.picking" @confirmed="emit('selectionConfirmed', $event)">
+    <CompanyTree v-else :key="scopeKey + '-' + treeRevision" :picking="props.picking" @confirmed="emit('selectionConfirmed', $event)">
       <template #member="{ person, department }">
         <FxButton v-if="sheet" text :aria-label="'Карточка ' + person.full_name" @click="sheet?.open($event, person, department)">
           {{ person.full_name }}
@@ -179,16 +227,33 @@ function save() {
     <header class="bar">
       <h1>Доступ и роли</h1>
       <FxButton
-        v-if="can('org.users.manage') && can('access.assignments.manage')"
+        v-if="!accessDenied && can('org.users.manage') && can('access.assignments.manage')"
         type="primary"
         @click="start"
         ><template #icon><FxIcon name="plus" /></template>Добавить сотрудника</FxButton
       >
-      <FxSearchInput v-if="state" v-model="search" placeholder="Найти сотрудника" />
+      <FxSearchInput v-if="!accessDenied && state" v-model="search" placeholder="Найти сотрудника" />
+      <FxSelect
+        v-if="!accessDenied && state && departmentOptions.length"
+        v-model:value="departmentFilter"
+        aria-label="Отдел"
+        clearable
+        :options="departmentOptions"
+        placeholder="Все отделы"
+        style="min-width: 180px"
+      />
     </header>
-    <AccessInspector :key="session.contextEpoch" @changed="refresh('access')" />
-    <FxAlert v-if="state && error && !modal" type="error" role="alert">{{ error }}</FxAlert>
-    <div v-if="state" class="stack">
+    <AccessInspector v-if="!accessDenied" :key="scopeKey" @changed="refresh('access')" />
+    <FxAlert v-if="accessDenied" type="error" role="alert">
+      Нет доступа в текущей рабочей области.
+      <FxButton size="small" @click="revoked = false; retry()">Повторить</FxButton>
+    </FxAlert>
+    <FxAlert v-else-if="!state && error" type="error" role="alert">
+      {{ error }}
+      <FxButton size="small" @click="retry()">Повторить</FxButton>
+    </FxAlert>
+    <FxAlert v-else-if="state && error && !modal" type="error" role="alert">{{ error }}</FxAlert>
+    <div v-if="state && !accessDenied" class="stack">
       <div class="surface pad stack">
         <div class="row">
           <FxIcon name="shield" />
@@ -200,6 +265,10 @@ function save() {
         <p>
           Права действуют для активной роли. Доступ к отдельному проекту можно назначить в
           <NuxtLink to="/work/projects">списке участников</NuxtLink>.
+        </p>
+        <p>
+          Исключение из компании, перевод между отделами и приглашения доступны в разделе
+          <NuxtLink to="/admin/organization">Структура компании</NuxtLink>.
         </p>
       </div>
       <div class="surface scroll">
@@ -257,7 +326,11 @@ function save() {
           v-if="!employees?.length"
           class="empty"
           :description="state ? 'Сотрудники не найдены' : 'Загрузка…'"
-        />
+        >
+          <template v-if="search.trim() || departmentFilter" #extra>
+            <FxButton size="small" @click="resetFilters">Сбросить фильтры</FxButton>
+          </template>
+        </FxEmpty>
       </div>
     </div>
     <FxSheet
@@ -343,10 +416,19 @@ function save() {
             >
           </FxFlex>
         </template>
+        <FxAlert v-if="discardConfirm" type="warning" role="alert">
+          <div class="stack">
+            <span>Есть несохранённые изменения. Закрыть форму без сохранения?</span>
+            <div class="row">
+              <FxButton :disabled="busy" @click="discardConfirm = false">Продолжить</FxButton>
+              <FxButton type="error" :disabled="busy" @click="forceClose">Закрыть без сохранения</FxButton>
+            </div>
+          </div>
+        </FxAlert>
         <FxAlert v-if="error" type="error" role="alert">{{ error }}</FxAlert>
         <FxFlex justify="end" style="margin-top: 20px">
           <FxButton :disabled="busy" @click="close">Отмена</FxButton>
-          <FxButton type="primary" attr-type="submit" :disabled="!valid" :loading="busy">{{
+          <FxButton type="primary" attr-type="submit" :disabled="busy || !valid" :loading="busy">{{
             modal === 'assignment'
               ? 'Сохранить'
               : 'Создать'
