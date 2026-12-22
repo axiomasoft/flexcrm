@@ -550,6 +550,105 @@ describe('UI-27 NotificationCenter', () => {
     wrapper.unmount()
   })
 
+  it('C13-01 refreshes the global bell after filtered read and read-all', async () => {
+    const unread = new Set([N1, N2, N3])
+    fetchMock.mockImplementation(async (url: string) => {
+      const { pathname, searchParams } = new URL(url)
+      if (pathname.endsWith('/read')) return jsonResponse({ updated: Number(unread.delete(N1)) })
+      if (pathname.endsWith('/read-all')) {
+        const updated = unread.size
+        unread.clear()
+        return jsonResponse({ updated })
+      }
+      const ids = searchParams.has('category') ? [N1, N2] : [N1, N2, N3]
+      return jsonResponse({
+        items: ids.map(id => makeAvailableItem({ id, read_at: unread.has(id) ? null : new Date().toISOString() })),
+        unread_count: ids.filter(id => unread.has(id)).length, next_cursor: null, partial: false,
+      })
+    })
+    const wrapper = mountHeaderWithCenter(await makeRouter())
+    await waitTick()
+    await wrapper.findAll('select')[1]!.setValue('task.review')
+    await waitTick()
+    expect(wrapper.get('.fx-header__bell-badge').text()).toBe('3')
+    await wrapper.get(`[data-notification-id="${N1}"] [aria-label="Отметить прочитанным"]`).trigger('click')
+    await waitTick()
+    expect(wrapper.get('.fx-header__bell-badge').text()).toBe('2')
+    expect(wrapper.get('.notification-center__summary strong').text()).toContain('1')
+    await wrapper.findAll('button').find(button => button.text() === 'Прочитать все')!.trigger('click')
+    await waitTick()
+    expect(wrapper.find('.fx-header__bell-badge').exists()).toBe(false)
+    expect(wrapper.findAll('[data-read="true"]')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('C13-02 reconciles two screens on focus, including an idempotent read and a closed drawer', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined)
+    let unread = 2
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/read')) {
+        const updated = unread === 2 ? 1 : 0
+        unread -= updated
+        return jsonResponse({ updated })
+      }
+      return jsonResponse({
+        items: [makeAvailableItem({ read_at: unread === 2 ? null : new Date().toISOString() })],
+        unread_count: unread, next_cursor: null, partial: false,
+      })
+    })
+    const first = mountHeaderWithCenter(await makeRouter())
+    const second = mountHeaderWithCenter(await makeRouter())
+    const closed = mountHeaderWithCenter(await makeRouter('/work/tasks'), 2)
+    await waitTick()
+    for (const screen of [first, second]) {
+      await screen.get('[aria-label="Отметить прочитанным"]').trigger('click')
+      await waitTick()
+      expect(screen.get('.fx-header__bell-badge').text()).toBe('1')
+    }
+    window.dispatchEvent(new Event('focus'))
+    await waitTick()
+    expect(closed.get('.fx-header__bell-badge').text()).toBe('1')
+    expect(closed.find('.drawer-stub').exists()).toBe(false)
+    unread = 0
+    document.dispatchEvent(new Event('visibilitychange'))
+    await waitTick()
+    for (const screen of [first, second, closed]) {
+      expect(screen.find('.fx-header__bell-badge').exists()).toBe(false)
+      screen.unmount()
+    }
+  })
+
+  it('C13-03 resolves the specific review attempt on focus and remount independently of read state', async () => {
+    let decided = false
+    const row = makeAvailableItem({ review: { version: 2, attemptNo: 1 } })
+    fetchMock.mockImplementation(async () => jsonResponse({
+      items: [row], unread_count: 1, next_cursor: null, partial: false,
+    }))
+    apiCallMock.mockImplementation(async (operation: string) => {
+      if (operation === 'tasks.task.get') {
+        return { data: { id: TASK_1, version: decided ? 3 : 2, actions: decided ? [] : ['accept'] } }
+      }
+      return { items: [{ attemptNo: 1, reviewState: decided ? 'accepted' : 'pending' }] }
+    })
+    const first = mountCenter(await makeRouter())
+    await waitTick()
+    expect(first.text()).toContain('Требует решения')
+    decided = true
+    window.dispatchEvent(new Event('focus'))
+    await waitTick()
+    const second = mountCenter(await makeRouter())
+    await waitTick()
+    for (const screen of [first, second]) {
+      const item = screen.get('[data-notification-id]')
+      expect(item.text()).toContain('Выполнено')
+      expect(item.text()).toContain('Непрочитано')
+      expect(item.text()).not.toContain('Принять')
+      await screen.findAll('button').find(button => button.text() === 'Решения')!.trigger('click')
+      expect(screen.find('[data-notification-id]').exists()).toBe(false)
+      screen.unmount()
+    }
+  })
+
   it('shows empty state when filter yields no notifications', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({
       items: [],

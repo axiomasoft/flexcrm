@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -141,7 +141,8 @@ const action = ref<string>()
 const openedTask = ref<string>()
 const commands = new Map<string, { command: Decision; key: string }>()
 const eligible = reactive(new Set<string>())
-const accepted = reactive(new Set<string>())
+const reviewStates = reactive(new Map<string, 'pending' | 'accepted' | 'returned' | 'cancelled'>())
+let updates: BroadcastChannel | undefined
 const collapsedDays = reactive(new Set<string>())
 let loadRequest: AbortController | undefined
 let commandRequest: AbortController | undefined
@@ -202,8 +203,13 @@ const suspended = computed(() => !!openedTask.value && panels.stack.some(
   (panel) => panel.kind === 'task' && panel.id === openedTask.value,
 ))
 const visible = computed(() => props.show && !suspended.value)
+function needsDecision(row: InboxItem) {
+  return row.status === 'available' && row.urgency === 'direct_action' &&
+    (!reviewCommand(row) || reviewStates.get(row.id) === 'pending')
+}
+
 const displayRows = computed(() => tab.value === 'decisions'
-  ? rows.value.filter((row) => row.status === 'available' && row.urgency === 'direct_action')
+  ? rows.value.filter(needsDecision)
   : rows.value)
 const dayGroups = computed<DayGroup[]>(() => {
   const groups: DayGroup[] = []
@@ -223,7 +229,7 @@ const dayGroups = computed<DayGroup[]>(() => {
 })
 
 function reviewCommand(row: InboxItem) {
-  if (quickActions && row.status === 'available' && row.category === 'task.review' &&
+  if (row.status === 'available' && row.category === 'task.review' &&
       row.item_count === 1 && row.review) {
     return { id: row.ref.id, version: row.review.version, attemptNo: row.review.attemptNo }
   }
@@ -234,17 +240,23 @@ function matches(a: Decision, b?: Decision) {
   return a.id === b?.id && a.version === b.version && a.attemptNo === b.attemptNo
 }
 
-async function currentAttempt(command: Decision, signal: AbortSignal) {
+async function checkReview(row: InboxItem, signal: AbortSignal) {
+  const command = reviewCommand(row)
   const call = getApiClient().call
-  if (!call) return false
+  if (!command || !call) return false
   const { id, version, attemptNo } = command
   const context = session.contextHeaders
   try {
+    // A decision changes the task version and removes 'accept'. Resolve the
+    // original attempt independently of permission to act on the current one.
+    const { items } = await call('tasks.task.result_attempts', { id }, context, signal)
+    signal.throwIfAborted()
+    const attempt = items.find(item => item.attemptNo === attemptNo)
+    if (!attempt) return false
+    reviewStates.set(row.id, attempt.reviewState)
+    if (!quickActions || attempt !== items[0] || attempt.reviewState !== 'pending') return false
     const { data } = await call('tasks.task.get', { id }, context, signal)
-    if (signal.aborted || data.id !== id || data.version !== version || !data.actions.includes('accept')) return false
-    const history = await call('tasks.task.result_attempts', { id }, context, signal)
-    const [latest] = history.items
-    return !signal.aborted && latest?.attemptNo === attemptNo && latest.reviewState === 'pending'
+    return !signal.aborted && data.id === id && data.version === version && data.actions.includes('accept')
   } catch {
     return false
   }
@@ -252,12 +264,11 @@ async function currentAttempt(command: Decision, signal: AbortSignal) {
 
 // Keep owner requests bounded. A projection alone never authorizes a decision.
 async function checkReviews(items: InboxItem[], signal: AbortSignal) {
-  const candidates = items.filter((row) => reviewCommand(row) && !accepted.has(row.id))
+  const candidates = items.filter(reviewCommand)
   for (let i = 0; i < candidates.length; i += 4) {
     signal.throwIfAborted()
     await Promise.all(candidates.slice(i, i + 4).map(async (row) => {
-      const expected = reviewCommand(row)
-      if (expected && await currentAttempt(expected, signal) && !signal.aborted) eligible.add(row.id)
+      if (await checkReview(row, signal) && !signal.aborted) eligible.add(row.id)
     }))
   }
 }
@@ -272,7 +283,7 @@ function clearProjection() {
   openTriggerId = undefined
   notice.value = ''
   eligible.clear()
-  accepted.clear()
+  reviewStates.clear()
   commands.clear()
   collapsedDays.clear()
   emit('unread', 0, scope)
@@ -297,7 +308,7 @@ async function restorePosition() {
 }
 
 async function refresh(append = false, preserve = false, useSavedScroll = false) {
-  if (!props.show || scope !== JSON.stringify(session.queryScope)) return
+  if (scope !== JSON.stringify(session.queryScope)) return
   loadRequest?.abort()
   eligible.clear()
   const request = new AbortController()
@@ -309,7 +320,18 @@ async function refresh(append = false, preserve = false, useSavedScroll = false)
   issue.value = ''
   forbidden.value = false
   try {
-    let page = await inbox.list(filter, append ? cursor.value : null, signal)
+    // The inbox counts rows after applying source/category filters. The
+    // bell always reflects the whole inbox, even when the drawer is closed.
+    const globalFilter = { unread: false, source: '', category: '' }
+    const filtered = filter.source || filter.category || filter.unread
+    const [first, global] = await Promise.all([
+      inbox.list(props.show ? filter : globalFilter, append ? cursor.value : null, signal),
+      props.show && filtered ? inbox.list(globalFilter, null, signal) : null,
+    ])
+    signal.throwIfAborted()
+    emit('unread', (global ?? first).unread_count, scope)
+    if (!props.show) return
+    let page = first
     const nextRows = append ? [...rows.value, ...page.items] : [...page.items]
     let incomplete = page.partial
     while (!append && nextRows.length < depth && page.next_cursor) {
@@ -318,10 +340,10 @@ async function refresh(append = false, preserve = false, useSavedScroll = false)
       incomplete ||= page.partial
     }
     signal.throwIfAborted()
+    reviewStates.clear()
     rows.value = nextRows
     cursor.value = page.next_cursor
     unread.value = page.unread_count
-    if (!filter.source && !filter.category) emit('unread', page.unread_count, scope)
     partial.value = incomplete
     loaded.value = true
     await checkReviews(nextRows, signal)
@@ -393,7 +415,32 @@ watch(suspended, (hidden, wasHidden) => {
   }
 })
 
-onScopeDispose(stopRequests)
+function syncInbox() {
+  if (!document.hidden && !action.value) void refresh(false, true)
+}
+
+onMounted(() => {
+  window.addEventListener('focus', syncInbox)
+  document.addEventListener('visibilitychange', syncInbox)
+  if (!props.show) syncInbox()
+  try {
+    // Share only an invalidation hint. Each screen reads its own authorized data.
+    const recipient = [session.activeAccountId, session.activeCompanyId, session.identity?.id]
+    updates = new BroadcastChannel('flexcrm.notifications.v1:' + JSON.stringify(recipient))
+    updates.onmessage = ({ data }) => {
+      if (data === 'changed') syncInbox()
+    }
+  } catch {
+    // Embedded clients may only support refresh on focus.
+  }
+})
+
+onScopeDispose(() => {
+  window.removeEventListener('focus', syncInbox)
+  document.removeEventListener('visibilitychange', syncInbox)
+  updates?.close()
+  stopRequests()
+})
 
 async function run(id: string, operation: (signal: AbortSignal) => Promise<void>) {
   if (action.value || !visible.value || scope !== JSON.stringify(session.queryScope)) return
@@ -476,6 +523,7 @@ function read(id: string | null) {
       return
     }
     signal.throwIfAborted()
+    updates?.postMessage('changed')
     await refresh(false, true)
   })
 }
@@ -489,7 +537,7 @@ function accept(row: InboxItem) {
     if (latest.status === 'neutral' || latest.id !== row.id || expected.id !== latest.ref.id)
       return reviewUnavailable(row.id)
     const call = getApiClient().call
-    if (!call || !matches(expected, reviewCommand(latest)) || !await currentAttempt(expected, signal)) {
+    if (!call || !matches(expected, reviewCommand(latest)) || !await checkReview(row, signal)) {
       signal.throwIfAborted()
       eligible.delete(row.id)
       commands.delete(row.id)
@@ -516,7 +564,8 @@ function accept(row: InboxItem) {
     }
     signal.throwIfAborted()
     commands.delete(row.id)
-    accepted.add(row.id)
+    updates?.postMessage('changed')
+    reviewStates.set(row.id, 'accepted')
     eligible.delete(row.id)
     notice.value = 'Задача принята.'
     await workspace.refresh('task')
@@ -599,10 +648,10 @@ function dismiss() {
                   :data-notification-id="row.id"
                   :data-status="row.status"
                   :data-read="row.read_at === null ? 'false' : 'true'"
-                  :data-completed="accepted.has(row.id) ? 'true' : 'false'"
+                  :data-completed="reviewStates.get(row.id) === 'accepted' ? 'true' : 'false'"
                   :class="{
                     'notification-center__unread': row.read_at === null,
-                    'notification-center__completed': accepted.has(row.id),
+                    'notification-center__completed': reviewStates.get(row.id) === 'accepted',
                   }"
                 >
                   <FxIcon :name="row.status === 'available' ? 'list' : 'bell'" :size="18" />
@@ -611,8 +660,10 @@ function dismiss() {
                       <span v-if="row.read_at === null" class="notification-center__dot" aria-hidden="true" />
                       <strong>{{ itemTitle(row) }}</strong>
                       <template v-if="row.status === 'available'">
-                        <span v-if="accepted.has(row.id)" class="notification-center__pill notification-center__pill--done">Выполнено</span>
-                        <span v-else-if="row.urgency === 'direct_action'" class="notification-center__pill notification-center__pill--action">Требует решения</span>
+                        <span v-if="reviewStates.get(row.id) === 'accepted'" class="notification-center__pill notification-center__pill--done">Выполнено</span>
+                        <span v-else-if="reviewStates.get(row.id) === 'returned'" class="notification-center__pill">Возвращено</span>
+                        <span v-else-if="reviewStates.get(row.id) === 'cancelled'" class="notification-center__pill">Отменено</span>
+                        <span v-else-if="needsDecision(row)" class="notification-center__pill notification-center__pill--action">Требует решения</span>
                         <span v-else-if="row.is_mandatory_immediate" class="notification-center__pill notification-center__pill--mandatory">Обязательно</span>
                         <span v-if="row.read_at === null" class="notification-center__pill notification-center__pill--unread">Непрочитано</span>
                         <span v-else class="notification-center__pill notification-center__pill--read">Прочитано</span>
@@ -624,7 +675,7 @@ function dismiss() {
                     </small>
                     <div v-if="row.status === 'available'" class="notification-center__row-actions">
                       <FxButton text size="small" data-notification-open :disabled="!!action || pending" @click="open(row, $event)">Открыть задачу</FxButton>
-                      <FxButton v-if="eligible.has(row.id) && !accepted.has(row.id)" text size="small"
+                      <FxButton v-if="eligible.has(row.id)" text size="small"
                         :disabled="!!action || pending" @click="accept(row)">Принять</FxButton>
                     </div>
                   </div>

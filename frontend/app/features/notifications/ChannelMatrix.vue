@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
+import { notificationTimeZones } from './notificationTimeZones'
 import FxButton from '~/components/ui/FxButton.vue'
 import { getRuntimeConfigSnapshot } from '~/core/api/clientSingleton'
 import { useSessionStore } from '~/stores/session.store'
@@ -7,9 +8,10 @@ import { useSessionStore } from '~/stores/session.store'
 type Mode = 'instant' | 'hourly' | 'daily' | 'off'
 type Quiet = { timezone: string; start_minute: number; end_minute: number }
 type Preference = { category: string; digest_mode: Mode; channel_modes: Record<string, Mode>; quiet_hours_json: Quiet | null }
-type Change = { category: string; channel: string; mode: Mode; quiet_hours_json?: Quiet | null }
+type ModeChange = { category: string; channel: string; mode: Mode }
+type Change = ModeChange & { quiet_hours_json?: Quiet | null }
 type Preview = { mode: string; reason: string; nextAt: string | null; source: string }
-type ErrorKind = '' | 'load' | 'preview' | 'save' | 'validation' | 'test' | 'poll'
+type ErrorKind = '' | 'load' | 'refresh' | 'preview' | 'save' | 'validation' | 'test' | 'poll'
 
 class PreferenceRequestError extends Error {
   constructor(
@@ -41,10 +43,13 @@ const message = ref('')
 const advanced = ref(false)
 const confirm = ref(false)
 const pendingReset = ref(false)
-const changes = ref<Change[]>([])
-const previews = reactive<Record<string, Preview>>({})
+const changes = ref<ModeChange[]>([])
+const savedPreviews = reactive<Record<string, Preview>>({})
+const draftPreviews = ref<Record<string, Preview>>({})
+const previews = computed(() => ({ ...savedPreviews, ...draftPreviews.value }))
 const previewErrors = reactive<Record<string, string>>({})
-const defaultZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const defaultZone = isValidTimeZone(localZone) ? localZone : 'UTC'
 const zone = ref(defaultZone)
 const quietDrafts = reactive(new Map<string, Quiet | null>())
 const quietEnabled = ref(false)
@@ -67,7 +72,7 @@ const channels = [
 const mandatoryCategories = ['requires_ack', 'security', 'role_revoke', 'hitl', 'webhook_subscription_paused']
 const modes: Record<Mode, string> = { instant: 'Сразу', hourly: 'Раз в час', daily: 'Раз в день', off: 'Выключено' }
 const categoryNames: Record<string, string> = {
-  tasks: 'Задачи (общее правило)',
+  tasks: 'Задачи (назначения и проверки настраиваются отдельно)',
   'task.assigned': 'Назначение задачи',
   'task.review': 'Задача на проверке',
   security: 'Безопасность',
@@ -106,7 +111,7 @@ const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/
 const versionPattern = /^"notification-policy-v3-[0-9a-f]{64}"$/
 const endpoint = '/api/v1/notifications/preferences'
 
-let testCommand: { category: string; key: string } | undefined
+const testKeys = new Map<string, string>()
 let commandKey: string | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 let hydratingQuiet = false
@@ -148,7 +153,7 @@ function isValidTime(value: string): boolean {
 
 function isValidTimeZone(tz: string): boolean {
   const trimmed = tz.trim()
-  if (!trimmed) return false
+  if (!notificationTimeZones.has(trimmed)) return false
   try {
     new Intl.DateTimeFormat('ru-RU', { timeZone: trimmed })
     return true
@@ -161,16 +166,16 @@ function formatDeferred(iso: string | null, tz: string): string {
   if (!iso) return ''
   const parsed = new Date(iso)
   if (Number.isNaN(parsed.getTime())) return ''
-  const safeZone = isValidTimeZone(tz) ? tz.trim() : defaultZone
   try {
-    return parsed.toLocaleString('ru-RU', { timeZone: safeZone })
+    return parsed.toLocaleString('ru-RU', { timeZone: tz })
   } catch {
     return parsed.toISOString()
   }
 }
 
-function safePreviewZone(): string {
-  return isValidTimeZone(zone.value) ? zone.value.trim() : defaultZone
+function previewZone(category: string, draft: boolean): string {
+  const value = draft && quietDrafts.has(category) ? quietDrafts.get(category) : preference(category)?.quiet_hours_json
+  return value && isValidTimeZone(value.timezone) ? value.timezone : defaultZone
 }
 
 const quietValidationError = computed(() => {
@@ -205,14 +210,16 @@ const quietSummary = computed(() => {
   return quietWindowDescription(quiet())
 })
 
-const draftCount = computed(() => {
-  const proposed = new Set(changes.value.map(change => `${change.category}:${change.channel}`))
-  for (const category of quietDrafts.keys()) {
-    if (![...proposed].some(key => key.startsWith(`${category}:`))) {
-      proposed.add(`${category}:quiet`)
-    }
+// Quiet hours belong to the category. Attach them to one wire change only,
+// never to the editable channel modes or a previously rejected request.
+const proposed = computed(() => {
+  const result: Change[] = changes.value.map(change => ({ ...change }))
+  for (const [category, value] of quietDrafts) {
+    const cell = result.find(change => change.category === category)
+    if (cell) cell.quiet_hours_json = value
+    else result.push({ category, channel: 'in_app', mode: savedMode(category, 'in_app'), quiet_hours_json: value })
   }
-  return proposed.size
+  return result
 })
 
 function quiet(): Quiet | null {
@@ -313,10 +320,9 @@ function resetLocalState() {
   version.value = ''
   changes.value = []
   quietDrafts.clear()
-  for (const key of Object.keys(previews)) delete previews[key]
-  for (const key of Object.keys(previewErrors)) delete previewErrors[key]
+  clearPreviews()
   commandKey = undefined
-  testCommand = undefined
+  testKeys.clear()
   operation.value = ''
   testState.value = ''
   confirm.value = false
@@ -337,10 +343,9 @@ function clearMatrixAccess() {
   version.value = ''
   changes.value = []
   quietDrafts.clear()
-  for (const key of Object.keys(previews)) delete previews[key]
-  for (const key of Object.keys(previewErrors)) delete previewErrors[key]
+  clearPreviews()
   commandKey = undefined
-  testCommand = undefined
+  testKeys.clear()
   operation.value = ''
   testState.value = ''
   confirm.value = false
@@ -350,6 +355,10 @@ function clearMatrixAccess() {
   loadQuiet()
 }
 
+watch(selected, () => {
+  if (errorKind.value === 'test') clearError()
+})
+
 watch([quietEnabled, start, end, zone], () => {
   if (hydratingQuiet) return
   if (errorKind.value === 'validation' && !quietValidationError.value) clearError()
@@ -357,7 +366,7 @@ watch([quietEnabled, start, end, zone], () => {
     rememberQuiet()
     commandKey = undefined
   }
-})
+}, { flush: 'sync' })
 
 watch(() => JSON.stringify(session.queryScope), (nextKey) => {
   if (nextKey === scopeKey) return
@@ -441,37 +450,48 @@ async function request(path: string, method: 'GET' | 'POST' | 'PUT', body?: unkn
   return { body: payload, etag: response.headers.get('ETag') || '' }
 }
 
-async function preview(category: string, channel: string, proposed: Change[] = []) {
-  const key = category + ':' + channel
+function clearPreviews() {
+  draftPreviews.value = {}
+  for (const key of Object.keys(savedPreviews)) delete savedPreviews[key]
+  for (const key of Object.keys(previewErrors)) delete previewErrors[key]
+}
+
+async function preview(category: string, channel: string, at: string, preset?: Change[]): Promise<Preview> {
   const result = await request(endpoint + '/preview', 'POST', {
-    category,
-    channel,
-    tzid: safePreviewZone(),
-    at: new Date().toISOString(),
-    ...(proposed.length ? { preset: proposed } : {}),
+    category, channel, at, tzid: previewZone(category, !!preset), preset,
   })
-  previews[key] = result.body as Preview
-  delete previewErrors[key]
+  return result.body
 }
 
 async function refreshPreviews() {
   const activeSignal = signal
-  const tasks = categories.value.flatMap(category => channels.map(async (channel) => {
-    const key = category + ':' + channel.key
-    try {
-      await preview(category, channel.key)
-    } catch (reason) {
-      if (activeSignal.aborted) return
-      if (reason instanceof PreferenceRequestError && (reason.status === 401 || reason.status === 403)) {
+  const at = new Date().toISOString()
+  busy.value = true
+  clearError()
+  clearPreviews()
+  try {
+    const results = await Promise.allSettled(categories.value.flatMap(category => channels.map(async ({ key }) => {
+      const cell = category + ':' + key
+      try {
+        const result = await preview(category, key, at)
+        if (!activeSignal.aborted) savedPreviews[cell] = result
+      } catch (reason) {
+        if (!activeSignal.aborted) previewErrors[cell] = 'Не удалось получить прогноз.'
         throw reason
       }
-      previewErrors[key] = 'Не удалось получить прогноз.'
+    })))
+    if (activeSignal.aborted) return
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure) {
+      const status = failure.reason instanceof PreferenceRequestError ? failure.reason.status : null
+      setError('Не удалось обновить прогноз доставки.', 'refresh', status)
     }
-  }))
-  await Promise.all(tasks)
+  } finally {
+    if (signal === activeSignal) busy.value = false
+  }
 }
 
-function applyMatrix(result: { body: { items: Preference[]; matrixVersion?: unknown }; etag: string }) {
+function applyMatrix(result: { body: { items: Preference[]; matrixVersion?: unknown }; etag: string }, preserveDraft = false) {
   const value = 'matrixVersion' in result.body ? result.body.matrixVersion : result.etag
   if (typeof value !== 'string' || !versionPattern.test(value)) {
     version.value = ''
@@ -479,8 +499,15 @@ function applyMatrix(result: { body: { items: Preference[]; matrixVersion?: unkn
   }
   version.value = value
   items.value = result.body.items
-  changes.value = []
-  quietDrafts.clear()
+  if (preserveDraft) {
+    changes.value = changes.value.filter(change => change.mode !== savedMode(change.category, change.channel))
+    for (const [category, value] of quietDrafts) {
+      if (sameQuiet(value, preference(category)?.quiet_hours_json)) quietDrafts.delete(category)
+    }
+  } else {
+    changes.value = []
+    quietDrafts.clear()
+  }
   commandKey = undefined
   confirm.value = false
   pendingReset.value = false
@@ -495,7 +522,8 @@ async function load() {
   clearError()
   try {
     const result = await request(endpoint, 'GET')
-    applyMatrix(result)
+    applyMatrix(result, true)
+    if (proposed.value.length) message.value = 'Матрица обновлена. Проверьте свои изменения перед сохранением.'
     await refreshPreviews()
   } catch (reason) {
     if (activeSignal.aborted) return
@@ -514,7 +542,7 @@ async function load() {
 }
 
 function available(category: string, channel: string) {
-  const value = previews[category + ':' + channel]
+  const value = savedPreviews[category + ':' + channel]
   return !!value && value.reason !== 'channel_unavailable'
 }
 
@@ -527,36 +555,27 @@ function choose(category: string, channel: string, value: Mode) {
   if (errorKind.value === 'save' || errorKind.value === 'preview') clearError()
 }
 
-function withQuiet(proposed: Change[]) {
-  for (const [category, value] of quietDrafts) {
-    const cell = proposed.find(change => change.category === category)
-    if (cell) cell.quiet_hours_json = value
-    else proposed.push({ category, channel: 'in_app', mode: savedMode(category, 'in_app'), quiet_hours_json: value })
-  }
-  return proposed
-}
-
 function reset() {
   if (busy.value || saving.value) return
   message.value = ''
   clearError()
-  const proposed: Change[] = []
+  const defaults: ModeChange[] = []
   quietDrafts.clear()
   for (const category of categories.value) {
     if (mandatory(category)) continue
     for (const { key } of channels) {
       if (available(category, key) && savedMode(category, key) !== 'instant') {
-        proposed.push({ category, channel: key, mode: 'instant' })
+        defaults.push({ category, channel: key, mode: 'instant' })
       }
     }
     if (available(category, 'in_app') && preference(category)?.quiet_hours_json) quietDrafts.set(category, null)
   }
-  changes.value = withQuiet(proposed)
+  changes.value = defaults
   loadQuiet()
   commandKey = undefined
-  if (changes.value.length > 0) {
+  if (proposed.value.length > 0) {
     pendingReset.value = true
-    confirm.value = true
+    void review()
   } else {
     pendingReset.value = false
     confirm.value = false
@@ -572,8 +591,8 @@ async function review() {
     return
   }
   rememberQuiet()
-  const proposed = withQuiet(changes.value.map(change => ({ ...change })))
-  if (!proposed.length) {
+  const preset = proposed.value
+  if (!preset.length) {
     message.value = 'Нет изменений для сохранения.'
     return
   }
@@ -581,13 +600,19 @@ async function review() {
   busy.value = true
   clearError()
   try {
-    await Promise.all(proposed.map(change => preview(change.category, change.channel, proposed)))
-    changes.value = proposed
-    pendingReset.value = false
+    const at = new Date().toISOString()
+    const modeOnly = changes.value.filter(change => !quietDrafts.has(change.category))
+    // A failed initial forecast doesn't establish that a channel is unavailable.
+    const quietChannels = [...quietDrafts.keys()].flatMap(category => channels
+      .filter(({ key }) => savedPreviews[category + ':' + key]?.reason !== 'channel_unavailable')
+      .map(({ key }) => ({ category, channel: key })))
+    const results = await Promise.all([...modeOnly, ...quietChannels].map(async ({ category, channel }) =>
+      [category + ':' + channel, await preview(category, channel, at, preset)] as const))
+    activeSignal.throwIfAborted()
+    draftPreviews.value = Object.fromEntries(results)
     confirm.value = true
   } catch (reason) {
     if (activeSignal.aborted) return
-    changes.value = proposed
     if (reason instanceof PreferenceRequestError && reason.status === 403) {
       setError('Нет прав для предпросмотра доставки. Ваши изменения сохранены локально.', 'preview', 403)
     } else if (reason instanceof PreferenceRequestError && reason.status === 422) {
@@ -601,7 +626,7 @@ async function review() {
 }
 
 async function save() {
-  if (busy.value || saving.value || !changes.value.length) return
+  if (busy.value || saving.value || !confirm.value || !proposed.value.length) return
   const activeSignal = signal
   busy.value = true
   saving.value = true
@@ -609,10 +634,9 @@ async function save() {
   clearError()
   commandKey ??= crypto.randomUUID()
   try {
-    const result = await request(endpoint, 'PUT', { changes: changes.value, expectedVersion: version.value }, commandKey)
+    const result = await request(endpoint, 'PUT', { changes: proposed.value, expectedVersion: version.value }, commandKey)
     applyMatrix(result)
     message.value = 'Настройки сохранены.'
-    await refreshPreviews()
   } catch (reason) {
     if (activeSignal.aborted) return
     if (reason instanceof PreferenceRequestError && reason.status === 409) {
@@ -631,15 +655,18 @@ async function save() {
       // Preserve commandKey on network/5xx failures so retry is idempotent.
       setError('Не удалось сохранить настройки. Проверьте соединение и повторите попытку.', 'save', reason instanceof PreferenceRequestError ? reason.status : null)
     }
+    return
   } finally {
     if (signal === activeSignal) {
       busy.value = false
       saving.value = false
     }
   }
+  await refreshPreviews()
 }
 
 function editDraft() {
+  draftPreviews.value = {}
   confirm.value = false
   pendingReset.value = false
   clearError()
@@ -648,17 +675,10 @@ function editDraft() {
 function cancel() {
   quietDrafts.clear()
   changes.value = []
-  confirm.value = false
-  pendingReset.value = false
+  editDraft()
   commandKey = undefined
   message.value = ''
-  clearError()
   loadQuiet()
-  void refreshPreviews().catch((reason) => {
-    if (!signal.aborted) {
-      setError('Не удалось обновить прогноз.', 'preview', reason instanceof PreferenceRequestError ? reason.status : null)
-    }
-  })
 }
 
 async function testDelivery() {
@@ -667,20 +687,22 @@ async function testDelivery() {
   busy.value = true
   message.value = ''
   clearError()
-  testCommand ??= { category: selected.value, key: crypto.randomUUID() }
+  const category = selected.value
+  const key = testKeys.get(category) ?? crypto.randomUUID()
+  testKeys.set(category, key)
   try {
-    const result = await request(endpoint + '/test', 'POST', { category: testCommand.category, channel: 'in_app', fixtureId: 'test-notice' }, testCommand.key)
+    const result = await request(endpoint + '/test', 'POST', { category, channel: 'in_app', fixtureId: 'test-notice' }, key)
     operation.value = result.body.operationId
     testState.value = result.body.state
-    testCommand = undefined
+    testKeys.delete(category)
     void poll()
   } catch (reason) {
     if (activeSignal.aborted) return
     if (reason instanceof PreferenceRequestError && reason.status === 403) {
-      testCommand = undefined
+      testKeys.delete(category)
       setError('Не удалось начать тестовую доставку. Нет прав для выполнения операции.', 'test', 403)
     } else if (reason instanceof PreferenceRequestError && reason.status === 422) {
-      testCommand = undefined
+      testKeys.delete(category)
       setError('Не удалось начать тестовую доставку. Проверьте выбранную категорию.', 'test', 422)
     } else {
       setError('Не удалось начать тестовую доставку.', 'test', reason instanceof PreferenceRequestError ? reason.status : null)
@@ -741,16 +763,17 @@ onScopeDispose(() => {
       <span>{{ error }}</span>
       <FxButton v-if="errorKind === 'save' && errorStatus !== 409" text :disabled="busy" @click="save">Повторить</FxButton>
       <FxButton v-if="errorKind === 'save' && confirm" text :disabled="busy" @click="editDraft">Изменить</FxButton>
+      <FxButton v-if="errorKind === 'refresh'" text :disabled="busy" @click="refreshPreviews">Повторить</FxButton>
       <FxButton v-if="errorKind === 'preview'" text :disabled="busy" @click="review">Повторить</FxButton>
       <FxButton v-if="errorKind === 'test'" text :disabled="busy || testPending" @click="testDelivery">Повторить</FxButton>
-      <FxButton v-if="errorKind === 'load' || errorStatus === 409" text :disabled="busy" @click="load">Обновить</FxButton>
+      <FxButton v-if="errorKind === 'load' || (errorKind === 'save' && errorStatus === 409)" text :disabled="busy" @click="load">Обновить</FxButton>
     </p>
     <p v-if="message" class="channel-matrix__status" role="status">{{ message }}</p>
     <div v-if="version" class="channel-matrix__content">
       <div class="channel-matrix__modes" role="group" aria-label="Режим настроек">
         <FxButton :aria-pressed="!advanced" @click="advanced = false">Простой</FxButton>
         <FxButton :aria-pressed="advanced" @click="advanced = true">Расширенный</FxButton>
-        <span v-if="draftCount > 0 && !confirm" class="channel-matrix__draft-badge" role="status">Несохранённых изменений: {{ draftCount }}</span>
+        <span v-if="proposed.length > 0 && !confirm" class="channel-matrix__draft-badge" role="status">Несохранённых изменений: {{ proposed.length }}</span>
       </div>
 
       <label v-if="!isMobile">
@@ -772,6 +795,7 @@ onScopeDispose(() => {
             type="button"
             class="channel-matrix__group-header"
             :aria-expanded="expandedGroups.has(category)"
+            :disabled="busy"
             @click="toggleGroup(category)"
           >
             <span class="channel-matrix__group-title">
@@ -796,7 +820,7 @@ onScopeDispose(() => {
               <small v-if="previews[category + ':' + channel.key]">
                 {{ reasonNames[previews[category + ':' + channel.key]!.reason] }} · {{ sourceNames[previews[category + ':' + channel.key]!.source] }}
                 <template v-if="previews[category + ':' + channel.key]!.mode === 'deferred' && previews[category + ':' + channel.key]!.nextAt">
-                  · {{ formatDeferred(previews[category + ':' + channel.key]!.nextAt, zone) }}
+                  · {{ formatDeferred(previews[category + ':' + channel.key]!.nextAt, previewZone(category, confirm)) }}
                 </template>
               </small>
               <small v-else-if="previewErrors[category + ':' + channel.key]">{{ previewErrors[category + ':' + channel.key] }}</small>
@@ -835,7 +859,7 @@ onScopeDispose(() => {
                   <small>
                     {{ sourceNames[previews[category + ':' + channel.key]!.source] }}
                     <br v-if="previews[category + ':' + channel.key]!.nextAt">
-                    {{ previews[category + ':' + channel.key]!.mode === 'deferred' ? formatDeferred(previews[category + ':' + channel.key]!.nextAt, zone) : '' }}
+                    {{ previews[category + ':' + channel.key]!.mode === 'deferred' ? formatDeferred(previews[category + ':' + channel.key]!.nextAt, previewZone(category, confirm)) : '' }}
                   </small>
                 </td>
                 <td v-else-if="previewErrors[category + ':' + channel.key]">
@@ -848,7 +872,7 @@ onScopeDispose(() => {
         </table>
       </div>
 
-      <fieldset :disabled="mandatory(selected) || busy || confirm">
+      <fieldset :disabled="mandatory(selected) || !available(selected, 'in_app') || busy || confirm">
         <legend>Тихие часы для {{ selected }}</legend>
         <label><input v-model="quietEnabled" type="checkbox"> Включить</label>
         <template v-if="quietEnabled">
@@ -870,11 +894,10 @@ onScopeDispose(() => {
           Сброс к значениям по умолчанию затронет перечисленные параметры. Изменения не применятся до подтверждения.
         </p>
         <ul>
-          <li v-for="change in changes" :key="change.category + change.channel">{{ change.category }} · {{ change.channel }} · {{ modes[change.mode] }}<strong v-if="change.quiet_hours_json === null"> · Сбросить тихие часы</strong><span v-else-if="change.quiet_hours_json"> · Тихие часы {{ hhmm(change.quiet_hours_json.start_minute) }}–{{ hhmm(change.quiet_hours_json.end_minute) }} ({{ change.quiet_hours_json.timezone }})</span></li>
+          <li v-for="change in proposed" :key="change.category + change.channel">{{ change.category }} · {{ change.channel }} · {{ modes[change.mode] }}<strong v-if="change.quiet_hours_json === null"> · Сбросить тихие часы</strong><span v-else-if="change.quiet_hours_json"> · Тихие часы {{ hhmm(change.quiet_hours_json.start_minute) }}–{{ hhmm(change.quiet_hours_json.end_minute) }} ({{ change.quiet_hours_json.timezone }})</span></li>
         </ul>
         <div class="channel-matrix__actions">
-          <FxButton :disabled="busy || saving" @click="save">Подтвердить</FxButton>
-          <FxButton v-if="errorKind === 'save'" text :disabled="busy" @click="editDraft">Изменить</FxButton>
+          <FxButton :disabled="busy || saving || (errorKind === 'save' && errorStatus === 409)" @click="save">Подтвердить</FxButton>
           <FxButton text :disabled="busy" @click="cancel">Отмена</FxButton>
         </div>
       </div>

@@ -172,6 +172,11 @@ function findButton(wrapper: ReturnType<typeof mountMatrix>, text: string) {
   return wrapper.findAll('button').find(button => button.text().trim() === text)
 }
 
+async function click(wrapper: ReturnType<typeof mountMatrix>, label: string) {
+  await findButton(wrapper, label)!.trigger('click')
+  await flushPromises()
+}
+
 describe('ChannelMatrix (UI-28)', () => {
   beforeEach(() => {
     vi.useRealTimers()
@@ -214,6 +219,7 @@ describe('ChannelMatrix (UI-28)', () => {
     expect(calls[0]?.headers.get('FlexCrm-Company-Id')).toBe(COMPANY_A)
     expect(calls[0]?.headers.get('FlexCrm-Active-Role')).toBe(ROLE_A)
     expect(wrapper.text()).not.toContain('sub_internal_123')
+    expect(wrapper.text()).not.toContain('общее правило')
     expect(wrapper.text()).toContain('Канал недоступен')
     expect(wrapper.text()).toContain('По умолчанию')
 
@@ -330,6 +336,13 @@ describe('ChannelMatrix (UI-28)', () => {
     await flushPromises()
 
     await findButton(wrapper, 'Сбросить настройки')!.trigger('click')
+    await flushPromises()
+    expect(calls).toContainEqual(expect.objectContaining({
+      path: '/api/v1/notifications/preferences/preview',
+      body: expect.objectContaining({ channel: 'email', preset: expect.arrayContaining([
+        expect.objectContaining({ category: 'tasks', quiet_hours_json: null }),
+      ]) }),
+    }))
     const confirmRegion = wrapper.get('[role="region"][aria-label="Подтвердить изменения"]')
     expect(confirmRegion.text()).toContain('Сброс к значениям по умолчанию')
     expect(confirmRegion.text()).toContain('Сбросить тихие часы')
@@ -342,6 +355,201 @@ describe('ChannelMatrix (UI-28)', () => {
     expect((wrapper.get('select[aria-label="tasks: В системе"]').element as HTMLSelectElement).value).toBe('hourly')
     expect((wrapper.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true)
     expect(calls.some(call => call.method === 'PUT')).toBe(false)
+  })
+
+  it('C13-04 previews quiet hours for every channel in the category timezone, even after switching categories', async () => {
+    const { pinia } = setupSession()
+    const { fetchMock, calls } = createFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mountMatrix(pinia)
+    await flushPromises()
+    await click(wrapper, 'Расширенный')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('input[type="text"]').setValue(' Europe/Moscow ')
+    await wrapper.get('select').setValue('task.review')
+    await click(wrapper, 'Предпросмотр и сохранить')
+
+    const rows = wrapper.findAll('tbody tr')
+    for (const row of rows.slice(0, 2)) {
+      expect(row.text()).toContain('Тихие часы')
+      expect(row.text()).toContain('07:00')
+    }
+    expect(rows[4]!.text()).toContain('Канал включён')
+    const forecasts = calls.filter(call => call.path.endsWith('/preview'))
+      .map(call => call.body as { preset?: unknown; tzid: string; channel: string; at: string })
+      .filter(body => body.preset)
+    expect(forecasts.map(body => body.channel)).toEqual(expect.arrayContaining(['in_app', 'email']))
+    expect(new Set(forecasts.map(body => body.at)).size).toBe(1)
+    expect(forecasts.every(body => body.tzid === 'Europe/Moscow')).toBe(true)
+    expect(calls.some(call => call.method === 'PUT')).toBe(false)
+    await click(wrapper, 'Отмена')
+    expect(wrapper.get('tbody tr').text()).toContain('Канал включён')
+  })
+
+  it('C13-04 retries an unknown channel and blocks confirmation until its forecast succeeds', async () => {
+    const { pinia } = setupSession()
+    let fail = true
+    const { fetchMock, calls } = createFetchMock({
+      onRequest: (path, init) => {
+        if (!fail || !path.endsWith('/preview')) return
+        const body = JSON.parse(String(init.body))
+        if (body.category === 'tasks' && body.channel === 'email') return jsonResponse({}, 503)
+      },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mountMatrix(pinia)
+    await flushPromises()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await click(wrapper, 'Предпросмотр и сохранить')
+    expect(findButton(wrapper, 'Подтвердить')).toBeUndefined()
+    expect(wrapper.get('[role="alert"]').attributes('data-error-kind')).toBe('preview')
+    fail = false
+    await click(wrapper, 'Повторить')
+    expect(findButton(wrapper, 'Подтвердить')).toBeDefined()
+    expect(wrapper.findAll('tbody tr')[1]!.text()).toContain('Тихие часы')
+    expect(calls.some(call => call.method === 'PUT')).toBe(false)
+  })
+
+  it('C13-05 rebases local modes and quiet hours onto the new matrix version after 409', async () => {
+    const { pinia } = setupSession()
+    let conflict = true
+    const { fetchMock, calls, setMatrix } = createFetchMock({
+      onRequest: (_, init) => {
+        if (init.method === 'PUT' && conflict) return jsonResponse({}, 409)
+      },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mountMatrix(pinia)
+    await flushPromises()
+    await wrapper.get('select[aria-label="tasks: В системе"]').setValue('hourly')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('input[type="text"]').setValue('UTC')
+    await click(wrapper, 'Предпросмотр и сохранить')
+    await click(wrapper, 'Подтвердить')
+    conflict = false
+    setMatrix([{ category: 'tasks', digest_mode: 'instant', channel_modes: { email: 'daily' }, quiet_hours_json: null }], V2)
+    await click(wrapper, 'Обновить')
+    expect((wrapper.get('select[aria-label="tasks: В системе"]').element as HTMLSelectElement).value).toBe('hourly')
+    expect((wrapper.get('select[aria-label="tasks: Электронная почта"]').element as HTMLSelectElement).value).toBe('daily')
+    expect((wrapper.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true)
+    await click(wrapper, 'Предпросмотр и сохранить')
+    await click(wrapper, 'Подтвердить')
+    const [first, retry] = calls.filter(call => call.method === 'PUT')
+    expect(retry!.headers.get('If-Match')).toBe(V2)
+    expect(retry!.headers.get('Idempotency-Key')).not.toBe(first!.headers.get('Idempotency-Key'))
+    expect(retry!.body).toEqual({ expectedVersion: V2, changes: [{
+      category: 'tasks', channel: 'in_app', mode: 'hourly',
+      quiet_hours_json: { timezone: 'UTC', start_minute: 1320, end_minute: 420 },
+    }] })
+  })
+
+  it.each(['disable', 'change', 'cancel'])('C13-06 builds a fresh draft after 422 (%s)', async action => {
+    const { pinia } = setupSession()
+    let reject = true
+    const { fetchMock, calls } = createFetchMock({
+      onRequest: (_, init) => {
+        if (init.method === 'PUT' && reject) return jsonResponse({}, 422)
+      },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mountMatrix(pinia)
+    await flushPromises()
+    await wrapper.get('select[aria-label="tasks: В системе"]').setValue('hourly')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('input[type="text"]').setValue('UTC')
+    await click(wrapper, 'Предпросмотр и сохранить')
+    await click(wrapper, 'Подтвердить')
+    expect(wrapper.get('[role="alert"]').attributes('data-error-status')).toBe('422')
+    reject = false
+    if (action === 'cancel') {
+      await click(wrapper, 'Отмена')
+      expect((wrapper.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
+      expect(wrapper.find('.channel-matrix__draft-badge').exists()).toBe(false)
+      expect(calls.filter(call => call.method === 'PUT')).toHaveLength(1)
+      return
+    }
+    await click(wrapper, 'Изменить')
+    if (action === 'disable') await wrapper.get('input[type="checkbox"]').setValue(false)
+    else await wrapper.get('input[type="time"]').setValue('23:30')
+    await click(wrapper, 'Предпросмотр и сохранить')
+    await click(wrapper, 'Подтвердить')
+    const puts = calls.filter(call => call.method === 'PUT')
+    expect(puts).toHaveLength(2)
+    expect(puts[1]!.body).toEqual({ expectedVersion: V1, changes: [{
+      category: 'tasks', channel: 'in_app', mode: 'hourly',
+      ...(action === 'change' ? { quiet_hours_json: { timezone: 'UTC', start_minute: 1410, end_minute: 420 } } : {}),
+    }] })
+  })
+
+  it('C13-07 retries only forecasts after successful save followed by 403', async () => {
+    const { pinia } = setupSession()
+    let fail = false
+    const { fetchMock, calls } = createFetchMock({
+      onRequest: (path, init) => {
+        if (init.method === 'PUT') fail = true
+        if (fail && path.endsWith('/preview')) return jsonResponse({}, 403)
+      },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mountMatrix(pinia)
+    await flushPromises()
+    await wrapper.get('select[aria-label="tasks: В системе"]').setValue('daily')
+    await click(wrapper, 'Предпросмотр и сохранить')
+    await click(wrapper, 'Подтвердить')
+    expect(wrapper.text()).toContain('Настройки сохранены.')
+    expect(wrapper.text()).not.toContain('Нет прав для сохранения')
+    expect(wrapper.get('[role="alert"]').text()).toContain('прогноз')
+    expect(wrapper.text()).not.toContain('Ожидает дайджеста')
+    const count = calls.length
+    fail = false
+    await click(wrapper, 'Повторить')
+    expect(calls.length).toBeGreaterThan(count)
+    expect(calls.slice(count).every(call => call.path.endsWith('/preview'))).toBe(true)
+    expect(calls.filter(call => call.method === 'PUT')).toHaveLength(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('C13-08 rejects offsets and incorrect casing before preview, trims valid IANA names', async () => {
+    const { pinia } = setupSession()
+    const { fetchMock, calls } = createFetchMock()
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mountMatrix(pinia)
+    await flushPromises()
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    const zone = wrapper.get('input[type="text"]')
+    const initial = calls.length
+    for (const value of ['+03:00', 'europe/moscow', 'utc']) {
+      await zone.setValue(value)
+      expect(wrapper.text()).toContain('корректный часовой пояс IANA')
+      expect(findButton(wrapper, 'Предпросмотр и сохранить')!.attributes('disabled')).toBeDefined()
+    }
+    expect(calls).toHaveLength(initial)
+    await zone.setValue(' Europe/Moscow ')
+    await click(wrapper, 'Предпросмотр и сохранить')
+    expect(calls.at(-1)?.body).toMatchObject({
+      tzid: 'Europe/Moscow', preset: [{ quiet_hours_json: { timezone: 'Europe/Moscow' } }],
+    })
+  })
+
+  it('C13-09 keeps uncertain test keys per category and sends the selected category', async () => {
+    const { pinia } = setupSession()
+    const { fetchMock, calls } = createFetchMock({
+      onRequest: path => {
+        if (path.endsWith('/test')) throw new TypeError('network down')
+      },
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mountMatrix(pinia)
+    await flushPromises()
+    for (const category of ['tasks', 'task.review', 'tasks']) {
+      await wrapper.get('select').setValue(category)
+      await click(wrapper, 'Тестовая доставка')
+    }
+    const posts = calls.filter(call => call.path.endsWith('/test'))
+    expect(posts.map(call => (call.body as { category: string }).category)).toEqual(['tasks', 'task.review', 'tasks'])
+    const keys = posts.map(call => call.headers.get('Idempotency-Key'))
+    expect(keys[1]).not.toBe(keys[0])
+    expect(keys[2]).toBe(keys[0])
   })
 
   it('prevents double-click duplicate saves', async () => {

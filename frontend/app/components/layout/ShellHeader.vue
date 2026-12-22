@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
-import { computed, inject, ref, watch, type Component } from 'vue'
+import { computed, inject, onMounted, onScopeDispose, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FxTooltip } from '~/components/ui/controls'
 import NavHorizontalBar from '~/components/navigation/NavHorizontalBar.vue'
@@ -63,6 +63,21 @@ watch([scope, () => route.fullPath], () => {
   }
   if (notificationRequested.value) mountedCenter.value = true
 }, { immediate: true })
+
+// Keep the center lazy until first use or the first return to this tab.
+// Once mounted it revalidates the bell even with the drawer closed.
+function activateCounter() {
+  if (!document.hidden && !scopeChanged && session.isAuthenticated) mountedCenter.value = true
+}
+
+onMounted(() => {
+  window.addEventListener('focus', activateCounter)
+  document.addEventListener('visibilitychange', activateCounter)
+})
+onScopeDispose(() => {
+  window.removeEventListener('focus', activateCounter)
+  document.removeEventListener('visibilitychange', activateCounter)
+})
 
 function showNotifications(event: MouseEvent) {
   bell = event.currentTarget as HTMLElement
