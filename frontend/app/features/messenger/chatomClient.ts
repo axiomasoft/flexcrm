@@ -30,33 +30,43 @@ const resolution = v.variant('mode', [
     lastReadMessageId: v.optional(v.nullable(uuid)),
   }),
 ])
-const rowSchema = v.object({
+const nonNegativeInt = v.pipe(v.number(), v.safeInteger(), v.minValue(0))
+export const MessageRowSchema = v.object({
   id: uuid,
   channel_id: uuid,
   sender_id: v.string(),
-  sender_type: v.optional(v.string(), 'user'),
-  client_message_id: v.optional(v.nullable(v.string()), null),
-  body: v.string(),
+  sender_type: v.nullish(v.string(), 'user'),
+  client_message_id: v.nullish(v.string(), null),
+  body: v.nullish(v.string(), ''),
   created_at: v.string(),
   position: epoch,
-  revision: v.optional(epoch, 1),
-  edited_at: v.optional(v.nullable(v.string()), null),
-  deleted: v.optional(v.boolean(), false),
-  own_reactions: v.optional(v.array(v.string()), []),
-  reply_to_id: v.optional(v.nullable(uuid), null),
+  revision: v.nullish(epoch, 1),
+  edited_at: v.nullish(v.string(), null),
+  deleted: v.nullish(v.boolean(), false),
+  own_reactions: v.nullish(v.array(v.string()), () => []),
+  reply_to_id: v.nullish(uuid, null),
   reaction_summary: v.optional(v.nullable(v.record(v.string(), v.union([
     v.number(), v.object({ count: v.optional(v.number()), me: v.optional(v.boolean()) }),
   ])))),
-  attachments: v.optional(v.array(v.object({
-    id: uuid, type: v.string(), size_bytes: v.optional(v.nullable(v.pipe(v.number(), v.minValue(0))), null),
-  })), []),
+  attachments: v.nullish(v.array(v.object({
+    id: uuid, type: v.string(), size_bytes: v.nullish(v.pipe(v.number(), v.minValue(0)), null),
+  })), () => []),
 })
-const directory = v.object({
-  data: v.array(v.object({ id: uuid, title: v.nullable(v.string()), channel_kind: v.optional(v.string()),
-    is_frozen: v.optional(v.boolean(), false), acl_version: v.optional(epoch, 1),
-    last_message_at: v.optional(v.nullable(v.string()), null),
+export const ChannelDirectorySchema = v.object({
+  data: v.array(v.object({
+    id: uuid,
+    title: v.nullish(v.string(), null),
+    channel_kind: v.nullish(v.string(), null),
+    is_frozen: v.nullish(v.boolean(), false),
+    acl_version: v.nullish(epoch, 1),
+    last_message_at: v.nullish(v.string(), null),
+    last_message_seq: v.nullish(nonNegativeInt, 0),
+    unread_count: v.nullish(nonNegativeInt, 0),
   })),
 })
+export type ChannelDirectoryItem = v.InferOutput<typeof ChannelDirectorySchema>['data'][number]
+const rowSchema = MessageRowSchema
+const directory = ChannelDirectorySchema
 const memberSchema = v.object({
   user_id: uuid,
   role: v.picklist(['owner', 'moderator', 'participant', 'guest']),
@@ -72,7 +82,7 @@ const pageSchema = v.object({
 
 export class DiscussionResolutionUnavailable extends Error {}
 
-class DiscussionHttpError extends Error {
+export class DiscussionHttpError extends Error {
   constructor(readonly status: number) {
     super('Обсуждение недоступно')
   }

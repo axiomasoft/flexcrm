@@ -13,9 +13,13 @@ import { useWorkspace } from '~/composables/useWorkspace'
 import { useSessionStore } from '~/stores/session.store'
 import * as v from 'valibot'
 import { usePanelStackStore } from '~/stores/panelStack.store'
-import { connectDiscussion, discussionOwner, DiscussionResolutionUnavailable } from './chatomClient'
+import { connectDiscussion, DiscussionHttpError, discussionOwner, DiscussionResolutionUnavailable } from './chatomClient'
 
 const props = withDefaults(defineProps<ConversationProps>(), { embedded: true })
+const emit = defineEmits<{
+  read: [payload: { kind: ConversationProps['kind']; id: string; messageId: string }]
+  accessDenied: [payload: { kind: ConversationProps['kind']; id: string; status: number | null }]
+}>()
 const enabled = import.meta.env.VITE_FLEXCRM_DISCUSSIONS !== 'off'
 const extensions = inject(workspaceExtensions)
 const session = useSessionStore()
@@ -212,6 +216,7 @@ watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cl
     retryable.value = false
     error.value = 'Доступ к обсуждению отозван'
     void queryClient.resetQueries({ queryKey: [...workspace, 'discussion-subjects'], exact: true })
+    emit('accessDenied', { kind: props.kind, id: props.id, status: 403 })
   }).then(async (value) => {
     if (controller.signal.aborted) return
     lastRead.value = value.access.lastReadMessageId ?? null
@@ -229,9 +234,15 @@ watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cl
     if (controller.signal.aborted) return
     pending.value = false
     retryable.value = cause instanceof DiscussionResolutionUnavailable
+    const status = cause instanceof DiscussionHttpError ? cause.status : null
     error.value = retryable.value
       ? 'Обсуждение временно недоступно'
-      : discussion.value ? 'Не удалось сверить отправленные сообщения' : 'Обсуждение недоступно'
+      : status === 401 || status === 403
+        ? 'Доступ к обсуждению запрещён'
+        : discussion.value ? 'Не удалось сверить отправленные сообщения' : 'Обсуждение недоступно'
+    if (status === 401 || status === 403) {
+      emit('accessDenied', { kind: props.kind, id: props.id, status })
+    }
   })
 }, { immediate: true, flush: 'sync' })
 
@@ -270,7 +281,10 @@ function markRead(message: StoredMessage) {
     const newest = handle.messages.get().find((row) => !row._local && row.type !== 'deleted')
     if (discussion.value !== value || !newest || newest.id === lastRead.value) return
     void handle.markRead(newest.id).then(() => {
-      if (discussion.value === value) lastRead.value = newest.id
+      if (discussion.value === value) {
+        lastRead.value = newest.id
+        emit('read', { kind: props.kind, id: props.id, messageId: newest.id })
+      }
     }).catch(() => undefined)
   }, 50)
 }
