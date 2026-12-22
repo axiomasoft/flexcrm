@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, getCurrentInstance, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { routerKey } from 'vue-router'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxInput from '~/components/ui/FxInput.vue'
@@ -41,11 +42,18 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'published', payload: { id?: string; operation_id?: string; status: string }): void
+  (e: 'open-event', eventId: string): void
   (e: 'close'): void
 }>()
 
+const EventEditor = defineAsyncComponent(() => import('~/features/calendar/EventEditor.vue'))
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 const session = useSessionStore()
 const extensions = inject(workspaceExtensions, null)
+const router = inject(routerKey, null)
+const instance = getCurrentInstance()
 
 const kind = ref<FeedPostKind>('post')
 const title = ref('')
@@ -68,9 +76,16 @@ const newSubjectId = ref('')
 const busy = ref(false)
 const previewLoading = ref(false)
 const error = ref<string | null>(null)
+const errorForbidden = ref(false)
+const errorRetryable = ref(false)
 const statusMessage = ref<string | null>(null)
 const preview = ref<AudiencePreview | null>(null)
+const eventEditorOpen = ref(false)
+const eventEditorMounted = ref(false)
+const lastSavedEvent = ref<{ id: string; title: string } | null>(null)
+const subjectLabels = ref<Record<string, string>>({})
 
+let eventEditorTrigger: HTMLElement | null = null
 let inFlightSubmit = false
 let hydratingDraft = false
 let submitAbort: { controller: AbortController; cleanup: () => void } | null = null
@@ -84,6 +99,15 @@ const audienceLabel = computed(() =>
   formatFeedAudienceLabel(surface.value, needsTarget.value ? targetId.value.trim() || null : null),
 )
 const audienceRestricted = computed(() => isRestrictedAudience(surface.value))
+const submitButtonLabel = computed(() => {
+  if (kind.value === 'poll') return 'Создать опрос'
+  if (kind.value === 'announcement') return 'Опубликовать объявление'
+  return 'Опубликовать'
+})
+const eventEditorInitialDraft = computed(() => ({
+  title: title.value.trim(),
+  description: body.value.trim(),
+}))
 
 const currentScope = computed<FeedStorageScope>(() => ({
   companyId: props.companyId || session.activeCompanyId,
@@ -235,9 +259,14 @@ watch(
     abortRequests()
     resetIdempotency()
     error.value = null
+    errorForbidden.value = false
+    errorRetryable.value = false
     statusMessage.value = null
     preview.value = null
     pollGatedNotice.value = null
+    eventEditorOpen.value = false
+    lastSavedEvent.value = null
+    subjectLabels.value = {}
     hydrateDraftForScope(currentScope.value)
   },
   { flush: 'sync' },
@@ -251,10 +280,46 @@ onBeforeUnmount(() => {
   abortRequests()
 })
 
+function extractErrorMessage(
+  status: number,
+  payload: Record<string, unknown>,
+  fallback: string,
+): string {
+  if (typeof payload.detail === 'string' && payload.detail.trim()) return payload.detail.trim()
+  if (typeof payload.message === 'string' && payload.message.trim()) return payload.message.trim()
+  if (payload.errors && typeof payload.errors === 'object') {
+    for (const value of Object.values(payload.errors as Record<string, unknown>)) {
+      if (Array.isArray(value) && typeof value[0] === 'string' && value[0].trim()) {
+        return value[0].trim()
+      }
+      if (typeof value === 'string' && value.trim()) return value.trim()
+    }
+  }
+  return `${fallback} (${status})`
+}
+
 function addSubject() {
   const id = newSubjectId.value.trim()
   const companyId = props.companyId || session.activeCompanyId || ''
   if (!id || !companyId) return
+  if (!UUID_RE.test(id)) {
+    error.value = 'Укажите корректный UUID связанного объекта'
+    errorForbidden.value = false
+    errorRetryable.value = false
+    return
+  }
+  const duplicate = subjects.value.some(
+    (item) => item.subject_type === newSubjectType.value && item.subject_id.toLowerCase() === id.toLowerCase(),
+  )
+  if (duplicate) {
+    error.value = 'Этот объект уже прикреплён к записи'
+    errorForbidden.value = false
+    errorRetryable.value = false
+    return
+  }
+  error.value = null
+  errorForbidden.value = false
+  errorRetryable.value = false
   subjects.value.push({
     subject_company_id: companyId,
     subject_type: newSubjectType.value,
@@ -285,11 +350,65 @@ function removePollOption(index: number) {
 }
 
 function removeSubject(index: number) {
+  const removed = subjects.value[index]
   subjects.value.splice(index, 1)
+  if (removed && lastSavedEvent.value?.id === removed.subject_id) {
+    lastSavedEvent.value = null
+  }
 }
 
-function openEventEditor() {
-  extensions?.openEventEditor?.({ mode: 'create' })
+function openEventEditor(event?: MouseEvent) {
+  eventEditorTrigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  eventEditorMounted.value = true
+  eventEditorOpen.value = true
+}
+
+function closeEventEditor() {
+  eventEditorOpen.value = false
+}
+
+function onEventEditorAfterLeave() {
+  void nextTick(() => {
+    if (eventEditorTrigger?.isConnected) {
+      eventEditorTrigger.focus({ preventScroll: true })
+    }
+    eventEditorTrigger = null
+  })
+}
+
+function onEventSaved(saved: { id?: string; title?: string }) {
+  const eventId = typeof saved?.id === 'string' ? saved.id.trim() : ''
+  const companyId = props.companyId || session.activeCompanyId || ''
+  if (eventId && companyId) {
+    const exists = subjects.value.some(
+      (item) => item.subject_type === 'event' && item.subject_id.toLowerCase() === eventId.toLowerCase(),
+    )
+    if (!exists) {
+      subjects.value.push({
+        subject_company_id: companyId,
+        subject_type: 'event',
+        subject_id: eventId,
+      })
+    }
+    const label = typeof saved?.title === 'string' && saved.title.trim() ? saved.title.trim() : eventId
+    subjectLabels.value = { ...subjectLabels.value, [`event:${eventId}`]: label }
+    lastSavedEvent.value = { id: eventId, title: label }
+  }
+  eventEditorOpen.value = false
+}
+
+function openCalendarEvent(eventId: string) {
+  const cleanId = eventId.trim()
+  if (!cleanId) return
+  emit('open-event', cleanId)
+  if (instance?.vnode.props?.onOpenEvent) return
+  if (extensions?.openEventEditor) {
+    extensions.openEventEditor({ mode: 'view', eventId: cleanId })
+    return
+  }
+  if (router) {
+    void router.push({ path: '/work/calendar', query: { eventId: cleanId, mode: 'view' } })
+  }
 }
 
 function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
@@ -356,15 +475,31 @@ async function previewAudience() {
 async function submit() {
   if (inFlightSubmit || busy.value) return
   error.value = null
+  errorForbidden.value = false
+  errorRetryable.value = false
   statusMessage.value = null
-  if (!title.value.trim()) {
+  const trimmedTitle = title.value.trim()
+  if (!trimmedTitle) {
     error.value = kind.value === 'poll' ? 'Укажите вопрос опроса' : 'Укажите заголовок записи'
+    return
+  }
+  if (trimmedTitle.length > 1024) {
+    error.value = kind.value === 'poll' ? 'Вопрос опроса слишком длинный (макс. 1024 символа)' : 'Заголовок слишком длинный (макс. 1024 символа)'
     return
   }
   if (kind.value === 'poll') {
     const cleanOptions = pollOptions.value.map((o) => o.trim()).filter(Boolean)
     if (cleanOptions.length < 2) {
       error.value = 'Укажите минимум два варианта ответа'
+      return
+    }
+    if (cleanOptions.some((o) => o.length > 512)) {
+      error.value = 'Вариант ответа слишком длинный (макс. 512 символов)'
+      return
+    }
+    const normalizedSet = new Set(cleanOptions.map((o) => o.toLowerCase()))
+    if (normalizedSet.size !== cleanOptions.length) {
+      error.value = 'Варианты ответа не должны повторяться'
       return
     }
     if (pollClosesAt.value) {
@@ -375,7 +510,7 @@ async function submit() {
       }
     }
     const bodyPayload = {
-      question: title.value.trim(),
+      question: trimmedTitle,
       options: cleanOptions,
       is_anonymous: pollAnonymous.value,
       allow_multiple: pollMultiple.value,
@@ -398,15 +533,18 @@ async function submit() {
         signal: scoped.controller.signal,
         body: JSON.stringify(bodyPayload),
       })
-      const payload = await res.json().catch(() => ({}))
+      const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>
       if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
       if (res.status === 403) {
         preview.value = null
-        error.value = payload.detail || payload.message || 'Недостаточно прав для создания опроса (403)'
+        errorForbidden.value = true
+        errorRetryable.value = false
+        error.value = extractErrorMessage(res.status, payload, 'Недостаточно прав для создания опроса')
         return
       }
       if (!res.ok) {
-        error.value = payload.detail || payload.message || `Ошибка создания опроса (${res.status})`
+        errorRetryable.value = true
+        error.value = extractErrorMessage(res.status, payload, 'Ошибка создания опроса')
         return
       }
       resetIdempotency()
@@ -420,9 +558,10 @@ async function submit() {
       } finally {
         hydratingDraft = false
       }
-      emit('published', { id: payload.post_id, status: 'published' })
+      emit('published', { id: typeof payload.post_id === 'string' ? payload.post_id : undefined, status: 'published' })
     } catch (err) {
       if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
+      errorRetryable.value = true
       error.value = err instanceof Error ? err.message : 'Ошибка сети при создании опроса'
     } finally {
       scoped.cleanup()
@@ -435,6 +574,14 @@ async function submit() {
     return
   }
 
+  if (kind.value === 'announcement' && !isHolding.value && requiresAck.value && ackDeadlineAt.value) {
+    const parsedDeadline = new Date(ackDeadlineAt.value).getTime()
+    if (Number.isNaN(parsedDeadline) || parsedDeadline <= Date.now()) {
+      error.value = 'Срок ознакомления должен быть в будущем'
+      return
+    }
+  }
+
   if (needsTarget.value && !targetId.value.trim()) {
     error.value = 'Укажите идентификатор цели для выбранной поверхности'
     return
@@ -442,7 +589,7 @@ async function submit() {
 
   const bodyPayload = {
     kind: kind.value,
-    title: title.value.trim(),
+    title: trimmedTitle,
     body: body.value.trim() || null,
     surface: surface.value,
     target_id: needsTarget.value ? targetId.value.trim() : null,
@@ -468,7 +615,7 @@ async function submit() {
       signal: scoped.controller.signal,
       body: JSON.stringify(bodyPayload),
     })
-    const payload = await res.json().catch(() => ({}))
+    const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>
     if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
     if (res.status === 202) {
       statusMessage.value = 'Публикация принята в обработку'
@@ -479,20 +626,25 @@ async function submit() {
         title.value = ''
         body.value = ''
         subjects.value = []
+        subjectLabels.value = {}
+        lastSavedEvent.value = null
         ackDeadlineAt.value = ''
       } finally {
         hydratingDraft = false
       }
-      emit('published', { operation_id: payload.operation_id, status: 'pending' })
+      emit('published', { operation_id: typeof payload.operation_id === 'string' ? payload.operation_id : undefined, status: 'pending' })
       return
     }
     if (res.status === 403) {
       preview.value = null
-      error.value = payload.detail || payload.message || 'Недостаточно прав для публикации (403)'
+      errorForbidden.value = true
+      errorRetryable.value = false
+      error.value = extractErrorMessage(res.status, payload, 'Недостаточно прав для публикации')
       return
     }
     if (!res.ok) {
-      error.value = payload.detail || payload.message || `Ошибка публикации (${res.status})`
+      errorRetryable.value = true
+      error.value = extractErrorMessage(res.status, payload, 'Ошибка публикации')
       return
     }
     resetIdempotency()
@@ -502,13 +654,16 @@ async function submit() {
       title.value = ''
       body.value = ''
       subjects.value = []
+      subjectLabels.value = {}
+      lastSavedEvent.value = null
       ackDeadlineAt.value = ''
     } finally {
       hydratingDraft = false
     }
-    emit('published', { id: payload.id, status: 'published' })
+    emit('published', { id: typeof payload.id === 'string' ? payload.id : undefined, status: 'published' })
   } catch (err) {
     if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
+    errorRetryable.value = true
     error.value = err instanceof Error ? err.message : 'Ошибка сети при публикации'
   } finally {
     scoped.cleanup()
@@ -534,7 +689,15 @@ function onKeydown(event: KeyboardEvent) {
     @submit.prevent="submit"
     @keydown="onKeydown"
   >
-    <FxAlert v-if="error" type="error" :title="error" data-feed-composer-error />
+    <FxAlert
+      v-if="error"
+      type="error"
+      :title="error"
+      :retry-label="errorRetryable && !errorForbidden ? 'Повторить' : ''"
+      :retrying="busy"
+      data-feed-composer-error
+      @retry="submit"
+    />
     <FxAlert v-if="pollGatedNotice" type="warning" :title="pollGatedNotice" data-feed-composer-poll-gated />
     <FxAlert v-if="statusMessage" type="info" :title="statusMessage" data-feed-composer-status />
 
@@ -682,14 +845,47 @@ function onKeydown(event: KeyboardEvent) {
       </FxButton>
     </div>
 
+    <div v-if="lastSavedEvent" class="fx-post-composer__preview" data-feed-composer-event-saved>
+      <span>Событие прикреплено: {{ lastSavedEvent.title }}</span>
+      <FxButton
+        size="tiny"
+        secondary
+        attr-type="button"
+        data-feed-composer-event-link
+        @click="openCalendarEvent(lastSavedEvent.id)"
+      >
+        Открыть в календаре
+      </FxButton>
+    </div>
+
     <ul v-if="subjects.length > 0" class="fx-post-composer__subject-list">
       <li v-for="(item, idx) in subjects" :key="`${item.subject_type}:${item.subject_id}:${idx}`">
-        <span>{{ item.subject_type }}: {{ item.subject_id }}</span>
+        <span>{{ item.subject_type }}: {{ subjectLabels[`${item.subject_type}:${item.subject_id}`] || item.subject_id }}</span>
+        <FxButton
+          v-if="item.subject_type === 'event'"
+          size="tiny"
+          quaternary
+          attr-type="button"
+          :data-feed-composer-open-event="item.subject_id"
+          @click="openCalendarEvent(item.subject_id)"
+        >
+          Открыть в календаре
+        </FxButton>
         <FxButton size="tiny" quaternary attr-type="button" @click="removeSubject(idx)">
           Удалить
         </FxButton>
       </li>
     </ul>
+
+    <EventEditor
+      v-if="eventEditorMounted"
+      :show="eventEditorOpen"
+      mode="create"
+      :initial-draft="eventEditorInitialDraft"
+      @close="closeEventEditor"
+      @after-leave="onEventEditorAfterLeave"
+      @saved="onEventSaved"
+    />
 
     <div v-if="preview" class="fx-post-composer__preview" data-feed-audience-preview>
       Получателей: {{ preview.recipient_count }} ({{ preview.surface }})
@@ -729,7 +925,7 @@ function onKeydown(event: KeyboardEvent) {
           :disabled="busy"
           data-feed-publish-btn
         >
-          Опубликовать
+          {{ submitButtonLabel }}
         </FxButton>
       </div>
     </div>

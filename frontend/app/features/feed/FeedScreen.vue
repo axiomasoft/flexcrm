@@ -63,10 +63,18 @@ const pendingNewPosts = ref<FeedPostItem[]>([])
 const subjectsByPost = ref<Record<string, FeedSubjectItem[]>>({})
 const ackReportsByPost = ref<Record<string, AckReportData | null>>({})
 const ackReportLoadingByPost = ref<Record<string, boolean>>({})
+const ackReportLoadingMoreByPost = ref<Record<string, boolean>>({})
 const ackReportDeniedByPost = ref<Record<string, boolean>>({})
+const ackReportErrorByPost = ref<Record<string, string | null>>({})
 const ackBusyByPost = ref<Record<string, boolean>>({})
+const ackErrorByPost = ref<Record<string, string | null>>({})
+const ackForbiddenByPost = ref<Record<string, boolean>>({})
 const voteBusyByPoll = ref<Record<string, boolean>>({})
 const closeBusyByPoll = ref<Record<string, boolean>>({})
+const pollHasVotedByPoll = ref<Record<string, boolean>>({})
+const pollErrorByPoll = ref<Record<string, { message: string; action: 'vote' | 'close'; retryable: boolean; optionIds?: string[] } | null>>({})
+const pollForbiddenByPoll = ref<Record<string, boolean>>({})
+const pollCloseForbiddenByPoll = ref<Record<string, boolean>>({})
 const nextCursor = ref<string | null>(null)
 const searchQuery = ref('')
 const appliedSearchQuery = ref('')
@@ -80,7 +88,10 @@ let composerTrigger: HTMLElement | null = null
 let activeLoadRequest: { id: number; controller: AbortController; cleanup: () => void } | null = null
 let activeSubjectsRequest: { controller: AbortController; cleanup: () => void } | null = null
 const activeActionControllers = new Set<{ controller: AbortController; cleanup: () => void }>()
+const closeIdempotencyKeys = new Map<string, string>()
 let loadRequestSeq = 0
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const currentScope = computed<FeedStorageScope>(() => ({
   companyId: session.activeCompanyId,
@@ -169,14 +180,49 @@ function clearStreamState() {
   subjectsByPost.value = {}
   ackReportsByPost.value = {}
   ackReportLoadingByPost.value = {}
+  ackReportLoadingMoreByPost.value = {}
   ackReportDeniedByPost.value = {}
+  ackReportErrorByPost.value = {}
   ackBusyByPost.value = {}
+  ackErrorByPost.value = {}
+  ackForbiddenByPost.value = {}
   voteBusyByPoll.value = {}
   closeBusyByPoll.value = {}
+  pollHasVotedByPoll.value = {}
+  pollErrorByPoll.value = {}
+  pollForbiddenByPoll.value = {}
+  pollCloseForbiddenByPoll.value = {}
+  closeIdempotencyKeys.clear()
   nextCursor.value = null
   error.value = null
   lastFailedCursor.value = null
   loading.value = false
+}
+
+async function parseErrorPayload(res: Response): Promise<{ code: string | null; detail: string | null }> {
+  try {
+    const data = (await res.json()) as Record<string, unknown>
+    const code = typeof data?.code === 'string' ? data.code : null
+    if (typeof data?.detail === 'string' && data.detail.trim()) {
+      return { code, detail: data.detail.trim() }
+    }
+    if (typeof data?.message === 'string' && data.message.trim()) {
+      return { code, detail: data.message.trim() }
+    }
+    if (data?.errors && typeof data.errors === 'object') {
+      for (const value of Object.values(data.errors as Record<string, unknown>)) {
+        if (Array.isArray(value) && typeof value[0] === 'string' && value[0].trim()) {
+          return { code, detail: value[0].trim() }
+        }
+        if (typeof value === 'string' && value.trim()) {
+          return { code, detail: value.trim() }
+        }
+      }
+    }
+    return { code, detail: null }
+  } catch {
+    return { code: null, detail: null }
+  }
 }
 
 function failClosedForbidden(message = 'Доступ к ленте ограничен (403)') {
@@ -392,18 +438,28 @@ function onOpenDiscussion(post: FeedPostItem) {
 }
 
 function onOpenSubject(subject: FeedSubjectItem) {
-  if (!subject.accessible || !subject.route) return
-  if (subject.route.startsWith('/') && !subject.route.startsWith('//')) {
+  if (!subject.accessible) return
+  if (subject.route && subject.route.startsWith('/') && !subject.route.startsWith('//')) {
     void router.push(subject.route)
+    return
+  }
+  if (subject.subject_type === 'event' && UUID_RE.test(subject.subject_id)) {
+    void router.push({ path: '/work/calendar', query: { eventId: subject.subject_id, mode: 'view' } })
   }
 }
 
+function onOpenCalendarEvent(eventId: string) {
+  if (!UUID_RE.test(eventId)) return
+  void router.push({ path: '/work/calendar', query: { eventId, mode: 'view' } })
+}
+
 async function onAcknowledge(post: FeedPostItem) {
-  if (ackBusyByPost.value[post.id]) return
+  if (ackBusyByPost.value[post.id] || ackForbiddenByPost.value[post.id] || post.acknowledged_by_actor) return
   const capturedScopeKey = currentScopeKey.value
   const scoped = createScopedAbortController()
   activeActionControllers.add(scoped)
   ackBusyByPost.value = { ...ackBusyByPost.value, [post.id]: true }
+  ackErrorByPost.value = { ...ackErrorByPost.value, [post.id]: null }
   error.value = null
   try {
     const res = await fetch(`/api/v1/feed/posts/${encodeURIComponent(post.id)}/ack`, {
@@ -413,19 +469,51 @@ async function onAcknowledge(post: FeedPostItem) {
     })
     if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
     if (res.status === 403) {
-      error.value = 'Недостаточно прав для подтверждения ознакомления (403)'
+      ackForbiddenByPost.value = { ...ackForbiddenByPost.value, [post.id]: true }
+      const { detail } = await parseErrorPayload(res)
+      ackErrorByPost.value = {
+        ...ackErrorByPost.value,
+        [post.id]: detail || 'Недостаточно прав для подтверждения ознакомления (403)',
+      }
+      return
+    }
+    if (res.status === 409) {
+      const { code, detail } = await parseErrorPayload(res)
+      if (code === 'feed.already_acknowledged') {
+        posts.value = posts.value.map((item) =>
+          item.id === post.id ? { ...item, acknowledged_by_actor: true, ack_report: undefined } : item,
+        )
+        return
+      }
+      ackErrorByPost.value = {
+        ...ackErrorByPost.value,
+        [post.id]: detail || 'Конфликт при подтверждении ознакомления (409)',
+      }
       return
     }
     if (!res.ok) {
-      error.value = `Не удалось подтвердить ознакомление (${res.status})`
+      const { detail } = await parseErrorPayload(res)
+      ackErrorByPost.value = {
+        ...ackErrorByPost.value,
+        [post.id]: detail || `Не удалось подтвердить ознакомление (${res.status})`,
+      }
       return
     }
     posts.value = posts.value.map((item) =>
-      item.id === post.id ? { ...item, acknowledged_by_actor: true } : item,
+      item.id === post.id ? { ...item, acknowledged_by_actor: true, ack_report: undefined } : item,
     )
+    // Invalidate cached report so reopened report fetches updated totals.
+    if (ackReportsByPost.value[post.id] !== undefined) {
+      const nextReports = { ...ackReportsByPost.value }
+      delete nextReports[post.id]
+      ackReportsByPost.value = nextReports
+    }
   } catch (err) {
     if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
-    error.value = err instanceof Error ? err.message : 'Ошибка подтверждения ознакомления'
+    ackErrorByPost.value = {
+      ...ackErrorByPost.value,
+      [post.id]: err instanceof Error ? err.message : 'Ошибка сети при подтверждении ознакомления',
+    }
   } finally {
     scoped.cleanup()
     activeActionControllers.delete(scoped)
@@ -435,22 +523,25 @@ async function onAcknowledge(post: FeedPostItem) {
   }
 }
 
-async function onToggleAckReport(payload: { post: FeedPostItem; open: boolean }) {
-  if (!payload.open) return
-  const postId = payload.post.id
-  if (ackReportLoadingByPost.value[postId]) return
-  if (ackReportsByPost.value[postId] !== undefined) return
-  if (payload.post.ack_report) {
-    ackReportsByPost.value = { ...ackReportsByPost.value, [postId]: payload.post.ack_report }
-    ackReportDeniedByPost.value = { ...ackReportDeniedByPost.value, [postId]: false }
-    return
+async function fetchAckReport(post: FeedPostItem, cursor: string | null = null) {
+  const postId = post.id
+  if (cursor) {
+    if (ackReportLoadingMoreByPost.value[postId] || ackReportLoadingByPost.value[postId]) return
+  } else {
+    if (ackReportLoadingByPost.value[postId]) return
   }
   const capturedScopeKey = currentScopeKey.value
   const scoped = createScopedAbortController()
   activeActionControllers.add(scoped)
-  ackReportLoadingByPost.value = { ...ackReportLoadingByPost.value, [postId]: true }
+  if (cursor) {
+    ackReportLoadingMoreByPost.value = { ...ackReportLoadingMoreByPost.value, [postId]: true }
+  } else {
+    ackReportLoadingByPost.value = { ...ackReportLoadingByPost.value, [postId]: true }
+    ackReportErrorByPost.value = { ...ackReportErrorByPost.value, [postId]: null }
+  }
   try {
-    const res = await fetch(`/api/v1/feed/posts/${encodeURIComponent(postId)}/ack-report`, {
+    const query = cursor ? `?${new URLSearchParams({ cursor, limit: '20' }).toString()}` : ''
+    const res = await fetch(`/api/v1/feed/posts/${encodeURIComponent(postId)}/ack-report${query}`, {
       headers: authHeaders(),
       signal: scoped.controller.signal,
     })
@@ -458,35 +549,115 @@ async function onToggleAckReport(payload: { post: FeedPostItem; open: boolean })
     if (res.status === 403) {
       ackReportsByPost.value = { ...ackReportsByPost.value, [postId]: null }
       ackReportDeniedByPost.value = { ...ackReportDeniedByPost.value, [postId]: true }
+      ackReportErrorByPost.value = { ...ackReportErrorByPost.value, [postId]: null }
       return
     }
     if (!res.ok) {
-      ackReportsByPost.value = { ...ackReportsByPost.value, [postId]: null }
-      ackReportDeniedByPost.value = { ...ackReportDeniedByPost.value, [postId]: true }
+      const { detail } = await parseErrorPayload(res)
+      ackReportDeniedByPost.value = { ...ackReportDeniedByPost.value, [postId]: false }
+      ackReportErrorByPost.value = {
+        ...ackReportErrorByPost.value,
+        [postId]: detail || `Не удалось загрузить отчёт ознакомления (${res.status})`,
+      }
       return
     }
     const data = (await res.json()) as AckReportData
-    ackReportsByPost.value = { ...ackReportsByPost.value, [postId]: data }
+    if (cursor && ackReportsByPost.value[postId]) {
+      const existing = ackReportsByPost.value[postId]!
+      const seen = new Set(existing.pending_users.map((u) => u.user_id))
+      const mergedUsers = [...existing.pending_users]
+      for (const user of data.pending_users ?? []) {
+        if (!seen.has(user.user_id)) {
+          seen.add(user.user_id)
+          mergedUsers.push(user)
+        }
+      }
+      ackReportsByPost.value = {
+        ...ackReportsByPost.value,
+        [postId]: {
+          ...data,
+          pending_users: mergedUsers,
+        },
+      }
+    } else {
+      ackReportsByPost.value = { ...ackReportsByPost.value, [postId]: data }
+    }
     ackReportDeniedByPost.value = { ...ackReportDeniedByPost.value, [postId]: false }
+    ackReportErrorByPost.value = { ...ackReportErrorByPost.value, [postId]: null }
   } catch (err) {
     if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
-    ackReportsByPost.value = { ...ackReportsByPost.value, [postId]: null }
-    ackReportDeniedByPost.value = { ...ackReportDeniedByPost.value, [postId]: true }
+    ackReportDeniedByPost.value = { ...ackReportDeniedByPost.value, [postId]: false }
+    ackReportErrorByPost.value = {
+      ...ackReportErrorByPost.value,
+      [postId]: err instanceof Error ? err.message : 'Ошибка сети при загрузке отчёта ознакомления',
+    }
   } finally {
     scoped.cleanup()
     activeActionControllers.delete(scoped)
     if (capturedScopeKey === currentScopeKey.value) {
-      ackReportLoadingByPost.value = { ...ackReportLoadingByPost.value, [postId]: false }
+      if (cursor) {
+        ackReportLoadingMoreByPost.value = { ...ackReportLoadingMoreByPost.value, [postId]: false }
+      } else {
+        ackReportLoadingByPost.value = { ...ackReportLoadingByPost.value, [postId]: false }
+      }
     }
   }
 }
 
+async function onToggleAckReport(payload: { post: FeedPostItem; open: boolean }) {
+  if (!payload.open) return
+  const postId = payload.post.id
+  if (ackReportDeniedByPost.value[postId]) return
+  if (ackReportsByPost.value[postId] !== undefined && ackReportsByPost.value[postId] !== null) return
+  if (payload.post.ack_report) {
+    ackReportsByPost.value = { ...ackReportsByPost.value, [postId]: payload.post.ack_report }
+    ackReportDeniedByPost.value = { ...ackReportDeniedByPost.value, [postId]: false }
+    ackReportErrorByPost.value = { ...ackReportErrorByPost.value, [postId]: null }
+    return
+  }
+  await fetchAckReport(payload.post, null)
+}
+
+async function onRetryAckReport(post: FeedPostItem) {
+  if (ackReportDeniedByPost.value[post.id]) return
+  await fetchAckReport(post, null)
+}
+
+async function onLoadMoreAckReport(post: FeedPostItem) {
+  const current = ackReportsByPost.value[post.id]
+  if (!current?.next_cursor || ackReportDeniedByPost.value[post.id]) return
+  await fetchAckReport(post, current.next_cursor)
+}
+
+function updatePollLocally(pollId: string, patch: Partial<NonNullable<FeedPostItem['poll']>>) {
+  posts.value = posts.value.map((item) => {
+    if (item.poll?.poll_id !== pollId) return item
+    return {
+      ...item,
+      poll: {
+        ...item.poll,
+        ...patch,
+      },
+    }
+  })
+}
+
 async function onVotePoll(payload: { pollId: string; optionIds: string[] }) {
-  if (voteBusyByPoll.value[payload.pollId]) return
+  if (voteBusyByPoll.value[payload.pollId] || closeBusyByPoll.value[payload.pollId] || pollForbiddenByPoll.value[payload.pollId]) {
+    return
+  }
+  if (!payload.optionIds.length) {
+    pollErrorByPoll.value = {
+      ...pollErrorByPoll.value,
+      [payload.pollId]: { message: 'Выберите хотя бы один вариант ответа.', action: 'vote', retryable: false },
+    }
+    return
+  }
   const capturedScopeKey = currentScopeKey.value
   const scoped = createScopedAbortController()
   activeActionControllers.add(scoped)
   voteBusyByPoll.value = { ...voteBusyByPoll.value, [payload.pollId]: true }
+  pollErrorByPoll.value = { ...pollErrorByPoll.value, [payload.pollId]: null }
   error.value = null
   try {
     const res = await fetch(`/api/v1/polls/${encodeURIComponent(payload.pollId)}/vote`, {
@@ -497,17 +668,75 @@ async function onVotePoll(payload: { pollId: string; optionIds: string[] }) {
     })
     if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
     if (res.status === 403) {
-      error.value = 'Недостаточно прав для голосования в опросе (403)'
+      const { detail } = await parseErrorPayload(res)
+      pollForbiddenByPoll.value = { ...pollForbiddenByPoll.value, [payload.pollId]: true }
+      pollErrorByPoll.value = {
+        ...pollErrorByPoll.value,
+        [payload.pollId]: {
+          message: detail || 'Недостаточно прав для голосования в опросе (403)',
+          action: 'vote',
+          retryable: false,
+        },
+      }
+      return
+    }
+    if (res.status === 409) {
+      const { code, detail } = await parseErrorPayload(res)
+      if (code === 'feed.poll_closed') {
+        updatePollLocally(payload.pollId, { state: 'closed' })
+        pollErrorByPoll.value = {
+          ...pollErrorByPoll.value,
+          [payload.pollId]: { message: detail || 'Опрос уже закрыт (409)', action: 'vote', retryable: false },
+        }
+        return
+      }
+      if (code === 'feed.poll_already_voted') {
+        pollHasVotedByPoll.value = { ...pollHasVotedByPoll.value, [payload.pollId]: true }
+        updatePollLocally(payload.pollId, { has_voted: true })
+        pollErrorByPoll.value = {
+          ...pollErrorByPoll.value,
+          [payload.pollId]: { message: detail || 'Вы уже проголосовали в этом опросе (409)', action: 'vote', retryable: false },
+        }
+        return
+      }
+      pollErrorByPoll.value = {
+        ...pollErrorByPoll.value,
+        [payload.pollId]: {
+          message: detail || 'Конфликт при сохранении голоса (409)',
+          action: 'vote',
+          retryable: true,
+          optionIds: [...payload.optionIds],
+        },
+      }
       return
     }
     if (!res.ok) {
-      error.value = `Не удалось отправить голос (${res.status})`
+      const { detail } = await parseErrorPayload(res)
+      pollErrorByPoll.value = {
+        ...pollErrorByPoll.value,
+        [payload.pollId]: {
+          message: detail || `Не удалось отправить голос (${res.status})`,
+          action: 'vote',
+          retryable: true,
+          optionIds: [...payload.optionIds],
+        },
+      }
       return
     }
+    pollHasVotedByPoll.value = { ...pollHasVotedByPoll.value, [payload.pollId]: true }
+    updatePollLocally(payload.pollId, { has_voted: true })
     await loadFeed(null)
   } catch (err) {
     if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
-    error.value = err instanceof Error ? err.message : 'Ошибка голосования'
+    pollErrorByPoll.value = {
+      ...pollErrorByPoll.value,
+      [payload.pollId]: {
+        message: err instanceof Error ? err.message : 'Ошибка сети при голосовании',
+        action: 'vote',
+        retryable: true,
+        optionIds: [...payload.optionIds],
+      },
+    }
   } finally {
     scoped.cleanup()
     activeActionControllers.delete(scoped)
@@ -518,38 +747,108 @@ async function onVotePoll(payload: { pollId: string; optionIds: string[] }) {
 }
 
 async function onClosePoll(payload: { pollId: string }) {
-  if (closeBusyByPoll.value[payload.pollId]) return
+  if (
+    closeBusyByPoll.value[payload.pollId] ||
+    voteBusyByPoll.value[payload.pollId] ||
+    pollForbiddenByPoll.value[payload.pollId] ||
+    pollCloseForbiddenByPoll.value[payload.pollId]
+  ) {
+    return
+  }
   const capturedScopeKey = currentScopeKey.value
   const scoped = createScopedAbortController()
   activeActionControllers.add(scoped)
   closeBusyByPoll.value = { ...closeBusyByPoll.value, [payload.pollId]: true }
+  pollErrorByPoll.value = { ...pollErrorByPoll.value, [payload.pollId]: null }
   error.value = null
+  let idempotencyKey = closeIdempotencyKeys.get(payload.pollId)
+  if (!idempotencyKey) {
+    idempotencyKey = crypto.randomUUID()
+    closeIdempotencyKeys.set(payload.pollId, idempotencyKey)
+  }
   try {
     const res = await fetch(`/api/v1/polls/${encodeURIComponent(payload.pollId)}/close`, {
       method: 'POST',
-      headers: authHeaders({ 'Idempotency-Key': crypto.randomUUID() }),
+      headers: authHeaders({ 'Idempotency-Key': idempotencyKey }),
       signal: scoped.controller.signal,
       body: JSON.stringify({ expected_state: 'open' }),
     })
     if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
     if (res.status === 403) {
-      error.value = 'Недостаточно прав для закрытия опроса (403)'
+      const { detail } = await parseErrorPayload(res)
+      pollCloseForbiddenByPoll.value = { ...pollCloseForbiddenByPoll.value, [payload.pollId]: true }
+      updatePollLocally(payload.pollId, { can_close: false })
+      pollErrorByPoll.value = {
+        ...pollErrorByPoll.value,
+        [payload.pollId]: {
+          message: detail || 'Недостаточно прав для закрытия опроса (403)',
+          action: 'close',
+          retryable: false,
+        },
+      }
+      return
+    }
+    if (res.status === 409) {
+      const { detail } = await parseErrorPayload(res)
+      closeIdempotencyKeys.delete(payload.pollId)
+      updatePollLocally(payload.pollId, { state: 'closed' })
+      pollErrorByPoll.value = {
+        ...pollErrorByPoll.value,
+        [payload.pollId]: {
+          message: detail || 'Опрос уже закрыт (409)',
+          action: 'close',
+          retryable: false,
+        },
+      }
       return
     }
     if (!res.ok) {
-      error.value = `Не удалось закрыть опрос (${res.status})`
+      const { detail } = await parseErrorPayload(res)
+      pollErrorByPoll.value = {
+        ...pollErrorByPoll.value,
+        [payload.pollId]: {
+          message: detail || `Не удалось закрыть опрос (${res.status})`,
+          action: 'close',
+          retryable: true,
+        },
+      }
       return
     }
+    const data = (await res.json().catch(() => ({}))) as { closed_at?: string | null }
+    closeIdempotencyKeys.delete(payload.pollId)
+    updatePollLocally(payload.pollId, {
+      state: 'closed',
+      closed_at: typeof data?.closed_at === 'string' ? data.closed_at : undefined,
+    })
     await loadFeed(null)
   } catch (err) {
     if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
-    error.value = err instanceof Error ? err.message : 'Ошибка закрытия опроса'
+    pollErrorByPoll.value = {
+      ...pollErrorByPoll.value,
+      [payload.pollId]: {
+        message: err instanceof Error ? err.message : 'Ошибка сети при закрытии опроса',
+        action: 'close',
+        retryable: true,
+      },
+    }
   } finally {
     scoped.cleanup()
     activeActionControllers.delete(scoped)
     if (capturedScopeKey === currentScopeKey.value) {
       closeBusyByPoll.value = { ...closeBusyByPoll.value, [payload.pollId]: false }
     }
+  }
+}
+
+function onRetryPoll(payload: { pollId: string }) {
+  const errState = pollErrorByPoll.value[payload.pollId]
+  if (!errState?.retryable || pollForbiddenByPoll.value[payload.pollId]) return
+  if (errState.action === 'close') {
+    void onClosePoll({ pollId: payload.pollId })
+    return
+  }
+  if (errState.optionIds && errState.optionIds.length > 0) {
+    void onVotePoll({ pollId: payload.pollId, optionIds: errState.optionIds })
   }
 }
 
@@ -673,6 +972,7 @@ onBeforeUnmount(() => {
         :initial-target-id="activeTab === 'groups' ? selectedGroupId : ''"
         :poll-feature-enabled="pollFeatureEnabled"
         @published="onPublished"
+        @open-event="onOpenCalendarEvent"
         @close="closeComposer"
       />
 
@@ -710,18 +1010,30 @@ onBeforeUnmount(() => {
           :post="post"
           :subjects="subjectsByPost[post.id]"
           :ack-busy="Boolean(ackBusyByPost[post.id])"
+          :ack-error="ackErrorByPost[post.id]"
+          :ack-forbidden="Boolean(ackForbiddenByPost[post.id])"
           :vote-busy="Boolean(post.poll && voteBusyByPoll[post.poll.poll_id])"
           :close-busy="Boolean(post.poll && closeBusyByPoll[post.poll.poll_id])"
+          :poll-has-voted="Boolean(post.poll && pollHasVotedByPoll[post.poll.poll_id])"
+          :poll-error="post.poll ? pollErrorByPoll[post.poll.poll_id]?.message ?? null : null"
+          :poll-error-retryable="Boolean(post.poll && pollErrorByPoll[post.poll.poll_id]?.retryable)"
+          :poll-forbidden="Boolean(post.poll && pollForbiddenByPoll[post.poll.poll_id])"
+          :poll-close-forbidden="Boolean(post.poll && pollCloseForbiddenByPoll[post.poll.poll_id])"
           :ack-report="ackReportsByPost[post.id]"
           :ack-report-loading="Boolean(ackReportLoadingByPost[post.id])"
+          :ack-report-loading-more="Boolean(ackReportLoadingMoreByPost[post.id])"
           :ack-report-denied="ackReportDeniedByPost[post.id]"
+          :ack-report-error="ackReportErrorByPost[post.id]"
           @click="saveAnchor(post.id)"
           @open-discussion="onOpenDiscussion"
           @open-subject="onOpenSubject"
           @acknowledge="onAcknowledge"
           @vote-poll="onVotePoll"
           @close-poll="onClosePoll"
+          @retry-poll="onRetryPoll"
           @toggle-ack-report="onToggleAckReport"
+          @retry-ack-report="onRetryAckReport"
+          @load-more-ack-report="onLoadMoreAckReport"
         />
 
         <div
