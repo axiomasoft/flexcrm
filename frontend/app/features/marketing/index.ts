@@ -5,6 +5,12 @@ export { default as CampaignWizard } from './CampaignWizard.vue'
 export { default as CampaignReport } from './CampaignReport.vue'
 export {
   ALLOWED_SEGMENT_FIELDS,
+  CAMPAIGN_SCHEDULE_MODE_LABELS,
+  CAMPAIGN_STATE_LABELS,
+  CAMPAIGN_TIMEZONES,
+  DEFAULT_CAMPAIGN_DAILY_QUOTA,
+  DEFAULT_FREQUENCY_LIMIT_PER_DAY,
+  DEFERRED_MARKETING_CHANNELS,
   MARKETING_CHANNEL_LABELS,
   MAX_RULE_CONDITIONS,
   MAX_RULE_DEPTH,
@@ -12,27 +18,41 @@ export {
   SEGMENT_FIELD_LABELS,
   SEGMENT_OPERATORS,
   SEGMENT_OPERATOR_LABELS,
+  UNSUBSCRIBE_TOKEN,
+  buildCampaignStateLabel,
   buildChannelLabel,
   buildConsentActionLabel,
   buildExclusionReasonLabel,
   compareEvaluatedSegments,
+  computeCampaignRecipientStats,
   evaluateSegmentCandidates,
+  extractTemplateVariables,
+  hasUnsubscribeMarker,
   isAllowedSegmentField,
+  isChannelDeferred,
   isMarketingApiConfigured,
   isMarketingApiUnavailableError,
   isSegmentRuleGroup,
   isValidPurpose,
   isValidUuid,
   parseStaticContactIds,
+  renderTemplatePreview,
   validateSegmentRuleTree,
 } from './marketingRequest'
 export type {
   AllowedSegmentField,
+  CampaignRecipientPreviewStats,
+  CampaignRecord,
+  CampaignScheduleMode,
+  CampaignState,
+  CampaignTestPreviewResponse,
+  CampaignWizardStep,
   EvaluationDuplicateItem,
   EvaluationEligibleItem,
   EvaluationExcludedItem,
   EvaluationSummary,
   MarketingChannel,
+  RenderedTemplatePreview,
   RuleValidationResult,
   SegmentCandidateInput,
   SegmentCondition,
@@ -46,5 +66,10 @@ export type {
 } from './marketingRequest'
 export type { ConsentInspectPayload, SegmentEvaluatePayload, SegmentSavePayload } from './SegmentBuilder.vue'
 export type { ConsentEvidenceItem } from './ConsentHistory.vue'
-export type { CampaignDraft } from './CampaignWizard.vue'
+export type {
+  CampaignDraft,
+  CampaignStartPayload,
+  CampaignTemplateSavePayload,
+  CampaignTestSendPayload,
+} from './CampaignWizard.vue'
 export type { CampaignDeliveryItem } from './CampaignReport.vue'

@@ -6,7 +6,10 @@ import FxPageHeader from '~/components/ui/FxPageHeader.vue'
 import { FxTag } from '~/components/ui/controls'
 import { useSessionStore } from '~/stores/session.store'
 import CampaignReport, { type CampaignDeliveryItem } from './CampaignReport.vue'
-import CampaignWizard from './CampaignWizard.vue'
+import CampaignWizard, {
+  type CampaignDraft,
+  type CampaignTestSendPayload,
+} from './CampaignWizard.vue'
 import ConsentHistory, { type ConsentEvidenceItem } from './ConsentHistory.vue'
 import SegmentBuilder, {
   type ConsentInspectPayload,
@@ -22,6 +25,8 @@ import {
   isMarketingApiUnavailableError,
   isValidUuid,
   marketingApiFetch,
+  type CampaignRecord,
+  type CampaignTestPreviewResponse,
   type MarketingChannel,
   type SegmentEvaluationResult,
   type SegmentOverlapComparison,
@@ -64,6 +69,18 @@ const deliverySummary = ref<Record<string, number>>({
   uncertain: 0,
 })
 
+const campaigns = ref<CampaignRecord[]>([])
+const activeCampaignId = ref<string | null>(null)
+const campaignBusy = ref(false)
+const campaignError = ref('')
+const campaignErrorStatus = ref<number | null>(null)
+const forbiddenCampaigns = ref(false)
+const campaignTestPreview = ref<CampaignTestPreviewResponse | null>(null)
+
+const activeCampaign = computed<CampaignRecord | null>(
+  () => campaigns.value.find((c) => c.id === activeCampaignId.value) ?? null,
+)
+
 const activeSegment = computed<SegmentRecord | null>(
   () => segments.value.find((s) => s.id === activeSegmentId.value) ?? null,
 )
@@ -88,19 +105,24 @@ const headerStatusType = computed<'error' | 'warning' | 'info'>(() => {
 
 let segmentsController: AbortController | null = null
 let consentsController: AbortController | null = null
+let campaignsController: AbortController | null = null
 let segmentsSeq = 0
 let consentsSeq = 0
+let campaignsSeq = 0
 
 function abortAll(): void {
   segmentsController?.abort()
   segmentsController = null
   consentsController?.abort()
   consentsController = null
+  campaignsController?.abort()
+  campaignsController = null
 }
 
 function resetScopedState(): void {
   segmentsSeq += 1
   consentsSeq += 1
+  campaignsSeq += 1
   abortAll()
 
   apiConfigured.value = isMarketingApiConfigured()
@@ -134,6 +156,14 @@ function resetScopedState(): void {
     failed: 0,
     uncertain: 0,
   }
+
+  campaigns.value = []
+  activeCampaignId.value = null
+  campaignBusy.value = false
+  campaignError.value = ''
+  campaignErrorStatus.value = null
+  forbiddenCampaigns.value = false
+  campaignTestPreview.value = null
 }
 
 async function loadSegments(): Promise<void> {
@@ -493,6 +523,205 @@ function handleConsentLoadMore(cursor: string): void {
   })
 }
 
+async function loadCampaigns(): Promise<void> {
+  apiConfigured.value = isMarketingApiConfigured()
+  if (!apiConfigured.value || forbiddenCampaigns.value) return
+
+  campaignsController?.abort()
+  const controller = new AbortController()
+  campaignsController = controller
+  const seq = ++campaignsSeq
+  const currentScope = scopeKey.value
+
+  campaignBusy.value = true
+  campaignError.value = ''
+  campaignErrorStatus.value = null
+
+  try {
+    const res = await marketingApiFetch<{ data?: { items?: CampaignRecord[] } }>(
+      session,
+      '/api/v1/crm/marketing/campaigns',
+      {
+        signal: controller.signal,
+        fallbackError: 'Не удалось загрузить список кампаний.',
+      },
+    )
+    if (seq !== campaignsSeq || currentScope !== scopeKey.value) return
+    campaigns.value = Array.isArray(res?.data?.items) ? res.data.items : []
+    if (campaigns.value.length > 0 && !activeCampaignId.value) {
+      activeCampaignId.value = campaigns.value[0]?.id ?? null
+    }
+  } catch (err) {
+    if (seq !== campaignsSeq || currentScope !== scopeKey.value || isAbortError(err, controller.signal)) {
+      return
+    }
+    const status = extractHttpStatus(err)
+    campaignErrorStatus.value = status
+    if (status === 403) {
+      forbiddenCampaigns.value = true
+      campaigns.value = []
+      activeCampaignId.value = null
+      campaignTestPreview.value = null
+      campaignError.value = err instanceof Error ? err.message : 'Доступ к кампаниям запрещён (403).'
+      return
+    }
+    if (isMarketingApiUnavailableError(err)) {
+      apiUnavailable.value = true
+      campaigns.value = []
+      campaignError.value = ''
+      return
+    }
+    campaignError.value = err instanceof Error ? err.message : 'Не удалось загрузить кампании.'
+  } finally {
+    if (seq === campaignsSeq && currentScope === scopeKey.value) {
+      campaignBusy.value = false
+    }
+  }
+}
+
+async function handleSaveCampaign(draft: CampaignDraft): Promise<void> {
+  if (!apiConnected.value || forbiddenCampaigns.value) return
+
+  campaignsController?.abort()
+  const controller = new AbortController()
+  campaignsController = controller
+  const seq = ++campaignsSeq
+  const currentScope = scopeKey.value
+
+  campaignBusy.value = true
+  campaignError.value = ''
+  campaignErrorStatus.value = null
+
+  try {
+    const existing = activeCampaign.value
+    const isUpdate = Boolean(existing)
+    const path = isUpdate
+      ? `/api/v1/crm/marketing/campaigns/${encodeURIComponent(existing!.id)}`
+      : '/api/v1/crm/marketing/campaigns'
+    const scheduledIso =
+      draft.scheduleMode === 'scheduled' && draft.scheduledAt.trim()
+        ? new Date(draft.scheduledAt).toISOString()
+        : null
+    const body = isUpdate
+      ? {
+          expectedVersion: existing!.version,
+          name: draft.name.trim(),
+          segmentVersion: draft.segmentVersion,
+          templateRevisionId: isValidUuid(draft.templateRevisionId)
+            ? draft.templateRevisionId.trim()
+            : null,
+          scheduledAt: scheduledIso,
+        }
+      : {
+          name: draft.name.trim(),
+          segmentId: draft.segmentId.trim(),
+          segmentVersion: draft.segmentVersion,
+          listId: draft.listId.trim(),
+          channel: draft.channel,
+          purpose: draft.purpose.trim(),
+          templateRevisionId: isValidUuid(draft.templateRevisionId)
+            ? draft.templateRevisionId.trim()
+            : null,
+          scheduledAt: scheduledIso,
+        }
+
+    const res = await marketingApiFetch<{ data?: CampaignRecord }>(session, path, {
+      method: isUpdate ? 'PATCH' : 'POST',
+      body,
+      idempotencyKey: createIdempotencyKey('camp-save'),
+      signal: controller.signal,
+      fallbackError: 'Не удалось сохранить черновик кампании.',
+    })
+    if (seq !== campaignsSeq || currentScope !== scopeKey.value) return
+    const saved = res?.data
+    if (saved) {
+      const idx = campaigns.value.findIndex((c) => c.id === saved.id)
+      if (idx >= 0) campaigns.value[idx] = saved
+      else campaigns.value.unshift(saved)
+      activeCampaignId.value = saved.id
+    }
+  } catch (err) {
+    if (seq !== campaignsSeq || currentScope !== scopeKey.value || isAbortError(err, controller.signal)) {
+      return
+    }
+    const status = extractHttpStatus(err)
+    campaignErrorStatus.value = status
+    if (status === 403) {
+      forbiddenCampaigns.value = true
+      campaigns.value = []
+      activeCampaignId.value = null
+      campaignTestPreview.value = null
+    } else if (isMarketingApiUnavailableError(err)) {
+      apiUnavailable.value = true
+    }
+    campaignError.value = err instanceof Error ? err.message : 'Не удалось сохранить черновик кампании.'
+  } finally {
+    if (seq === campaignsSeq && currentScope === scopeKey.value) {
+      campaignBusy.value = false
+    }
+  }
+}
+
+async function handleTestSendCampaign(fixtureId: string, payload: CampaignTestSendPayload): Promise<void> {
+  const existing = activeCampaign.value
+  if (!apiConnected.value || forbiddenCampaigns.value || !existing) return
+
+  campaignsController?.abort()
+  const controller = new AbortController()
+  campaignsController = controller
+  const seq = ++campaignsSeq
+  const currentScope = scopeKey.value
+
+  campaignBusy.value = true
+  campaignError.value = ''
+  campaignErrorStatus.value = null
+
+  try {
+    const res = await marketingApiFetch<{ data?: CampaignTestPreviewResponse }>(
+      session,
+      `/api/v1/crm/marketing/campaigns/${encodeURIComponent(existing.id)}/commands`,
+      {
+        method: 'POST',
+        body: {
+          action: 'test',
+          expectedVersion: existing.version,
+          fixtureId,
+          variables: payload.variables,
+        },
+        idempotencyKey: createIdempotencyKey('camp-test'),
+        signal: controller.signal,
+        fallbackError: 'Не удалось выполнить тест на имитаторе.',
+      },
+    )
+    if (seq !== campaignsSeq || currentScope !== scopeKey.value) return
+    campaignTestPreview.value = res?.data ?? null
+  } catch (err) {
+    if (seq !== campaignsSeq || currentScope !== scopeKey.value || isAbortError(err, controller.signal)) {
+      return
+    }
+    const status = extractHttpStatus(err)
+    campaignErrorStatus.value = status
+    if (status === 403) {
+      forbiddenCampaigns.value = true
+      campaigns.value = []
+      activeCampaignId.value = null
+      campaignTestPreview.value = null
+    }
+    campaignError.value = err instanceof Error ? err.message : 'Не удалось выполнить тест на имитаторе.'
+  } finally {
+    if (seq === campaignsSeq && currentScope === scopeKey.value) {
+      campaignBusy.value = false
+    }
+  }
+}
+
+function handleSelectCampaign(campaignId: string): void {
+  activeCampaignId.value = campaignId || null
+  campaignTestPreview.value = null
+  campaignError.value = ''
+  campaignErrorStatus.value = null
+}
+
 watch(scopeKey, () => {
   resetScopedState()
   void loadSegments()
@@ -571,11 +800,43 @@ onBeforeUnmount(() => {
     />
 
     <section class="marketing-screen__campaigns" aria-label="Кампании и отчёты">
-      <h2 class="marketing-screen__section-title">Кампании и отчёты</h2>
-      <p class="marketing-screen__section-hint">
-        Модуль запуска кампаний остаётся в режиме черновика и не выполняет реальную отправку.
-      </p>
-      <CampaignWizard />
+      <div class="marketing-screen__campaigns-head">
+        <div>
+          <h2 class="marketing-screen__section-title">Кампании и отчёты</h2>
+          <p class="marketing-screen__section-hint">
+            Модуль запуска кампаний работает в честном режиме «Демо / без реальной отправки» и не выполняет реальную рассылку.
+          </p>
+        </div>
+        <FxButton
+          v-if="apiConnected && !forbiddenCampaigns"
+          size="small"
+          secondary
+          :disabled="campaignBusy"
+          @click="loadCampaigns"
+        >
+          Загрузить кампании
+        </FxButton>
+      </div>
+      <CampaignWizard
+        :campaigns="campaigns"
+        :active-campaign="activeCampaign"
+        :segments="segments"
+        :active-segment="activeSegment"
+        :evaluation="evaluation"
+        :preview-digest="evaluation?.previewDigest ?? ''"
+        :test-preview="campaignTestPreview"
+        :api-connected="apiConnected"
+        :demo-mode="true"
+        :forbidden="forbiddenCampaigns"
+        :busy="campaignBusy"
+        :error-message="campaignError"
+        :error-status="campaignErrorStatus"
+        :scope-key="scopeKey"
+        @save="handleSaveCampaign"
+        @test-send="handleTestSendCampaign"
+        @select-campaign="handleSelectCampaign"
+        @retry="loadCampaigns"
+      />
       <CampaignReport :items="deliveryItems" :summary="deliverySummary" />
     </section>
   </main>
@@ -596,6 +857,14 @@ onBeforeUnmount(() => {
   gap: var(--spacing-sm);
   padding-top: var(--spacing-md);
   border-top: 1px solid var(--color-border);
+}
+
+.marketing-screen__campaigns-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-xs);
 }
 
 .marketing-screen__section-title {

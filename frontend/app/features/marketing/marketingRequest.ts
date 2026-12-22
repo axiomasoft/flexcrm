@@ -2,6 +2,16 @@ import { contextSignal, getRuntimeConfigSnapshot } from '~/core/api/clientSingle
 import { useSessionStore } from '~/stores/session.store'
 
 export type MarketingChannel = 'email' | 'sms' | 'messenger' | 'voice'
+export type CampaignState =
+  | 'draft'
+  | 'ready'
+  | 'running'
+  | 'paused'
+  | 'completed'
+  | 'cancelled'
+  | 'archived'
+export type CampaignScheduleMode = 'now' | 'scheduled' | 'manual'
+export type CampaignWizardStep = 'channel' | 'audience' | 'email' | 'schedule' | 'review'
 export type SegmentMode = 'rules' | 'static'
 export type SegmentOperator = 'eq' | 'neq' | 'in' | 'gte' | 'lte' | 'exists'
 export type SegmentLogic = 'AND' | 'OR'
@@ -57,6 +67,84 @@ export const MARKETING_CHANNEL_LABELS: Record<MarketingChannel, string> = {
   sms: 'SMS',
   messenger: 'Мессенджер',
   voice: 'Голос',
+}
+
+export const DEFERRED_MARKETING_CHANNELS: readonly MarketingChannel[] = ['sms']
+
+export const CAMPAIGN_STATE_LABELS: Record<CampaignState, string> = {
+  draft: 'Черновик',
+  ready: 'Готова к проверке',
+  running: 'В процессе (имитатор)',
+  paused: 'На паузе',
+  completed: 'Завершена',
+  cancelled: 'Отменена',
+  archived: 'В архиве',
+}
+
+export const CAMPAIGN_SCHEDULE_MODE_LABELS: Record<CampaignScheduleMode, string> = {
+  now: 'Начать сейчас',
+  scheduled: 'Запланировать',
+  manual: 'Запустить позже вручную',
+}
+
+export const CAMPAIGN_TIMEZONES: readonly string[] = [
+  'Europe/Moscow',
+  'UTC',
+  'Europe/Samara',
+  'Asia/Yekaterinburg',
+  'Asia/Novosibirsk',
+  'Asia/Vladivostok',
+]
+
+export const DEFAULT_CAMPAIGN_DAILY_QUOTA = 10000
+export const DEFAULT_FREQUENCY_LIMIT_PER_DAY = 1
+export const UNSUBSCRIBE_TOKEN = '{{unsubscribe_url}}'
+
+export interface CampaignRecord {
+  id: string
+  name: string
+  segmentId: string
+  segmentVersion: number
+  ownerId: string
+  listId: string
+  channel: MarketingChannel
+  purpose: string
+  templateRevisionId: string | null
+  scheduledAt: string | null
+  state: CampaignState
+  version: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CampaignTestPreviewResponse {
+  mode: string
+  campaignId: string
+  channel: string
+  templateRevisionId: string
+  fixtureId: string
+  liveTransportBlocked: boolean
+  previewBody: string
+  unsubscribeIncluded: boolean
+  smsParts?: number
+  smsLiveBlocked?: boolean
+}
+
+export interface CampaignRecipientPreviewStats {
+  eligibleCount: number
+  duplicateCount: number
+  excludedCount: number
+  revokedCount: number
+  suppressedCount: number
+  missingChannelCount: number
+  noConsentCount: number
+}
+
+export interface RenderedTemplatePreview {
+  text: string
+  detectedVariables: string[]
+  missingVariables: string[]
+  hasUnsubscribe: boolean
 }
 
 export const MAX_RULE_DEPTH = 5
@@ -711,4 +799,109 @@ export async function marketingApiFetch<T = Record<string, unknown>>(
     return null as T
   }
   return (await res.json()) as T
+}
+
+export function isChannelDeferred(channel: MarketingChannel): boolean {
+  return DEFERRED_MARKETING_CHANNELS.includes(channel)
+}
+
+export function buildCampaignStateLabel(state: string): string {
+  if (state in CAMPAIGN_STATE_LABELS) {
+    return CAMPAIGN_STATE_LABELS[state as CampaignState]
+  }
+  return state
+}
+
+const TEMPLATE_VAR_REGEX = /\{\{\s*([a-z][a-z0-9_]{0,31})\s*\}\}/gi
+
+export function extractTemplateVariables(text: string): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const match of text.matchAll(TEMPLATE_VAR_REGEX)) {
+    const key = (match[1] ?? '').toLowerCase()
+    if (!key || key === 'unsubscribe_url' || seen.has(key)) continue
+    seen.add(key)
+    result.push(key)
+  }
+  return result
+}
+
+export function hasUnsubscribeMarker(body: string): boolean {
+  return /\{\{\s*unsubscribe_url\s*\}\}/i.test(body)
+}
+
+function stripUnsafeTags(value: string): string {
+  return value.replace(/<[^>]*>/g, '').trim()
+}
+
+export function renderTemplatePreview(
+  template: string,
+  variables: Record<string, string>,
+  unsubscribeUrl = 'https://unsubscribe.example.test/demo-token',
+): RenderedTemplatePreview {
+  const detectedVariables = extractTemplateVariables(template)
+  const missingVariables: string[] = []
+
+  for (const key of detectedVariables) {
+    const raw = variables[key] ?? ''
+    if (stripUnsafeTags(raw).length === 0) {
+      missingVariables.push(key)
+    }
+  }
+
+  const text = template.replace(TEMPLATE_VAR_REGEX, (_full, rawKey: string) => {
+    const key = rawKey.toLowerCase()
+    if (key === 'unsubscribe_url') {
+      return unsubscribeUrl
+    }
+    const safeVal = stripUnsafeTags(variables[key] ?? '')
+    return safeVal.length > 0 ? safeVal : `{{${key}}}`
+  })
+
+  return {
+    text,
+    detectedVariables,
+    missingVariables,
+    hasUnsubscribe: hasUnsubscribeMarker(template),
+  }
+}
+
+export function computeCampaignRecipientStats(
+  evaluation: SegmentEvaluationResult | null,
+): CampaignRecipientPreviewStats {
+  if (!evaluation) {
+    return {
+      eligibleCount: 0,
+      duplicateCount: 0,
+      excludedCount: 0,
+      revokedCount: 0,
+      suppressedCount: 0,
+      missingChannelCount: 0,
+      noConsentCount: 0,
+    }
+  }
+
+  let revokedCount = 0
+  let suppressedCount = 0
+  let missingChannelCount = 0
+  let noConsentCount = 0
+
+  for (const item of evaluation.excluded) {
+    if (item.reason === 'consent_revoked') revokedCount += 1
+    else if (item.reason === 'suppressed') suppressedCount += 1
+    else if (item.reason === 'missing_channel') missingChannelCount += 1
+    else if (item.reason === 'no_consent_basis' || item.reason === 'no_consent_evidence') {
+      noConsentCount += 1
+    }
+  }
+
+  return {
+    eligibleCount: evaluation.summary.eligibleCount,
+    duplicateCount: evaluation.summary.duplicateCount,
+    excludedCount: evaluation.summary.excludedCount,
+    revokedCount,
+    suppressedCount,
+    missingChannelCount,
+    noConsentCount,
+  }
 }
