@@ -2,6 +2,12 @@ export { default as CatalogScreen } from './CatalogScreen.vue'
 export { default as InventoryScreen } from './InventoryScreen.vue'
 export { default as QuoteSheet } from './QuoteSheet.vue'
 export {
+  default as StoreSettings,
+  DELIVERY_METHOD_OPTIONS,
+  PAYMENT_METHOD_OPTIONS,
+  SUPPORTED_STORE_CURRENCIES,
+} from './StoreSettings.vue'
+export {
   formatCatalogMinor,
   formatCatalogMinorForInput,
   parseCatalogMajorToMinor,
@@ -42,3 +48,13 @@ export type {
   QuoteLineKind,
   QuoteVersionSummary,
 } from './QuoteSheet.vue'
+export type {
+  DeliveryMethodCode,
+  DeliveryMethodOption,
+  NamedOption,
+  PaymentMethodCode,
+  PaymentMethodOption,
+  ReleasePageBindingRef,
+  StoreBindingDraft,
+  StoreOption,
+} from './StoreSettings.vue'

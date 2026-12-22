@@ -4,6 +4,7 @@ import { useSessionStore } from '~/stores/session.store'
 import BlockEditor, { type SiteBlock } from './BlockEditor.vue'
 import FormMapping from './FormMapping.vue'
 import ReleasePanel from './ReleasePanel.vue'
+import StoreSettings, { type StoreBindingDraft } from '~/features/commerce/StoreSettings.vue'
 import {
   cloneBlocks,
   cloneBlocksWithNewIds,
@@ -126,6 +127,8 @@ const releasePages = computed(() => {
   }]
 })
 
+const storeBindingDraft = ref<StoreBindingDraft | null>(null)
+
 const editorReadonly = computed(() =>
   saving.value || forbidden.value || loadingPreview.value || disconnected.value,
 )
@@ -155,6 +158,7 @@ function pushHistory(snapshot: DraftSnapshot) {
 
 function resetDraftState() {
   applyingHistory = true
+  storeBindingDraft.value = null
   title.value = 'Новая страница'
   coverRef.value = ''
   schemaVersion.value = 1
@@ -1095,6 +1099,15 @@ onBeforeUnmount(() => {
               }"
               @forbidden="applyForbiddenFailClosed('Доступ к сайтам и редактору закрыт для текущей роли (403).')"
             />
+            <StoreSettings
+              :site-id="activeSiteId"
+              :site-version="activeSite?.version ?? expectedVersion"
+              :pages="releasePages"
+              :read-only="disconnected || loadingPreview"
+              :forbidden="forbidden"
+              @update:binding="storeBindingDraft = $event"
+              @forbidden="applyForbiddenFailClosed('Доступ к сайтам и редактору закрыт для текущей роли (403).')"
+            />
             <ReleasePanel
               :site-id="activeSiteId"
               :site-version="activeSite?.version ?? expectedVersion"
@@ -1102,6 +1115,7 @@ onBeforeUnmount(() => {
               :active-release-id="activeSite?.activeReleaseId ?? null"
               :draft-revision-no="draftNo"
               :pages="releasePages"
+              :store-binding="storeBindingDraft"
               :readonly="disconnected || loadingPreview"
               :forbidden="forbidden"
               @activated="(payload) => {
