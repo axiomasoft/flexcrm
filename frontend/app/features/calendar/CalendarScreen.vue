@@ -1146,8 +1146,12 @@ function openItem(item: ScheduleWindowItem, event: Event) {
         startDate: ymdInTz(item.start, item.eventTimezone || item.tzid || tzid.value),
         startTime: hmInTz(item.start, item.eventTimezone || item.tzid || tzid.value) || '10:00',
         allDay: Boolean(item.allDay),
+        durationMinutes: !item.allDay && item.end
+          ? Math.max(1, Math.round((Date.parse(item.end) - Date.parse(item.start)) / 60_000) || 60)
+          : 60,
         timezone: item.eventTimezone || item.tzid || tzid.value,
         subject_ref: item.subjectRef ?? null,
+        scope: recurrenceId ? 'this_only' : 'all',
         recurrence_id: recurrenceId,
         version: item.version ?? null,
       }

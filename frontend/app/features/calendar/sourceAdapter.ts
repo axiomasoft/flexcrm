@@ -53,6 +53,22 @@ export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value.trim())
 }
 
+const ISO_INSTANT_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/i
+
+/**
+ * Normalizes an ISO-8601 instant to PHP's strict `Y-m-d\TH:i:sP` / `Y-m-d\TH:i:s\Z` format
+ * by stripping optional fractional seconds while preserving the original offset.
+ */
+export function normalizeRecurrenceIdInstant(value: string | null | undefined): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  const match = trimmed.match(ISO_INSTANT_RE)
+  if (!match || !match[1] || !match[2]) return null
+  const tz = match[2].toUpperCase() === 'Z' ? 'Z' : match[2]
+  const normalized = `${match[1]}${tz}`
+  return Number.isFinite(Date.parse(normalized)) ? normalized : null
+}
+
 export function parseScheduleSourceRef(raw: string | null | undefined): ParsedScheduleSourceRef | null {
   if (!raw) return null
   const trimmed = raw.trim()
@@ -807,10 +823,10 @@ export function createCalendarSourceAdapter(options?: { signal?: AbortSignal; on
   async function throwCalendarError(response: Response, fallbackPrefix: string): Promise<never> {
     const problem = await response.json().catch(() => null) as Record<string, unknown> | null
     assertCurrent()
-    const title = typeof problem?.title === 'string' && problem.title.trim()
-      ? problem.title
-      : typeof problem?.detail === 'string' && problem.detail.trim()
-        ? problem.detail
+    const title = typeof problem?.detail === 'string' && problem.detail.trim()
+      ? problem.detail.trim()
+      : typeof problem?.title === 'string' && problem.title.trim()
+        ? problem.title.trim()
         : `${fallbackPrefix} (${response.status})`
     const message = !isCalendarDenied(response)
       ? title

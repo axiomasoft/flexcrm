@@ -25,7 +25,9 @@ import {
   inspectLocalDateTimeDst,
   isCalendarDenied,
   isSourceRefOpenableInPanel,
+  isUuid,
   isValidIanaTimezone,
+  normalizeRecurrenceIdInstant,
   parsePgRangeSlot,
   parseScheduleSourceRef,
   reminderHasAccessibleSource,
@@ -158,6 +160,11 @@ const loadingReminders = ref(false)
 
 const errorMsg = ref<string | null>(null)
 const successMsg = ref<string | null>(null)
+const attendeeError = ref<string | null>(null)
+const accessDenied = ref(false)
+const accessDeniedMsg = ref<string | null>(null)
+const lastFailedAction = ref<'load' | 'save' | 'delete' | 'rsvp' | null>(null)
+const lastRsvpPartstat = ref<EventPartStat | null>(null)
 const conflictBanner = ref<{
   message: string
   latestEvent: CalendarEventDetail | null
@@ -166,7 +173,7 @@ const conflictBanner = ref<{
 
 const availableCalendars = ref<CalendarResource[]>([])
 const resources = ref<CalendarBookingResource[]>([])
-const freeBusyState = ref<'idle' | 'loading' | 'ready' | 'unknown'>('idle')
+const freeBusyState = ref<'idle' | 'loading' | 'ready' | 'unknown' | 'forbidden'>('idle')
 const freeBusyData = ref<FreeBusyMap>({})
 const loadedEvent = ref<CalendarEventDetail | null>(null)
 const discussionStatus = ref<string | null>(null)
@@ -176,8 +183,11 @@ const attendeeInput = ref('')
 
 // Personal reminder form state
 const reminders = ref<PersonalReminder[]>([])
+const remindersDenied = ref(false)
 const reminderError = ref<string | null>(null)
 const reminderNotice = ref<string | null>(null)
+const lastFailedReminderAction = ref<'load' | 'create' | 'update' | 'cancel' | null>(null)
+const lastFailedReminderTarget = ref<PersonalReminder | null>(null)
 const reminderSourceType = ref<'' | ReminderSourceType>('')
 const reminderSourceId = ref('')
 const reminderOccurrenceKey = ref('')
@@ -338,7 +348,7 @@ const discussionMeta = computed(() => {
 })
 
 const freeBusySummary = computed(() => {
-  const out: Array<{ label: string; start: string; end: string; status: string; target: 'calendar' | 'resource' }> = []
+  const out: Array<{ label: string; start: string; end: string; status: string; transparency: string; target: 'calendar' | 'resource' }> = []
   const calSlots = draft.calendar_id ? freeBusyData.value[draft.calendar_id] ?? [] : []
   for (const item of calSlots) {
     const parsed = parsePgRangeSlot(item.slot)
@@ -347,6 +357,7 @@ const freeBusySummary = computed(() => {
       start: parsed?.start ?? item.slot,
       end: parsed?.end ?? '',
       status: item.status,
+      transparency: item.transparency,
       target: 'calendar',
     })
   }
@@ -359,6 +370,7 @@ const freeBusySummary = computed(() => {
         start: parsed?.start ?? item.slot,
         end: parsed?.end ?? '',
         status: item.status,
+        transparency: item.transparency,
         target: 'resource',
       })
     }
@@ -366,7 +378,164 @@ const freeBusySummary = computed(() => {
   return out
 })
 
+const proposedIntervalUtc = computed<{ startMs: number; endMs: number } | null>(() => {
+  if (!isValidLocalDate(draft.startDate) || !isValidIanaTimezone(draft.timezone)) return null
+  if (draft.allDay) {
+    const days = Math.max(1, Math.round(draft.all_day_days || 1))
+    const startInfo = inspectLocalDateTimeDst(`${draft.startDate}T00:00:00`, draft.timezone)
+    const [y, m, d] = draft.startDate.split('-').map(Number)
+    const nextDt = new Date(Date.UTC(y!, m! - 1, d! + days))
+    const endDate = `${nextDt.getUTCFullYear()}-${pad2(nextDt.getUTCMonth() + 1)}-${pad2(nextDt.getUTCDate())}`
+    const endInfo = inspectLocalDateTimeDst(`${endDate}T00:00:00`, draft.timezone)
+    const startIso = startInfo?.kind === 'normal'
+      ? startInfo.iso
+      : startInfo?.kind === 'ambiguous'
+        ? startInfo.offsets[0]!.iso
+        : startInfo?.normalizedIso
+    const endIso = endInfo?.kind === 'normal'
+      ? endInfo.iso
+      : endInfo?.kind === 'ambiguous'
+        ? endInfo.offsets[0]!.iso
+        : endInfo?.normalizedIso
+    if (!startIso || !endIso) return null
+    const startMs = Date.parse(startIso)
+    const endMs = Date.parse(endIso)
+    return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs ? { startMs, endMs } : null
+  }
+  if (!isValidLocalTime(draft.startTime)) return null
+  const info = dstInspection.value
+  let startIso: string | null = null
+  if (info?.kind === 'normal') {
+    startIso = info.iso
+  } else if (info?.kind === 'ambiguous') {
+    const match = info.offsets.find((o) => o.minutes === draft.utc_offset_minutes) ?? info.offsets[0]!
+    startIso = match.iso
+  } else if (info?.kind === 'gap') {
+    startIso = info.normalizedIso
+  }
+  if (!startIso) return null
+  const startMs = Date.parse(startIso)
+  const durationMs = Math.max(1, Math.round(draft.durationMinutes || 60)) * 60_000
+  return Number.isFinite(startMs) ? { startMs, endMs: startMs + durationMs } : null
+})
+
+const endDateTimePreview = computed<{ date: string; time: string; crossesMidnight: boolean } | null>(() => {
+  if (draft.allDay || !proposedIntervalUtc.value || !isValidIanaTimezone(draft.timezone)) return null
+  const parts = localDateTimePartsInTz(new Date(proposedIntervalUtc.value.endMs).toISOString(), draft.timezone)
+  return {
+    date: parts.date,
+    time: parts.time,
+    crossesMidnight: parts.date !== draft.startDate,
+  }
+})
+
+const freeBusyHasOverlap = computed(() => {
+  const interval = proposedIntervalUtc.value
+  if (!interval) return false
+  return freeBusySummary.value.some((slot) => {
+    if (slot.transparency === 'transparent' || slot.status === 'cancelled') return false
+    const s = Date.parse(slot.start)
+    const e = Date.parse(slot.end)
+    if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return false
+    return s < interval.endMs && e > interval.startMs
+  })
+})
+
 const reminderHasSource = computed(() => Boolean(reminderSourceType.value && reminderSourceId.value.trim()))
+
+function isValidLocalDate(ymd: string): boolean {
+  const m = ymd.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return false
+  const y = Number(m[1])
+  const mo = Number(m[2])
+  const d = Number(m[3])
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false
+  const dt = new Date(Date.UTC(y, mo - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d
+}
+
+function isValidLocalTime(hm: string): boolean {
+  const m = hm.trim().match(/^(\d{2}):(\d{2})$/)
+  if (!m) return false
+  const hh = Number(m[1])
+  const mm = Number(m[2])
+  return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59
+}
+
+function formatCalendarProblemMessage(err: CalendarApiError, fallback: string): string {
+  const baseMsg = err.message?.trim() || fallback
+  const errorsObj = err.problem && typeof err.problem.errors === 'object' && err.problem.errors !== null
+    ? err.problem.errors as Record<string, unknown>
+    : null
+  if (!errorsObj) return baseMsg
+  const details: string[] = []
+  for (const [field, val] of Object.entries(errorsObj)) {
+    if (Array.isArray(val) && val.length && typeof val[0] === 'string') {
+      details.push(`${field}: ${val[0]}`)
+    } else if (typeof val === 'string' && val.trim()) {
+      details.push(`${field}: ${val}`)
+    }
+  }
+  return details.length ? `${baseMsg} (${details.slice(0, 3).join('; ')})` : baseMsg
+}
+
+function isRetryableError(err: CalendarApiError): boolean {
+  if (isCalendarDenied(err)) return false
+  if (typeof err.status !== 'number') return true
+  return err.status >= 500 || err.status === 408 || err.status === 429
+}
+
+function failClosedEvent(message?: string) {
+  abortBackground()
+  eventSaveGuard.settled()
+  eventDeleteGuard.settled()
+  rsvpGuard.settled()
+  reminderSaveGuard.settled()
+  reminderCancelGuard.settled()
+  accessDenied.value = true
+  accessDeniedMsg.value = message || 'Нет доступа к встрече (403).'
+  errorMsg.value = null
+  successMsg.value = null
+  attendeeError.value = null
+  conflictBanner.value = null
+  lastFailedAction.value = null
+  lastRsvpPartstat.value = null
+  loadedEvent.value = null
+  discussionStatus.value = null
+  discussionChannelId.value = null
+  myPartstat.value = null
+  freeBusyData.value = {}
+  freeBusyState.value = 'forbidden'
+  reminders.value = []
+  remindersDenied.value = true
+  editingReminder.value = null
+  lastFailedReminderAction.value = null
+  lastFailedReminderTarget.value = null
+  if (isEdit.value) {
+    draft.title = ''
+    draft.description = ''
+    draft.attendees = []
+    draft.resource_id = null
+    draft.subject_ref = null
+    draft.rrule = ''
+    draft.version = null
+    draft.recurrence_id = null
+  }
+}
+
+function failClosedReminders(message?: string) {
+  remCtrl?.abort()
+  remCtrl = null
+  reminderSaveGuard.settled()
+  reminderCancelGuard.settled()
+  remindersDenied.value = true
+  reminders.value = []
+  editingReminder.value = null
+  reminderNotice.value = null
+  lastFailedReminderAction.value = null
+  lastFailedReminderTarget.value = null
+  reminderError.value = message || 'Нет доступа к личным напоминаниям.'
+}
 
 function formatIsoShort(iso: string, tz: string): string {
   const dt = new Date(iso)
@@ -425,12 +594,32 @@ function parseSubjectRef(raw: string | null | undefined): { type: ReminderSource
 
 function applyEventToDraft(ev: CalendarEventDetail) {
   loadedEvent.value = ev
-  const tz = ev.timezone && isValidIanaTimezone(ev.timezone) ? ev.timezone : (draft.timezone || resolveDefaultTimezone())
+  const requestedRecurrence = props.recurrenceId ?? ev.recurrence_id ?? ev.instance_key ?? null
+  const normalizedRecurrence = normalizeRecurrenceIdInstant(requestedRecurrence) ?? requestedRecurrence
+  const preserveOccurrenceStart = Boolean(
+    props.recurrenceId &&
+    props.initialDraft?.startDate &&
+    isValidLocalDate(props.initialDraft.startDate),
+  )
+  const initialTz = props.initialDraft?.timezone && isValidIanaTimezone(props.initialDraft.timezone)
+    ? props.initialDraft.timezone
+    : null
+  const tz = preserveOccurrenceStart && initialTz
+    ? initialTz
+    : ev.timezone && isValidIanaTimezone(ev.timezone)
+      ? ev.timezone
+      : (draft.timezone || resolveDefaultTimezone())
+
   draft.calendar_id = ev.calendar_id
   draft.title = ev.title ?? ''
   draft.description = ev.description ?? ''
   draft.timezone = tz
-  if (ev.dtstart_local) {
+  if (preserveOccurrenceStart) {
+    draft.startDate = props.initialDraft!.startDate!
+    if (props.initialDraft?.startTime && isValidLocalTime(props.initialDraft.startTime)) {
+      draft.startTime = props.initialDraft.startTime
+    }
+  } else if (ev.dtstart_local) {
     const m = ev.dtstart_local.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/)
     if (m) {
       draft.startDate = m[1]!
@@ -454,14 +643,14 @@ function applyEventToDraft(ev: CalendarEventDetail) {
       if (Number.isFinite(diff) && diff > 0) draft.durationMinutes = Math.max(1, Math.round(diff))
     }
   }
-  draft.utc_offset_minutes = ev.utc_offset_minutes ?? null
+  draft.utc_offset_minutes = preserveOccurrenceStart ? draft.utc_offset_minutes : (ev.utc_offset_minutes ?? null)
   draft.rrule = ev.rrule ?? ''
   draft.visibility = ev.visibility ?? 'default'
   draft.transparency = ev.transparency ?? 'opaque'
   draft.attendees = [...(ev.attendees ?? [])]
   draft.resource_id = ev.resource_id ?? null
   draft.subject_ref = ev.subject_ref ?? draft.subject_ref ?? null
-  draft.recurrence_id = props.recurrenceId ?? ev.recurrence_id ?? ev.instance_key ?? null
+  draft.recurrence_id = normalizedRecurrence
   draft.version = typeof ev.version === 'number' ? ev.version : null
   discussionStatus.value = ev.discussion_status ?? null
   discussionChannelId.value = ev.discussion_channel_id ?? null
@@ -474,16 +663,28 @@ function resetDraftFromProps() {
   rsvpGuard.settled()
   reminderSaveGuard.settled()
   reminderCancelGuard.settled()
+  accessDenied.value = false
+  accessDeniedMsg.value = null
+  remindersDenied.value = false
   errorMsg.value = null
   successMsg.value = null
+  attendeeError.value = null
+  attendeeInput.value = ''
   conflictBanner.value = null
+  lastFailedAction.value = null
+  lastRsvpPartstat.value = null
   reminderError.value = null
   reminderNotice.value = null
+  lastFailedReminderAction.value = null
+  lastFailedReminderTarget.value = null
   loadedEvent.value = null
   discussionStatus.value = null
   discussionChannelId.value = null
   myPartstat.value = null
   editingReminder.value = null
+  freeBusyState.value = 'idle'
+  freeBusyData.value = {}
+  reminders.value = []
 
   const tz = props.initialDraft?.timezone || props.tzid || resolveDefaultTimezone()
   draft.calendar_id = props.initialDraft?.calendar_id || effectiveCalendars.value[0]?.id || ''
@@ -503,7 +704,8 @@ function resetDraftFromProps() {
   draft.resource_id = props.initialDraft?.resource_id ?? null
   draft.subject_ref = props.initialDraft?.subject_ref ?? props.subjectRef ?? null
   draft.scope = props.initialDraft?.scope ?? (props.recurrenceId ? 'this_only' : 'all')
-  draft.recurrence_id = props.recurrenceId ?? props.initialDraft?.recurrence_id ?? null
+  const rawRecurrence = props.recurrenceId ?? props.initialDraft?.recurrence_id ?? null
+  draft.recurrence_id = normalizeRecurrenceIdInstant(rawRecurrence) ?? rawRecurrence
   draft.version = props.initialDraft?.version ?? null
 
   expanded.value = Boolean(props.initialExpanded || isEdit.value)
@@ -532,12 +734,16 @@ function resetDraftFromProps() {
 function abortBackground() {
   loadCtrl?.abort()
   loadCtrl = null
+  loadingEvent.value = false
   fbCtrl?.abort()
   fbCtrl = null
+  loadingFreeBusy.value = false
   remCtrl?.abort()
   remCtrl = null
+  loadingReminders.value = false
   resCtrl?.abort()
   resCtrl = null
+  loadingResources.value = false
   if (fbTimer) {
     clearTimeout(fbTimer)
     fbTimer = null
@@ -568,12 +774,13 @@ async function ensureCalendarsAndResources() {
 }
 
 async function loadExistingEvent() {
-  if (!isEdit.value || !props.eventId) return
+  if (!isEdit.value || !props.eventId || accessDenied.value) return
   loadCtrl?.abort()
   const ctrl = new AbortController()
   loadCtrl = ctrl
   loadingEvent.value = true
   errorMsg.value = null
+  lastFailedAction.value = null
   try {
     const adapter = createCalendarSourceAdapter({ signal: ctrl.signal })
     const detail = await adapter.getEvent(props.eventId, ctrl.signal)
@@ -581,18 +788,24 @@ async function loadExistingEvent() {
     applyEventToDraft(detail)
   } catch (err) {
     if (ctrl.signal.aborted) return
-    errorMsg.value = err instanceof Error ? err.message : 'Не удалось загрузить событие'
+    if (isCalendarDenied(err)) {
+      failClosedEvent(err instanceof Error ? err.message : undefined)
+      return
+    }
+    const apiErr = err as CalendarApiError
+    errorMsg.value = formatCalendarProblemMessage(apiErr, 'Не удалось загрузить событие')
+    if (isRetryableError(apiErr)) lastFailedAction.value = 'load'
   } finally {
     if (loadCtrl === ctrl) loadingEvent.value = false
   }
 }
 
 async function loadFreeBusyPreview() {
-  if (!props.show || activeTab.value !== 'event') return
+  if (!props.show || activeTab.value !== 'event' || accessDenied.value) return
   const calIds = new Set<string>()
   if (draft.calendar_id) calIds.add(draft.calendar_id)
   if (selectedResource.value?.calendar_id) calIds.add(selectedResource.value.calendar_id)
-  if (!calIds.size || !draft.startDate || !isValidIanaTimezone(draft.timezone)) {
+  if (!calIds.size || !isValidLocalDate(draft.startDate) || !isValidIanaTimezone(draft.timezone)) {
     freeBusyState.value = 'idle'
     freeBusyData.value = {}
     return
@@ -604,28 +817,44 @@ async function loadFreeBusyPreview() {
   loadingFreeBusy.value = true
   freeBusyState.value = 'loading'
   try {
-    const offset = dstInspection.value?.kind === 'ambiguous'
-      ? formatOffsetMinutes(draft.utc_offset_minutes ?? dstInspection.value.offsets[0]!.minutes)
-      : dstInspection.value?.kind === 'normal'
-        ? formatOffsetMinutes(dstInspection.value.offsetMinutes)
-        : dstInspection.value?.kind === 'gap'
-          ? formatOffsetMinutes(dstInspection.value.offsetMinutes)
+    const startDayInfo = inspectLocalDateTimeDst(`${draft.startDate}T00:00:00`, draft.timezone)
+    const startOffset = startDayInfo?.kind === 'ambiguous'
+      ? formatOffsetMinutes(draft.utc_offset_minutes ?? startDayInfo.offsets[0]!.minutes)
+      : startDayInfo?.kind === 'normal'
+        ? formatOffsetMinutes(startDayInfo.offsetMinutes)
+        : startDayInfo?.kind === 'gap'
+          ? formatOffsetMinutes(startDayInfo.offsetMinutes)
           : '+00:00'
-    const from = `${draft.startDate}T00:00:00${offset}`
+    const from = `${draft.startDate}T00:00:00${startOffset}`
     const [y, m, d] = draft.startDate.split('-').map(Number)
-    const nextDay = new Date(Date.UTC(y || 1970, (m || 1) - 1, (d || 1) + Math.max(1, draft.allDay ? draft.all_day_days : 1)))
+    let daysSpan = Math.max(1, draft.allDay ? Math.round(draft.all_day_days || 1) : 1)
+    if (!draft.allDay && proposedIntervalUtc.value) {
+      const endDateParts = localDateTimePartsInTz(new Date(proposedIntervalUtc.value.endMs).toISOString(), draft.timezone)
+      const [ey, em, ed] = endDateParts.date.split('-').map(Number)
+      const diffDays = Math.round((Date.UTC(ey!, em! - 1, ed!) - Date.UTC(y!, m! - 1, d!)) / 86_400_000)
+      daysSpan = Math.max(1, diffDays + 1)
+    }
+    const nextDay = new Date(Date.UTC(y || 1970, (m || 1) - 1, (d || 1) + daysSpan))
     const untilDate = `${nextDay.getUTCFullYear()}-${pad2(nextDay.getUTCMonth() + 1)}-${pad2(nextDay.getUTCDate())}`
-    const until = `${untilDate}T00:00:00${offset}`
+    const untilDayInfo = inspectLocalDateTimeDst(`${untilDate}T00:00:00`, draft.timezone)
+    const untilOffset = untilDayInfo?.kind === 'ambiguous'
+      ? formatOffsetMinutes(untilDayInfo.offsets[0]!.minutes)
+      : untilDayInfo?.kind === 'normal'
+        ? formatOffsetMinutes(untilDayInfo.offsetMinutes)
+        : untilDayInfo?.kind === 'gap'
+          ? formatOffsetMinutes(untilDayInfo.offsetMinutes)
+          : startOffset
+    const until = `${untilDate}T00:00:00${untilOffset}`
 
     const adapter = createCalendarSourceAdapter({ signal: ctrl.signal })
     const result = await adapter.getFreeBusy({ from, until, calendar_ids: [...calIds] }, ctrl.signal)
     if (ctrl.signal.aborted) return
     freeBusyData.value = result
     freeBusyState.value = 'ready'
-  } catch {
+  } catch (err) {
     if (ctrl.signal.aborted) return
     freeBusyData.value = {}
-    freeBusyState.value = 'unknown'
+    freeBusyState.value = isCalendarDenied(err) ? 'forbidden' : 'unknown'
   } finally {
     if (fbCtrl === ctrl) loadingFreeBusy.value = false
   }
@@ -637,12 +866,14 @@ function scheduleFreeBusy() {
 }
 
 async function loadReminders() {
-  if (!props.show || !session.activeCompanyId || !session.activeRoleId) return
+  if (!props.show || !session.activeCompanyId || !session.activeRoleId || accessDenied.value) return
   remCtrl?.abort()
   const ctrl = new AbortController()
   remCtrl = ctrl
   loadingReminders.value = true
   reminderError.value = null
+  lastFailedReminderAction.value = null
+  lastFailedReminderTarget.value = null
   try {
     const adapter = createCalendarSourceAdapter({ signal: ctrl.signal })
     const [y, m, d] = (draft.startDate || defaultStartDate()).split('-').map(Number)
@@ -653,26 +884,46 @@ async function loadReminders() {
       ctrl.signal,
     )
     if (ctrl.signal.aborted) return
+    remindersDenied.value = false
     reminders.value = page.items
   } catch (err) {
     if (ctrl.signal.aborted) return
-    reminderError.value = isCalendarDenied(err)
-      ? 'Нет доступа к личным напоминаниям.'
-      : err instanceof Error
-        ? err.message
-        : 'Не удалось загрузить напоминания.'
+    if (isCalendarDenied(err)) {
+      failClosedReminders('Нет доступа к личным напоминаниям.')
+      return
+    }
+    const apiErr = err as CalendarApiError
+    reminderError.value = formatCalendarProblemMessage(apiErr, 'Не удалось загрузить напоминания.')
+    if (isRetryableError(apiErr)) lastFailedReminderAction.value = 'load'
   } finally {
     if (remCtrl === ctrl) loadingReminders.value = false
   }
 }
 
 function addAttendee() {
+  attendeeError.value = null
   const raw = attendeeInput.value.trim()
   if (!raw) return
   const parts = raw.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)
-  for (const id of parts) {
-    if (!draft.attendees.includes(id)) draft.attendees.push(id)
+  const invalid = parts.filter((id) => !isUuid(id))
+  if (invalid.length) {
+    attendeeError.value = `Некорректный UUID участника: ${invalid.slice(0, 2).join(', ')}. Ввод сохранён.`
+    return
   }
+  const existingLower = new Set(draft.attendees.map((id) => id.toLowerCase()))
+  const toAdd: string[] = []
+  for (const id of parts) {
+    const lower = id.toLowerCase()
+    if (!existingLower.has(lower)) {
+      existingLower.add(lower)
+      toAdd.push(lower)
+    }
+  }
+  if (draft.attendees.length + toAdd.length > 100) {
+    attendeeError.value = 'Можно указать не более 100 участников.'
+    return
+  }
+  draft.attendees.push(...toAdd)
   attendeeInput.value = ''
 }
 
@@ -686,7 +937,7 @@ function expandToFull() {
   void loadFreeBusyPreview()
 }
 
-function buildEventPayload(options: { omitRrule?: boolean } = {}): CreateCalendarEventInput {
+function buildEventPayload(options: { omitRrule?: boolean; omitNullResource?: boolean } = {}): CreateCalendarEventInput {
   const base: CreateCalendarEventInput = {
     calendar_id: draft.calendar_id,
     title: draft.title.trim(),
@@ -696,8 +947,10 @@ function buildEventPayload(options: { omitRrule?: boolean } = {}): CreateCalenda
     visibility: draft.visibility,
     transparency: draft.transparency,
     attendees: draft.attendees,
-    resource_id: draft.resource_id || null,
     subject_ref: draft.subject_ref || null,
+  }
+  if (!options.omitNullResource || draft.resource_id) {
+    base.resource_id = draft.resource_id || null
   }
   if (!options.omitRrule) {
     base.rrule = draft.rrule.trim() || null
@@ -719,7 +972,11 @@ async function handleConflict409(err: CalendarApiError, kind: 'event' | 'resourc
     try {
       const adapter = createCalendarSourceAdapter()
       latest = await adapter.getEvent(props.eventId)
-    } catch {
+    } catch (fetchErr) {
+      if (isCalendarDenied(fetchErr)) {
+        failClosedEvent(fetchErr instanceof Error ? fetchErr.message : undefined)
+        return
+      }
       latest = null
     }
   }
@@ -744,28 +1001,52 @@ function applyLatestConflictVersion() {
   eventSaveGuard.settled()
   rsvpGuard.settled()
   conflictBanner.value = null
+  lastFailedAction.value = null
   successMsg.value = `Загружена актуальная версия ${latest.version ?? ''}.`
 }
 
+function validateEventDraft(): string | null {
+  if (!draft.calendar_id) return 'Выберите календарь.'
+  const title = draft.title.trim()
+  if (!title) return 'Введите название встречи.'
+  if (title.length > 255) return 'Название встречи не может превышать 255 символов.'
+  if (draft.description.length > 12000) return 'Описание встречи не может превышать 12 000 символов.'
+  if (!isValidLocalDate(draft.startDate)) return 'Укажите корректную дату начала (ГГГГ-ММ-ДД).'
+  if (!isValidIanaTimezone(draft.timezone)) return 'Выберите корректный часовой пояс (IANA).'
+  if (draft.allDay) {
+    if (!Number.isFinite(draft.all_day_days) || !Number.isInteger(draft.all_day_days) || draft.all_day_days < 1 || draft.all_day_days > 366) {
+      return 'Количество дней должно быть целым числом от 1 до 366.'
+    }
+  } else {
+    if (!isValidLocalTime(draft.startTime)) return 'Укажите корректное время начала (ЧЧ:ММ).'
+    if (!Number.isFinite(draft.durationMinutes) || draft.durationMinutes < 1 || draft.durationMinutes > 527040) {
+      return 'Длительность встречи должна быть от 1 до 527 040 минут.'
+    }
+  }
+  if (draft.rrule.length > 4096) return 'Правило повторения (RRULE) не может превышать 4096 символов.'
+  if (draft.attendees.length > 100) return 'Можно указать не более 100 участников.'
+  if (draft.attendees.some((id) => !isUuid(id))) return 'Список участников содержит некорректный UUID.'
+  if (isEdit.value && isRecurring.value && draft.scope === 'this_only') {
+    if (!draft.recurrence_id) {
+      return 'Для изменения одного вхождения нужен ключ исходного вхождения (recurrence_id).'
+    }
+    if (!normalizeRecurrenceIdInstant(draft.recurrence_id)) {
+      return 'Ключ вхождения (recurrence_id) должен быть корректным ISO-8601 моментом времени.'
+    }
+  }
+  return null
+}
+
 async function submitEvent() {
+  if (saving.value || deleting.value || rsvpBusy.value || accessDenied.value) return
   errorMsg.value = null
   successMsg.value = null
   conflictBanner.value = null
+  lastFailedAction.value = null
 
-  if (!draft.calendar_id) {
-    errorMsg.value = 'Выберите календарь.'
-    return
-  }
-  if (!draft.title.trim()) {
-    errorMsg.value = 'Введите название встречи.'
-    return
-  }
-  if (!draft.startDate) {
-    errorMsg.value = 'Укажите дату начала.'
-    return
-  }
-  if (isEdit.value && isRecurring.value && draft.scope === 'this_only' && !draft.recurrence_id) {
-    errorMsg.value = 'Для изменения одного вхождения нужен ключ исходного вхождения (recurrence_id).'
+  const validationError = validateEventDraft()
+  if (validationError) {
+    errorMsg.value = validationError
     return
   }
 
@@ -773,13 +1054,19 @@ async function submitEvent() {
   try {
     const adapter = createCalendarSourceAdapter()
     const isThisOnlyOverride = isEdit.value && isRecurring.value && draft.scope === 'this_only'
-    const basePayload = buildEventPayload({ omitRrule: isThisOnlyOverride })
+    const basePayload = buildEventPayload({
+      omitRrule: isThisOnlyOverride,
+      omitNullResource: isThisOnlyOverride,
+    })
     let saved: CalendarEventDetail
     if (isEdit.value && props.eventId) {
+      const normalizedRecurrence = isRecurring.value
+        ? (normalizeRecurrenceIdInstant(draft.recurrence_id) ?? draft.recurrence_id ?? undefined)
+        : undefined
       const updatePayload = {
         ...basePayload,
         scope: isRecurring.value ? draft.scope : undefined,
-        recurrence_id: isRecurring.value && draft.recurrence_id ? draft.recurrence_id : undefined,
+        recurrence_id: normalizedRecurrence,
         version: draft.version ?? 1,
       }
       const key = eventSaveGuard.keyFor({ op: 'update', id: props.eventId, payload: updatePayload })
@@ -804,6 +1091,10 @@ async function submitEvent() {
     }
   } catch (err) {
     const apiErr = err as CalendarApiError
+    if (isCalendarDenied(apiErr)) {
+      failClosedEvent(apiErr.message || undefined)
+      return
+    }
     if (apiErr.status === 409) {
       // Definitive server response — user must review conflict; next modified submit gets a fresh key.
       eventSaveGuard.settled()
@@ -815,31 +1106,50 @@ async function submitEvent() {
     }
     // Note: on network/5xx errors we intentionally DO NOT call eventSaveGuard.settled()
     // so retrying the exact same draft reuses the stable Idempotency-Key!
-    errorMsg.value = apiErr.message || 'Не удалось сохранить встречу.'
+    errorMsg.value = formatCalendarProblemMessage(apiErr, 'Не удалось сохранить встречу.')
+    if (isRetryableError(apiErr)) lastFailedAction.value = 'save'
   } finally {
     saving.value = false
   }
 }
 
 async function handleDeleteEvent() {
-  if (!isEdit.value || !props.eventId || deleting.value) return
+  if (!isEdit.value || !props.eventId || deleting.value || saving.value || rsvpBusy.value || accessDenied.value) return
   deleting.value = true
   errorMsg.value = null
   conflictBanner.value = null
+  lastFailedAction.value = null
   try {
     const adapter = createCalendarSourceAdapter()
+    const normalizedRecurrence = isRecurring.value
+      ? (normalizeRecurrenceIdInstant(draft.recurrence_id) ?? draft.recurrence_id ?? undefined)
+      : undefined
     const payload = {
       scope: isRecurring.value ? draft.scope : undefined,
-      recurrence_id: isRecurring.value && draft.recurrence_id ? draft.recurrence_id : undefined,
+      recurrence_id: normalizedRecurrence,
       version: draft.version ?? undefined,
     }
     const key = eventDeleteGuard.keyFor({ id: props.eventId, ...payload })
     await adapter.deleteEvent(props.eventId, payload, key)
     eventDeleteGuard.settled()
+    // Drop local active reminders bound to the deleted event / cancelled occurrence.
+    const prevCount = reminders.value.length
+    reminders.value = reminders.value.filter((rem) => {
+      if (rem.source?.type !== 'event' || rem.source.id !== props.eventId) return true
+      if (isRecurring.value && draft.scope === 'this_only' && normalizedRecurrence) {
+        return rem.source.occurrenceKey !== normalizedRecurrence
+      }
+      return false
+    })
+    if (reminders.value.length !== prevCount) emit('reminderChanged')
     emit('deleted', props.eventId)
     emit('close')
   } catch (err) {
     const apiErr = err as CalendarApiError
+    if (isCalendarDenied(apiErr)) {
+      failClosedEvent(apiErr.message || undefined)
+      return
+    }
     if (apiErr.status === 409) {
       eventDeleteGuard.settled()
       await handleConflict409(apiErr, 'event')
@@ -848,17 +1158,20 @@ async function handleDeleteEvent() {
     if (typeof apiErr.status === 'number' && apiErr.status >= 400 && apiErr.status < 500) {
       eventDeleteGuard.settled()
     }
-    errorMsg.value = apiErr.message || 'Не удалось отменить встречу.'
+    errorMsg.value = formatCalendarProblemMessage(apiErr, 'Не удалось отменить встречу.')
+    if (isRetryableError(apiErr)) lastFailedAction.value = 'delete'
   } finally {
     deleting.value = false
   }
 }
 
 async function handleRsvp(partstat: EventPartStat) {
-  if (!isEdit.value || !props.eventId || rsvpBusy.value) return
+  if (!isEdit.value || !props.eventId || rsvpBusy.value || saving.value || deleting.value || accessDenied.value) return
   rsvpBusy.value = true
   errorMsg.value = null
   conflictBanner.value = null
+  lastFailedAction.value = null
+  lastRsvpPartstat.value = partstat
   try {
     const adapter = createCalendarSourceAdapter()
     const payload = { partstat, version: draft.version ?? 1 }
@@ -870,6 +1183,10 @@ async function handleRsvp(partstat: EventPartStat) {
     emit('rsvpChanged', props.eventId, partstat)
   } catch (err) {
     const apiErr = err as CalendarApiError
+    if (isCalendarDenied(apiErr)) {
+      failClosedEvent(apiErr.message || undefined)
+      return
+    }
     if (apiErr.status === 409) {
       rsvpGuard.settled()
       await handleConflict409(apiErr, 'rsvp')
@@ -878,10 +1195,19 @@ async function handleRsvp(partstat: EventPartStat) {
     if (typeof apiErr.status === 'number' && apiErr.status >= 400 && apiErr.status < 500) {
       rsvpGuard.settled()
     }
-    errorMsg.value = apiErr.message || 'Не удалось отправить RSVP.'
+    errorMsg.value = formatCalendarProblemMessage(apiErr, 'Не удалось отправить RSVP.')
+    if (isRetryableError(apiErr)) lastFailedAction.value = 'rsvp'
   } finally {
     rsvpBusy.value = false
   }
+}
+
+function retryLastEventAction() {
+  const action = lastFailedAction.value
+  if (action === 'load') return void loadExistingEvent()
+  if (action === 'save') return void submitEvent()
+  if (action === 'delete') return void handleDeleteEvent()
+  if (action === 'rsvp' && lastRsvpPartstat.value) return void handleRsvp(lastRsvpPartstat.value)
 }
 
 function buildRemindAtIso(dateStr: string, timeStr: string, tzid: string): string {
@@ -894,20 +1220,43 @@ function buildRemindAtIso(dateStr: string, timeStr: string, tzid: string): strin
 }
 
 async function submitReminder() {
+  if (reminderBusy.value || remindersDenied.value) return
   reminderError.value = null
   reminderNotice.value = null
   conflictBanner.value = null
+  lastFailedReminderAction.value = null
+  lastFailedReminderTarget.value = null
 
   if (reminderMode.value === 'relative' && !reminderHasSource.value) {
     reminderError.value = 'Для относительного напоминания выберите источник (задача, событие или сделка).'
     return
   }
+  if (reminderSourceType.value && !isUuid(reminderSourceId.value)) {
+    reminderError.value = 'Укажите корректный UUID источника напоминания.'
+    return
+  }
+  if (reminderSourceType.value === 'event' && reminderOccurrenceKey.value.trim() && !normalizeRecurrenceIdInstant(reminderOccurrenceKey.value)) {
+    reminderError.value = 'Ключ вхождения должен быть корректным ISO-8601 моментом времени.'
+    return
+  }
+  if (reminderMode.value === 'absolute') {
+    if (!isValidLocalDate(reminderDate.value) || !isValidLocalTime(reminderTime.value)) {
+      reminderError.value = 'Укажите корректные дату и время напоминания.'
+      return
+    }
+  } else if (!Number.isFinite(reminderOffsetMinutes.value) || reminderOffsetMinutes.value < 0 || reminderOffsetMinutes.value > 43200) {
+    reminderError.value = 'Смещение должно быть от 0 до 43 200 минут.'
+    return
+  }
 
+  const normalizedOccKey = reminderSourceType.value === 'event' && reminderOccurrenceKey.value.trim()
+    ? (normalizeRecurrenceIdInstant(reminderOccurrenceKey.value) ?? reminderOccurrenceKey.value.trim())
+    : null
   const source = reminderHasSource.value
     ? {
         type: reminderSourceType.value as ReminderSourceType,
         id: reminderSourceId.value.trim(),
-        occurrenceKey: reminderOccurrenceKey.value.trim() || null,
+        occurrenceKey: normalizedOccKey,
       }
     : undefined
 
@@ -934,10 +1283,15 @@ async function submitReminder() {
     emit('reminderChanged')
   } catch (err) {
     const apiErr = err as CalendarApiError
+    if (isCalendarDenied(apiErr)) {
+      failClosedReminders(apiErr.message || 'Нет доступа к личным напоминаниям.')
+      return
+    }
     if (typeof apiErr.status === 'number' && apiErr.status >= 400 && apiErr.status < 500) {
       reminderSaveGuard.settled()
     }
-    reminderError.value = apiErr.message || 'Не удалось создать напоминание.'
+    reminderError.value = formatCalendarProblemMessage(apiErr, 'Не удалось создать напоминание.')
+    if (isRetryableError(apiErr)) lastFailedReminderAction.value = 'create'
   } finally {
     reminderBusy.value = false
   }
@@ -946,6 +1300,8 @@ async function submitReminder() {
 function startEditReminder(rem: PersonalReminder) {
   editingReminder.value = rem
   reminderError.value = null
+  lastFailedReminderAction.value = null
+  lastFailedReminderTarget.value = null
   if (typeof rem.offsetMinutes === 'number' && reminderHasAccessibleSource(rem)) {
     editReminderMode.value = 'relative'
     editReminderOffsetMinutes.value = rem.offsetMinutes
@@ -959,9 +1315,22 @@ function startEditReminder(rem: PersonalReminder) {
 
 async function saveEditReminder() {
   const target = editingReminder.value
-  if (!target) return
+  if (!target || reminderBusy.value || remindersDenied.value) return
   reminderError.value = null
   reminderNotice.value = null
+  lastFailedReminderAction.value = null
+  lastFailedReminderTarget.value = null
+
+  if (editReminderMode.value === 'absolute') {
+    if (!isValidLocalDate(editReminderDate.value) || !isValidLocalTime(editReminderTime.value)) {
+      reminderError.value = 'Укажите корректные дату и время переноса напоминания.'
+      return
+    }
+  } else if (!Number.isFinite(editReminderOffsetMinutes.value) || editReminderOffsetMinutes.value < 0 || editReminderOffsetMinutes.value > 43200) {
+    reminderError.value = 'Смещение должно быть от 0 до 43 200 минут.'
+    return
+  }
+
   reminderBusy.value = true
   try {
     const adapter = createCalendarSourceAdapter()
@@ -985,12 +1354,19 @@ async function saveEditReminder() {
     emit('reminderChanged')
   } catch (err) {
     const apiErr = err as CalendarApiError
+    if (isCalendarDenied(apiErr)) {
+      failClosedReminders(apiErr.message || 'Нет доступа к личным напоминаниям.')
+      return
+    }
     if (typeof apiErr.status === 'number' && apiErr.status >= 400 && apiErr.status < 500) {
       reminderSaveGuard.settled()
     }
-    reminderError.value = apiErr.message || 'Не удалось перенести напоминание.'
+    reminderError.value = formatCalendarProblemMessage(apiErr, 'Не удалось перенести напоминание.')
     if (apiErr.status === 409) {
       await loadReminders()
+    } else if (isRetryableError(apiErr)) {
+      lastFailedReminderAction.value = 'update'
+      lastFailedReminderTarget.value = target
     }
   } finally {
     reminderBusy.value = false
@@ -998,8 +1374,11 @@ async function saveEditReminder() {
 }
 
 async function handleCancelReminder(rem: PersonalReminder) {
+  if (reminderBusy.value || remindersDenied.value) return
   reminderError.value = null
   reminderNotice.value = null
+  lastFailedReminderAction.value = null
+  lastFailedReminderTarget.value = null
   reminderBusy.value = true
   try {
     const adapter = createCalendarSourceAdapter()
@@ -1012,14 +1391,44 @@ async function handleCancelReminder(rem: PersonalReminder) {
     emit('reminderChanged')
   } catch (err) {
     const apiErr = err as CalendarApiError
+    if (isCalendarDenied(apiErr)) {
+      failClosedReminders(apiErr.message || 'Нет доступа к личным напоминаниям.')
+      return
+    }
     if (typeof apiErr.status === 'number' && apiErr.status >= 400 && apiErr.status < 500) {
       reminderCancelGuard.settled()
     }
-    reminderError.value = apiErr.message || 'Не удалось отменить напоминание.'
+    reminderError.value = formatCalendarProblemMessage(apiErr, 'Не удалось отменить напоминание.')
+    if (isRetryableError(apiErr)) {
+      lastFailedReminderAction.value = 'cancel'
+      lastFailedReminderTarget.value = rem
+    }
   } finally {
     reminderBusy.value = false
   }
 }
+
+function retryLastReminderAction() {
+  const action = lastFailedReminderAction.value
+  if (action === 'load') return void loadReminders()
+  if (action === 'create') return void submitReminder()
+  if (action === 'update') return void saveEditReminder()
+  if (action === 'cancel' && lastFailedReminderTarget.value) return void handleCancelReminder(lastFailedReminderTarget.value)
+}
+
+let previousScopeKey: string | null = JSON.stringify(session.queryScope)
+watch(
+  () => JSON.stringify(session.queryScope),
+  (nextScopeKey) => {
+    if (previousScopeKey !== null && previousScopeKey !== nextScopeKey) {
+      abortBackground()
+      if (props.show) {
+        failClosedEvent('Рабочая область изменилась. Закройте и откройте встречу заново.')
+      }
+    }
+    previousScopeKey = nextScopeKey
+  },
+)
 
 watch(
   () => props.show,
@@ -1028,7 +1437,7 @@ watch(
     if (!isOpen) return
     resetDraftFromProps()
     void ensureCalendarsAndResources().then(() => {
-      if (props.show && activeTab.value === 'event') {
+      if (props.show && activeTab.value === 'event' && !accessDenied.value) {
         void loadFreeBusyPreview()
       }
     })
@@ -1047,9 +1456,20 @@ watch(reminderHasSource, (has) => {
 })
 
 watch(
-  () => [draft.calendar_id, draft.resource_id, draft.startDate, draft.timezone, draft.allDay, draft.all_day_days, expanded.value, activeTab.value],
+  () => [
+    draft.calendar_id,
+    draft.resource_id,
+    draft.startDate,
+    draft.startTime,
+    draft.durationMinutes,
+    draft.timezone,
+    draft.allDay,
+    draft.all_day_days,
+    expanded.value,
+    activeTab.value,
+  ],
   () => {
-    if (props.show && activeTab.value === 'event') {
+    if (props.show && activeTab.value === 'event' && !accessDenied.value) {
       scheduleFreeBusy()
     }
   },
@@ -1150,14 +1570,37 @@ onScopeDispose(() => {
         </div>
       </FxAlert>
 
-      <FxAlert v-if="errorMsg && activeTab === 'event'" type="error" data-editor-error>
-        {{ errorMsg }}
+      <FxAlert v-if="accessDenied && activeTab === 'event'" type="error" data-access-denied>
+        <div class="fx-ev-inline-row">
+          <span>{{ accessDeniedMsg || 'Нет доступа к встрече (403).' }}</span>
+          <FxButton size="tiny" secondary data-close-denied @click="emit('close')">
+            Закрыть
+          </FxButton>
+        </div>
       </FxAlert>
-      <FxAlert v-if="successMsg && activeTab === 'event'" type="success" data-editor-success>
+
+      <FxAlert v-else-if="errorMsg && activeTab === 'event'" type="error" data-editor-error>
+        <div class="fx-ev-inline-row">
+          <span>{{ errorMsg }}</span>
+          <FxButton
+            v-if="lastFailedAction"
+            size="tiny"
+            secondary
+            :loading="saving || deleting || rsvpBusy || loadingEvent"
+            data-retry-event
+            @click="retryLastEventAction"
+          >
+            Повторить
+          </FxButton>
+        </div>
+      </FxAlert>
+      <FxAlert v-if="successMsg && activeTab === 'event' && !accessDenied" type="success" data-editor-success>
         {{ successMsg }}
       </FxAlert>
 
-      <div v-if="loadingEvent" class="fx-ev-loading">
+      <div v-if="accessDenied && activeTab === 'event'" class="fx-ev-denied-placeholder" />
+
+      <div v-else-if="loadingEvent" class="fx-ev-loading">
         <FxSpin size="small" />
         <span>Загрузка события…</span>
       </div>
@@ -1245,6 +1688,14 @@ onScopeDispose(() => {
 
         <p v-if="draft.allDay" class="fx-ev-hint">
           Интервал считается между локальными полуночами ({{ draft.timezone }}), а не кратно 86 400 сек.
+        </p>
+        <p v-else-if="endDateTimePreview" class="fx-ev-hint" data-end-preview :data-crosses-midnight="endDateTimePreview.crossesMidnight ? 'true' : undefined">
+          Окончание:
+          <strong class="fx-tabular">{{ endDateTimePreview.date }} {{ endDateTimePreview.time }}</strong>
+          ({{ draft.timezone }})
+          <FxTag v-if="endDateTimePreview.crossesMidnight" size="tiny" type="info" data-midnight-tag>
+            Переход через полночь
+          </FxTag>
         </p>
 
         <!-- DST repeated hour selector / gap normalization warning -->
@@ -1360,6 +1811,9 @@ onScopeDispose(() => {
             <FxText v-if="draft.recurrence_id" depth="3" class="fx-ev-hint">
               Ключ вхождения: <span class="fx-tabular">{{ draft.recurrence_id }}</span>
             </FxText>
+            <FxText v-if="draft.scope === 'this_only'" depth="3" class="fx-ev-hint" data-scope-this-only-hint>
+              Изменится только это вхождение; время остальных повторений серии сохранится.
+            </FxText>
           </div>
 
           <label class="fx-ev-field">
@@ -1396,6 +1850,9 @@ onScopeDispose(() => {
               />
               <FxButton size="small" secondary @click="addAttendee">Добавить</FxButton>
             </div>
+            <FxText v-if="attendeeError" depth="3" class="fx-ev-field-error" data-attendee-error>
+              {{ attendeeError }}
+            </FxText>
             <div v-if="draft.attendees.length" class="fx-ev-chips">
               <FxTag
                 v-for="id in draft.attendees"
@@ -1418,24 +1875,35 @@ onScopeDispose(() => {
               </FxButton>
             </div>
             <p v-if="freeBusyState === 'loading'" class="fx-ev-hint">Проверка свободных слотов…</p>
+            <p v-else-if="freeBusyState === 'forbidden'" class="fx-ev-hint" data-freebusy-forbidden>
+              Нет доступа к информации о занятости (403).
+            </p>
             <p v-else-if="freeBusyState === 'unknown'" class="fx-ev-hint" data-freebusy-unknown>
               Занятость недоступна (unknown). Сохранение проверит пересечение на сервере.
             </p>
-            <p v-else-if="freeBusyState === 'ready' && !freeBusySummary.length" class="fx-ev-hint fx-ev-ok" data-freebusy-free>
-              Выбранный день свободен.
+            <template v-else-if="freeBusyState === 'ready'">
+              <p v-if="freeBusyHasOverlap" class="fx-ev-hint fx-ev-busy" data-freebusy-busy>
+                Занято: обнаружено пересечение с выбранным временем.
+              </p>
+              <p v-else class="fx-ev-hint fx-ev-ok" data-freebusy-free>
+                Свободно: выбранное время не пересекается с занятыми слотами.
+              </p>
+              <ul v-if="freeBusySummary.length" class="fx-ev-fb-list">
+                <li v-for="(slot, idx) in freeBusySummary" :key="idx" class="fx-ev-fb-item">
+                  <FxTag size="tiny" :type="slot.target === 'resource' ? 'warning' : 'info'">
+                    {{ slot.label }}
+                  </FxTag>
+                  <span class="fx-tabular">
+                    {{ formatIsoShort(slot.start, draft.timezone) }}
+                    <template v-if="slot.end"> — {{ formatIsoShort(slot.end, draft.timezone) }}</template>
+                  </span>
+                  <FxText depth="3">{{ slot.transparency === 'transparent' ? 'свободно' : slot.status }}</FxText>
+                </li>
+              </ul>
+            </template>
+            <p v-if="draft.attendees.length" class="fx-ev-hint" data-freebusy-attendees-note>
+              Занятость приглашённых участников ({{ draft.attendees.length }}) дополнительно проверяется сервером при сохранении.
             </p>
-            <ul v-else-if="freeBusySummary.length" class="fx-ev-fb-list">
-              <li v-for="(slot, idx) in freeBusySummary" :key="idx" class="fx-ev-fb-item">
-                <FxTag size="tiny" :type="slot.target === 'resource' ? 'warning' : 'info'">
-                  {{ slot.label }}
-                </FxTag>
-                <span class="fx-tabular">
-                  {{ formatIsoShort(slot.start, draft.timezone) }}
-                  <template v-if="slot.end"> — {{ formatIsoShort(slot.end, draft.timezone) }}</template>
-                </span>
-                <FxText depth="3">{{ slot.status }}</FxText>
-              </li>
-            </ul>
           </section>
 
           <!-- RSVP controls in edit mode -->
@@ -1450,6 +1918,7 @@ onScopeDispose(() => {
                 :type="myPartstat === 'accepted' ? 'primary' : 'default'"
                 :secondary="myPartstat !== 'accepted'"
                 :loading="rsvpBusy"
+                :disabled="busy || accessDenied"
                 data-rsvp="accepted"
                 @click="handleRsvp('accepted')"
               >
@@ -1460,6 +1929,7 @@ onScopeDispose(() => {
                 :type="myPartstat === 'tentative' ? 'warning' : 'default'"
                 :secondary="myPartstat !== 'tentative'"
                 :loading="rsvpBusy"
+                :disabled="busy || accessDenied"
                 data-rsvp="tentative"
                 @click="handleRsvp('tentative')"
               >
@@ -1470,6 +1940,7 @@ onScopeDispose(() => {
                 :type="myPartstat === 'declined' ? 'error' : 'default'"
                 :secondary="myPartstat !== 'declined'"
                 :loading="rsvpBusy"
+                :disabled="busy || accessDenied"
                 data-rsvp="declined"
                 @click="handleRsvp('declined')"
               >
@@ -1497,6 +1968,7 @@ onScopeDispose(() => {
               secondary
               type="error"
               :loading="deleting"
+              :disabled="busy || accessDenied"
               data-delete-event
               @click="handleDeleteEvent"
             >
@@ -1512,6 +1984,7 @@ onScopeDispose(() => {
               type="primary"
               attr-type="submit"
               :loading="saving"
+              :disabled="busy || accessDenied"
               data-submit-event
             >
               {{ isEdit ? 'Сохранить' : 'Создать встречу' }}
@@ -1522,10 +1995,27 @@ onScopeDispose(() => {
 
       <!-- PERSONAL REMINDERS TAB -->
       <section v-else class="fx-ev-reminders" aria-label="Личные напоминания" data-reminders-section>
-        <FxAlert v-if="reminderError" type="error" data-reminder-error>{{ reminderError }}</FxAlert>
-        <FxAlert v-if="reminderNotice" type="success" data-reminder-notice>{{ reminderNotice }}</FxAlert>
+        <FxAlert v-if="remindersDenied" type="error" data-reminders-denied>
+          {{ reminderError || 'Нет доступа к личным напоминаниям.' }}
+        </FxAlert>
+        <FxAlert v-else-if="reminderError" type="error" data-reminder-error>
+          <div class="fx-ev-inline-row">
+            <span>{{ reminderError }}</span>
+            <FxButton
+              v-if="lastFailedReminderAction"
+              size="tiny"
+              secondary
+              :loading="reminderBusy || loadingReminders"
+              data-retry-reminder
+              @click="retryLastReminderAction"
+            >
+              Повторить
+            </FxButton>
+          </div>
+        </FxAlert>
+        <FxAlert v-if="reminderNotice && !remindersDenied" type="success" data-reminder-notice>{{ reminderNotice }}</FxAlert>
 
-        <form class="fx-ev-rem-form" @submit.prevent="submitReminder">
+        <form v-if="!remindersDenied" class="fx-ev-rem-form" @submit.prevent="submitReminder">
           <h3 class="fx-ev-rem-title">Новое личное напоминание</h3>
 
           <div class="fx-ev-row-2">
@@ -1593,15 +2083,15 @@ onScopeDispose(() => {
           </label>
 
           <div class="fx-ev-footer__right">
-            <FxButton size="small" type="primary" attr-type="submit" :loading="reminderBusy" data-submit-reminder>
+            <FxButton size="small" type="primary" attr-type="submit" :loading="reminderBusy" :disabled="reminderBusy || remindersDenied" data-submit-reminder>
               Добавить напоминание
             </FxButton>
           </div>
         </form>
 
-        <FxDivider />
+        <FxDivider v-if="!remindersDenied" />
 
-        <div class="fx-ev-rem-list-wrap">
+        <div v-if="!remindersDenied" class="fx-ev-rem-list-wrap">
           <div class="fx-ev-freebusy__head">
             <strong>Активные напоминания</strong>
             <FxButton size="tiny" quaternary :loading="loadingReminders" @click="loadReminders">
@@ -1804,6 +2294,20 @@ onScopeDispose(() => {
 
 .fx-ev-ok {
   color: var(--color-status-success);
+}
+
+.fx-ev-busy {
+  color: var(--color-status-warning);
+  font-weight: 600;
+}
+
+.fx-ev-field-error {
+  color: var(--color-status-error);
+  font-size: 12px;
+}
+
+.fx-ev-denied-placeholder {
+  min-height: 24px;
 }
 
 .fx-ev-subject {
