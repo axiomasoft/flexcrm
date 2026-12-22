@@ -351,6 +351,9 @@ describe('UI-29 FeedScreen & PostComposer', () => {
     it('normalizes backend feed payloads including sticky mandatory ack and pinned items and filters tabs', async () => {
       fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
         const url = String(input)
+        if (url.endsWith(POST_ACK + '/outcome')) {
+          return jsonResponse({ post_id: POST_ACK, acknowledged_by_actor: false, ack_deadline_at: null })
+        }
         if (url.startsWith('/api/v1/feed/posts?')) {
           return jsonResponse({
             sticky_mandatory_ack: [

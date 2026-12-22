@@ -256,11 +256,8 @@ const tzid = ref<string>(
 const selectedProjectId = ref<string>(readValidProjectId(route.query.project))
 const todayYmd = computed(() => ymdInTz(new Date(), tzid.value))
 
-const projectsWorkspace = useWorkspace(computed(() => (
-  session.activeCompanyId && session.activeRoleId
-    ? { view: 'projects' as const, page: 1, q: '' }
-    : null
-)))
+// useWorkspace includes session.queryScope in its query key.
+const projectsWorkspace = useWorkspace({ view: 'projects', page: 1, q: '' })
 
 function initialView(): CalendarViewMode {
   if (isValidView(route.query.view)) return route.query.view
@@ -298,11 +295,6 @@ const slices = reactive<Record<ScheduleSourceKey, ScheduleSourceSlice>>({
   calendar: emptySlice(),
   tasks: emptySlice(),
   projects: emptySlice(),
-})
-const lastCursors = reactive<Record<ScheduleSourceKey, string | null>>({
-  calendar: null,
-  tasks: null,
-  projects: null,
 })
 const calendars = ref<CalendarResource[]>([])
 const loading = ref(false)
@@ -703,7 +695,6 @@ function syncRouteQuery() {
 function selectTimezone(next: string | null) {
   if (!next || !isValidIanaTimezone(next) || next === tzid.value) return
   tzid.value = next
-  for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
   lastWindowKey.value = ''
   syncRouteQuery()
 }
@@ -712,7 +703,6 @@ function selectProject(next: string | null) {
   const normalized = next ? readValidProjectId(next) : ''
   if (normalized === selectedProjectId.value) return
   selectedProjectId.value = normalized
-  for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
   lastWindowKey.value = ''
   syncRouteQuery()
 }
@@ -729,7 +719,6 @@ function resetFilters() {
   selectedProjectId.value = ''
   tzid.value = defaultTzid
   if (changedWindow) {
-    for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
     lastWindowKey.value = ''
   }
   syncRouteQuery()
@@ -782,12 +771,19 @@ function abortAllRequests() {
   activeController = null
   remindersController?.abort()
   remindersController = null
+  abortLayerRequests()
+}
+
+function abortLayerRequests() {
+  retryingSources.value.clear()
+  loadingMoreSources.value.clear()
   for (const ctrl of retryControllers.values()) ctrl.abort()
   retryControllers.clear()
 }
 
 function clearAllDataForDenied() {
   abortAllRequests()
+  loading.value = false
   for (const source of SCHEDULE_SOURCES) {
     slices[source] = {
       state: 'forbidden',
@@ -797,7 +793,6 @@ function clearAllDataForDenied() {
       error: null,
       errorCode: null,
     }
-    lastCursors[source] = null
   }
   calendars.value = []
   hiddenCalendarIds.value = new Set()
@@ -827,7 +822,6 @@ function resetStateForContext(scopeChanged: boolean) {
   loading.value = false
   for (const source of SCHEDULE_SOURCES) {
     slices[source] = emptySlice()
-    lastCursors[source] = null
   }
   remindersState.value = 'ready'
   remindersError.value = null
@@ -907,13 +901,22 @@ async function loadCalendars(signal: AbortSignal) {
   }
 }
 
+const currentWindowKey = computed(() =>
+  `${activeWindowRange.value.start}|${activeWindowRange.value.end}|${tzid.value}|${selectedProjectId.value}`,
+)
+
 async function loadWindow(force = false) {
   if (!session.activeCompanyId || !session.activeRoleId) return
   const range = activeWindowRange.value
   const projectId = selectedProjectId.value || undefined
-  const windowKey = `${range.start}|${range.end}|${tzid.value}|${projectId ?? ''}`
+  const windowKey = currentWindowKey.value
   if (!force && windowKey === lastWindowKey.value && hasLoadedOnce.value) return
 
+  abortLayerRequests()
+  if (lastWindowKey.value !== windowKey) {
+    for (const source of SCHEDULE_SOURCES) slices[source] = emptySlice()
+    lastWindowKey.value = ''
+  }
   activeController?.abort()
   const controller = new AbortController()
   activeController = controller
@@ -948,9 +951,7 @@ async function loadWindow(force = false) {
     if (controller.signal.aborted) return
     lastWindowKey.value = windowKey
     for (const source of SCHEDULE_SOURCES) {
-      const next = response.sources[source] ?? emptySlice()
-      slices[source] = next
-      lastCursors[source] = next.nextCursor ?? lastCursors[source]
+      slices[source] = response.sources[source] ?? emptySlice()
     }
     hasLoadedOnce.value = true
     fallbackAgenda.value = false
@@ -975,19 +976,21 @@ async function loadWindow(force = false) {
   }
 }
 
-async function retryLayer(source: ScheduleSourceKey) {
+async function loadLayer(source: ScheduleSourceKey, mode: 'retry' | 'more') {
+  const windowKey = currentWindowKey.value
+  if (loading.value || windowKey !== lastWindowKey.value || retryControllers.has(source)) return
   if (!session.activeCompanyId || !session.activeRoleId) return
-  retryControllers.get(source)?.abort()
+  const cursor = slices[source].nextCursor ?? undefined
+  if (mode === 'more' && !cursor) return
+
+  const busySources = mode === 'more' ? loadingMoreSources : retryingSources
   const controller = new AbortController()
   retryControllers.set(source, controller)
-
-  const nextRetrying = new Set(retryingSources.value)
-  nextRetrying.add(source)
-  retryingSources.value = nextRetrying
+  busySources.value.add(source)
+  const isCurrent = () => !controller.signal.aborted &&
+    windowKey === currentWindowKey.value && cursor === (slices[source].nextCursor ?? undefined)
 
   const range = activeWindowRange.value
-  const cursor = slices[source].nextCursor ?? lastCursors[source] ?? undefined
-
   try {
     const adapter = createCalendarSourceAdapter({ signal: controller.signal })
     const result = await adapter.retrySource(
@@ -1001,113 +1004,33 @@ async function retryLayer(source: ScheduleSourceKey) {
       cursor,
       controller.signal,
     )
-    if (controller.signal.aborted) return
-    if (result.state === 'ready' && cursor) {
-      slices[source] = {
-        ...result,
-        items: mergeScheduleItems(slices[source].items, result.items),
-      }
+    if (!isCurrent()) return
+    if (result.state === 'forbidden') {
+      slices[source] = { ...emptySlice(), state: 'forbidden' }
+    } else if (cursor) {
+      slices[source] = result.state === 'ready'
+        ? { ...result, items: mergeScheduleItems(slices[source].items, result.items) }
+        : { ...result, items: slices[source].items, nextCursor: result.nextCursor ?? cursor }
     } else {
       slices[source] = result
     }
-    lastCursors[source] = result.nextCursor ?? null
   } catch (err) {
-    if (controller.signal.aborted) return
+    if (!isCurrent()) return
     if (isCalendarDenied(err)) {
-      slices[source] = {
-        state: 'forbidden',
-        items: [],
-        nextCursor: null,
-        retryable: false,
-        error: null,
-        errorCode: null,
-      }
-      lastCursors[source] = null
+      slices[source] = { ...emptySlice(), state: 'forbidden' }
     } else {
       slices[source] = {
         ...slices[source],
         state: 'error',
         retryable: true,
-        error: err instanceof Error ? err.message : 'Не удалось повторить загрузку слоя.',
+        error: err instanceof Error ? err.message : 'Не удалось загрузить записи слоя.',
       }
     }
   } finally {
     if (retryControllers.get(source) === controller) {
       retryControllers.delete(source)
+      busySources.value.delete(source)
     }
-    const doneRetrying = new Set(retryingSources.value)
-    doneRetrying.delete(source)
-    retryingSources.value = doneRetrying
-  }
-}
-
-async function loadMoreLayer(source: ScheduleSourceKey) {
-  const cursor = slices[source].nextCursor
-  if (!cursor || loadingMoreSources.value.has(source)) return
-  const controller = new AbortController()
-  retryControllers.get(source)?.abort()
-  retryControllers.set(source, controller)
-
-  const nextBusy = new Set(loadingMoreSources.value)
-  nextBusy.add(source)
-  loadingMoreSources.value = nextBusy
-
-  const range = activeWindowRange.value
-  try {
-    const adapter = createCalendarSourceAdapter({ signal: controller.signal })
-    const result = await adapter.retrySource(
-      {
-        start: range.start,
-        end: range.end,
-        tzid: tzid.value,
-        projectId: selectedProjectId.value || undefined,
-      },
-      source,
-      cursor,
-      controller.signal,
-    )
-    if (controller.signal.aborted) return
-    if (result.state === 'ready') {
-      slices[source] = {
-        ...result,
-        items: mergeScheduleItems(slices[source].items, result.items),
-      }
-    } else {
-      slices[source] = {
-        ...result,
-        items: result.state === 'forbidden' ? [] : slices[source].items,
-        nextCursor: result.state === 'forbidden' ? null : (result.nextCursor ?? cursor),
-      }
-    }
-    lastCursors[source] = slices[source].nextCursor ?? null
-  } catch (err) {
-    if (controller.signal.aborted) return
-    if (isCalendarDenied(err)) {
-      slices[source] = {
-        state: 'forbidden',
-        items: [],
-        nextCursor: null,
-        retryable: false,
-        error: null,
-        errorCode: null,
-      }
-      lastCursors[source] = null
-    } else {
-      slices[source] = {
-        ...slices[source],
-        state: 'error',
-        retryable: true,
-        nextCursor: cursor,
-        error: err instanceof Error ? err.message : 'Не удалось догрузить записи слоя.',
-      }
-    }
-  } finally {
-    if (retryControllers.get(source) === controller) {
-      retryControllers.delete(source)
-    }
-    const doneBusy = new Set(loadingMoreSources.value)
-    doneBusy.delete(source)
-    loadingMoreSources.value = doneBusy
   }
 }
 
@@ -1226,6 +1149,12 @@ function openReminderEditor(rem?: PersonalReminder, event?: Event) {
 
 function closeEditor() {
   editorOpen.value = false
+  if (route.query.mode === 'view' && route.query.eventId === editorEventId.value) {
+    const query = { ...route.query }
+    delete query.mode
+    delete query.eventId
+    void router.replace({ query })
+  }
 }
 
 async function onEditorAfterLeave() {
@@ -1299,13 +1228,23 @@ watch(
   { immediate: true },
 )
 
+watch(currentWindowKey, () => {
+  void loadWindow(false)
+})
+
 watch(
-  () => `${activeWindowRange.value.start}|${activeWindowRange.value.end}|${tzid.value}|${selectedProjectId.value}`,
-  () => {
-    if (hasLoadedOnce.value || !loading.value) {
-      void loadWindow(false)
-    }
+  [() => route.query.mode, () => route.query.eventId],
+  ([mode, id]) => {
+    if (globalDenied.value || mode !== 'view' || !isUuid(id)) return
+    editorMode.value = 'edit'
+    editorEventId.value = id
+    editorRecurrenceId.value = null
+    editorDefaultTab.value = 'event'
+    editorSubjectRef.value = null
+    editorInitialDraft.value = null
+    editorOpen.value = true
   },
+  { immediate: true },
 )
 
 watch(
@@ -1313,13 +1252,11 @@ watch(
   ([nextTz, nextProject, nextView, nextDate]) => {
     if (typeof nextTz === 'string' && isValidIanaTimezone(nextTz) && nextTz !== tzid.value) {
       tzid.value = nextTz
-      for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
       lastWindowKey.value = ''
     }
     const normalizedProject = readValidProjectId(nextProject)
     if (normalizedProject !== selectedProjectId.value) {
       selectedProjectId.value = normalizedProject
-      for (const source of SCHEDULE_SOURCES) lastCursors[source] = null
       lastWindowKey.value = ''
     }
     if (isValidView(nextView) && nextView !== view.value) {
@@ -1448,7 +1385,7 @@ onScopeDispose(() => {
             type="warning"
             :loading="retryingSources.has(source)"
             :data-retry-source="source"
-            @click="retryLayer(source)"
+            @click="loadLayer(source, 'retry')"
           >
             Повторить
           </FxButton>
@@ -1590,7 +1527,7 @@ onScopeDispose(() => {
                   secondary
                   type="warning"
                   :loading="retryingSources.has(source)"
-                  @click="retryLayer(source)"
+                  @click="loadLayer(source, 'retry')"
                 >
                   Повторить слой
                 </FxButton>
@@ -1936,7 +1873,7 @@ onScopeDispose(() => {
               <div class="fx-cal-hour__slot">
                 <template v-for="entry in dayOccupancyItems" :key="`${hour}:${entry.key}`">
                   <button
-                    v-if="Number(hmInTz(entry.item.start, tzid).slice(0, 2)) === hour || (hour === 0 && entry.continuesFromPrev)"
+                    v-if="(entry.continuesFromPrev ? 0 : Number(hmInTz(entry.item.start, tzid).slice(0, 2))) === hour"
                     type="button"
                     :class="itemClasses(entry.item, entry)"
                     :data-item-id="entry.item.id"
@@ -2078,7 +2015,7 @@ onScopeDispose(() => {
                 size="small"
                 secondary
                 :loading="loadingMoreSources.has(source)"
-                @click="loadMoreLayer(source)"
+                @click="loadLayer(source, 'more')"
               >
                 Загрузить ещё: {{ SOURCE_META[source].shortLabel }}
               </FxButton>
@@ -2209,6 +2146,7 @@ onScopeDispose(() => {
 
     <!-- Unified Event & Personal Reminder Editor -->
     <EventEditor
+      :key="JSON.stringify(session.queryScope)"
       :show="editorOpen"
       :mode="editorMode"
       :event-id="editorEventId"

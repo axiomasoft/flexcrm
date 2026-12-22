@@ -173,6 +173,239 @@ describe('UI-30 Feed actions: polls, ack report, and calendar event', () => {
     sessionStorage.clear()
   })
 
+  it('uses the project group on entry, blocks group polls and posts to the selected group', async () => {
+    const { wrapper } = await mountFeed('/work/feed?group=' + USER_B)
+    wrappers.push(wrapper)
+    await wrapper.get('[data-feed-open-composer]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-feed-composer-submit-audience]').text()).toContain(USER_B)
+    await setInputValue(wrapper, '[data-feed-composer-title]', 'Вопрос')
+    await wrapper.get('[data-feed-kind-tab="poll"]').trigger('click')
+    await setInputValue(wrapper, '[data-feed-poll-option="0"]', 'Да')
+    await setInputValue(wrapper, '[data-feed-poll-option="1"]', 'Нет')
+    fetchMock.mockClear()
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[data-feed-poll-audience-error]').text()).toContain('компании')
+    expect(wrapper.get('[data-feed-publish-btn]').attributes('disabled')).toBeDefined()
+    expect(fetchMock).not.toHaveBeenCalled()
+    await wrapper.get('[data-feed-kind-tab="post"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({ surface: 'group.feed', target_id: USER_B })
+  })
+
+  it('discards a delayed company preview after switching to a group', async () => {
+    const delayed = deferred<Response>()
+    fetchMock.mockImplementation(() => delayed.promise)
+    const { wrapper } = await mountComposer()
+    wrappers.push(wrapper)
+    await wrapper.get('[data-feed-preview-btn]').trigger('click')
+    await wrapper.get('[data-feed-composer-surface]').setValue('group.feed')
+    delayed.resolve(jsonResponse({ surface: 'company.feed', recipient_count: 99 }))
+    await flushPromises()
+    expect(wrapper.find('[data-feed-audience-preview]').exists()).toBe(false)
+    expect(wrapper.get('[data-feed-preview-btn]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('preserves the default poll deadline and idempotency key across a network retry', async () => {
+    const { wrapper } = await mountComposer()
+    wrappers.push(wrapper)
+    await wrapper.get('[data-feed-kind-tab="poll"]').trigger('click')
+    await setInputValue(wrapper, '[data-feed-composer-title]', 'Когда?')
+    await setInputValue(wrapper, '[data-feed-poll-option="0"]', 'Сегодня')
+    await setInputValue(wrapper, '[data-feed-poll-option="1"]', 'Завтра')
+    const start = Date.now() + 1000
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start)
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    now.mockReturnValue(start + 60000)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const [first, second] = fetchMock.mock.calls.map((call) => call[1])
+    expect(first.headers['Idempotency-Key']).toBeTruthy()
+    expect(first.headers['Idempotency-Key']).toBe(second.headers['Idempotency-Key'])
+    expect(first.body).toEqual(second.body)
+  })
+
+  it('resumes an accepted publication and retains the event on terminal failure', async () => {
+    const statusUrl = '/api/v1/feed/posts/publish-status/' + USER_C
+    let state = 'pending'
+    const bodies: Array<{ subjects: { subject_id: string }[] }> = []
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === statusUrl) return jsonResponse({ operation_id: USER_C, state, post_id: POST_ANN })
+      if (url === '/api/v1/feed/posts') {
+        bodies.push(JSON.parse(String(init?.body)))
+        return jsonResponse({ operation_id: USER_C, status_url: statusUrl, state: 'pending' }, 202)
+      }
+      return jsonResponse({ items: [] })
+    })
+    const { wrapper } = await mountFeed()
+    wrappers.push(wrapper)
+    await wrapper.get('[data-feed-open-composer]').trigger('click')
+    await setInputValue(wrapper, '[data-feed-composer-title]', 'Анонс')
+    await setInputValue(wrapper, '[data-feed-composer-body]', 'Текст встречи')
+    await wrapper.get('[data-feed-composer-event]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-mock-event-save]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-feed-composer-status]').text()).toContain(USER_C)
+    await wrapper.get('form').trigger('submit')
+    expect(bodies).toHaveLength(1)
+    await wrapper.get('[data-feed-composer-cancel]').trigger('click')
+    state = 'failed'
+    await wrapper.get('[data-feed-open-composer]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-feed-composer-error]').text()).toContain('Черновик сохранён')
+    expect((wrapper.get('[data-feed-composer-body] textarea').element as HTMLTextAreaElement).value).toBe('Текст встречи')
+    expect(wrapper.get('[data-feed-composer-open-event]').attributes('data-feed-composer-open-event')).toBe(EVENT_ID)
+    state = 'published'
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]!.subjects).toEqual(bodies[0]!.subjects)
+    expect(bodies[1]!.subjects[0]!.subject_id).toBe(EVENT_ID)
+    expect(wrapper.find('[data-feed-composer]').exists()).toBe(false)
+    await wrapper.get('[data-feed-open-composer]').trigger('click')
+    expect(wrapper.find('[data-feed-composer-open-event]').exists()).toBe(false)
+  })
+
+  it.each([true, false])('uses allowed event subjects and removes revoked links (embedded %s)', async (embedded) => {
+    let allowed = true
+    fetchMock.mockImplementation(async (url: string) => {
+      const subjects = allowed ? [{
+        subject_type: 'event', subject_id: EVENT_ID, subject_company_id: COMPANY_A,
+        route: '/work/calendar/events/' + EVENT_ID,
+      }] : []
+      if (url.endsWith('subjects/resolve')) return jsonResponse({ subjects: { [POST_ANN]: subjects } })
+      return jsonResponse({ items: [{
+        post_id: POST_ANN, title: 'Анонс', kind: 'post', subjects: embedded ? subjects : undefined,
+      }] })
+    })
+    const { wrapper, router } = await mountFeed()
+    wrappers.push(wrapper)
+    await wrapper.get('[data-feed-subject-event-link]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/work/calendar')
+    expect(router.currentRoute.value.query).toEqual({ eventId: EVENT_ID, mode: 'view' })
+    allowed = false
+    await wrapper.get('[data-feed-search-btn]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-feed-subject-event-link]').exists()).toBe(false)
+  })
+
+  it('reads poll and acknowledgement outcomes from sparse stream rows and handles RFC 9457 conflicts', async () => {
+    let voted = false
+    let acknowledged = false
+    let conflict = ''
+    let denied = false
+    const votes: string[][] = []
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/outcome') && denied) return jsonResponse({}, 403)
+      if (url.endsWith(POST_POLL + '/outcome')) return jsonResponse({
+        post_id: POST_POLL, kind: 'poll', requires_ack: false, acknowledged_by_actor: false,
+        poll: {
+          poll_id: POLL_ID, question: 'Вопрос', state: 'open', is_anonymous: false, allow_multiple: false,
+          allow_vote_change: false, closes_at: '2030-01-01T12:00:00Z', closed_at: null,
+          results_suppressed: false, vote_count: Number(voted),
+          options: [{ option_id: OPT_1, label: 'Да', votes: Number(voted) }, { option_id: OPT_2, label: 'Нет', votes: 0 }],
+        },
+      })
+      if (url.endsWith(POST_ANN + '/outcome')) return jsonResponse({
+        post_id: POST_ANN, kind: 'announcement', requires_ack: true, acknowledged_by_actor: acknowledged,
+        ack_deadline_at: '2020-01-01T12:00:00Z', poll: null, ack_report: null,
+      })
+      if (url.endsWith('/ack')) {
+        acknowledged = true
+        return new Response(null, { status: 204 })
+      }
+      if (url.endsWith('/vote')) {
+        votes.push(JSON.parse(String(init?.body)).option_ids)
+        if (conflict) return jsonResponse({ error_code: conflict }, 409)
+        voted = true
+        return new Response(null, { status: 204 })
+      }
+      if (url.endsWith('subjects/resolve')) return jsonResponse({ subjects: {} })
+      return jsonResponse({
+        sticky_mandatory_ack: [{ post_id: POST_ANN, kind: 'announcement', title: 'Приказ', requires_ack: true }],
+        items: [{ post_id: POST_POLL, kind: 'poll', title: 'Вопрос', requires_ack: false }],
+      })
+    })
+    for (const code of ['', 'feed.poll_already_voted', 'feed.poll_closed']) {
+      conflict = code
+      const { wrapper } = await mountFeed()
+      wrappers.push(wrapper)
+      expect(wrapper.get('[data-feed-poll-closes-at]').text()).toContain('2030')
+      if (!code) {
+        expect(wrapper.get('[data-feed-ack-deadline]').text()).toContain('просрочено')
+        await wrapper.get('[data-feed-ack-btn]').trigger('click')
+        await flushPromises()
+      } else {
+        expect(wrapper.find('[data-feed-ack-btn]').exists()).toBe(false)
+        expect(wrapper.find('[data-feed-ack-confirmed-badge]').exists()).toBe(true)
+      }
+      await wrapper.get('[data-feed-poll-form] input').setValue()
+      await wrapper.get('[data-feed-poll-vote-btn]').trigger('click')
+      await flushPromises()
+      expect(votes.at(-1)).toEqual([OPT_1])
+      expect(wrapper.find(code === 'feed.poll_closed' ? '[data-feed-poll-closed-note]' : '[data-feed-poll-locked]').exists()).toBe(true)
+      if (!code) expect(wrapper.get('[data-feed-poll-total]').text()).toContain('1')
+    }
+    denied = true
+    const { wrapper } = await mountFeed()
+    wrappers.push(wrapper)
+    expect(wrapper.find('[data-feed-post]').exists()).toBe(false)
+  })
+
+  it('keeps acknowledgement unavailable until a local outcome retry succeeds', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      items: [{ post_id: POST_ANN, kind: 'announcement', title: 'Правила', requires_ack: true, subjects: [] }],
+    })).mockResolvedValueOnce(jsonResponse({}, 503)).mockResolvedValueOnce(jsonResponse({
+      post_id: POST_ANN, acknowledged_by_actor: true, ack_deadline_at: null,
+    }))
+    const { wrapper } = await mountFeed()
+    wrappers.push(wrapper)
+    expect(wrapper.find('[data-feed-ack-btn]').exists()).toBe(false)
+    expect(wrapper.get('[data-feed-stat-ack]').text()).toBe('0')
+    await wrapper.get('[data-feed-outcome-error] button').trigger('click')
+    await flushPromises()
+    expect(fetchMock.mock.calls[2]![0]).toBe('/api/v1/feed/posts/' + POST_ANN + '/outcome')
+    expect(wrapper.find('[data-feed-ack-confirmed-badge]').exists()).toBe(true)
+  })
+
+  it('mounts the post conversation and returns focus to its card on close', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [{ post_id: POST_ANN, kind: 'post', title: 'Пост', subjects: [] }] }))
+    const Conversation = defineComponent({
+      props: { kind: String, id: String },
+      setup: (props) => () => h('div', props.kind + '/' + props.id),
+    })
+    const { wrapper } = await mountFeed('/work/feed', { Conversation })
+    wrappers.push(wrapper)
+    const button = wrapper.get('[data-feed-discussion-toggle]')
+    await button.trigger('click')
+    expect(wrapper.get('[data-feed-discussion-panel]').text()).toContain('post/' + POST_ANN)
+    await button.trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(button.element)
+  })
+
+  it('opens the recipients in a separate sheet on mobile', async () => {
+    vi.stubGlobal('innerWidth', 390)
+    const FxSheet = defineComponent({
+      setup: (_, { slots }) => () => h('aside', { 'data-sheet': '' }, slots.default?.()),
+    })
+    const wrapper = mount(AckReport, {
+      props: { report: null, denied: true },
+      global: { stubs: { FxSheet } },
+    })
+    wrappers.push(wrapper)
+    await nextTick()
+    expect(wrapper.find('[data-sheet] [data-feed-ack-report]').exists()).toBe(true)
+    await wrapper.get('[data-feed-ack-report-close]').trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
   describe('Ack & AckReport', () => {
     it('does not auto-acknowledge on view or discussion toggle and shows overdue deadline', async () => {
       let ackCalls = 0

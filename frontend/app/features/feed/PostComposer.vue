@@ -79,6 +79,11 @@ const error = ref<string | null>(null)
 const errorForbidden = ref(false)
 const errorRetryable = ref(false)
 const statusMessage = ref<string | null>(null)
+const pendingOperation = ref<string>()
+let statusTimer: ReturnType<typeof setTimeout> | undefined
+let statusAbort: ReturnType<typeof createScopedAbortController> | null = null
+let defaultPollDeadline: string | null = null
+const unsupportedPoll = computed(() => kind.value === 'poll' && surface.value !== 'company.feed')
 const preview = ref<AudiencePreview | null>(null)
 const eventEditorOpen = ref(false)
 const eventEditorMounted = ref(false)
@@ -114,10 +119,16 @@ const currentScope = computed<FeedStorageScope>(() => ({
   accountId: session.activeAccountId,
   userId: session.identity?.id,
   roleId: session.activeRoleId,
+  draftGroup: props.initialSurface === 'group.feed' ? props.initialTargetId.trim() : undefined,
 }))
 const currentScopeKey = computed(() => buildFeedScopeKey(currentScope.value))
 
 function abortRequests() {
+  clearTimeout(statusTimer)
+  statusAbort?.controller.abort()
+  statusAbort?.cleanup()
+  statusAbort = null
+  pendingOperation.value = undefined
   submitAbort?.controller.abort()
   submitAbort?.cleanup()
   submitAbort = null
@@ -130,6 +141,7 @@ function abortRequests() {
 }
 
 function resetIdempotency() {
+  defaultPollDeadline = null
   pendingIdempotencyKey = null
   pendingFingerprint = null
 }
@@ -185,6 +197,13 @@ function hydrateDraftForScope(scope: FeedStorageScope) {
     pollChangeable.value = saved.pollChangeable
     pollClosesAt.value = saved.pollClosesAt
     subjects.value = saved.subjects
+    if (saved.operationId && UUID_RE.test(saved.operationId)) {
+      pendingOperation.value = saved.operationId
+      void checkPublication()
+    } else if (props.initialSurface === 'group.feed') {
+      surface.value = props.initialSurface
+      targetId.value = props.initialTargetId
+    }
   } finally {
     hydratingDraft = false
   }
@@ -207,6 +226,7 @@ function saveDraft() {
     pollChangeable: pollChangeable.value,
     pollClosesAt: pollClosesAt.value,
     subjects: subjects.value,
+    operationId: pendingOperation.value,
   })
 }
 
@@ -222,8 +242,12 @@ watch(isHolding, (holding) => {
 
 // Invalidate audience preview whenever audience parameters change.
 watch([surface, targetId, departmentPath, requiresAck], () => {
+  previewAbort?.controller.abort()
+  previewAbort?.cleanup()
+  previewAbort = null
+  previewLoading.value = false
   preview.value = null
-})
+}, { flush: 'sync' })
 
 watch(
   [
@@ -376,7 +400,7 @@ function onEventEditorAfterLeave() {
   })
 }
 
-function onEventSaved(saved: { id?: string; title?: string }) {
+function onEventSaved(saved: { id?: string; title?: string | null }) {
   const eventId = typeof saved?.id === 'string' ? saved.id.trim() : ''
   const companyId = props.companyId || session.activeCompanyId || ''
   if (eventId && companyId) {
@@ -458,9 +482,10 @@ async function previewAudience() {
       error.value = `Не удалось получить предпросмотр аудитории (${res.status})`
       return
     }
-    preview.value = await res.json()
+    const result = await res.json()
+    if (!scoped.controller.signal.aborted && previewAbort === scoped) preview.value = result
   } catch (err) {
-    if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
+    if (scoped.controller.signal.aborted || isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
     preview.value = null
     error.value = err instanceof Error ? err.message : 'Ошибка предпросмотра аудитории'
   } finally {
@@ -472,8 +497,50 @@ async function previewAudience() {
   }
 }
 
+async function checkPublication() {
+  const operation = pendingOperation.value
+  if (!operation || statusAbort) return
+  clearTimeout(statusTimer)
+  const scoped = createScopedAbortController()
+  statusAbort = scoped
+  statusMessage.value = `Публикация принята в обработку. Операция ${operation}`
+  try {
+    const response = await fetch(`/api/v1/feed/posts/publish-status/${operation}`, {
+      headers: authHeaders(),
+      signal: scoped.controller.signal,
+    })
+    if (!response.ok) throw new Error()
+    const result = await response.json()
+    if (scoped.controller.signal.aborted) return
+    if (result.operation_id !== operation) throw new Error()
+    if (result.state === 'published') {
+      pendingOperation.value = undefined
+      resetIdempotency()
+      clearDraft()
+      emit('published', { operation_id: operation, id: result.post_id, status: 'published' })
+    } else if (result.state === 'failed' || result.state === 'cancelled') {
+      pendingOperation.value = undefined
+      statusMessage.value = null
+      error.value = 'Публикация не выполнена. Черновик сохранён, проверьте его и повторите отправку.'
+      resetIdempotency()
+      saveDraft()
+    } else if (result.state === 'pending' || result.state === 'submitting') {
+      statusTimer = setTimeout(checkPublication, 3000)
+    } else {
+      statusMessage.value = `Итог публикации пока неизвестен. Операция ${operation}`
+    }
+  } catch {
+    if (!scoped.controller.signal.aborted) {
+      statusMessage.value = `Не удалось проверить публикацию. Операция ${operation}`
+    }
+  } finally {
+    scoped.cleanup()
+    if (statusAbort === scoped) statusAbort = null
+  }
+}
+
 async function submit() {
-  if (inFlightSubmit || busy.value) return
+  if (inFlightSubmit || busy.value || pendingOperation.value || unsupportedPoll.value) return
   error.value = null
   errorForbidden.value = false
   errorRetryable.value = false
@@ -517,7 +584,7 @@ async function submit() {
       allow_vote_change: pollChangeable.value,
       closes_at: pollClosesAt.value
         ? new Date(pollClosesAt.value).toISOString()
-        : new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+        : (defaultPollDeadline ??= new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()),
     }
     const fingerprint = JSON.stringify({ scope: currentScopeKey.value, endpoint: 'poll', ...bodyPayload })
     const capturedScope = { ...currentScope.value }
@@ -618,21 +685,15 @@ async function submit() {
     const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>
     if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
     if (res.status === 202) {
-      statusMessage.value = 'Публикация принята в обработку'
-      resetIdempotency()
-      clearDraft(capturedScope)
-      hydratingDraft = true
-      try {
-        title.value = ''
-        body.value = ''
-        subjects.value = []
-        subjectLabels.value = {}
-        lastSavedEvent.value = null
-        ackDeadlineAt.value = ''
-      } finally {
-        hydratingDraft = false
+      const operation = payload.operation_id
+      if (typeof operation !== 'string' || !UUID_RE.test(operation) ||
+          payload.status_url !== `/api/v1/feed/posts/publish-status/${operation}`) {
+        error.value = 'Сервер принял публикацию, но не вернул корректную ссылку для проверки. Черновик сохранён.'
+        return
       }
-      emit('published', { operation_id: typeof payload.operation_id === 'string' ? payload.operation_id : undefined, status: 'pending' })
+      pendingOperation.value = operation
+      saveDraft()
+      void checkPublication()
       return
     }
     if (res.status === 403) {
@@ -701,6 +762,17 @@ function onKeydown(event: KeyboardEvent) {
     <FxAlert v-if="pollGatedNotice" type="warning" :title="pollGatedNotice" data-feed-composer-poll-gated />
     <FxAlert v-if="statusMessage" type="info" :title="statusMessage" data-feed-composer-status />
 
+    <FxButton v-if="pendingOperation" attr-type="button" data-feed-check-status @click="checkPublication">
+      Проверить статус
+    </FxButton>
+    <FxAlert
+      v-if="unsupportedPoll"
+      type="warning"
+      title="Опросы доступны только для всей компании. Для выбранной аудитории публикация опроса невозможна."
+      data-feed-poll-audience-error
+    />
+
+    <fieldset :disabled="busy || Boolean(pendingOperation)" class="fx-post-composer__fields">
     <div class="fx-post-composer__row" role="tablist" aria-label="Тип публикации">
       <FxButton
         size="small"
@@ -891,6 +963,7 @@ function onKeydown(event: KeyboardEvent) {
       Получателей: {{ preview.recipient_count }} ({{ preview.surface }})
     </div>
 
+    </fieldset>
     <div class="fx-post-composer__footer">
       <div
         class="fx-post-composer__audience-summary"
@@ -915,14 +988,14 @@ function onKeydown(event: KeyboardEvent) {
           Предпросмотр аудитории
         </FxButton>
         <FxButton size="small" quaternary attr-type="button" data-feed-composer-cancel @click="emit('close')">
-          Отмена
+          {{ pendingOperation ? 'Закрыть' : 'Отмена' }}
         </FxButton>
         <FxButton
           size="small"
           type="primary"
           attr-type="submit"
           :loading="busy"
-          :disabled="busy"
+          :disabled="busy || unsupportedPoll || Boolean(pendingOperation)"
           data-feed-publish-btn
         >
           {{ submitButtonLabel }}
@@ -933,6 +1006,16 @@ function onKeydown(event: KeyboardEvent) {
 </template>
 
 <style scoped>
+.fx-post-composer__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .fx-post-composer {
   display: flex;
   flex-direction: column;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { workspaceExtensions } from '~/core/contracts/extensions'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxInput from '~/components/ui/FxInput.vue'
@@ -32,12 +33,14 @@ const props = withDefaults(defineProps<{
 })
 
 const session = useSessionStore()
+const extensions = inject(workspaceExtensions, null)
 const route = useRoute()
 const router = useRouter()
 
 function resolveInitialTab(): FeedFilterTab {
   const queryTab = typeof route?.query?.tab === 'string' ? route.query.tab : ''
   const querySurface = typeof route?.query?.surface === 'string' ? route.query.surface : ''
+  if (resolveInitialGroupId()) return 'groups'
   if (queryTab === 'company' || querySurface === 'company.feed') return 'company'
   if (queryTab === 'groups' || querySurface === 'group.feed' || route?.path === '/feed/groups') return 'groups'
   if (queryTab === 'ack' || route?.path === '/feed/ack') return 'ack'
@@ -50,7 +53,7 @@ function resolveInitialGroupId(): string {
       ? route.query.group
       : typeof route?.query?.groupId === 'string'
         ? route.query.groupId
-        : typeof route?.query?.target_id === 'string'
+        : route?.query?.surface === 'group.feed' && typeof route.query.target_id === 'string'
           ? route.query.target_id
           : ''
   return queryGroup.trim() || props.initialGroupId.trim()
@@ -66,6 +69,7 @@ const ackReportLoadingByPost = ref<Record<string, boolean>>({})
 const ackReportLoadingMoreByPost = ref<Record<string, boolean>>({})
 const ackReportDeniedByPost = ref<Record<string, boolean>>({})
 const ackReportErrorByPost = ref<Record<string, string | null>>({})
+const retryingOutcomes = new Set<string>()
 const ackBusyByPost = ref<Record<string, boolean>>({})
 const ackErrorByPost = ref<Record<string, string | null>>({})
 const ackForbiddenByPost = ref<Record<string, boolean>>({})
@@ -137,7 +141,7 @@ const summaryStats = computed(() => {
   let groupPosts = 0
   let pollPosts = 0
   for (const post of posts.value) {
-    if (post.requires_ack && !post.acknowledged_by_actor) pendingAck++
+    if (post.requires_ack && post.acknowledged_by_actor === false) pendingAck++
     if (post.surface === 'group.feed') groupPosts++
     if (post.kind === 'poll') pollPosts++
   }
@@ -183,6 +187,7 @@ function clearStreamState() {
   ackReportLoadingMoreByPost.value = {}
   ackReportDeniedByPost.value = {}
   ackReportErrorByPost.value = {}
+  retryingOutcomes.clear()
   ackBusyByPost.value = {}
   ackErrorByPost.value = {}
   ackForbiddenByPost.value = {}
@@ -202,7 +207,7 @@ function clearStreamState() {
 async function parseErrorPayload(res: Response): Promise<{ code: string | null; detail: string | null }> {
   try {
     const data = (await res.json()) as Record<string, unknown>
-    const code = typeof data?.code === 'string' ? data.code : null
+    const code = typeof data?.error_code === 'string' ? data.error_code : typeof data?.code === 'string' ? data.code : null
     if (typeof data?.detail === 'string' && data.detail.trim()) {
       return { code, detail: data.detail.trim() }
     }
@@ -266,7 +271,10 @@ async function resolveSubjects(postIds: string[], capturedScopeKey: string | nul
     const payload = await res.json()
     if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
     if (payload?.subjects && typeof payload.subjects === 'object') {
-      subjectsByPost.value = { ...subjectsByPost.value, ...payload.subjects }
+      for (const postId of postIds) {
+        const subjects = payload.subjects[postId]
+        subjectsByPost.value[postId] = Array.isArray(subjects) ? subjects : []
+      }
     }
   } catch (err) {
     if (isAbortError(err)) return
@@ -277,9 +285,59 @@ async function resolveSubjects(postIds: string[], capturedScopeKey: string | nul
   }
 }
 
+async function loadOutcome(post: FeedPostItem, signal: AbortSignal): Promise<FeedPostItem | null> {
+  const needsPoll = post.kind === 'poll' && !post.poll
+  const needsAck = post.requires_ack && post.acknowledged_by_actor === undefined
+  if (!needsPoll && !needsAck) return post
+  try {
+    const response = await fetch(`/api/v1/feed/posts/${encodeURIComponent(post.id)}/outcome`, {
+      headers: authHeaders(),
+      signal,
+    })
+    if ([401, 403, 404].includes(response.status)) return null
+    if (!response.ok) return { ...post, outcomeUnavailable: true }
+    const outcome = await response.json()
+    if (outcome?.post_id !== post.id ||
+        (needsAck && typeof outcome.acknowledged_by_actor !== 'boolean') ||
+        (needsPoll && !outcome.poll?.poll_id)) {
+      return { ...post, outcomeUnavailable: true }
+    }
+    return {
+      ...post,
+      outcomeUnavailable: false,
+      poll: outcome.poll ?? null,
+      acknowledged_by_actor: outcome.acknowledged_by_actor,
+      ack_deadline_at: outcome.ack_deadline_at ?? null,
+      ack_report: outcome.ack_report ?? null,
+    }
+  } catch (err) {
+    if (signal.aborted || isAbortError(err)) return post
+    return { ...post, outcomeUnavailable: true }
+  }
+}
+
+async function retryOutcome(post: FeedPostItem) {
+  if (!post.outcomeUnavailable || retryingOutcomes.has(post.id)) return
+  const scoped = createScopedAbortController()
+  activeActionControllers.add(scoped)
+  retryingOutcomes.add(post.id)
+  try {
+    const result = await loadOutcome(post, scoped.controller.signal)
+    if (scoped.controller.signal.aborted) return
+    const index = posts.value.indexOf(post)
+    if (index < 0) return
+    if (result) posts.value[index] = result
+    else posts.value.splice(index, 1)
+  } finally {
+    if (activeActionControllers.delete(scoped)) retryingOutcomes.delete(post.id)
+    scoped.cleanup()
+  }
+}
+
 async function loadFeed(cursor: string | null = null) {
   activeLoadRequest?.controller.abort()
   activeLoadRequest?.cleanup()
+  activeSubjectsRequest?.controller.abort()
 
   const capturedScopeKey = currentScopeKey.value
   const requestId = ++loadRequestSeq
@@ -338,11 +396,20 @@ async function loadFeed(cursor: string | null = null) {
       .map((entry) => normalizeFeedPost(entry))
       .filter((item): item is FeedPostItem => item !== null)
 
-    posts.value = mergeNormalizedPosts(posts.value, normalized, Boolean(cursor))
+    const unique = mergeNormalizedPosts([], normalized, false)
+    const outcomes = await Promise.all(unique.map((post) => loadOutcome(post, scoped.controller.signal)))
+    if (requestId !== loadRequestSeq || capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
+    const visible = outcomes.filter((post): post is FeedPostItem => post !== null)
+    if (!cursor) {
+      subjectsByPost.value = {}
+      ackReportsByPost.value = {}
+      ackReportDeniedByPost.value = {}
+    }
+    posts.value = mergeNormalizedPosts(posts.value, visible, Boolean(cursor))
     nextCursor.value = typeof payload?.next_cursor === 'string' ? payload.next_cursor : null
     forbidden.value = false
 
-    const needsSubjectResolve = normalized
+    const needsSubjectResolve = visible
       .filter((item) => !Array.isArray(item.subjects))
       .map((item) => item.id)
     if (needsSubjectResolve.length > 0) {
@@ -385,6 +452,7 @@ function resetFilters() {
 }
 
 function selectTab(tab: FeedFilterTab) {
+  if (tab !== activeTab.value) composerOpen.value = false
   activeTab.value = tab
 }
 
@@ -439,12 +507,12 @@ function onOpenDiscussion(post: FeedPostItem) {
 
 function onOpenSubject(subject: FeedSubjectItem) {
   if (!subject.accessible) return
-  if (subject.route && subject.route.startsWith('/') && !subject.route.startsWith('//')) {
-    void router.push(subject.route)
+  if (subject.subject_type === 'event') {
+    onOpenCalendarEvent(subject.subject_id)
     return
   }
-  if (subject.subject_type === 'event' && UUID_RE.test(subject.subject_id)) {
-    void router.push({ path: '/work/calendar', query: { eventId: subject.subject_id, mode: 'view' } })
+  if (subject.route && subject.route.startsWith('/') && !subject.route.startsWith('//')) {
+    void router.push(subject.route)
   }
 }
 
@@ -454,7 +522,7 @@ function onOpenCalendarEvent(eventId: string) {
 }
 
 async function onAcknowledge(post: FeedPostItem) {
-  if (ackBusyByPost.value[post.id] || ackForbiddenByPost.value[post.id] || post.acknowledged_by_actor) return
+  if (post.outcomeUnavailable || ackBusyByPost.value[post.id] || ackForbiddenByPost.value[post.id] || post.acknowledged_by_actor) return
   const capturedScopeKey = currentScopeKey.value
   const scoped = createScopedAbortController()
   activeActionControllers.add(scoped)
@@ -852,6 +920,12 @@ function onRetryPoll(payload: { pollId: string }) {
   }
 }
 
+watch([resolveInitialTab, resolveInitialGroupId], ([tab, group]) => {
+  composerOpen.value = false
+  activeTab.value = tab
+  selectedGroupId.value = group
+})
+
 watch(
   () => session.queryScope,
   () => {
@@ -1034,7 +1108,20 @@ onBeforeUnmount(() => {
           @toggle-ack-report="onToggleAckReport"
           @retry-ack-report="onRetryAckReport"
           @load-more-ack-report="onLoadMoreAckReport"
-        />
+          @retry-outcome="retryOutcome(post)"
+        >
+          <template #discussion>
+            <component
+              :is="extensions.Conversation"
+              v-if="extensions?.Conversation"
+              kind="post"
+              :id="post.id"
+              :title="post.title"
+              embedded
+            />
+            <p v-else>Обсуждение недоступно.</p>
+          </template>
+        </PostCard>
 
         <div
           v-if="!loading && !error && filteredPosts.length === 0"

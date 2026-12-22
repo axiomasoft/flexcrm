@@ -10,6 +10,7 @@ export interface FeedStorageScope {
   accountId: string | null | undefined
   userId: string | null | undefined
   roleId?: string | null | undefined
+  draftGroup?: string
 }
 
 export interface StoredDraftSubject {
@@ -32,6 +33,7 @@ export interface StoredFeedDraft {
   pollMultiple: boolean
   pollChangeable: boolean
   pollClosesAt: string
+  operationId?: string
   subjects: StoredDraftSubject[]
 }
 
@@ -64,7 +66,9 @@ export function buildFeedScopeKey(scope: FeedStorageScope): string | null {
   const userId = normalizeScopePart(scope.userId)
   if (!accountId || !companyId || !userId) return null
   const roleId = normalizeScopePart(scope.roleId) ?? ''
-  return JSON.stringify([accountId, companyId, userId, roleId])
+  const parts = [accountId, companyId, userId, roleId]
+  if (scope.draftGroup !== undefined) parts.push(scope.draftGroup)
+  return JSON.stringify(parts)
 }
 
 export function getFeedAnchorKey(scope: FeedStorageScope): string | null {
@@ -173,6 +177,7 @@ export function readFeedDraft(scope: FeedStorageScope): StoredFeedDraft | null {
       pollMultiple: typeof parsed.pollMultiple === 'boolean' ? parsed.pollMultiple : false,
       pollChangeable: typeof parsed.pollChangeable === 'boolean' ? parsed.pollChangeable : false,
       pollClosesAt: typeof parsed.pollClosesAt === 'string' ? parsed.pollClosesAt : '',
+      operationId: typeof parsed.operationId === 'string' ? parsed.operationId : undefined,
       subjects: sanitizeDraftSubjects(parsed.subjects, companyId),
     }
   } catch {
@@ -260,7 +265,7 @@ export function normalizeFeedPost(raw: unknown): FeedPostItem | null {
     target_id: targetId,
     requires_ack: typeof row.requires_ack === 'boolean' ? row.requires_ack : false,
     acknowledged_by_actor:
-      typeof row.acknowledged_by_actor === 'boolean' ? row.acknowledged_by_actor : false,
+      typeof row.acknowledged_by_actor === 'boolean' ? row.acknowledged_by_actor : undefined,
     created_at: createdAt,
     pinned_until: typeof row.pinned_until === 'string' ? row.pinned_until : null,
     subjects,

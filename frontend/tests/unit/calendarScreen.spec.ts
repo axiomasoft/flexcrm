@@ -774,7 +774,91 @@ describe('UI-31 CalendarScreen', () => {
     wrapper.unmount()
   })
 
-  it('fails closed on 403 for initial load, refresh after prior load, and layer retry', async () => {
+  it('finishes loading on the very first 403 and disables creation', async () => {
+    const { wrapper } = await mountCalendar('/work/calendar', async (input) => {
+      if (String(input).includes('workspace-window')) return jsonResponse({}, 403)
+      return jsonResponse([])
+    })
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
+    expect(wrapper.get('[data-calendar-forbidden]').exists()).toBe(true)
+    expect(wrapper.get('[data-create-event]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('opens the event from a feed link even outside the loaded window', async () => {
+    const reads: string[] = []
+    const { wrapper } = await mountCalendar(`/work/calendar?mode=view&eventId=${EVENT_1}`, async (input) => {
+      const path = new URL(String(input)).pathname
+      if (path.includes('/events/')) {
+        reads.push(path)
+        return jsonResponse({ id: EVENT_1, title: 'Из ленты', calendar_id: CAL_1, version: 2 })
+      }
+      if (path.endsWith('workspace-window')) return jsonResponse(emptyWindowBody())
+      return jsonResponse([])
+    })
+    expect(reads).toEqual(['/api/v1/calendar/events/' + EVENT_1])
+    expect(wrapper.find('[data-editor-mode="full"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('renders the continuation only at hour zero and excludes a midnight end', async () => {
+    const { wrapper } = await mountCalendar('/work/calendar?view=day&date=2026-12-18&tzid=UTC', async (input) => {
+      if (!String(input).includes('workspace-window')) return jsonResponse([])
+      return jsonResponse(emptyWindowBody({ calendar: {
+        state: 'ready',
+        items: [EVENT_1, EVENT_2].map((id) => ({
+          id, source: 'calendar', kind: 'event', busy: true, title: 'Встреча', calendarId: CAL_1,
+          start: '2026-12-17T23:30:00Z', end: id === EVENT_1 ? '2026-12-18T00:30:00Z' : '2026-12-18T00:00:00Z',
+        })),
+      } }))
+    })
+    expect(wrapper.findAll(`[data-item-id="${EVENT_1}"]`)).toHaveLength(1)
+    expect(wrapper.get('.fx-cal-hour').find(`[data-item-id="${EVENT_1}"]`).exists()).toBe(true)
+    expect(wrapper.find(`[data-item-id="${EVENT_2}"]`).exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['project', PROJECT_2, false],
+    ['tzid', 'Europe/Moscow', true],
+    ['date', '2027-01-01', false],
+  ] as const)('rejects late layer responses after changing %s', async (filter, value, retry) => {
+    let resolve!: (response: Response) => void
+    const late = new Promise<Response>((done) => { resolve = done })
+    let signal: AbortSignal | null | undefined
+    let windows = 0
+    const { wrapper, router } = await mountCalendar(
+      `/work/calendar?view=agenda&date=2026-12-22&tzid=UTC&project=${PROJECT_1}`,
+      async (input, init) => {
+        const url = new URL(String(input))
+        if (!url.pathname.endsWith('workspace-window')) return jsonResponse([])
+        if (url.searchParams.get('cursors[tasks]')) {
+          signal = init?.signal
+          return late
+        }
+        windows++
+        return jsonResponse(emptyWindowBody({ tasks: {
+          state: retry && windows === 1 ? 'error' : 'ready', items: [], retryable: retry,
+          nextCursor: windows === 1 ? 'first' : null,
+        } }))
+      },
+    )
+    await wrapper.get(retry ? '[data-retry-source="tasks"]' : '.fx-cal-agenda__more button').trigger('click')
+    await flushPromises()
+    expect(signal?.aborted).toBe(false)
+    await router.replace({ query: { ...router.currentRoute.value.query, [filter]: value } })
+    await flushPromises()
+    expect(windows).toBeGreaterThan(1)
+    expect(signal?.aborted).toBe(true)
+    resolve(jsonResponse(emptyWindowBody({ tasks: { state: 'ready', items: [{
+      id: TASK_1, source: 'tasks', kind: 'task_due', title: 'Старая задача', start: '2026-12-23T12:00:00Z',
+    }] } })))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Старая задача')
+    wrapper.unmount()
+  })
+
+  it('fails closed on 403 for refresh after prior load, and layer retry', async () => {
     let status = 200
     let retryForbidden = false
     const fetchFn: typeof fetch = async (input) => {

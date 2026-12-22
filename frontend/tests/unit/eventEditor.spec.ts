@@ -238,6 +238,7 @@ function provideTheme() {
 async function mountEditor(
   props: {
     show?: boolean
+    loadCalendars?: boolean
     mode?: 'create' | 'edit'
     eventId?: string | null
     recurrenceId?: string | null
@@ -280,12 +281,13 @@ async function mountEditor(
 
   vi.stubGlobal('fetch', fetchImpl)
 
+  const show = ref(props.show ?? true)
   const Wrapper = defineComponent({
     setup() {
       return () => h(NConfigProvider, null, () =>
         h(NMessageProvider, null, () =>
           h(EventEditor, {
-            show: props.show ?? true,
+            show: show.value,
             mode: props.mode ?? 'create',
             eventId: props.eventId ?? null,
             recurrenceId: props.recurrenceId ?? null,
@@ -294,7 +296,7 @@ async function mountEditor(
             initialExpanded: props.initialExpanded ?? false,
             tzid: props.tzid ?? 'Europe/Astrakhan',
             subjectRef: props.subjectRef ?? null,
-            calendars: DEFAULT_CALENDARS,
+            calendars: props.loadCalendars ? [] : DEFAULT_CALENDARS,
           }),
         ),
       )
@@ -317,7 +319,7 @@ async function mountEditor(
 
   await flushPromises()
   await nextTick()
-  return { wrapper, session }
+  return { wrapper, session, show }
 }
 
 function defaultMockHandlers(overrides?: (url: URL, init?: RequestInit) => Promise<Response | null> | Response | null): typeof fetch {
@@ -618,6 +620,8 @@ describe('EventEditor (UI-32)', () => {
     expect(patchBodies[0]!.dtstart_local).toBe('2026-12-18T00:30:00')
     expect(patchBodies[0]!.version).toBe(4)
     expect('rrule' in patchBodies[0]!).toBe(false)
+    expect(patchBodies[0]).not.toHaveProperty('attendees')
+    expect(wrapper.find('[data-field="attendee_input"]').exists()).toBe(false)
     expect('resource_id' in patchBodies[0]!).toBe(false)
   })
 
@@ -802,6 +806,79 @@ describe('EventEditor (UI-32)', () => {
     expect(wrapper.find('[data-reminders-denied]').exists()).toBe(true)
     expect(wrapper.find('.fx-ev-rem-form').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('СЕКРЕТНАЯ ВСТРЕЧА')
+  })
+
+  it.each([true, false])('never reuses a calendar after a scope change and a denied list (fetched %s)', async (loadCalendars) => {
+    let denied = false
+    const requests: string[] = []
+    const fetchMock = defaultMockHandlers((url, init) => {
+      if (!denied) return null
+      requests.push(url.pathname)
+      if (url.pathname === '/api/v1/calendars' || url.pathname.endsWith('/resources')) return jsonResponse({}, 403)
+      if (init?.method === 'POST') return jsonResponse({}, 500)
+      return null
+    })
+    const { wrapper, session, show } = await mountEditor({
+      loadCalendars, initialDraft: { title: 'Проверка', calendar_id: CAL_1, resource_id: RES_1 },
+    }, fetchMock)
+    await flushUi(500)
+    expect((wrapper.get('[data-field="calendar_id"]').element as HTMLSelectElement).value).toBe(CAL_1)
+    show.value = false
+    await flushUi()
+    denied = true
+    if (loadCalendars) session.activeCompanyId = COMPANY_B
+    else session.activeRoleId = ROLE_B
+    await flushUi()
+    show.value = true
+    await flushUi()
+    await flushUi(500)
+    await wrapper.get('form').trigger('submit')
+    await flushUi()
+    expect(wrapper.get('[data-submit-event]').attributes('disabled')).toBeDefined()
+    expect(requests).toContain('/api/v1/calendars')
+    expect(requests).not.toContain('/api/v1/calendar/free-busy')
+    expect(requests).not.toContain('/api/v1/calendar/events')
+    expect(wrapper.text()).toContain('Выберите календарь')
+    wrapper.unmount()
+  })
+
+  it('blocks mutations until successful retry and ignores the grid key for a one-off event', async () => {
+    const event = {
+      id: EVENT_1, calendar_id: CAL_1, title: 'Разовая встреча', description: 'Не потерять',
+      dtstart_local: '2026-12-17T10:00:00', timezone: 'UTC', version: 3, rrule: null,
+      attendees: [COMPANY_A],
+    }
+    let attempts = 0
+    const changes: Record<string, unknown>[] = []
+    const fetchMock = defaultMockHandlers((url, init) => {
+      if (!url.pathname.endsWith('/events/' + EVENT_1)) return null
+      if (init?.method === 'PATCH') changes.push(JSON.parse(String(init.body)))
+      else if (init?.method === 'DELETE') {
+        changes.push(Object.fromEntries(url.searchParams))
+        return new Response(null, { status: 204 })
+      } else if (++attempts === 1) return jsonResponse({}, 503)
+      return jsonResponse(event)
+    })
+    const { wrapper } = await mountEditor({
+      mode: 'edit', eventId: EVENT_1, recurrenceId: '2026-12-17T10:00:00Z',
+      initialDraft: { title: 'Из окна', scope: 'this_only', version: 3 },
+    }, fetchMock)
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('[data-delete-event]').exists()).toBe(false)
+    expect(wrapper.find('[data-rsvp-section]').exists()).toBe(false)
+    await wrapper.get('[data-retry-event]').trigger('click')
+    await flushUi()
+    await wrapper.get('form').trigger('submit')
+    await flushUi()
+    await wrapper.get('[data-delete-event]').trigger('click')
+    await flushUi()
+    expect(changes).toHaveLength(2)
+    expect(changes[0]).toMatchObject({ description: event.description, attendees: event.attendees })
+    for (const change of changes) {
+      expect(change).not.toHaveProperty('scope')
+      expect(change).not.toHaveProperty('recurrence_id')
+    }
+    wrapper.unmount()
   })
 
   it('fails closed when session queryScope changes while editor is open', async () => {

@@ -7,6 +7,8 @@ export interface SectionAliasRule {
 
 export const SECTION_ROUTE_ALIASES: Readonly<Record<string, SectionAliasRule>> = {
   '/feed/all': { targetPath: '/work/feed' },
+  '/feed/groups': { targetPath: '/work/feed', defaultQuery: { tab: 'groups' } },
+  '/feed/ack': { targetPath: '/work/feed', defaultQuery: { tab: 'ack' } },
   '/sales/deals': { targetPath: '/sales', defaultQuery: { view: 'pipeline' } },
   '/sales/deals/list': { targetPath: '/sales', defaultQuery: { view: 'list' } },
 }

@@ -261,12 +261,12 @@ const draft = reactive<EventEditorDraft>({
   version: null,
 })
 
-const effectiveCalendars = computed(() =>
-  availableCalendars.value.length ? availableCalendars.value : props.calendars,
+const calendarAvailable = computed(() => Boolean(draft.calendar_id) &&
+  (isEdit.value || availableCalendars.value.some((cal) => cal.id === draft.calendar_id)),
 )
 
 const calendarOptions = computed(() =>
-  effectiveCalendars.value.map((c) => ({
+  availableCalendars.value.map((c) => ({
     label: `${c.name}${c.is_default ? ' (основной)' : ''}`,
     value: c.id,
   })),
@@ -336,8 +336,10 @@ watch(dstInspection, (info) => {
 })
 
 const isRecurring = computed(() =>
-  Boolean(draft.rrule.trim() || draft.recurrence_id || loadedEvent.value?.recurrence_id || loadedEvent.value?.rrule),
+  isEdit.value ? Boolean(loadedEvent.value?.rrule) : Boolean(draft.rrule.trim()),
 )
+const singleOccurrence = computed(() => isEdit.value && isRecurring.value && draft.scope === 'this_only')
+const detailMissing = computed(() => isEdit.value && (loadingEvent.value || loadedEvent.value?.id !== props.eventId))
 
 const discussionMeta = computed(() => {
   if (!discussionStatus.value) return null
@@ -511,16 +513,18 @@ function failClosedEvent(message?: string) {
   editingReminder.value = null
   lastFailedReminderAction.value = null
   lastFailedReminderTarget.value = null
-  if (isEdit.value) {
-    draft.title = ''
-    draft.description = ''
-    draft.attendees = []
-    draft.resource_id = null
-    draft.subject_ref = null
-    draft.rrule = ''
-    draft.version = null
-    draft.recurrence_id = null
-  }
+  draft.calendar_id = ''
+  attendeeInput.value = ''
+  reminderSourceId.value = ''
+  reminderOccurrenceKey.value = ''
+  draft.title = ''
+  draft.description = ''
+  draft.attendees = []
+  draft.resource_id = null
+  draft.subject_ref = null
+  draft.rrule = ''
+  draft.version = null
+  draft.recurrence_id = null
 }
 
 function failClosedReminders(message?: string) {
@@ -594,10 +598,12 @@ function parseSubjectRef(raw: string | null | undefined): { type: ReminderSource
 
 function applyEventToDraft(ev: CalendarEventDetail) {
   loadedEvent.value = ev
-  const requestedRecurrence = props.recurrenceId ?? ev.recurrence_id ?? ev.instance_key ?? null
+  const requestedRecurrence = ev.rrule ? props.recurrenceId ?? ev.recurrence_id ?? ev.instance_key ?? null : null
+  if (!ev.rrule) draft.scope = 'all'
+  reminderOccurrenceKey.value = requestedRecurrence ?? ''
   const normalizedRecurrence = normalizeRecurrenceIdInstant(requestedRecurrence) ?? requestedRecurrence
   const preserveOccurrenceStart = Boolean(
-    props.recurrenceId &&
+    requestedRecurrence && props.recurrenceId &&
     props.initialDraft?.startDate &&
     isValidLocalDate(props.initialDraft.startDate),
   )
@@ -687,7 +693,7 @@ function resetDraftFromProps() {
   reminders.value = []
 
   const tz = props.initialDraft?.timezone || props.tzid || resolveDefaultTimezone()
-  draft.calendar_id = props.initialDraft?.calendar_id || effectiveCalendars.value[0]?.id || ''
+  draft.calendar_id = props.initialDraft?.calendar_id || availableCalendars.value[0]?.id || ''
   draft.title = props.initialDraft?.title ?? ''
   draft.description = props.initialDraft?.description ?? ''
   draft.startDate = props.initialDraft?.startDate || defaultStartDate()
@@ -759,11 +765,19 @@ async function ensureCalendarsAndResources() {
   try {
     const adapter = createCalendarSourceAdapter({ signal: ctrl.signal })
     const [cals, resList] = await Promise.all([
-      props.calendars.length ? Promise.resolve(props.calendars) : adapter.listCalendars(ctrl.signal).catch(() => []),
+      availableCalendars.value.length
+        ? Promise.resolve(availableCalendars.value)
+        : adapter.listCalendars(ctrl.signal).catch(() => []),
       adapter.listResources(ctrl.signal).catch(() => []),
     ])
     if (ctrl.signal.aborted) return
     availableCalendars.value = cals
+    if (!isEdit.value && !cals.some((cal) => cal.id === draft.calendar_id)) {
+      draft.calendar_id = ''
+    }
+    if (!isEdit.value && !resList.some((resource) => resource.id === draft.resource_id)) {
+      draft.resource_id = null
+    }
     if (!draft.calendar_id && cals.length) {
       draft.calendar_id = (cals.find((c) => c.is_default) ?? cals[0]!).id
     }
@@ -785,6 +799,10 @@ async function loadExistingEvent() {
     const adapter = createCalendarSourceAdapter({ signal: ctrl.signal })
     const detail = await adapter.getEvent(props.eventId, ctrl.signal)
     if (ctrl.signal.aborted) return
+    if (detail.id !== props.eventId) {
+      failClosedEvent('Не удалось подтвердить идентификатор встречи.')
+      return
+    }
     applyEventToDraft(detail)
   } catch (err) {
     if (ctrl.signal.aborted) return
@@ -794,14 +812,18 @@ async function loadExistingEvent() {
     }
     const apiErr = err as CalendarApiError
     errorMsg.value = formatCalendarProblemMessage(apiErr, 'Не удалось загрузить событие')
-    if (isRetryableError(apiErr)) lastFailedAction.value = 'load'
+    lastFailedAction.value = 'load'
   } finally {
-    if (loadCtrl === ctrl) loadingEvent.value = false
+    if (loadCtrl === ctrl) {
+      loadingEvent.value = false
+      if (!detailMissing.value) scheduleFreeBusy()
+    }
   }
 }
 
 async function loadFreeBusyPreview() {
   if (!props.show || activeTab.value !== 'event' || accessDenied.value) return
+  if (detailMissing.value || !calendarAvailable.value) return
   const calIds = new Set<string>()
   if (draft.calendar_id) calIds.add(draft.calendar_id)
   if (selectedResource.value?.calendar_id) calIds.add(selectedResource.value.calendar_id)
@@ -946,7 +968,7 @@ function buildEventPayload(options: { omitRrule?: boolean; omitNullResource?: bo
     timezone: draft.timezone,
     visibility: draft.visibility,
     transparency: draft.transparency,
-    attendees: draft.attendees,
+    ...(!singleOccurrence.value && { attendees: draft.attendees }),
     subject_ref: draft.subject_ref || null,
   }
   if (!options.omitNullResource || draft.resource_id) {
@@ -1006,7 +1028,7 @@ function applyLatestConflictVersion() {
 }
 
 function validateEventDraft(): string | null {
-  if (!draft.calendar_id) return 'Выберите календарь.'
+  if (!calendarAvailable.value) return 'Выберите календарь.'
   const title = draft.title.trim()
   if (!title) return 'Введите название встречи.'
   if (title.length > 255) return 'Название встречи не может превышать 255 символов.'
@@ -1038,6 +1060,7 @@ function validateEventDraft(): string | null {
 }
 
 async function submitEvent() {
+  if (detailMissing.value) return
   if (saving.value || deleting.value || rsvpBusy.value || accessDenied.value) return
   errorMsg.value = null
   successMsg.value = null
@@ -1053,10 +1076,9 @@ async function submitEvent() {
   saving.value = true
   try {
     const adapter = createCalendarSourceAdapter()
-    const isThisOnlyOverride = isEdit.value && isRecurring.value && draft.scope === 'this_only'
     const basePayload = buildEventPayload({
-      omitRrule: isThisOnlyOverride,
-      omitNullResource: isThisOnlyOverride,
+      omitRrule: singleOccurrence.value,
+      omitNullResource: singleOccurrence.value,
     })
     let saved: CalendarEventDetail
     if (isEdit.value && props.eventId) {
@@ -1114,6 +1136,7 @@ async function submitEvent() {
 }
 
 async function handleDeleteEvent() {
+  if (detailMissing.value) return
   if (!isEdit.value || !props.eventId || deleting.value || saving.value || rsvpBusy.value || accessDenied.value) return
   deleting.value = true
   errorMsg.value = null
@@ -1166,6 +1189,7 @@ async function handleDeleteEvent() {
 }
 
 async function handleRsvp(partstat: EventPartStat) {
+  if (detailMissing.value) return
   if (!isEdit.value || !props.eventId || rsvpBusy.value || saving.value || deleting.value || accessDenied.value) return
   rsvpBusy.value = true
   errorMsg.value = null
@@ -1416,25 +1440,27 @@ function retryLastReminderAction() {
   if (action === 'cancel' && lastFailedReminderTarget.value) return void handleCancelReminder(lastFailedReminderTarget.value)
 }
 
-let previousScopeKey: string | null = JSON.stringify(session.queryScope)
+const initialScopeKey = JSON.stringify(session.queryScope)
 watch(
   () => JSON.stringify(session.queryScope),
-  (nextScopeKey) => {
-    if (previousScopeKey !== null && previousScopeKey !== nextScopeKey) {
-      abortBackground()
-      if (props.show) {
-        failClosedEvent('Рабочая область изменилась. Закройте и откройте встречу заново.')
-      }
-    }
-    previousScopeKey = nextScopeKey
+  () => {
+    availableCalendars.value = []
+    resources.value = []
+    failClosedEvent('Рабочая область изменилась. Закройте и откройте встречу заново.')
   },
+  { flush: 'sync' },
 )
 
 watch(
-  () => props.show,
-  (isOpen) => {
+  [() => props.show, () => props.eventId],
+  ([isOpen]) => {
     abortBackground()
     if (!isOpen) return
+    // A parent may still hold the list from the workspace in which this editor mounted.
+    availableCalendars.value = initialScopeKey === JSON.stringify(session.queryScope)
+      ? props.calendars.filter((cal) => !cal.company_id || cal.company_id === session.activeCompanyId)
+      : []
+    resources.value = []
     resetDraftFromProps()
     void ensureCalendarsAndResources().then(() => {
       if (props.show && activeTab.value === 'event' && !accessDenied.value) {
@@ -1510,6 +1536,7 @@ onScopeDispose(() => {
           class="fx-ev-tab"
           :class="{ '--active': activeTab === 'reminder' }"
           :aria-selected="activeTab === 'reminder'"
+          :disabled="detailMissing && !accessDenied"
           data-tab="reminder"
           @click="activeTab = 'reminder'; loadReminders()"
         >
@@ -1605,12 +1632,17 @@ onScopeDispose(() => {
         <span>Загрузка события…</span>
       </div>
 
+      <div v-else-if="detailMissing && !accessDenied" />
+
       <!-- EVENT TAB (Quick <=560px -> Full 780px sharing one reactive draft) -->
       <form
         v-else-if="activeTab === 'event'"
         class="fx-ev-form"
         @submit.prevent="submitEvent"
       >
+        <FxAlert v-if="!isEdit && !loadingResources && !availableCalendars.length" type="warning">
+          Нет доступных календарей. Проверьте доступ и откройте редактор заново.
+        </FxAlert>
         <label class="fx-ev-field">
           <span class="fx-ev-label">Название</span>
           <FxTextField
@@ -1841,7 +1873,8 @@ onScopeDispose(() => {
           <!-- Participants -->
           <div class="fx-ev-field">
             <span class="fx-ev-label">Участники (UUID пользователей)</span>
-            <div class="fx-ev-attendee-add">
+            <FxText v-if="singleOccurrence" depth="3">Состав участников можно изменить для всей серии.</FxText>
+            <div v-else class="fx-ev-attendee-add">
               <FxTextField
                 v-model:value="attendeeInput"
                 placeholder="Вставьте UUID и нажмите Добавить"
@@ -1857,7 +1890,7 @@ onScopeDispose(() => {
               <FxTag
                 v-for="id in draft.attendees"
                 :key="id"
-                closable
+                :closable="!singleOccurrence"
                 size="small"
                 @close="removeAttendee(id)"
               >
@@ -1902,7 +1935,7 @@ onScopeDispose(() => {
               </ul>
             </template>
             <p v-if="draft.attendees.length" class="fx-ev-hint" data-freebusy-attendees-note>
-              Занятость приглашённых участников ({{ draft.attendees.length }}) дополнительно проверяется сервером при сохранении.
+              Занятость приглашённых участников ({{ draft.attendees.length }}) здесь не проверяется.
             </p>
           </section>
 
@@ -1984,7 +2017,7 @@ onScopeDispose(() => {
               type="primary"
               attr-type="submit"
               :loading="saving"
-              :disabled="busy || accessDenied"
+              :disabled="busy || accessDenied || !calendarAvailable"
               data-submit-event
             >
               {{ isEdit ? 'Сохранить' : 'Создать встречу' }}

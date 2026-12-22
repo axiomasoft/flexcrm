@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
+import FxSheet from '~/components/ui/FxSheet.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 
 export interface AckReportPendingUser {
@@ -42,6 +43,16 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
+const mobile = ref(false)
+function updateViewport() {
+  mobile.value = window.innerWidth <= 768
+}
+onMounted(() => {
+  updateViewport()
+  window.addEventListener('resize', updateViewport)
+})
+onBeforeUnmount(() => window.removeEventListener('resize', updateViewport))
+
 const activeFilter = ref<'pending' | 'all'>('pending')
 const pendingUsers = computed(() => (Array.isArray(props.report?.pending_users) ? props.report.pending_users : []))
 const acknowledgedUsers = computed(() =>
@@ -75,6 +86,11 @@ function handleRetry() {
 </script>
 
 <template>
+  <component
+    :is="mobile ? FxSheet : 'div'"
+    v-bind="mobile ? { show: true, title: 'Получатели', variant: 'panel' } : {}"
+    @close="emit('close')"
+  >
   <section class="fx-ack-report" data-feed-ack-report aria-label="Отчёт ознакомления">
     <div class="fx-ack-report__header">
       <strong class="fx-ack-report__title">Отчёт ознакомления</strong>
@@ -213,6 +229,7 @@ function handleRetry() {
       </div>
     </template>
   </section>
+  </component>
 </template>
 
 <style scoped>

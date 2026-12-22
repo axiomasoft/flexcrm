@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import AckReport, { type AckReportData } from './AckReport.vue'
@@ -9,7 +9,7 @@ export interface FeedSubjectItem {
   subject_company_id: string
   subject_type: 'event' | 'task' | 'deal' | 'file' | 'document' | 'canvas'
   subject_id: string
-  accessible: boolean
+  accessible?: boolean
   route?: string | null
   title?: string | null
 }
@@ -44,6 +44,7 @@ export interface FeedPostItem {
   headline?: string | null
   surface: string
   target_id?: string | null
+  outcomeUnavailable?: boolean
   requires_ack?: boolean
   ack_deadline_at?: string | null
   acknowledged_by_actor?: boolean
@@ -95,6 +96,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
+  (e: 'retry-outcome'): void
   (e: 'open-discussion', post: FeedPostItem): void
   (e: 'open-subject', subject: FeedSubjectItem): void
   (e: 'acknowledge', post: FeedPostItem): void
@@ -111,7 +113,12 @@ const ackReportOpen = ref(false)
 const selectedOptionIds = ref<string[]>([])
 const pollValidationError = ref<string | null>(null)
 
-const resolvedSubjects = computed(() => props.subjects ?? props.post.subjects ?? [])
+// Both ReadFeed and the standalone resolver project allowed subjects with a route.
+const resolvedSubjects = computed(() => (props.subjects ?? props.post.subjects ?? []).map((subject) => ({
+  ...subject,
+  accessible: subject.accessible === true || (subject.accessible === undefined &&
+    typeof subject.route === 'string' && subject.route.startsWith('/') && !subject.route.startsWith('//')),
+})))
 const audienceLabel = computed(() => formatFeedAudienceLabel(props.post.surface, props.post.target_id))
 const restrictedAudience = computed(() => isRestrictedAudience(props.post.surface))
 const safeMediaUrl = computed(() => (isSafeMediaUrl(props.post.media_url) ? props.post.media_url : null))
@@ -204,10 +211,17 @@ function formatSubjectLabel(subject: FeedSubjectItem): string {
   return `${subject.subject_type}: ${display}`
 }
 
+const card = ref<HTMLElement>()
+
 function toggleDiscussion() {
   discussionOpen.value = !discussionOpen.value
   if (discussionOpen.value) {
     emit('open-discussion', props.post)
+  } else {
+    void nextTick(() => {
+      card.value?.scrollIntoView?.({ block: 'nearest' })
+      card.value?.querySelector<HTMLElement>('[data-feed-discussion-toggle]')?.focus({ preventScroll: true })
+    })
   }
 }
 
@@ -270,6 +284,7 @@ function requestClosePoll() {
 <template>
   <article
     class="fx-feed-card"
+    ref="card"
     :data-feed-post="post.id"
     :data-feed-kind="post.kind"
     :data-feed-surface="post.surface"
@@ -289,7 +304,7 @@ function requestClosePoll() {
         <span v-if="restrictedAudience" class="fx-feed-card__badge fx-feed-card__badge--restricted" data-feed-restricted-badge>
           Ограниченная аудитория
         </span>
-        <span v-if="post.requires_ack && !post.acknowledged_by_actor" class="fx-feed-card__badge fx-feed-card__badge--warn" data-feed-ack-pending-badge>
+        <span v-if="post.requires_ack && !post.outcomeUnavailable && !post.acknowledged_by_actor" class="fx-feed-card__badge fx-feed-card__badge--warn" data-feed-ack-pending-badge>
           Требует ознакомления
         </span>
         <span v-if="post.requires_ack && post.acknowledged_by_actor" class="fx-feed-card__badge" data-feed-ack-confirmed-badge>
@@ -477,9 +492,17 @@ function requestClosePoll() {
       @retry="onAckClick"
     />
 
+    <FxAlert
+      v-if="post.outcomeUnavailable"
+      type="warning"
+      title="Не удалось загрузить данные публикации"
+      retry-label="Повторить"
+      data-feed-outcome-error
+      @retry="emit('retry-outcome')"
+    />
     <footer class="fx-feed-card__footer">
       <FxButton
-        v-if="post.requires_ack && !post.acknowledged_by_actor && !ackForbidden"
+        v-if="post.requires_ack && !post.outcomeUnavailable && !post.acknowledged_by_actor && !ackForbidden"
         size="small"
         type="primary"
         :loading="ackBusy"
@@ -490,7 +513,7 @@ function requestClosePoll() {
         Ознакомлен
       </FxButton>
       <FxButton
-        v-if="post.requires_ack"
+        v-if="post.requires_ack && !post.outcomeUnavailable"
         size="small"
         secondary
         data-feed-ack-report-toggle

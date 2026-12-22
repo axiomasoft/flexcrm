@@ -546,6 +546,20 @@ describe('UI-06 alias resolution & query preservation', () => {
 })
 
 describe('UI-06 SectionScreen redirect & mobile drawer behavior', () => {
+  it.each(['groups', 'ack'])('redirects /feed/%s through SectionScreen to the feed tab', async (tab) => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const { router, init } = createTestRouter(`/feed/${tab}?company=comp-1`)
+    await init()
+    const wrapper = mount(SectionScreen, {
+      global: { plugins: [pinia, router, vaporInteropPlugin], provide: provideExtensions() },
+    })
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/work/feed')
+    expect(router.currentRoute.value.query).toEqual({ company: 'comp-1', tab })
+    wrapper.unmount()
+  })
+
   it('replaces alias routes without pushing an extra history entry and closes mobile drawer', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
