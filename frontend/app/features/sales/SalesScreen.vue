@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
@@ -9,16 +9,23 @@ import FxNameModal from '~/components/ui/FxNameModal.vue'
 import FxPageHeader from '~/components/ui/FxPageHeader.vue'
 import FxSurface from '~/components/ui/FxSurface.vue'
 import { FxFlex, FxSelect, FxTable, FxTag, FxText } from '~/components/ui/controls'
+import { useSessionStore } from '~/stores/session.store'
 import {
   createSalesApi,
   formatMinorAmount,
+  formatWaitTime,
   getSalesErrorMessage,
+  isConversationRestricted,
+  isSalesAbortError,
   isSalesConflict,
   isSalesForbidden,
+  isSalesNetworkError,
+  isSalesUnprocessable,
   newSalesIdempotencyKey,
   type LeadMode,
   type QualificationOutcome,
   type QualificationSource,
+  type SalesApi,
   type SalesConversationRow,
   type SalesLeadRow,
   type SalesMeta,
@@ -27,6 +34,12 @@ import {
   type SavedViewItem,
 } from './ClientPicker.vue'
 import QualificationSheet from './QualificationSheet.vue'
+
+interface SalesNotice {
+  type: 'success' | 'info' | 'warning' | 'error'
+  text: string
+  retry?: () => void
+}
 
 const TAB_ITEMS: readonly { id: SalesTab; label: string; entityType: string; icon: string }[] = [
   { id: 'requests', label: 'Обращения', entityType: 'sales.request', icon: 'list' },
@@ -47,7 +60,13 @@ function parseTab(raw: unknown): SalesTab {
 
 const route = useRoute()
 const router = useRouter()
-const api = createSalesApi()
+const session = useSessionStore()
+
+let scopeController = new AbortController()
+let tabRequestSeq = 0
+let savedViewsSeq = 0
+let viewRequestSeq = 0
+const api = shallowRef<SalesApi>(createSalesApi({ signal: scopeController.signal }))
 
 const activeTab = ref<SalesTab>(parseTab(route.query.tab))
 const activeViewId = ref<string | null>(
@@ -63,7 +82,8 @@ const leadModeBusy = ref(false)
 
 const loading = ref(false)
 const loadError = ref<string | null>(null)
-const notice = ref<{ type: 'success' | 'info' | 'warning' | 'error'; text: string } | null>(null)
+const tabForbidden = ref<string | null>(null)
+const notice = ref<SalesNotice | null>(null)
 
 const requests = ref<SalesRequestRow[]>([])
 const conversations = ref<SalesConversationRow[]>([])
@@ -74,6 +94,7 @@ const savedViewsLoading = ref(false)
 const savedViewRows = ref<Record<string, unknown>[] | null>(null)
 const savedViewMaskedFields = ref<string[]>([])
 const savedViewFlsError = ref<string | null>(null)
+const savedViewError = ref<string | null>(null)
 const saveViewModalOpen = ref(false)
 const saveViewBusy = ref(false)
 const saveViewError = ref<string | undefined>(undefined)
@@ -132,12 +153,64 @@ const visibleLeads = computed<SalesLeadRow[]>(() => {
 
 const surfaceState = computed<'pending' | 'empty' | 'error' | 'ready'>(() => {
   if (loading.value) return 'pending'
+  if (tabForbidden.value) return 'ready'
   if (loadError.value) return 'error'
   if (savedViewFlsError.value) return 'ready'
   if (activeTab.value === 'requests') return visibleRequests.value.length ? 'ready' : 'empty'
   if (activeTab.value === 'conversations') return visibleConversations.value.length ? 'ready' : 'empty'
   return visibleLeads.value.length ? 'ready' : 'empty'
 })
+
+function forbiddenCopyForTab(tab: SalesTab): string {
+  if (tab === 'conversations') {
+    return 'Доступ к входящим диалогам запрещён (403). Содержимое и фрагменты переписки скрыты.'
+  }
+  if (tab === 'leads') {
+    return 'Доступ к лидам запрещён (403).'
+  }
+  return 'Доступ к обращениям запрещён (403).'
+}
+
+function clearRowsForTab(tab: SalesTab): void {
+  if (tab === 'requests') requests.value = []
+  else if (tab === 'conversations') conversations.value = []
+  else leads.value = []
+}
+
+function resetScopeState(): void {
+  scopeController.abort()
+  scopeController = new AbortController()
+  tabRequestSeq++
+  savedViewsSeq++
+  viewRequestSeq++
+  api.value = createSalesApi({ signal: scopeController.signal })
+
+  requests.value = []
+  conversations.value = []
+  leads.value = []
+  savedViews.value = []
+  savedViewRows.value = null
+  savedViewMaskedFields.value = []
+  savedViewFlsError.value = null
+  savedViewError.value = null
+  loadError.value = null
+  tabForbidden.value = null
+  notice.value = null
+  meta.value = {
+    lead_mode: 'enabled',
+    can_manage_lead_mode: false,
+    open_legacy_leads_count: 0,
+  }
+  sheetOpen.value = false
+  sheetSource.value = null
+  saveViewModalOpen.value = false
+  saveViewError.value = undefined
+  claimingNext.value = false
+  claimingId.value = null
+  leadModeBusy.value = false
+  loading.value = false
+  savedViewsLoading.value = false
+}
 
 function mergeMeta(incoming: SalesMeta): void {
   if (!incoming || Object.keys(incoming).length === 0) return
@@ -156,63 +229,98 @@ async function syncQuery(tab: SalesTab, viewId: string | null): Promise<void> {
 }
 
 async function loadTabData(): Promise<void> {
+  const tab = activeTab.value
+  const seq = ++tabRequestSeq
+  const signal = scopeController.signal
   loading.value = true
   loadError.value = null
+  tabForbidden.value = null
   try {
-    if (activeTab.value === 'requests') {
-      const res = await api.listRequests()
+    if (tab === 'requests') {
+      const res = await api.value.listRequests(signal)
+      if (seq !== tabRequestSeq || signal.aborted) return
       requests.value = res.data
       mergeMeta(res.meta)
-    } else if (activeTab.value === 'conversations') {
-      const res = await api.listConversations()
+    } else if (tab === 'conversations') {
+      const res = await api.value.listConversations(signal)
+      if (seq !== tabRequestSeq || signal.aborted) return
       conversations.value = res.data
       mergeMeta(res.meta)
     } else {
-      const res = await api.listLeads()
+      const res = await api.value.listLeads(signal)
+      if (seq !== tabRequestSeq || signal.aborted) return
       leads.value = res.data
       mergeMeta(res.meta)
     }
   } catch (err) {
+    if (seq !== tabRequestSeq || signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      // Fail closed: wipe any stale rows and close qualification drawer for this forbidden tab.
+      clearRowsForTab(tab)
+      savedViewRows.value = null
+      savedViewMaskedFields.value = []
+      sheetOpen.value = false
+      sheetSource.value = null
+      tabForbidden.value = forbiddenCopyForTab(tab)
+      return
+    }
     loadError.value = getSalesErrorMessage(err, 'Не удалось загрузить данные продаж.')
   } finally {
-    loading.value = false
+    if (seq === tabRequestSeq) loading.value = false
   }
 }
 
 async function loadSavedViews(): Promise<void> {
+  const seq = ++savedViewsSeq
+  const signal = scopeController.signal
+  const entityType = currentTabMeta.value.entityType
   savedViewsLoading.value = true
   try {
-    savedViews.value = await api.listSavedViews(currentTabMeta.value.entityType)
-  } catch {
+    const items = await api.value.listSavedViews(entityType, signal)
+    if (seq !== savedViewsSeq || signal.aborted) return
+    savedViews.value = items
+  } catch (err) {
+    if (seq !== savedViewsSeq || signal.aborted || isSalesAbortError(err)) return
     savedViews.value = []
   } finally {
-    savedViewsLoading.value = false
+    if (seq === savedViewsSeq) savedViewsLoading.value = false
   }
 }
 
 async function executeView(viewId: string): Promise<void> {
+  const seq = ++viewRequestSeq
+  const signal = scopeController.signal
   savedViewFlsError.value = null
+  savedViewError.value = null
   savedViewMaskedFields.value = []
+  tabForbidden.value = null
   loading.value = true
   try {
-    const result = await api.executeSavedView(viewId)
+    const result = await api.value.executeSavedView(viewId, signal)
+    if (seq !== viewRequestSeq || signal.aborted) return
     savedViewRows.value = result.rows
     savedViewMaskedFields.value = Array.isArray(result._fls_masked_fields)
       ? result._fls_masked_fields
       : []
   } catch (err) {
+    if (seq !== viewRequestSeq || signal.aborted || isSalesAbortError(err)) return
     savedViewRows.value = []
     if (isSalesForbidden(err)) {
       savedViewFlsError.value =
         'Одно или несколько полей сохранённого представления больше недоступны вашей роли (FLS 403). Сбросьте представление, чтобы вернуться к стандартному списку.'
     } else {
+      const msg = getSalesErrorMessage(err, 'Не удалось выполнить сохранённое представление.')
+      savedViewError.value = msg
       notice.value = {
         type: 'error',
-        text: getSalesErrorMessage(err, 'Не удалось выполнить сохранённое представление.'),
+        text: msg,
+        retry: () => {
+          void executeView(viewId)
+        },
       }
     }
   } finally {
-    loading.value = false
+    if (seq === viewRequestSeq) loading.value = false
   }
 }
 
@@ -223,7 +331,12 @@ async function selectTab(tab: SalesTab): Promise<void> {
   savedViewRows.value = null
   savedViewMaskedFields.value = []
   savedViewFlsError.value = null
+  savedViewError.value = null
+  tabForbidden.value = null
+  loadError.value = null
   notice.value = null
+  sheetOpen.value = false
+  sheetSource.value = null
   await syncQuery(tab, null)
   await Promise.all([loadTabData(), loadSavedViews()])
 }
@@ -231,6 +344,7 @@ async function selectTab(tab: SalesTab): Promise<void> {
 async function onSelectSavedView(viewId: string | null): Promise<void> {
   activeViewId.value = viewId
   savedViewFlsError.value = null
+  savedViewError.value = null
   savedViewMaskedFields.value = []
   await syncQuery(activeTab.value, viewId)
   if (!viewId) {
@@ -246,10 +360,11 @@ async function clearSavedView(): Promise<void> {
 }
 
 async function handleSaveView(title: string): Promise<void> {
+  const signal = scopeController.signal
   saveViewBusy.value = true
   saveViewError.value = undefined
   try {
-    const created = await api.createSavedView(
+    const created = await api.value.createSavedView(
       {
         title,
         entityType: currentTabMeta.value.entityType,
@@ -266,25 +381,32 @@ async function handleSaveView(title: string): Promise<void> {
         creatorTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       },
       newSalesIdempotencyKey(),
+      signal,
     )
+    if (signal.aborted) return
     savedViews.value = [created, ...savedViews.value.filter((v) => v.id !== created.id)]
     activeViewId.value = created.id
     saveViewModalOpen.value = false
     await syncQuery(activeTab.value, created.id)
     notice.value = { type: 'success', text: `Представление «${created.title}» сохранено.` }
   } catch (err) {
-    saveViewError.value = getSalesErrorMessage(err, 'Не удалось сохранить представление.')
+    if (signal.aborted || isSalesAbortError(err)) return
+    saveViewError.value = isSalesForbidden(err)
+      ? 'Недостаточно прав для сохранения представления (403).'
+      : getSalesErrorMessage(err, 'Не удалось сохранить представление.')
   } finally {
-    saveViewBusy.value = false
+    if (!signal.aborted) saveViewBusy.value = false
   }
 }
 
 async function changeLeadMode(mode: LeadMode): Promise<void> {
   if (!canManageLeadMode.value || leadModeBusy.value || mode === effectiveLeadMode.value) return
+  const signal = scopeController.signal
   leadModeBusy.value = true
   notice.value = null
   try {
-    const result = await api.setLeadMode(mode, newSalesIdempotencyKey())
+    const result = await api.value.setLeadMode(mode, newSalesIdempotencyKey(), signal)
+    if (signal.aborted) return
     const resolvedMode: LeadMode =
       result.mode ?? (result.enabled ? 'enabled' : mode === 'batch_convert_to_deals' ? 'batch_convert_to_deals' : 'graceful_drain')
     meta.value = {
@@ -300,21 +422,30 @@ async function changeLeadMode(mode: LeadMode): Promise<void> {
         : `Режим изменён на ${resolvedMode}. Открытых лидов: ${result.open_legacy_leads_count}.`,
     }
   } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      meta.value = { ...meta.value, can_manage_lead_mode: false }
+      notice.value = { type: 'error', text: 'Недостаточно прав для смены режима лидов (403).' }
+      return
+    }
     notice.value = {
       type: 'error',
       text: getSalesErrorMessage(err, 'Не удалось переключить режим лидов.'),
+      retry: isSalesNetworkError(err) || !isSalesUnprocessable(err) ? () => { void changeLeadMode(mode) } : undefined,
     }
   } finally {
-    leadModeBusy.value = false
+    if (!signal.aborted) leadModeBusy.value = false
   }
 }
 
 async function claimNext(): Promise<void> {
-  if (claimingNext.value) return
+  if (claimingNext.value || tabForbidden.value) return
+  const signal = scopeController.signal
   claimingNext.value = true
   notice.value = null
   try {
-    const claimed = await api.claimNextConversation(newSalesIdempotencyKey())
+    const claimed = await api.value.claimNextConversation(newSalesIdempotencyKey(), null, signal)
+    if (signal.aborted) return
     if (!claimed) {
       notice.value = { type: 'info', text: 'Очередь входящих пуста.' }
       return
@@ -324,21 +455,36 @@ async function claimNext(): Promise<void> {
       : [claimed, ...conversations.value]
     notice.value = { type: 'success', text: `Диалог ${claimed.id.slice(0, 8)} взят в работу.` }
   } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      conversations.value = []
+      tabForbidden.value = forbiddenCopyForTab('conversations')
+      return
+    }
     notice.value = {
       type: 'error',
       text: getSalesErrorMessage(err, 'Не удалось взять следующий диалог из очереди.'),
+      retry: () => { void claimNext() },
     }
   } finally {
-    claimingNext.value = false
+    if (!signal.aborted) claimingNext.value = false
   }
 }
 
 async function claimRow(row: SalesConversationRow): Promise<void> {
-  if (claimingId.value) return
+  if (claimingId.value || tabForbidden.value) return
+  const signal = scopeController.signal
   claimingId.value = row.id
   notice.value = null
   try {
-    const claimed = await api.claimConversation(row.id, row.version, newSalesIdempotencyKey())
+    const claimed = await api.value.claimConversation(
+      row.id,
+      row.version,
+      newSalesIdempotencyKey(),
+      null,
+      signal,
+    )
+    if (signal.aborted) return
     if (claimed) {
       conversations.value = conversations.value.map((c) =>
         c.id === row.id ? { ...c, ...claimed } : c,
@@ -346,6 +492,11 @@ async function claimRow(row: SalesConversationRow): Promise<void> {
       notice.value = { type: 'success', text: `Диалог ${row.id.slice(0, 8)} назначен вам.` }
     }
   } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      notice.value = { type: 'error', text: 'Нет доступа к назначению этого диалога (403).' }
+      return
+    }
     if (isSalesConflict(err)) {
       notice.value = {
         type: 'warning',
@@ -356,10 +507,11 @@ async function claimRow(row: SalesConversationRow): Promise<void> {
       notice.value = {
         type: 'error',
         text: getSalesErrorMessage(err, 'Не удалось взять диалог в работу.'),
+        retry: isSalesNetworkError(err) ? () => { void claimRow(row) } : undefined,
       }
     }
   } finally {
-    claimingId.value = null
+    if (!signal.aborted) claimingId.value = null
   }
 }
 
@@ -372,10 +524,18 @@ function openRequestQualification(row: SalesRequestRow, event: Event): void {
     version: row.version,
     status: row.status,
     pipelineId: row.pipeline_id ?? null,
+    description: row.description ?? null,
+    intakeChannel: row.intake_channel ?? null,
     requesterName: row.requester_name ?? null,
     requesterCompanyName: row.requester_company_name ?? null,
     estimatedAmountMinor: row.estimated_amount_minor ?? null,
     currency: row.currency ?? null,
+    ownerId: row.owner_id ?? null,
+    createdAt: row.created_at ?? null,
+    convertedDealId: row.converted_deal_id ?? null,
+    convertedLeadId: row.converted_lead_id ?? null,
+    sourceRef: row.sourceRef ?? null,
+    conversationRestricted: row.sourceRef === null && Boolean(row.conversation_id),
   }
   sheetOpen.value = true
 }
@@ -393,8 +553,32 @@ function openLeadQualification(row: SalesLeadRow, event: Event): void {
     companyId: row.crm_company_id ?? null,
     estimatedAmountMinor: row.estimated_amount_minor ?? null,
     currency: row.currency ?? null,
+    ownerId: row.owner_id ?? null,
+    createdAt: row.created_at ?? null,
+    convertedDealId: row.converted_deal_id ?? null,
   }
   sheetOpen.value = true
+}
+
+async function navigateToResult(entityType: 'deal' | 'lead', entityId: string): Promise<void> {
+  sheetOpen.value = false
+  if (entityType === 'lead') {
+    activeTab.value = 'leads'
+    activeViewId.value = null
+    savedViewRows.value = null
+    savedViewMaskedFields.value = []
+    savedViewFlsError.value = null
+    await router.replace({
+      query: { ...route.query, tab: 'leads', viewId: undefined },
+      hash: route.hash,
+    })
+    await Promise.all([loadTabData(), loadSavedViews()])
+    return
+  }
+  await router.replace({
+    query: { ...route.query, deal: entityId },
+    hash: route.hash,
+  })
 }
 
 async function onConverted(outcome: QualificationOutcome): Promise<void> {
@@ -408,6 +592,10 @@ async function onConverted(outcome: QualificationOutcome): Promise<void> {
   await loadTabData()
 }
 
+async function onOpenExisting(outcome: QualificationOutcome): Promise<void> {
+  await navigateToResult(outcome.entity_type, outcome.entity_id)
+}
+
 async function onSheetAfterLeave(): Promise<void> {
   await nextTick()
   if (sheetTriggerEl?.isConnected) {
@@ -417,16 +605,37 @@ async function onSheetAfterLeave(): Promise<void> {
 }
 
 watch(
+  () => JSON.stringify(session.queryScope),
+  async () => {
+    resetScopeState()
+    await Promise.all([loadTabData(), loadSavedViews()])
+    if (activeViewId.value) {
+      await executeView(activeViewId.value)
+    }
+  },
+)
+
+watch(
   () => [route.query.tab, route.query.viewId] as const,
   async ([nextTabRaw, nextViewRaw]) => {
     const nextTab = parseTab(nextTabRaw)
     const nextView = typeof nextViewRaw === 'string' && nextViewRaw ? nextViewRaw : null
     if (nextTab === activeTab.value && nextView === activeViewId.value) return
+    const tabChanged = nextTab !== activeTab.value
     activeTab.value = nextTab
     activeViewId.value = nextView
     savedViewRows.value = null
+    savedViewMaskedFields.value = []
     savedViewFlsError.value = null
-    await loadSavedViews()
+    savedViewError.value = null
+    if (tabChanged) {
+      tabForbidden.value = null
+      loadError.value = null
+      notice.value = null
+      sheetOpen.value = false
+      sheetSource.value = null
+      await loadSavedViews()
+    }
     if (nextView) await executeView(nextView)
     else await loadTabData()
   },
@@ -438,6 +647,10 @@ onMounted(async () => {
   if (activeViewId.value) {
     await executeView(activeViewId.value)
   }
+})
+
+onBeforeUnmount(() => {
+  scopeController.abort()
 })
 </script>
 
@@ -456,7 +669,7 @@ onMounted(async () => {
           {{ leadModeBadgeLabel }}
         </FxTag>
         <FxButton
-          v-if="activeTab === 'conversations'"
+          v-if="activeTab === 'conversations' && !tabForbidden"
           type="primary"
           :loading="claimingNext"
           data-claim-next
@@ -531,6 +744,18 @@ onMounted(async () => {
         />
       </div>
       <FxFlex :size="8" align="center" wrap>
+        <FxTag size="small" :bordered="false" data-saved-view-scope>
+          Вид для «{{ currentTabMeta.label }}»
+        </FxTag>
+        <FxButton
+          v-if="activeViewId && savedViewError"
+          size="small"
+          secondary
+          data-saved-view-retry
+          @click="executeView(activeViewId)"
+        >
+          Повторить вид
+        </FxButton>
         <FxButton
           v-if="activeViewId"
           size="small"
@@ -568,7 +793,22 @@ onMounted(async () => {
     </FxAlert>
 
     <FxAlert v-if="notice" :type="notice.type" data-sales-notice>
-      {{ notice.text }}
+      <div class="fx-sales-alert-row">
+        <span>{{ notice.text }}</span>
+        <FxButton
+          v-if="notice.retry"
+          size="tiny"
+          secondary
+          data-sales-notice-retry
+          @click="notice.retry()"
+        >
+          Повторить
+        </FxButton>
+      </div>
+    </FxAlert>
+
+    <FxAlert v-if="tabForbidden" type="error" data-sales-forbidden>
+      {{ tabForbidden }}
     </FxAlert>
 
     <FxSurface :state="surfaceState" label="Список квалификации" @retry="loadTabData">
@@ -580,13 +820,15 @@ onMounted(async () => {
         />
       </template>
 
-      <div v-if="!savedViewFlsError && activeTab === 'requests'" class="fx-sales-table-wrap">
+      <div v-if="!tabForbidden && !savedViewFlsError && activeTab === 'requests'" class="fx-sales-table-wrap">
         <FxTable :bordered="false" :single-line="false" data-requests-table>
           <thead>
             <tr>
               <th>Тема обращения</th>
               <th>Канал</th>
               <th>Клиент</th>
+              <th>Ожидание</th>
+              <th>Ответственный</th>
               <th>Оценка</th>
               <th>Статус</th>
               <th>Действия</th>
@@ -609,6 +851,8 @@ onMounted(async () => {
                   {{ row.requester_company_name }}
                 </div>
               </td>
+              <td>{{ formatWaitTime(row.created_at) }}</td>
+              <td>{{ row.owner_id ? row.owner_id.slice(0, 8) : 'Не назначен' }}</td>
               <td>{{ formatMinorAmount(row.estimated_amount_minor, row.currency) }}</td>
               <td>
                 <FxTag size="small" :type="row.status === 'converted' ? 'success' : 'default'">
@@ -616,16 +860,29 @@ onMounted(async () => {
                 </FxTag>
               </td>
               <td>
-                <FxButton
-                  size="small"
-                  type="primary"
-                  secondary
-                  :disabled="row.status === 'converted'"
-                  :data-qualify-request="row.id"
-                  @click="openRequestQualification(row, $event)"
-                >
-                  {{ effectiveLeadMode === 'enabled' ? 'В лид' : 'В сделку' }}
-                </FxButton>
+                <FxFlex :size="6" align="center" wrap>
+                  <FxButton
+                    v-if="row.status === 'converted' && (row.converted_deal_id || row.converted_lead_id)"
+                    size="small"
+                    secondary
+                    type="success"
+                    :data-open-converted-request="row.id"
+                    @click="navigateToResult(row.converted_deal_id ? 'deal' : 'lead', (row.converted_deal_id || row.converted_lead_id)!)"
+                  >
+                    {{ row.converted_deal_id ? 'К сделке' : 'К лиду' }}
+                  </FxButton>
+                  <FxButton
+                    v-else
+                    size="small"
+                    type="primary"
+                    secondary
+                    :disabled="row.status === 'converted'"
+                    :data-qualify-request="row.id"
+                    @click="openRequestQualification(row, $event)"
+                  >
+                    {{ effectiveLeadMode === 'enabled' ? 'В лид' : 'В сделку' }}
+                  </FxButton>
+                </FxFlex>
               </td>
             </tr>
           </tbody>
@@ -633,7 +890,7 @@ onMounted(async () => {
       </div>
 
       <div
-        v-else-if="!savedViewFlsError && activeTab === 'conversations'"
+        v-else-if="!tabForbidden && !savedViewFlsError && activeTab === 'conversations'"
         class="fx-sales-table-wrap"
       >
         <FxTable :bordered="false" :single-line="false" data-conversations-table>
@@ -642,6 +899,7 @@ onMounted(async () => {
               <th>Диалог</th>
               <th>Канал</th>
               <th>Статус</th>
+              <th>Ожидание</th>
               <th>Непрочитано</th>
               <th>Оператор</th>
               <th>Действия</th>
@@ -655,6 +913,16 @@ onMounted(async () => {
             >
               <td>
                 <strong>#{{ conv.id.slice(0, 8) }}</strong>
+                <div
+                  v-if="isConversationRestricted(conv)"
+                  class="fx-sales-sub fx-sales-restricted"
+                  data-conversation-restricted-row
+                >
+                  Содержимое скрыто (нет доступа)
+                </div>
+                <div v-else-if="conv.last_message_preview" class="fx-sales-sub" data-conversation-preview>
+                  {{ conv.last_message_preview }}
+                </div>
                 <div class="fx-sales-sub">v{{ conv.version }}</div>
               </td>
               <td>{{ conv.channel_type || '—' }}</td>
@@ -663,11 +931,13 @@ onMounted(async () => {
                   {{ conv.status }}
                 </FxTag>
               </td>
-              <td>{{ conv.unread_count ?? 0 }}</td>
+              <td>{{ formatWaitTime(conv.last_message_at ?? conv.created_at) }}</td>
+              <td>{{ isConversationRestricted(conv) ? '—' : (conv.unread_count ?? 0) }}</td>
               <td>{{ conv.assigned_user_id || 'В очереди' }}</td>
               <td>
                 <FxFlex :size="8" align="center" wrap>
                   <FxButton
+                    v-if="!isConversationRestricted(conv)"
                     size="small"
                     secondary
                     type="primary"
@@ -678,7 +948,7 @@ onMounted(async () => {
                     Взять в работу
                   </FxButton>
                   <NuxtLink
-                    v-if="conv.chatom_channel_id"
+                    v-if="!isConversationRestricted(conv) && conv.chatom_channel_id"
                     :to="`/messenger/${encodeURIComponent(conv.chatom_channel_id)}`"
                     class="fx-sales-messenger-link"
                     :data-messenger-link="conv.id"
@@ -686,6 +956,7 @@ onMounted(async () => {
                     <FxIcon name="open" :size="14" />
                     <span>Открыть в Messenger</span>
                   </NuxtLink>
+                  <FxText v-if="isConversationRestricted(conv)" depth="3">Нет доступа</FxText>
                 </FxFlex>
               </td>
             </tr>
@@ -694,13 +965,15 @@ onMounted(async () => {
       </div>
 
       <div
-        v-else-if="!savedViewFlsError && activeTab === 'leads'"
+        v-else-if="!tabForbidden && !savedViewFlsError && activeTab === 'leads'"
         class="fx-sales-table-wrap"
       >
         <FxTable :bordered="false" :single-line="false" data-leads-table>
           <thead>
             <tr>
               <th>Лид</th>
+              <th>Ожидание</th>
+              <th>Ответственный</th>
               <th>Оценка</th>
               <th>Статус</th>
               <th>Действия</th>
@@ -716,6 +989,8 @@ onMounted(async () => {
                 <strong>{{ lead.title }}</strong>
                 <div class="fx-sales-sub">v{{ lead.version }}</div>
               </td>
+              <td>{{ formatWaitTime(lead.created_at) }}</td>
+              <td>{{ lead.owner_id ? lead.owner_id.slice(0, 8) : 'Не назначен' }}</td>
               <td>{{ formatMinorAmount(lead.estimated_amount_minor, lead.currency) }}</td>
               <td>
                 <FxTag size="small" :type="lead.status === 'converted' ? 'success' : 'info'">
@@ -724,6 +999,17 @@ onMounted(async () => {
               </td>
               <td>
                 <FxButton
+                  v-if="lead.status === 'converted' && lead.converted_deal_id"
+                  size="small"
+                  secondary
+                  type="success"
+                  :data-open-converted-lead="lead.id"
+                  @click="navigateToResult('deal', lead.converted_deal_id)"
+                >
+                  К сделке
+                </FxButton>
+                <FxButton
+                  v-else
                   size="small"
                   type="primary"
                   secondary
@@ -748,6 +1034,7 @@ onMounted(async () => {
       @close="sheetOpen = false"
       @after-leave="onSheetAfterLeave"
       @converted="onConverted"
+      @open-existing="onOpenExisting"
       @refresh="loadTabData"
     />
 
@@ -847,6 +1134,10 @@ onMounted(async () => {
   color: var(--color-text-muted);
 }
 
+.fx-sales-restricted {
+  font-style: italic;
+}
+
 .fx-sales-messenger-link {
   display: inline-flex;
   align-items: center;
@@ -857,6 +1148,23 @@ onMounted(async () => {
 
   &:hover {
     text-decoration: underline;
+  }
+}
+
+@media (max-width: 768px) {
+  .fx-sales-views {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fx-sales-views__picker {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+
+  .fx-sales-tab {
+    flex: 1 1 auto;
+    justify-content: center;
   }
 }
 </style>

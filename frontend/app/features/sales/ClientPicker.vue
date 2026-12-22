@@ -27,6 +27,8 @@ export interface SalesRequestRow {
   version: number
   converted_deal_id?: string | null
   converted_lead_id?: string | null
+  owner_id?: string | null
+  sourceRef?: { type: string; id: string } | null
   created_at?: string | null
   updated_at?: string | null
   [key: string]: unknown
@@ -43,7 +45,12 @@ export interface SalesConversationRow {
   priority_rank?: number | null
   unread_count?: number | null
   last_message_at?: string | null
+  last_message_preview?: string | null
+  snippet_hidden?: boolean
+  can_read_conversation?: boolean
+  visibility?: 'visible' | 'restricted'
   sla_due_at?: string | null
+  created_at?: string | null
   version: number
   [key: string]: unknown
 }
@@ -56,6 +63,7 @@ export interface SalesLeadRow {
   pipeline_id?: string | null
   crm_company_id?: string | null
   contact_id?: string | null
+  owner_id?: string | null
   status: string
   version: number
   converted_deal_id?: string | null
@@ -193,12 +201,20 @@ export interface QualificationSource {
   version: number
   status: string
   pipelineId?: string | null
+  description?: string | null
+  intakeChannel?: string | null
   requesterName?: string | null
   requesterCompanyName?: string | null
   estimatedAmountMinor?: string | number | null
   currency?: string | null
   contactId?: string | null
   companyId?: string | null
+  ownerId?: string | null
+  createdAt?: string | null
+  convertedDealId?: string | null
+  convertedLeadId?: string | null
+  sourceRef?: { type: string; id: string } | null
+  conversationRestricted?: boolean
 }
 
 export interface QualificationPayload {
@@ -248,7 +264,82 @@ export function isSalesForbidden(error: unknown): error is SalesApiError {
   return typeof error === 'object' && error !== null && (error as SalesApiError).status === 403
 }
 
+export function isSalesUnprocessable(error: unknown): error is SalesApiError {
+  return typeof error === 'object' && error !== null && (error as SalesApiError).status === 422
+}
+
+export function isSalesAbortError(error: unknown): boolean {
+  return (
+    (typeof DOMException !== 'undefined' && error instanceof DOMException && error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
+}
+
+export function isSalesNetworkError(error: unknown): boolean {
+  if (isSalesAbortError(error)) return false
+  if (typeof error === 'object' && error !== null && typeof (error as { status?: unknown }).status === 'number') {
+    return (error as { status: number }).status === 0
+  }
+  return error instanceof TypeError
+}
+
+export function extractSalesValidationDetails(error: unknown): string[] {
+  if (!error || typeof error !== 'object') return []
+  const problem = (error as SalesApiError).problem
+  if (!problem || typeof problem !== 'object') return []
+  const details: string[] = []
+  const errors = problem.errors
+  if (errors && typeof errors === 'object' && !Array.isArray(errors)) {
+    for (const [field, value] of Object.entries(errors as Record<string, unknown>)) {
+      if (Array.isArray(value)) {
+        for (const msg of value) {
+          if (typeof msg === 'string' && msg.trim()) details.push(`${field}: ${msg.trim()}`)
+        }
+      } else if (typeof value === 'string' && value.trim()) {
+        details.push(`${field}: ${value.trim()}`)
+      }
+    }
+  }
+  const invalidParams = problem.invalid_params
+  if (Array.isArray(invalidParams)) {
+    for (const entry of invalidParams) {
+      if (entry && typeof entry === 'object') {
+        const obj = entry as Record<string, unknown>
+        const name = typeof obj.name === 'string' ? obj.name : ''
+        const reason = typeof obj.reason === 'string' ? obj.reason : ''
+        if (reason) details.push(name ? `${name}: ${reason}` : reason)
+      }
+    }
+  }
+  return details
+}
+
+export function isConversationRestricted(conv: SalesConversationRow): boolean {
+  return (
+    conv.can_read_conversation === false ||
+    conv.visibility === 'restricted' ||
+    conv.snippet_hidden === true
+  )
+}
+
+export function formatWaitTime(value: string | null | undefined, nowMs = Date.now()): string {
+  if (!value || typeof value !== 'string') return '—'
+  const parsed = Date.parse(value)
+  if (Number.isNaN(parsed)) return '—'
+  const diffMin = Math.max(0, Math.floor((nowMs - parsed) / 60_000))
+  if (diffMin < 1) return '< 1 мин'
+  if (diffMin < 60) return `${diffMin} мин`
+  const hours = Math.floor(diffMin / 60)
+  const minutes = diffMin % 60
+  if (hours < 24) return minutes > 0 ? `${hours} ч ${minutes} мин` : `${hours} ч`
+  const days = Math.floor(hours / 24)
+  return `${days} дн`
+}
+
 export function getSalesErrorMessage(error: unknown, fallback = 'Не удалось выполнить запрос.'): string {
+  if (isSalesNetworkError(error)) {
+    return 'Нет соединения с сервером. Проверьте сеть и повторите попытку.'
+  }
   if (error instanceof Error && error.message.trim()) return error.message
   return fallback
 }
@@ -290,6 +381,7 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
   const ownerEpoch = session.contextEpoch
   const scopeCompanyId = session.activeCompanyId
   const scopeRoleId = session.activeRoleId
+  const scopeKey = JSON.stringify(session.queryScope)
   const retired = options?.signal ? AbortSignal.any([contextSignal(), options.signal]) : contextSignal()
   const base = getRuntimeConfigSnapshot().apiBaseUrl.replace(/\/+$/, '')
   const origin = new URL(base || window.location.origin, window.location.origin).origin
@@ -309,7 +401,8 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
     if (
       session.contextEpoch !== ownerEpoch ||
       session.activeCompanyId !== scopeCompanyId ||
-      session.activeRoleId !== scopeRoleId
+      session.activeRoleId !== scopeRoleId ||
+      JSON.stringify(session.queryScope) !== scopeKey
     ) {
       throw Object.assign(new Error('Рабочая область изменилась. Обновите страницу.'), {
         status: 409,
@@ -721,7 +814,7 @@ export type SalesApi = ReturnType<typeof createSalesApi>
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -745,6 +838,12 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:modelValue': [value: ClientPickerValue]
 }>()
+
+const session = useSessionStore()
+let scopeController = new AbortController()
+let listSeq = 0
+let contactDupSeq = 0
+let companyDupSeq = 0
 
 const SIGNAL_LABELS: Record<string, string> = {
   inn: 'ИНН',
@@ -826,20 +925,29 @@ function companyLabelById(id: string | undefined): string {
 }
 
 async function loadCounterparties(): Promise<void> {
-  if (loadingLists.value) return
+  const seq = ++listSeq
+  const signal = scopeController.signal
   loadingLists.value = true
   listError.value = null
   try {
     const [ct, co] = await Promise.all([
-      resolvedApi.value.listContacts(),
-      resolvedApi.value.listCompanies(),
+      resolvedApi.value.listContacts(signal),
+      resolvedApi.value.listCompanies(signal),
     ])
+    if (seq !== listSeq || signal.aborted) return
     contacts.value = ct
     companies.value = co
   } catch (err) {
+    if (seq !== listSeq || signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      contacts.value = []
+      companies.value = []
+      listError.value = 'Нет доступа к справочнику контактов и контрагентов (403).'
+      return
+    }
     listError.value = getSalesErrorMessage(err, 'Не удалось загрузить контакты и контрагентов.')
   } finally {
-    loadingLists.value = false
+    if (seq === listSeq) loadingLists.value = false
   }
 }
 
@@ -853,14 +961,25 @@ async function checkContactDuplicates(): Promise<void> {
     contactError.value = 'Укажите ФИО, телефон или email для проверки дублей.'
     return
   }
+  const seq = ++contactDupSeq
+  const signal = scopeController.signal
   contactDupBusy.value = true
   try {
-    contactDuplicates.value = await resolvedApi.value.findContactDuplicates(probe)
+    const found = await resolvedApi.value.findContactDuplicates(probe, signal)
+    if (seq !== contactDupSeq || signal.aborted) return
+    contactDuplicates.value = found
     contactDupChecked.value = true
   } catch (err) {
+    if (seq !== contactDupSeq || signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      contactDuplicates.value = []
+      contactDupChecked.value = false
+      contactError.value = 'Нет доступа к проверке дублей контакта (403).'
+      return
+    }
     contactError.value = getSalesErrorMessage(err, 'Не удалось проверить дубли контакта.')
   } finally {
-    contactDupBusy.value = false
+    if (seq === contactDupSeq) contactDupBusy.value = false
   }
 }
 
@@ -871,15 +990,22 @@ async function createContactNow(): Promise<void> {
     contactError.value = 'Введите ФИО контакта.'
     return
   }
+  const signal = scopeController.signal
   contactCreateBusy.value = true
   try {
     const body: { full_name: string; primary_phone?: string; primary_email?: string } = { full_name: fullName }
     if (props.modelValue.contactPhone.trim()) body.primary_phone = props.modelValue.contactPhone.trim()
     if (props.modelValue.contactEmail.trim()) body.primary_email = props.modelValue.contactEmail.trim()
-    const created = await resolvedApi.value.createContact(body, newSalesIdempotencyKey())
+    const created = await resolvedApi.value.createContact(body, newSalesIdempotencyKey(), signal)
+    if (signal.aborted) return
     contacts.value = [created, ...contacts.value.filter((c) => c.id !== created.id)]
     patch({ contactMode: 'existing', contactId: created.id })
   } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      contactError.value = 'Недостаточно прав для создания контакта (403).'
+      return
+    }
     contactError.value = getSalesErrorMessage(err, 'Не удалось создать контакт.')
   } finally {
     contactCreateBusy.value = false
@@ -902,14 +1028,25 @@ async function checkCompanyDuplicates(): Promise<void> {
     companyError.value = 'Укажите название, ИНН, телефон или email для проверки дублей.'
     return
   }
+  const seq = ++companyDupSeq
+  const signal = scopeController.signal
   companyDupBusy.value = true
   try {
-    companyDuplicates.value = await resolvedApi.value.findCompanyDuplicates(probe)
+    const found = await resolvedApi.value.findCompanyDuplicates(probe, signal)
+    if (seq !== companyDupSeq || signal.aborted) return
+    companyDuplicates.value = found
     companyDupChecked.value = true
   } catch (err) {
+    if (seq !== companyDupSeq || signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      companyDuplicates.value = []
+      companyDupChecked.value = false
+      companyError.value = 'Нет доступа к проверке дублей контрагента (403).'
+      return
+    }
     companyError.value = getSalesErrorMessage(err, 'Не удалось проверить дубли контрагента.')
   } finally {
-    companyDupBusy.value = false
+    if (seq === companyDupSeq) companyDupBusy.value = false
   }
 }
 
@@ -920,6 +1057,7 @@ async function createCompanyNow(): Promise<void> {
     companyError.value = 'Введите название клиентской компании.'
     return
   }
+  const signal = scopeController.signal
   companyCreateBusy.value = true
   try {
     const body: {
@@ -932,10 +1070,16 @@ async function createCompanyNow(): Promise<void> {
     if (props.modelValue.companyInn.trim()) body.inn = props.modelValue.companyInn.trim()
     if (props.modelValue.companyPhone.trim()) body.primary_phone = props.modelValue.companyPhone.trim()
     if (props.modelValue.companyEmail.trim()) body.primary_email = props.modelValue.companyEmail.trim()
-    const created = await resolvedApi.value.createCompany(body, newSalesIdempotencyKey())
+    const created = await resolvedApi.value.createCompany(body, newSalesIdempotencyKey(), signal)
+    if (signal.aborted) return
     companies.value = [created, ...companies.value.filter((c) => c.id !== created.id)]
     patch({ companyMode: 'existing', companyId: created.id })
   } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      companyError.value = 'Недостаточно прав для создания контрагента (403).'
+      return
+    }
     companyError.value = getSalesErrorMessage(err, 'Не удалось создать контрагента.')
   } finally {
     companyCreateBusy.value = false
@@ -952,6 +1096,37 @@ function selectCompanyDuplicate(match: DuplicateMatch): void {
   patch({ companyMode: 'existing', companyId: match.entity_id })
 }
 
+function resetScopeState(): void {
+  scopeController.abort()
+  scopeController = new AbortController()
+  listSeq++
+  contactDupSeq++
+  companyDupSeq++
+  contacts.value = []
+  companies.value = []
+  contactDuplicates.value = []
+  companyDuplicates.value = []
+  contactDupChecked.value = false
+  companyDupChecked.value = false
+  listError.value = null
+  contactError.value = null
+  companyError.value = null
+  loadingLists.value = false
+  contactDupBusy.value = false
+  companyDupBusy.value = false
+  contactCreateBusy.value = false
+  companyCreateBusy.value = false
+}
+
+watch(
+  () => JSON.stringify(session.queryScope),
+  async () => {
+    resetScopeState()
+    await nextTick()
+    if (props.active) void loadCounterparties()
+  },
+)
+
 watch(
   () => props.active,
   (isActive) => {
@@ -963,6 +1138,10 @@ watch(
 
 onMounted(() => {
   if (props.active) void loadCounterparties()
+})
+
+onBeforeUnmount(() => {
+  scopeController.abort()
 })
 </script>
 
