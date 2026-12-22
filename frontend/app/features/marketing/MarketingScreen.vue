@@ -5,7 +5,10 @@ import FxButton from '~/components/ui/FxButton.vue'
 import FxPageHeader from '~/components/ui/FxPageHeader.vue'
 import { FxTag } from '~/components/ui/controls'
 import { useSessionStore } from '~/stores/session.store'
-import CampaignReport, { type CampaignDeliveryItem } from './CampaignReport.vue'
+import CampaignReport, {
+  type CampaignAttributionReport,
+  type CampaignDeliveryItem,
+} from './CampaignReport.vue'
 import CampaignWizard, {
   type CampaignDraft,
   type CampaignTestSendPayload,
@@ -18,6 +21,7 @@ import SegmentBuilder, {
 } from './SegmentBuilder.vue'
 import {
   compareEvaluatedSegments,
+  computeDeliverySummaryFromItems,
   createIdempotencyKey,
   extractHttpStatus,
   isAbortError,
@@ -26,6 +30,7 @@ import {
   isValidUuid,
   marketingApiFetch,
   type CampaignRecord,
+  type CampaignReportFilters,
   type CampaignTestPreviewResponse,
   type MarketingChannel,
   type SegmentEvaluationResult,
@@ -68,6 +73,19 @@ const deliverySummary = ref<Record<string, number>>({
   failed: 0,
   uncertain: 0,
 })
+const deliveriesNextCursor = ref<string | null>(null)
+const campaignAttribution = ref<CampaignAttributionReport | null>(null)
+const attributionNextCursor = ref<string | null>(null)
+const reportLoading = ref(false)
+const reportError = ref('')
+const reportErrorStatus = ref<number | null>(null)
+const forbiddenReport = ref(false)
+const reportFilters = ref<CampaignReportFilters>({
+  from: '',
+  until: '',
+  channel: 'all',
+  windowDays: 30,
+})
 
 const campaigns = ref<CampaignRecord[]>([])
 const activeCampaignId = ref<string | null>(null)
@@ -98,7 +116,7 @@ const headerStatusLabel = computed(() => {
 })
 
 const headerStatusType = computed<'error' | 'warning' | 'info'>(() => {
-  if (forbiddenSegments.value || forbiddenConsents.value) return 'error'
+  if (forbiddenSegments.value || forbiddenConsents.value || forbiddenReport.value) return 'error'
   if (!apiConnected.value) return 'warning'
   return 'info'
 })
@@ -106,9 +124,11 @@ const headerStatusType = computed<'error' | 'warning' | 'info'>(() => {
 let segmentsController: AbortController | null = null
 let consentsController: AbortController | null = null
 let campaignsController: AbortController | null = null
+let reportController: AbortController | null = null
 let segmentsSeq = 0
 let consentsSeq = 0
 let campaignsSeq = 0
+let reportSeq = 0
 
 function abortAll(): void {
   segmentsController?.abort()
@@ -117,6 +137,30 @@ function abortAll(): void {
   consentsController = null
   campaignsController?.abort()
   campaignsController = null
+  reportController?.abort()
+  reportController = null
+}
+
+function resetReportState(): void {
+  reportSeq += 1
+  reportController?.abort()
+  reportController = null
+  deliveryItems.value = []
+  deliverySummary.value = {
+    pending: 0,
+    excluded: 0,
+    accepted: 0,
+    confirmed: 0,
+    failed: 0,
+    uncertain: 0,
+  }
+  deliveriesNextCursor.value = null
+  campaignAttribution.value = null
+  attributionNextCursor.value = null
+  reportLoading.value = false
+  reportError.value = ''
+  reportErrorStatus.value = null
+  forbiddenReport.value = false
 }
 
 function resetScopedState(): void {
@@ -147,14 +191,12 @@ function resetScopedState(): void {
   consentNextCursor.value = null
   forbiddenConsents.value = false
 
-  deliveryItems.value = []
-  deliverySummary.value = {
-    pending: 0,
-    excluded: 0,
-    accepted: 0,
-    confirmed: 0,
-    failed: 0,
-    uncertain: 0,
+  resetReportState()
+  reportFilters.value = {
+    from: '',
+    until: '',
+    channel: 'all',
+    windowDays: 30,
   }
 
   campaigns.value = []
@@ -720,6 +762,156 @@ function handleSelectCampaign(campaignId: string): void {
   campaignTestPreview.value = null
   campaignError.value = ''
   campaignErrorStatus.value = null
+  resetReportState()
+}
+
+async function loadCampaignReport(opts?: {
+  appendDeliveriesCursor?: string | null
+  appendAttributionCursor?: string | null
+}): Promise<void> {
+  const existing = activeCampaign.value
+  apiConfigured.value = isMarketingApiConfigured()
+  if (!apiConfigured.value || !apiConnected.value || forbiddenCampaigns.value || forbiddenReport.value || !existing) {
+    return
+  }
+
+  reportController?.abort()
+  const controller = new AbortController()
+  reportController = controller
+  const seq = ++reportSeq
+  const currentScope = scopeKey.value
+  const currentCampaignId = existing.id
+
+  reportLoading.value = true
+  reportError.value = ''
+  reportErrorStatus.value = null
+
+  const filters = reportFilters.value
+  const isAppendDeliveries = Boolean(opts?.appendDeliveriesCursor)
+  const isAppendAttribution = Boolean(opts?.appendAttributionCursor)
+
+  try {
+    const fetchDeliveries = !isAppendAttribution
+      ? marketingApiFetch<{
+          data?: { items?: CampaignDeliveryItem[]; nextCursor?: string | null }
+        }>(session, `/api/v1/crm/marketing/campaigns/${encodeURIComponent(currentCampaignId)}/deliveries`, {
+          query: {
+            cursor: opts?.appendDeliveriesCursor || undefined,
+            limit: 50,
+          },
+          signal: controller.signal,
+          fallbackError: 'Не удалось загрузить статусы доставки кампании.',
+        })
+      : Promise.resolve(null)
+
+    const fetchAttribution = !isAppendDeliveries
+      ? marketingApiFetch<{ data?: CampaignAttributionReport }>(
+          session,
+          `/api/v1/crm/marketing/campaigns/${encodeURIComponent(currentCampaignId)}/attribution`,
+          {
+            query: {
+              from: filters.from || undefined,
+              until: filters.until || undefined,
+              channel: filters.channel !== 'all' ? filters.channel : undefined,
+              cursor: opts?.appendAttributionCursor || undefined,
+              limit: 25,
+            },
+            signal: controller.signal,
+            fallbackError: 'Не удалось загрузить аналитику атрибуции кампании.',
+          },
+        )
+      : Promise.resolve(null)
+
+    const [deliveriesRes, attributionRes] = await Promise.all([fetchDeliveries, fetchAttribution])
+    if (
+      seq !== reportSeq ||
+      currentScope !== scopeKey.value ||
+      activeCampaignId.value !== currentCampaignId
+    ) {
+      return
+    }
+
+    if (deliveriesRes) {
+      const nextItems = Array.isArray(deliveriesRes?.data?.items) ? deliveriesRes.data.items : []
+      deliveryItems.value = isAppendDeliveries
+        ? [...deliveryItems.value, ...nextItems]
+        : nextItems
+      deliverySummary.value = computeDeliverySummaryFromItems(deliveryItems.value)
+      deliveriesNextCursor.value = deliveriesRes?.data?.nextCursor ?? null
+    }
+
+    if (attributionRes?.data) {
+      const incoming = attributionRes.data
+      if (isAppendAttribution && campaignAttribution.value) {
+        campaignAttribution.value = {
+          ...incoming,
+          items: [...campaignAttribution.value.items, ...(incoming.items ?? [])],
+        }
+      } else {
+        campaignAttribution.value = incoming
+      }
+      attributionNextCursor.value = incoming.nextCursor ?? null
+    }
+  } catch (err) {
+    if (
+      seq !== reportSeq ||
+      currentScope !== scopeKey.value ||
+      activeCampaignId.value !== currentCampaignId ||
+      isAbortError(err, controller.signal)
+    ) {
+      return
+    }
+    const status = extractHttpStatus(err)
+    reportErrorStatus.value = status
+    if (status === 403) {
+      forbiddenReport.value = true
+      deliveryItems.value = []
+      deliverySummary.value = {
+        pending: 0,
+        excluded: 0,
+        accepted: 0,
+        confirmed: 0,
+        failed: 0,
+        uncertain: 0,
+      }
+      deliveriesNextCursor.value = null
+      campaignAttribution.value = null
+      attributionNextCursor.value = null
+      reportError.value = err instanceof Error ? err.message : 'Доступ к отчёту кампании запрещён (403).'
+      return
+    }
+    if (isMarketingApiUnavailableError(err)) {
+      apiUnavailable.value = true
+      deliveryItems.value = []
+      deliveriesNextCursor.value = null
+      campaignAttribution.value = null
+      attributionNextCursor.value = null
+      reportError.value = ''
+      return
+    }
+    reportError.value = err instanceof Error ? err.message : 'Не удалось загрузить отчёт кампании.'
+  } finally {
+    if (seq === reportSeq && currentScope === scopeKey.value) {
+      reportLoading.value = false
+    }
+  }
+}
+
+function handleReportFilterChange(next: CampaignReportFilters): void {
+  reportFilters.value = { ...next }
+  void loadCampaignReport()
+}
+
+function handleLoadMoreDeliveries(cursor: string): void {
+  void loadCampaignReport({ appendDeliveriesCursor: cursor })
+}
+
+function handleLoadMoreAttribution(cursor: string): void {
+  void loadCampaignReport({ appendAttributionCursor: cursor })
+}
+
+function handleRetryFailedDeliveries(_failedAttemptIds: string[]): void {
+  // Honest demo mode: live retry/dispatch is disabled in MarketingScreen.
 }
 
 watch(scopeKey, () => {
@@ -807,15 +999,26 @@ onBeforeUnmount(() => {
             Модуль запуска кампаний работает в честном режиме «Демо / без реальной отправки» и не выполняет реальную рассылку.
           </p>
         </div>
-        <FxButton
-          v-if="apiConnected && !forbiddenCampaigns"
-          size="small"
-          secondary
-          :disabled="campaignBusy"
-          @click="loadCampaigns"
-        >
-          Загрузить кампании
-        </FxButton>
+        <div class="marketing-screen__campaigns-actions">
+          <FxButton
+            v-if="apiConnected && !forbiddenCampaigns"
+            size="small"
+            secondary
+            :disabled="campaignBusy"
+            @click="loadCampaigns"
+          >
+            Загрузить кампании
+          </FxButton>
+          <FxButton
+            v-if="apiConnected && !forbiddenCampaigns && !forbiddenReport && activeCampaign"
+            size="small"
+            secondary
+            :disabled="reportLoading"
+            @click="loadCampaignReport()"
+          >
+            Загрузить отчёт
+          </FxButton>
+        </div>
       </div>
       <CampaignWizard
         :campaigns="campaigns"
@@ -837,7 +1040,32 @@ onBeforeUnmount(() => {
         @select-campaign="handleSelectCampaign"
         @retry="loadCampaigns"
       />
-      <CampaignReport :items="deliveryItems" :summary="deliverySummary" />
+      <CampaignReport
+        :items="deliveryItems"
+        :summary="deliverySummary"
+        :attribution="campaignAttribution"
+        :show-amounts="Boolean(campaignAttribution?.revenueByCurrency !== undefined)"
+        :evaluation="evaluation"
+        :campaign-id="activeCampaign?.id ?? null"
+        :campaign-name="activeCampaign?.name ?? ''"
+        :api-connected="apiConnected"
+        :demo-mode="true"
+        :forbidden="forbiddenReport || forbiddenCampaigns"
+        :loading="reportLoading"
+        :error-message="reportError"
+        :error-status="reportErrorStatus"
+        :scope-key="scopeKey"
+        :filters="reportFilters"
+        :deliveries-next-cursor="deliveriesNextCursor"
+        :attribution-next-cursor="attributionNextCursor"
+        :has-more-deliveries="Boolean(deliveriesNextCursor)"
+        :has-more-attribution="Boolean(attributionNextCursor)"
+        @filter-change="handleReportFilterChange"
+        @load-more-deliveries="handleLoadMoreDeliveries"
+        @load-more-attribution="handleLoadMoreAttribution"
+        @retry="loadCampaignReport()"
+        @retry-failed="handleRetryFailedDeliveries"
+      />
     </section>
   </main>
 </template>
@@ -864,6 +1092,12 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
+  gap: var(--spacing-xs);
+}
+
+.marketing-screen__campaigns-actions {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-xs);
 }
 

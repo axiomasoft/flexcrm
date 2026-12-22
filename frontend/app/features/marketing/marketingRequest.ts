@@ -905,3 +905,277 @@ export function computeCampaignRecipientStats(
     noConsentCount,
   }
 }
+
+export type CampaignDeliveryState =
+  | 'pending'
+  | 'excluded'
+  | 'accepted'
+  | 'confirmed'
+  | 'failed'
+  | 'uncertain'
+
+export const DELIVERY_STATE_ORDER: readonly CampaignDeliveryState[] = [
+  'pending',
+  'excluded',
+  'accepted',
+  'confirmed',
+  'failed',
+  'uncertain',
+]
+
+export const DELIVERY_STATE_LABELS: Record<CampaignDeliveryState, string> = {
+  pending: 'В очереди',
+  excluded: 'Исключено',
+  accepted: 'Принято провайдером',
+  confirmed: 'Доставлено',
+  failed: 'Ошибка доставки',
+  uncertain: 'Неизвестный исход',
+}
+
+export const DEFAULT_ATTRIBUTION_WINDOW_DAYS = 30
+
+export interface CampaignAttributionDiagnostic {
+  code: string
+  dealId?: string
+  selectedSourceRequestId?: string
+  leadSourceRequestId?: string
+  message?: string
+}
+
+export interface CampaignReportFilters {
+  from: string
+  until: string
+  channel: 'all' | MarketingChannel
+  windowDays: number
+}
+
+export interface DeliveryReconciliation {
+  deliveryRowCount: number
+  deliverySummaryTotal: number
+  deliveryMatchesSummary: boolean
+  isDeliveryPaginated: boolean
+  attributionRowCount: number
+  attributionRequests: number
+  attributionWonDealsSum: number
+  attributionDeals: number
+  attributionMatchesRequests: boolean
+  attributionMatchesDeals: boolean
+  isAttributionPaginated: boolean
+  uniqueExceedsClicks: boolean
+  hasMismatch: boolean
+  warnings: string[]
+}
+
+const DELIVERY_REASON_LABELS: Record<string, string> = {
+  consent_revoked: 'Согласие отозвано перед отправкой',
+  no_consent_basis: 'Нет действующего согласия по каналу и цели',
+  no_consent_evidence: 'Отсутствует доказательство согласия',
+  suppressed: 'Адрес подавлен (отписка, жалоба или недоставка)',
+  unsubscribe: 'Подавлено: отписка получателя',
+  complaint: 'Подавлено: жалоба получателя',
+  hard_bounce: 'Подавлено: адрес не существует (hard bounce)',
+  soft_bounce: 'Временный отказ почтового сервера (soft bounce)',
+  missing_channel: 'У получателя отсутствует адрес для канала',
+  duplicate_destination: 'Исключён как дубль адреса',
+  quota_exceeded: 'Удержано: превышена дневная квота',
+  frequency_limit: 'Удержано: превышен лимит частоты отправок',
+  window_closed: 'Удержано: вне временного окна отправки',
+  provider_timeout: 'Нет ответа провайдера — требуется сверка',
+  provider_unknown: 'Неопределённый ответ провайдера — требуется сверка',
+  provider_rejected: 'Провайдер отклонил отправку',
+  invalid_destination: 'Некорректный адрес получателя',
+  smtp_error: 'Ошибка SMTP при доставке',
+  cancelled: 'Отменено до отправки',
+  live_transport_blocked: 'Реальная отправка отключена (демо-режим)',
+}
+
+export function buildDeliveryStateLabel(state: string): string {
+  if (state in DELIVERY_STATE_LABELS) {
+    return DELIVERY_STATE_LABELS[state as CampaignDeliveryState]
+  }
+  return state
+}
+
+export function buildDeliveryReasonLabel(reason: string | null | undefined): string {
+  if (!reason || !reason.trim()) return '—'
+  const normalized = reason.trim()
+  const lower = normalized.toLowerCase()
+  if (lower in DELIVERY_REASON_LABELS) {
+    return DELIVERY_REASON_LABELS[lower]!
+  }
+  if (lower.startsWith('suppressed:')) {
+    const detail = lower.slice('suppressed:'.length).trim()
+    return buildExclusionReasonLabel('suppressed', detail)
+  }
+  return normalized
+}
+
+export function buildDiagnosticLabel(diag: CampaignAttributionDiagnostic): string {
+  if (diag.code === 'deal_source_divergence') {
+    const deal = diag.dealId ? ` ${diag.dealId}` : ''
+    return `Расхождение источника сделки${deal}: приоритет отдан прямой заявке (${diag.selectedSourceRequestId ?? '—'}) вместо заявки из лида (${diag.leadSourceRequestId ?? '—'}).`
+  }
+  return diag.message || diag.code
+}
+
+export function computeDeliverySummaryFromItems(
+  items: ReadonlyArray<{ state: string }>,
+): Record<CampaignDeliveryState, number> {
+  const counts: Record<CampaignDeliveryState, number> = {
+    pending: 0,
+    excluded: 0,
+    accepted: 0,
+    confirmed: 0,
+    failed: 0,
+    uncertain: 0,
+  }
+  for (const item of items) {
+    if (item.state in counts) {
+      counts[item.state as CampaignDeliveryState] += 1
+    }
+  }
+  return counts
+}
+
+export function computeStageConversionLabel(
+  numerator: number,
+  denominator: number | null | undefined,
+): string {
+  if (denominator === null || denominator === undefined || !Number.isFinite(denominator) || denominator <= 0) {
+    return 'нет данных'
+  }
+  if (!Number.isFinite(numerator) || numerator < 0) {
+    return 'нет данных'
+  }
+  const pct = (numerator / denominator) * 100
+  return `${pct.toFixed(1)}%`
+}
+
+export function formatCurrencyAmounts(amounts?: Record<string, number> | null): string {
+  if (amounts === undefined || amounts === null) {
+    return 'нет данных'
+  }
+  const entries = Object.entries(amounts)
+  if (entries.length === 0) {
+    return '0'
+  }
+  return entries
+    .map(([currency, minor]) => {
+      if (!Number.isFinite(minor)) return `нет данных ${currency}`
+      const rounded = BigInt(Math.trunc(minor))
+      const negative = rounded < 0n
+      const abs = negative ? -rounded : rounded
+      const whole = abs / 100n
+      const frac = String(abs % 100n).padStart(2, '0')
+      return `${negative ? '-' : ''}${whole}.${frac} ${currency}`
+    })
+    .join(', ')
+}
+
+export function extractReportReconciliation(params: {
+  items: ReadonlyArray<{ state: string }>
+  summary: Record<string, number>
+  isDeliveryPaginated?: boolean
+  attribution?: {
+    clicks: number
+    uniqueRecipients: number
+    requests: number
+    deals: number
+    items: ReadonlyArray<{ wonDeals: number }>
+  } | null
+  isAttributionPaginated?: boolean
+}): DeliveryReconciliation {
+  const isDeliveryPaginated = Boolean(params.isDeliveryPaginated)
+  const isAttributionPaginated = Boolean(params.isAttributionPaginated)
+  const warnings: string[] = []
+
+  const deliveryRowCount = params.items.length
+  const deliverySummaryTotal = Object.values(params.summary).reduce(
+    (acc, val) => acc + (Number.isFinite(val) ? Number(val) : 0),
+    0,
+  )
+
+  const perStateFromRows = computeDeliverySummaryFromItems(params.items)
+  let stateMismatch = false
+  if (!isDeliveryPaginated) {
+    for (const key of DELIVERY_STATE_ORDER) {
+      const expected = Number.isFinite(params.summary[key]) ? Number(params.summary[key]) : 0
+      if (perStateFromRows[key] !== expected) {
+        stateMismatch = true
+        break
+      }
+    }
+  }
+
+  const deliveryMatchesSummary = isDeliveryPaginated
+    ? deliveryRowCount <= deliverySummaryTotal
+    : deliveryRowCount === deliverySummaryTotal && !stateMismatch
+
+  if (!deliveryMatchesSummary) {
+    warnings.push(
+      isDeliveryPaginated
+        ? `Загружено строк (${deliveryRowCount}) больше, чем указано в сводке (${deliverySummaryTotal}).`
+        : `Расхождение в доставках: строк в таблице ${deliveryRowCount}, сумма по сводке ${deliverySummaryTotal}.`,
+    )
+  }
+
+  let attributionRowCount = 0
+  let attributionRequests = 0
+  let attributionWonDealsSum = 0
+  let attributionDeals = 0
+  let attributionMatchesRequests = true
+  let attributionMatchesDeals = true
+  let uniqueExceedsClicks = false
+
+  if (params.attribution) {
+    attributionRowCount = params.attribution.items.length
+    attributionRequests = params.attribution.requests
+    attributionDeals = params.attribution.deals
+    attributionWonDealsSum = params.attribution.items.reduce(
+      (acc, item) => acc + (Number.isFinite(item.wonDeals) ? Number(item.wonDeals) : 0),
+      0,
+    )
+
+    if (params.attribution.uniqueRecipients > params.attribution.clicks) {
+      uniqueExceedsClicks = true
+      warnings.push(
+        `Аномалия кликов: уникальных получателей (${params.attribution.uniqueRecipients}) больше, чем подтверждённых кликов (${params.attribution.clicks}).`,
+      )
+    }
+
+    attributionMatchesRequests = isAttributionPaginated
+      ? attributionRowCount <= attributionRequests
+      : attributionRowCount === attributionRequests
+    if (!attributionMatchesRequests) {
+      warnings.push(
+        `Расхождение по заявкам: строк в таблице ${attributionRowCount}, в воронке ${attributionRequests}.`,
+      )
+    }
+
+    attributionMatchesDeals = isAttributionPaginated
+      ? attributionWonDealsSum <= attributionDeals
+      : attributionWonDealsSum === attributionDeals
+    if (!attributionMatchesDeals) {
+      warnings.push(
+        `Расхождение по выигранным сделкам: сумма по строкам ${attributionWonDealsSum}, в воронке ${attributionDeals}.`,
+      )
+    }
+  }
+
+  return {
+    deliveryRowCount,
+    deliverySummaryTotal,
+    deliveryMatchesSummary,
+    isDeliveryPaginated,
+    attributionRowCount,
+    attributionRequests,
+    attributionWonDealsSum,
+    attributionDeals,
+    attributionMatchesRequests,
+    attributionMatchesDeals,
+    isAttributionPaginated,
+    uniqueExceedsClicks,
+    hasMismatch: warnings.length > 0,
+    warnings,
+  }
+}

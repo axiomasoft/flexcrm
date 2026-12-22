@@ -3,14 +3,18 @@ export { default as SegmentBuilder } from './SegmentBuilder.vue'
 export { default as ConsentHistory } from './ConsentHistory.vue'
 export { default as CampaignWizard } from './CampaignWizard.vue'
 export { default as CampaignReport } from './CampaignReport.vue'
+export { default as AttributionTable } from './AttributionTable.vue'
 export {
   ALLOWED_SEGMENT_FIELDS,
   CAMPAIGN_SCHEDULE_MODE_LABELS,
   CAMPAIGN_STATE_LABELS,
   CAMPAIGN_TIMEZONES,
+  DEFAULT_ATTRIBUTION_WINDOW_DAYS,
   DEFAULT_CAMPAIGN_DAILY_QUOTA,
   DEFAULT_FREQUENCY_LIMIT_PER_DAY,
   DEFERRED_MARKETING_CHANNELS,
+  DELIVERY_STATE_LABELS,
+  DELIVERY_STATE_ORDER,
   MARKETING_CHANNEL_LABELS,
   MAX_RULE_CONDITIONS,
   MAX_RULE_DEPTH,
@@ -22,11 +26,18 @@ export {
   buildCampaignStateLabel,
   buildChannelLabel,
   buildConsentActionLabel,
+  buildDeliveryReasonLabel,
+  buildDeliveryStateLabel,
+  buildDiagnosticLabel,
   buildExclusionReasonLabel,
   compareEvaluatedSegments,
   computeCampaignRecipientStats,
+  computeDeliverySummaryFromItems,
+  computeStageConversionLabel,
   evaluateSegmentCandidates,
+  extractReportReconciliation,
   extractTemplateVariables,
+  formatCurrencyAmounts,
   hasUnsubscribeMarker,
   isAllowedSegmentField,
   isChannelDeferred,
@@ -41,12 +52,16 @@ export {
 } from './marketingRequest'
 export type {
   AllowedSegmentField,
+  CampaignAttributionDiagnostic,
+  CampaignDeliveryState,
   CampaignRecipientPreviewStats,
   CampaignRecord,
+  CampaignReportFilters,
   CampaignScheduleMode,
   CampaignState,
   CampaignTestPreviewResponse,
   CampaignWizardStep,
+  DeliveryReconciliation,
   EvaluationDuplicateItem,
   EvaluationEligibleItem,
   EvaluationExcludedItem,
@@ -72,4 +87,5 @@ export type {
   CampaignTemplateSavePayload,
   CampaignTestSendPayload,
 } from './CampaignWizard.vue'
-export type { CampaignDeliveryItem } from './CampaignReport.vue'
+export type { CampaignAttributionReport, CampaignDeliveryItem } from './CampaignReport.vue'
+export type { AttributionItem } from './AttributionTable.vue'
