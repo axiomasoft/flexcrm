@@ -283,6 +283,29 @@ export function isSalesNetworkError(error: unknown): boolean {
   return error instanceof TypeError
 }
 
+export function extractSalesConflictEntityId(error: unknown): string | null {
+  if (!isSalesConflict(error) || !error.problem || typeof error.problem !== 'object') return null
+  const p = error.problem
+  const candidates: unknown[] = [
+    p.existing_id,
+    p.entity_id,
+    p.duplicate_id,
+    p.conflict_id,
+    p.data && typeof p.data === 'object' ? (p.data as Record<string, unknown>).id : null,
+  ]
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && isValidUuid(candidate)) return candidate
+  }
+  return null
+}
+
+const NAME_ONLY_SIGNALS = new Set(['name', 'full_name', 'fuzzy_name'])
+
+export function isNameOnlyDuplicateMatch(match: DuplicateMatch): boolean {
+  if (!Array.isArray(match.matched_signals) || match.matched_signals.length === 0) return false
+  return match.matched_signals.every((sig) => NAME_ONLY_SIGNALS.has(sig))
+}
+
 export function extractSalesValidationDetails(error: unknown): string[] {
   if (!error || typeof error !== 'object') return []
   const problem = (error as SalesApiError).problem
@@ -643,8 +666,9 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
       })
       return unwrapData<LeadModeResult>(res.data)
     },
-    async listContacts(signal?: AbortSignal): Promise<CounterpartyContact[]> {
-      const res = await sendRequest<unknown>('GET', '/api/v1/crm/contacts', { signal })
+    async listContacts(signal?: AbortSignal, after?: string): Promise<CounterpartyContact[]> {
+      const qs = after ? `?${new URLSearchParams({ after }).toString()}` : ''
+      const res = await sendRequest<unknown>('GET', `/api/v1/crm/contacts${qs}`, { signal })
       return unwrapList<CounterpartyContact>(res.data).data
     },
     async createContact(
@@ -653,6 +677,19 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
       signal?: AbortSignal,
     ): Promise<CounterpartyContact> {
       const res = await sendRequest<unknown>('POST', '/api/v1/crm/contacts', {
+        body,
+        idempotencyKey,
+        signal,
+      })
+      return unwrapData<CounterpartyContact>(res.data)
+    },
+    async updateContact(
+      id: string,
+      body: { full_name?: string; primary_phone?: string | null; primary_email?: string | null },
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<CounterpartyContact> {
+      const res = await sendRequest<unknown>('PATCH', `/api/v1/crm/contacts/${encodeURIComponent(id)}`, {
         body,
         idempotencyKey,
         signal,
@@ -669,8 +706,9 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
       })
       return unwrapList<DuplicateMatch>(res.data).data
     },
-    async listCompanies(signal?: AbortSignal): Promise<CounterpartyCompany[]> {
-      const res = await sendRequest<unknown>('GET', '/api/v1/crm/companies', { signal })
+    async listCompanies(signal?: AbortSignal, after?: string): Promise<CounterpartyCompany[]> {
+      const qs = after ? `?${new URLSearchParams({ after }).toString()}` : ''
+      const res = await sendRequest<unknown>('GET', `/api/v1/crm/companies${qs}`, { signal })
       return unwrapList<CounterpartyCompany>(res.data).data
     },
     async createCompany(
@@ -685,6 +723,25 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
       signal?: AbortSignal,
     ): Promise<CounterpartyCompany> {
       const res = await sendRequest<unknown>('POST', '/api/v1/crm/companies', {
+        body,
+        idempotencyKey,
+        signal,
+      })
+      return unwrapData<CounterpartyCompany>(res.data)
+    },
+    async updateCompany(
+      id: string,
+      body: {
+        name?: string
+        entity_kind?: CounterpartyKind
+        inn?: string | null
+        primary_phone?: string | null
+        primary_email?: string | null
+      },
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<CounterpartyCompany> {
+      const res = await sendRequest<unknown>('PATCH', `/api/v1/crm/companies/${encodeURIComponent(id)}`, {
         body,
         idempotencyKey,
         signal,
@@ -837,6 +894,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:modelValue': [value: ClientPickerValue]
+  'open-client': [payload: { entityType: 'contact' | 'company'; id: string }]
 }>()
 
 const session = useSessionStore()
@@ -844,6 +902,8 @@ let scopeController = new AbortController()
 let listSeq = 0
 let contactDupSeq = 0
 let companyDupSeq = 0
+let contactCreateSeq = 0
+let companyCreateSeq = 0
 
 const SIGNAL_LABELS: Record<string, string> = {
   inn: 'ИНН',
@@ -872,18 +932,31 @@ const contacts = ref<CounterpartyContact[]>([])
 const companies = ref<CounterpartyCompany[]>([])
 const loadingLists = ref(false)
 const listError = ref<string | null>(null)
+const listForbidden = ref(false)
 
 const contactDuplicates = ref<DuplicateMatch[]>([])
 const contactDupChecked = ref(false)
 const contactDupBusy = ref(false)
 const contactCreateBusy = ref(false)
 const contactError = ref<string | null>(null)
+const contactValidationDetails = ref<string[]>([])
+const contactConflictId = ref<string | null>(null)
+const contactConflictActive = ref(false)
+const contactForbidden = ref(false)
+const contactCanRetrySameKey = ref(false)
+const lastContactIdempotencyKey = ref<string | null>(null)
 
 const companyDuplicates = ref<DuplicateMatch[]>([])
 const companyDupChecked = ref(false)
 const companyDupBusy = ref(false)
 const companyCreateBusy = ref(false)
 const companyError = ref<string | null>(null)
+const companyValidationDetails = ref<string[]>([])
+const companyConflictId = ref<string | null>(null)
+const companyConflictActive = ref(false)
+const companyForbidden = ref(false)
+const companyCanRetrySameKey = ref(false)
+const lastCompanyIdempotencyKey = ref<string | null>(null)
 
 const resolvedApi = computed(() => props.api ?? createSalesApi())
 
@@ -897,11 +970,43 @@ const contactOptions = computed(() =>
 const companyOptions = computed(() =>
   companies.value.map((c) => ({
     value: c.id,
-    label: [c.name, c.inn ? `ИНН ${c.inn}` : null].filter(Boolean).join(' · '),
+    label: [c.name, c.inn ? `ИНН ${c.inn}` : null, c.primary_phone || c.primary_email]
+      .filter(Boolean)
+      .join(' · '),
   })),
 )
 
+const hasNameOnlyContactMatch = computed(() =>
+  contactDuplicates.value.some((dup) => isNameOnlyDuplicateMatch(dup)),
+)
+
+const hasNameOnlyCompanyMatch = computed(() =>
+  companyDuplicates.value.some((dup) => isNameOnlyDuplicateMatch(dup)),
+)
+
 function patch(updates: Partial<ClientPickerValue>): void {
+  if (
+    'contactName' in updates ||
+    'contactPhone' in updates ||
+    'contactEmail' in updates
+  ) {
+    lastContactIdempotencyKey.value = null
+    contactCanRetrySameKey.value = false
+    contactConflictActive.value = false
+    contactConflictId.value = null
+  }
+  if (
+    'companyName' in updates ||
+    'companyKind' in updates ||
+    'companyInn' in updates ||
+    'companyPhone' in updates ||
+    'companyEmail' in updates
+  ) {
+    lastCompanyIdempotencyKey.value = null
+    companyCanRetrySameKey.value = false
+    companyConflictActive.value = false
+    companyConflictId.value = null
+  }
   emit('update:modelValue', { ...props.modelValue, ...updates })
 }
 
@@ -929,6 +1034,7 @@ async function loadCounterparties(): Promise<void> {
   const signal = scopeController.signal
   loadingLists.value = true
   listError.value = null
+  listForbidden.value = false
   try {
     const [ct, co] = await Promise.all([
       resolvedApi.value.listContacts(signal),
@@ -940,8 +1046,13 @@ async function loadCounterparties(): Promise<void> {
   } catch (err) {
     if (seq !== listSeq || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
+      listForbidden.value = true
       contacts.value = []
       companies.value = []
+      contactDuplicates.value = []
+      companyDuplicates.value = []
+      contactDupChecked.value = false
+      companyDupChecked.value = false
       listError.value = 'Нет доступа к справочнику контактов и контрагентов (403).'
       return
     }
@@ -952,7 +1063,9 @@ async function loadCounterparties(): Promise<void> {
 }
 
 async function checkContactDuplicates(): Promise<void> {
+  if (listForbidden.value || contactForbidden.value) return
   contactError.value = null
+  contactValidationDetails.value = []
   const probe: { full_name?: string; primary_phone?: string; primary_email?: string } = {}
   if (props.modelValue.contactName.trim()) probe.full_name = props.modelValue.contactName.trim()
   if (props.modelValue.contactPhone.trim()) probe.primary_phone = props.modelValue.contactPhone.trim()
@@ -977,43 +1090,92 @@ async function checkContactDuplicates(): Promise<void> {
       contactError.value = 'Нет доступа к проверке дублей контакта (403).'
       return
     }
+    if (isSalesUnprocessable(err)) {
+      contactValidationDetails.value = extractSalesValidationDetails(err)
+    }
     contactError.value = getSalesErrorMessage(err, 'Не удалось проверить дубли контакта.')
   } finally {
     if (seq === contactDupSeq) contactDupBusy.value = false
   }
 }
 
-async function createContactNow(): Promise<void> {
+async function createContactNow(reuseKey = false): Promise<void> {
+  if (listForbidden.value || contactForbidden.value) return
   contactError.value = null
+  contactValidationDetails.value = []
+  contactConflictActive.value = false
+  contactConflictId.value = null
   const fullName = props.modelValue.contactName.trim()
   if (!fullName) {
     contactError.value = 'Введите ФИО контакта.'
     return
   }
+  const seq = ++contactCreateSeq
   const signal = scopeController.signal
+  const key =
+    reuseKey && lastContactIdempotencyKey.value
+      ? lastContactIdempotencyKey.value
+      : newSalesIdempotencyKey()
+  lastContactIdempotencyKey.value = key
+  contactCanRetrySameKey.value = false
   contactCreateBusy.value = true
   try {
     const body: { full_name: string; primary_phone?: string; primary_email?: string } = { full_name: fullName }
     if (props.modelValue.contactPhone.trim()) body.primary_phone = props.modelValue.contactPhone.trim()
     if (props.modelValue.contactEmail.trim()) body.primary_email = props.modelValue.contactEmail.trim()
-    const created = await resolvedApi.value.createContact(body, newSalesIdempotencyKey(), signal)
-    if (signal.aborted) return
+    const created = await resolvedApi.value.createContact(body, key, signal)
+    if (seq !== contactCreateSeq || signal.aborted) return
+    lastContactIdempotencyKey.value = null
+    contactCanRetrySameKey.value = false
     contacts.value = [created, ...contacts.value.filter((c) => c.id !== created.id)]
     patch({ contactMode: 'existing', contactId: created.id })
   } catch (err) {
-    if (signal.aborted || isSalesAbortError(err)) return
+    if (seq !== contactCreateSeq || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
+      contactForbidden.value = true
+      contactDuplicates.value = []
+      contactDupChecked.value = false
+      lastContactIdempotencyKey.value = null
+      contactCanRetrySameKey.value = false
       contactError.value = 'Недостаточно прав для создания контакта (403).'
       return
     }
+    if (isSalesConflict(err)) {
+      lastContactIdempotencyKey.value = null
+      contactCanRetrySameKey.value = false
+      contactConflictActive.value = true
+      contactConflictId.value = extractSalesConflictEntityId(err)
+      contactError.value = contactConflictId.value
+        ? 'Контакт с такими реквизитами уже существует. Вы можете перейти к существующей записи.'
+        : getSalesErrorMessage(
+            err,
+            'Обнаружен конфликт или дубликат контакта. Проверьте дубли перед созданием.',
+          )
+      return
+    }
+    if (isSalesUnprocessable(err)) {
+      lastContactIdempotencyKey.value = null
+      contactCanRetrySameKey.value = false
+      contactValidationDetails.value = extractSalesValidationDetails(err)
+      contactError.value = getSalesErrorMessage(err, 'Проверьте корректность полей контакта.')
+      return
+    }
+    if (isSalesNetworkError(err)) {
+      contactCanRetrySameKey.value = true
+      contactError.value = getSalesErrorMessage(err, 'Нет соединения с сервером.')
+      return
+    }
+    lastContactIdempotencyKey.value = null
     contactError.value = getSalesErrorMessage(err, 'Не удалось создать контакт.')
   } finally {
-    contactCreateBusy.value = false
+    if (seq === contactCreateSeq) contactCreateBusy.value = false
   }
 }
 
 async function checkCompanyDuplicates(): Promise<void> {
+  if (listForbidden.value || companyForbidden.value) return
   companyError.value = null
+  companyValidationDetails.value = []
   const probe: {
     name?: string
     inn?: string
@@ -1044,20 +1206,34 @@ async function checkCompanyDuplicates(): Promise<void> {
       companyError.value = 'Нет доступа к проверке дублей контрагента (403).'
       return
     }
+    if (isSalesUnprocessable(err)) {
+      companyValidationDetails.value = extractSalesValidationDetails(err)
+    }
     companyError.value = getSalesErrorMessage(err, 'Не удалось проверить дубли контрагента.')
   } finally {
     if (seq === companyDupSeq) companyDupBusy.value = false
   }
 }
 
-async function createCompanyNow(): Promise<void> {
+async function createCompanyNow(reuseKey = false): Promise<void> {
+  if (listForbidden.value || companyForbidden.value) return
   companyError.value = null
+  companyValidationDetails.value = []
+  companyConflictActive.value = false
+  companyConflictId.value = null
   const name = props.modelValue.companyName.trim()
   if (!name) {
     companyError.value = 'Введите название клиентской компании.'
     return
   }
+  const seq = ++companyCreateSeq
   const signal = scopeController.signal
+  const key =
+    reuseKey && lastCompanyIdempotencyKey.value
+      ? lastCompanyIdempotencyKey.value
+      : newSalesIdempotencyKey()
+  lastCompanyIdempotencyKey.value = key
+  companyCanRetrySameKey.value = false
   companyCreateBusy.value = true
   try {
     const body: {
@@ -1070,19 +1246,52 @@ async function createCompanyNow(): Promise<void> {
     if (props.modelValue.companyInn.trim()) body.inn = props.modelValue.companyInn.trim()
     if (props.modelValue.companyPhone.trim()) body.primary_phone = props.modelValue.companyPhone.trim()
     if (props.modelValue.companyEmail.trim()) body.primary_email = props.modelValue.companyEmail.trim()
-    const created = await resolvedApi.value.createCompany(body, newSalesIdempotencyKey(), signal)
-    if (signal.aborted) return
+    const created = await resolvedApi.value.createCompany(body, key, signal)
+    if (seq !== companyCreateSeq || signal.aborted) return
+    lastCompanyIdempotencyKey.value = null
+    companyCanRetrySameKey.value = false
     companies.value = [created, ...companies.value.filter((c) => c.id !== created.id)]
     patch({ companyMode: 'existing', companyId: created.id })
   } catch (err) {
-    if (signal.aborted || isSalesAbortError(err)) return
+    if (seq !== companyCreateSeq || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
+      companyForbidden.value = true
+      companyDuplicates.value = []
+      companyDupChecked.value = false
+      lastCompanyIdempotencyKey.value = null
+      companyCanRetrySameKey.value = false
       companyError.value = 'Недостаточно прав для создания контрагента (403).'
       return
     }
+    if (isSalesConflict(err)) {
+      lastCompanyIdempotencyKey.value = null
+      companyCanRetrySameKey.value = false
+      companyConflictActive.value = true
+      companyConflictId.value = extractSalesConflictEntityId(err)
+      companyError.value = companyConflictId.value
+        ? 'Контрагент с такими реквизитами уже существует. Вы можете перейти к существующей записи.'
+        : getSalesErrorMessage(
+            err,
+            'Обнаружен конфликт или дубликат контрагента. Проверьте дубли перед созданием.',
+          )
+      return
+    }
+    if (isSalesUnprocessable(err)) {
+      lastCompanyIdempotencyKey.value = null
+      companyCanRetrySameKey.value = false
+      companyValidationDetails.value = extractSalesValidationDetails(err)
+      companyError.value = getSalesErrorMessage(err, 'Проверьте корректность полей контрагента.')
+      return
+    }
+    if (isSalesNetworkError(err)) {
+      companyCanRetrySameKey.value = true
+      companyError.value = getSalesErrorMessage(err, 'Нет соединения с сервером.')
+      return
+    }
+    lastCompanyIdempotencyKey.value = null
     companyError.value = getSalesErrorMessage(err, 'Не удалось создать контрагента.')
   } finally {
-    companyCreateBusy.value = false
+    if (seq === companyCreateSeq) companyCreateBusy.value = false
   }
 }
 
@@ -1096,12 +1305,34 @@ function selectCompanyDuplicate(match: DuplicateMatch): void {
   patch({ companyMode: 'existing', companyId: match.entity_id })
 }
 
+function openExistingContactConflict(): void {
+  if (!contactConflictId.value) return
+  const id = contactConflictId.value
+  contactConflictActive.value = false
+  contactConflictId.value = null
+  contactError.value = null
+  patch({ contactMode: 'existing', contactId: id })
+  emit('open-client', { entityType: 'contact', id })
+}
+
+function openExistingCompanyConflict(): void {
+  if (!companyConflictId.value) return
+  const id = companyConflictId.value
+  companyConflictActive.value = false
+  companyConflictId.value = null
+  companyError.value = null
+  patch({ companyMode: 'existing', companyId: id })
+  emit('open-client', { entityType: 'company', id })
+}
+
 function resetScopeState(): void {
   scopeController.abort()
   scopeController = new AbortController()
   listSeq++
   contactDupSeq++
   companyDupSeq++
+  contactCreateSeq++
+  companyCreateSeq++
   contacts.value = []
   companies.value = []
   contactDuplicates.value = []
@@ -1109,8 +1340,21 @@ function resetScopeState(): void {
   contactDupChecked.value = false
   companyDupChecked.value = false
   listError.value = null
+  listForbidden.value = false
   contactError.value = null
+  contactValidationDetails.value = []
+  contactConflictId.value = null
+  contactConflictActive.value = false
+  contactForbidden.value = false
+  contactCanRetrySameKey.value = false
+  lastContactIdempotencyKey.value = null
   companyError.value = null
+  companyValidationDetails.value = []
+  companyConflictId.value = null
+  companyConflictActive.value = false
+  companyForbidden.value = false
+  companyCanRetrySameKey.value = false
+  lastCompanyIdempotencyKey.value = null
   loadingLists.value = false
   contactDupBusy.value = false
   companyDupBusy.value = false
@@ -1147,7 +1391,14 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="fx-client-picker" data-client-picker>
-    <FxAlert v-if="listError" type="warning" data-client-picker-error>
+    <FxAlert
+      v-if="listError"
+      :type="listForbidden ? 'error' : 'warning'"
+      :retry-label="listForbidden ? '' : 'Повторить'"
+      :retrying="loadingLists"
+      data-client-picker-error
+      @retry="loadCounterparties"
+    >
       {{ listError }}
     </FxAlert>
 
@@ -1187,7 +1438,7 @@ onBeforeUnmount(() => {
             :value="modelValue.contactId"
             :options="contactOptions"
             :loading="loadingLists"
-            :disabled="disabled"
+            :disabled="disabled || listForbidden"
             filterable
             clearable
             placeholder="Выберите контакт…"
@@ -1233,7 +1484,7 @@ onBeforeUnmount(() => {
             size="small"
             secondary
             :loading="contactDupBusy"
-            :disabled="disabled"
+            :disabled="disabled || listForbidden || contactForbidden"
             data-duplicate-check-contact
             @click="checkContactDuplicates"
           >
@@ -1242,15 +1493,47 @@ onBeforeUnmount(() => {
           <FxButton
             size="small"
             :loading="contactCreateBusy"
-            :disabled="disabled || !modelValue.contactName.trim()"
+            :disabled="disabled || listForbidden || contactForbidden || !modelValue.contactName.trim()"
             data-create-contact
-            @click="createContactNow"
+            @click="createContactNow(false)"
           >
             Создать контакт
           </FxButton>
+          <FxButton
+            v-if="contactCanRetrySameKey && !contactForbidden"
+            size="small"
+            type="warning"
+            secondary
+            :loading="contactCreateBusy"
+            :disabled="disabled || listForbidden"
+            data-retry-create-contact
+            @click="createContactNow(true)"
+          >
+            Повторить с тем же ключом
+          </FxButton>
         </FxFlex>
 
-        <FxAlert v-if="contactError" type="error" data-contact-error>{{ contactError }}</FxAlert>
+        <FxAlert
+          v-if="contactError"
+          :type="contactConflictActive ? 'warning' : 'error'"
+          data-contact-error
+        >
+          <div>{{ contactError }}</div>
+          <ul v-if="contactValidationDetails.length > 0" class="fx-client-picker__validation-list" data-contact-validation>
+            <li v-for="(item, idx) in contactValidationDetails" :key="idx">{{ item }}</li>
+          </ul>
+          <template v-if="contactConflictActive && contactConflictId" #actions>
+            <FxButton
+              size="small"
+              type="primary"
+              secondary
+              data-open-contact-conflict
+              @click="openExistingContactConflict"
+            >
+              Перейти к существующей записи
+            </FxButton>
+          </template>
+        </FxAlert>
 
         <div
           v-if="contactDupChecked"
@@ -1260,7 +1543,15 @@ onBeforeUnmount(() => {
           <FxText v-if="contactDuplicates.length === 0" depth="3" class="fx-client-picker__hint">
             Дубли не найдены.
           </FxText>
-          <ul v-else class="fx-dup-list">
+          <template v-else>
+            <FxAlert
+              v-if="hasNameOnlyContactMatch"
+              type="info"
+              data-name-only-warning-contact
+            >
+              Совпадение только по имени — автоматическое слияние не выполняется. Проверьте телефон или email перед выбором.
+            </FxAlert>
+            <ul class="fx-dup-list">
             <li
               v-for="(dup, idx) in contactDuplicates"
               :key="dup.entity_id ?? `restricted-${idx}`"
@@ -1298,7 +1589,8 @@ onBeforeUnmount(() => {
                 Выбрать
               </FxButton>
             </li>
-          </ul>
+            </ul>
+          </template>
         </div>
       </div>
     </section>
@@ -1344,7 +1636,7 @@ onBeforeUnmount(() => {
             :value="modelValue.companyId"
             :options="companyOptions"
             :loading="loadingLists"
-            :disabled="disabled"
+            :disabled="disabled || listForbidden"
             filterable
             clearable
             placeholder="Выберите клиентскую компанию…"
@@ -1410,7 +1702,7 @@ onBeforeUnmount(() => {
             size="small"
             secondary
             :loading="companyDupBusy"
-            :disabled="disabled"
+            :disabled="disabled || listForbidden || companyForbidden"
             data-duplicate-check-company
             @click="checkCompanyDuplicates"
           >
@@ -1419,15 +1711,47 @@ onBeforeUnmount(() => {
           <FxButton
             size="small"
             :loading="companyCreateBusy"
-            :disabled="disabled || !modelValue.companyName.trim()"
+            :disabled="disabled || listForbidden || companyForbidden || !modelValue.companyName.trim()"
             data-create-company
-            @click="createCompanyNow"
+            @click="createCompanyNow(false)"
           >
             Создать контрагента
           </FxButton>
+          <FxButton
+            v-if="companyCanRetrySameKey && !companyForbidden"
+            size="small"
+            type="warning"
+            secondary
+            :loading="companyCreateBusy"
+            :disabled="disabled || listForbidden"
+            data-retry-create-company
+            @click="createCompanyNow(true)"
+          >
+            Повторить с тем же ключом
+          </FxButton>
         </FxFlex>
 
-        <FxAlert v-if="companyError" type="error" data-company-error>{{ companyError }}</FxAlert>
+        <FxAlert
+          v-if="companyError"
+          :type="companyConflictActive ? 'warning' : 'error'"
+          data-company-error
+        >
+          <div>{{ companyError }}</div>
+          <ul v-if="companyValidationDetails.length > 0" class="fx-client-picker__validation-list" data-company-validation>
+            <li v-for="(item, idx) in companyValidationDetails" :key="idx">{{ item }}</li>
+          </ul>
+          <template v-if="companyConflictActive && companyConflictId" #actions>
+            <FxButton
+              size="small"
+              type="primary"
+              secondary
+              data-open-company-conflict
+              @click="openExistingCompanyConflict"
+            >
+              Перейти к существующей записи
+            </FxButton>
+          </template>
+        </FxAlert>
 
         <div
           v-if="companyDupChecked"
@@ -1437,7 +1761,15 @@ onBeforeUnmount(() => {
           <FxText v-if="companyDuplicates.length === 0" depth="3" class="fx-client-picker__hint">
             Дубли не найдены.
           </FxText>
-          <ul v-else class="fx-dup-list">
+          <template v-else>
+            <FxAlert
+              v-if="hasNameOnlyCompanyMatch"
+              type="info"
+              data-name-only-warning-company
+            >
+              Совпадение только по названию — автоматическое слияние не выполняется. Проверьте ИНН, телефон или email перед выбором.
+            </FxAlert>
+            <ul class="fx-dup-list">
             <li
               v-for="(dup, idx) in companyDuplicates"
               :key="dup.entity_id ?? `restricted-${idx}`"
@@ -1475,7 +1807,8 @@ onBeforeUnmount(() => {
                 Выбрать
               </FxButton>
             </li>
-          </ul>
+            </ul>
+          </template>
         </div>
       </div>
     </section>
@@ -1560,6 +1893,12 @@ onBeforeUnmount(() => {
 }
 
 .fx-client-picker__hint {
+  font-size: 12px;
+}
+
+.fx-client-picker__validation-list {
+  margin: var(--spacing-2xs) 0 0;
+  padding-left: 18px;
   font-size: 12px;
 }
 
