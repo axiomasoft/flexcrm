@@ -39,6 +39,7 @@ const visible = ref(false)
 const discardConfirm = ref(false)
 const selected = ref('')
 const departmentFilter = ref<string | null>(null)
+const roleFilter = ref<string | null>(null)
 const { search } = useListRoute()
 const form = reactive({ name: '', email: '', password: '', operation: '' })
 const role = ref('')
@@ -52,6 +53,27 @@ const accessDenied = computed(() => revoked.value || errorStatus.value === 401 |
 const departmentOptions = computed(() =>
   (state.value?.departments ?? []).map((d) => ({ value: d.id, label: d.name })),
 )
+const roleFilterOptions = computed(() =>
+  (state.value?.roles ?? []).map((r) => ({ value: r.id, label: r.name })),
+)
+const roleMatrix = computed(() => {
+  const data = state.value
+  if (!data) return []
+  return data.roles.map((r) => {
+    const rows = data.assignments.filter((a) => a.role_id === r.id)
+    const ownerRole = ['company_admin', 'company_owner'].includes(r.code)
+    return {
+      id: r.id,
+      name: r.name,
+      code: r.code,
+      total: rows.length,
+      allProjects: ownerRole ? rows.length : rows.filter((a) => a.all_projects).length,
+      chatWrite: rows.filter((a) => a.chat_write).length,
+      taskSubmit: rows.filter((a) => a.task_submit).length,
+      diskWrite: rows.filter((a) => a.disk_write).length,
+    }
+  })
+})
 const index = computed(() => {
   const data = state.value
   const departments = new Map<string, string[]>()
@@ -84,9 +106,16 @@ const editable = (id: string) =>
 const employees = computed(() => {
   const term = search.value.trim().toLowerCase()
   const dept = departmentFilter.value
+  const roleId = roleFilter.value
   return state.value?.users.filter((u) => {
-    if (term && !u.name.toLowerCase().includes(term)) return false
     if (dept && !index.value.departmentIds.get(u.id)?.has(dept)) return false
+    if (roleId && !rolesFor(u.id).some((a) => a.role_id === roleId)) return false
+    if (term) {
+      const matchName = u.name.toLowerCase().includes(term)
+      const matchRole = rolesFor(u.id).some((a) => a.name.toLowerCase().includes(term))
+      const matchDept = (index.value.departments.get(u.id) ?? []).some((d) => d.toLowerCase().includes(term))
+      if (!matchName && !matchRole && !matchDept) return false
+    }
     return true
   })
 })
@@ -129,6 +158,7 @@ function clearForm() {
 function resetFilters() {
   search.value = ''
   departmentFilter.value = null
+  roleFilter.value = null
 }
 function start() {
   clearForm()
@@ -171,6 +201,7 @@ watch(scopeKey, () => {
   visible.value = false
   discardConfirm.value = false
   departmentFilter.value = null
+  roleFilter.value = null
   selected.value = role.value = savedRights = ''
   clearForm()
 }, { flush: 'sync' })
@@ -242,8 +273,17 @@ function save() {
         placeholder="Все отделы"
         style="min-width: 180px"
       />
+      <FxSelect
+        v-if="!accessDenied && state && roleFilterOptions.length"
+        v-model:value="roleFilter"
+        aria-label="Фильтр по роли"
+        clearable
+        :options="roleFilterOptions"
+        placeholder="Все роли"
+        style="min-width: 180px"
+      />
     </header>
-    <AccessInspector v-if="!accessDenied" :key="scopeKey" @changed="refresh('access')" />
+    <AccessInspector v-if="!accessDenied" :key="scopeKey" @changed="refresh('access')" @revoked="revoked = true" />
     <FxAlert v-if="accessDenied" type="error" role="alert">
       Нет доступа в текущей рабочей области.
       <FxButton size="small" @click="revoked = false; retry()">Повторить</FxButton>
@@ -270,6 +310,43 @@ function save() {
           Исключение из компании, перевод между отделами и приглашения доступны в разделе
           <NuxtLink to="/admin/organization">Структура компании</NuxtLink>.
         </p>
+      </div>
+      <div v-if="roleMatrix.length" class="surface pad stack" aria-label="Матрица прав по ролям">
+        <div class="row">
+          <h3>Матрица прав по ролям</h3>
+          <FxButton v-if="roleFilter" size="small" text @click="roleFilter = null">Показать все роли</FxButton>
+        </div>
+        <div class="scroll">
+          <FxTable :bordered="false" size="small" style="white-space: nowrap">
+            <thead>
+              <tr>
+                <th>Роль</th>
+                <th>Назначений</th>
+                <th>Все проекты</th>
+                <th>Чат</th>
+                <th>Задачи на проверку</th>
+                <th>Файлы</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in roleMatrix" :key="item.id">
+                <td>
+                  <FxButton
+                    text
+                    :type="roleFilter === item.id ? 'primary' : undefined"
+                    :aria-pressed="roleFilter === item.id"
+                    @click="roleFilter = roleFilter === item.id ? null : item.id"
+                  >{{ item.name }}</FxButton>
+                </td>
+                <td>{{ item.total }}</td>
+                <td>{{ item.allProjects }} / {{ item.total }}</td>
+                <td>{{ item.chatWrite }} / {{ item.total }}</td>
+                <td>{{ item.taskSubmit }} / {{ item.total }}</td>
+                <td>{{ item.diskWrite }} / {{ item.total }}</td>
+              </tr>
+            </tbody>
+          </FxTable>
+        </div>
       </div>
       <div class="surface scroll">
         <FxTable :bordered="false" style="white-space: nowrap">
@@ -327,7 +404,7 @@ function save() {
           class="empty"
           :description="state ? 'Сотрудники не найдены' : 'Загрузка…'"
         >
-          <template v-if="search.trim() || departmentFilter" #extra>
+          <template v-if="search.trim() || departmentFilter || roleFilter" #extra>
             <FxButton size="small" @click="resetFilters">Сбросить фильтры</FxButton>
           </template>
         </FxEmpty>
@@ -425,7 +502,12 @@ function save() {
             </div>
           </div>
         </FxAlert>
-        <FxAlert v-if="error" type="error" role="alert">{{ error }}</FxAlert>
+        <FxAlert v-if="error" type="error" role="alert">
+          <div class="row">
+            <span>{{ error }}</span>
+            <FxButton v-if="!accessDenied" size="small" :disabled="busy || !valid" @click="save()">Повторить</FxButton>
+          </div>
+        </FxAlert>
         <FxFlex justify="end" style="margin-top: 20px">
           <FxButton :disabled="busy" @click="close">Отмена</FxButton>
           <FxButton type="primary" attr-type="submit" :disabled="busy || !valid" :loading="busy">{{
