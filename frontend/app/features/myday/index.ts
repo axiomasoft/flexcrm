@@ -1,3 +1,5 @@
+export { default as ApprovalsPrototype } from './ApprovalsPrototype.vue'
+export { default as InboxPrototype } from './InboxPrototype.vue'
 export { default as TodayPrototype } from './TodayPrototype.vue'
 export {
   MYDAY_SCENARIO_LABELS,
