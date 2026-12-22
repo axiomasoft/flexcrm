@@ -1,16 +1,26 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxInput from '~/components/ui/FxInput.vue'
 import { workspaceExtensions } from '~/core/contracts/extensions'
 import { useSessionStore } from '~/stores/session.store'
+import {
+  buildFeedScopeKey,
+  createScopedAbortController,
+  formatFeedAudienceLabel,
+  isAbortError,
+  isRestrictedAudience,
+  readFeedDraft,
+  removeFeedDraft,
+  writeFeedDraft,
+  type FeedPostKind,
+  type FeedStorageScope,
+  type FeedSurface,
+  type StoredDraftSubject,
+} from './feedStorage'
 
-export interface DraftSubject {
-  subject_company_id: string
-  subject_type: 'event' | 'task' | 'deal' | 'file' | 'document' | 'canvas'
-  subject_id: string
-}
+export type DraftSubject = StoredDraftSubject
 
 export interface AudiencePreview {
   surface: string
@@ -21,8 +31,12 @@ export interface AudiencePreview {
 const props = withDefaults(defineProps<{
   companyId: string
   pollFeatureEnabled?: boolean
+  initialSurface?: FeedSurface
+  initialTargetId?: string
 }>(), {
   pollFeatureEnabled: true,
+  initialSurface: 'company.feed',
+  initialTargetId: '',
 })
 
 const emit = defineEmits<{
@@ -30,15 +44,14 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const DRAFT_KEY = 'flexcrm:feed:composer:draft:v1'
 const session = useSessionStore()
 const extensions = inject(workspaceExtensions, null)
 
-const kind = ref<'post' | 'announcement' | 'poll'>('post')
+const kind = ref<FeedPostKind>('post')
 const title = ref('')
 const body = ref('')
-const surface = ref<'company.feed' | 'dept.feed' | 'group.feed' | 'holding.feed'>('company.feed')
-const targetId = ref('')
+const surface = ref<FeedSurface>(props.initialSurface)
+const targetId = ref(props.initialTargetId)
 const departmentPath = ref('')
 const requiresAck = ref(false)
 const ackDeadlineAt = ref('')
@@ -53,12 +66,129 @@ const newSubjectType = ref<DraftSubject['subject_type']>('file')
 const newSubjectId = ref('')
 
 const busy = ref(false)
+const previewLoading = ref(false)
 const error = ref<string | null>(null)
 const statusMessage = ref<string | null>(null)
 const preview = ref<AudiencePreview | null>(null)
 
+let inFlightSubmit = false
+let hydratingDraft = false
+let submitAbort: { controller: AbortController; cleanup: () => void } | null = null
+let previewAbort: { controller: AbortController; cleanup: () => void } | null = null
+let pendingIdempotencyKey: string | null = null
+let pendingFingerprint: string | null = null
+
 const isHolding = computed(() => surface.value === 'holding.feed')
 const needsTarget = computed(() => surface.value === 'dept.feed' || surface.value === 'group.feed')
+const audienceLabel = computed(() =>
+  formatFeedAudienceLabel(surface.value, needsTarget.value ? targetId.value.trim() || null : null),
+)
+const audienceRestricted = computed(() => isRestrictedAudience(surface.value))
+
+const currentScope = computed<FeedStorageScope>(() => ({
+  companyId: props.companyId || session.activeCompanyId,
+  accountId: session.activeAccountId,
+  userId: session.identity?.id,
+  roleId: session.activeRoleId,
+}))
+const currentScopeKey = computed(() => buildFeedScopeKey(currentScope.value))
+
+function abortRequests() {
+  submitAbort?.controller.abort()
+  submitAbort?.cleanup()
+  submitAbort = null
+  previewAbort?.controller.abort()
+  previewAbort?.cleanup()
+  previewAbort = null
+  inFlightSubmit = false
+  busy.value = false
+  previewLoading.value = false
+}
+
+function resetIdempotency() {
+  pendingIdempotencyKey = null
+  pendingFingerprint = null
+}
+
+function resolveIdempotencyKey(fingerprint: string): string {
+  if (pendingIdempotencyKey && pendingFingerprint === fingerprint) {
+    return pendingIdempotencyKey
+  }
+  pendingIdempotencyKey = crypto.randomUUID()
+  pendingFingerprint = fingerprint
+  return pendingIdempotencyKey
+}
+
+function resetFormDefaults() {
+  kind.value = 'post'
+  title.value = ''
+  body.value = ''
+  surface.value = props.initialSurface
+  targetId.value = props.initialTargetId
+  departmentPath.value = ''
+  requiresAck.value = false
+  ackDeadlineAt.value = ''
+  pollOptions.value = ['', '']
+  pollAnonymous.value = false
+  pollMultiple.value = false
+  pollChangeable.value = false
+  pollClosesAt.value = ''
+  subjects.value = []
+  newSubjectId.value = ''
+}
+
+function hydrateDraftForScope(scope: FeedStorageScope) {
+  hydratingDraft = true
+  try {
+    resetFormDefaults()
+    const saved = readFeedDraft(scope)
+    if (!saved) return
+    if (saved.kind === 'poll' && !props.pollFeatureEnabled) {
+      kind.value = 'post'
+    } else {
+      kind.value = saved.kind
+    }
+    title.value = saved.title
+    body.value = saved.body
+    surface.value = saved.surface
+    targetId.value = saved.targetId
+    departmentPath.value = saved.departmentPath
+    requiresAck.value = saved.surface === 'holding.feed' ? false : saved.requiresAck
+    ackDeadlineAt.value = saved.ackDeadlineAt
+    pollOptions.value = saved.pollOptions
+    pollAnonymous.value = saved.pollAnonymous
+    pollMultiple.value = saved.pollMultiple
+    pollChangeable.value = saved.pollChangeable
+    pollClosesAt.value = saved.pollClosesAt
+    subjects.value = saved.subjects
+  } finally {
+    hydratingDraft = false
+  }
+}
+
+function saveDraft() {
+  if (hydratingDraft) return
+  writeFeedDraft(currentScope.value, {
+    kind: kind.value,
+    title: title.value,
+    body: body.value,
+    surface: surface.value,
+    targetId: targetId.value,
+    departmentPath: departmentPath.value,
+    requiresAck: requiresAck.value,
+    ackDeadlineAt: ackDeadlineAt.value,
+    pollOptions: pollOptions.value,
+    pollAnonymous: pollAnonymous.value,
+    pollMultiple: pollMultiple.value,
+    pollChangeable: pollChangeable.value,
+    pollClosesAt: pollClosesAt.value,
+    subjects: subjects.value,
+  })
+}
+
+function clearDraft(scope: FeedStorageScope = currentScope.value) {
+  removeFeedDraft(scope)
+}
 
 watch(isHolding, (holding) => {
   if (holding) {
@@ -66,65 +196,74 @@ watch(isHolding, (holding) => {
   }
 })
 
-function saveDraft() {
-  try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
-      kind: kind.value,
-      title: title.value,
-      body: body.value,
-      surface: surface.value,
-      targetId: targetId.value,
-      departmentPath: departmentPath.value,
-      requiresAck: requiresAck.value,
-      subjects: subjects.value,
-    }))
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-function clearDraft() {
-  try {
-    sessionStorage.removeItem(DRAFT_KEY)
-  } catch {
-    // ignore
-  }
-}
-
-onMounted(() => {
-  try {
-    const raw = sessionStorage.getItem(DRAFT_KEY)
-    if (!raw) return
-    const parsed = JSON.parse(raw)
-    if (typeof parsed.title === 'string') title.value = parsed.title
-    if (typeof parsed.body === 'string') body.value = parsed.body
-    if (parsed.kind === 'post' || parsed.kind === 'announcement') kind.value = parsed.kind
-    if (['company.feed', 'dept.feed', 'group.feed', 'holding.feed'].includes(parsed.surface)) {
-      surface.value = parsed.surface
-    }
-    if (typeof parsed.targetId === 'string') targetId.value = parsed.targetId
-    if (typeof parsed.departmentPath === 'string') departmentPath.value = parsed.departmentPath
-    if (typeof parsed.requiresAck === 'boolean') requiresAck.value = parsed.requiresAck
-    if (Array.isArray(parsed.subjects)) subjects.value = parsed.subjects
-  } catch {
-    // ignore invalid draft
-  }
+// Invalidate audience preview whenever audience parameters change.
+watch([surface, targetId, departmentPath, requiresAck], () => {
+  preview.value = null
 })
 
-watch([kind, title, body, surface, targetId, departmentPath, requiresAck, subjects], saveDraft, { deep: true })
+watch(
+  [
+    kind,
+    title,
+    body,
+    surface,
+    targetId,
+    departmentPath,
+    requiresAck,
+    ackDeadlineAt,
+    pollOptions,
+    pollAnonymous,
+    pollMultiple,
+    pollChangeable,
+    pollClosesAt,
+    subjects,
+  ],
+  () => {
+    if (!hydratingDraft) {
+      resetIdempotency()
+      saveDraft()
+    }
+  },
+  { deep: true, flush: 'sync' },
+)
+
+// Isolate state and drafts strictly per account/company/user/role scope.
+watch(
+  () => currentScopeKey.value,
+  (nextKey, prevKey) => {
+    if (nextKey === prevKey) return
+    abortRequests()
+    resetIdempotency()
+    error.value = null
+    statusMessage.value = null
+    preview.value = null
+    pollGatedNotice.value = null
+    hydrateDraftForScope(currentScope.value)
+  },
+  { flush: 'sync' },
+)
+
+onMounted(() => {
+  hydrateDraftForScope(currentScope.value)
+})
+
+onBeforeUnmount(() => {
+  abortRequests()
+})
 
 function addSubject() {
   const id = newSubjectId.value.trim()
-  if (!id) return
+  const companyId = props.companyId || session.activeCompanyId || ''
+  if (!id || !companyId) return
   subjects.value.push({
-    subject_company_id: props.companyId,
+    subject_company_id: companyId,
     subject_type: newSubjectType.value,
     subject_id: id,
   })
   newSubjectId.value = ''
 }
 
-function selectKind(next: 'post' | 'announcement' | 'poll') {
+function selectKind(next: FeedPostKind) {
   pollGatedNotice.value = null
   if (next === 'poll' && !props.pollFeatureEnabled) {
     pollGatedNotice.value = 'Опросы недоступны на текущем тарифе. Введённый текст сохранён.'
@@ -165,29 +304,57 @@ function authHeaders(extra: Record<string, string> = {}): Record<string, string>
 }
 
 async function previewAudience() {
+  if (needsTarget.value && !targetId.value.trim()) {
+    preview.value = null
+    error.value = 'Укажите идентификатор цели для предпросмотра аудитории'
+    return
+  }
+  previewAbort?.controller.abort()
+  previewAbort?.cleanup()
+  const scoped = createScopedAbortController()
+  previewAbort = scoped
+  const capturedScopeKey = currentScopeKey.value
   error.value = null
+  previewLoading.value = true
   try {
     const res = await fetch('/api/v1/feed/posts/preview-audience', {
       method: 'POST',
       headers: authHeaders(),
+      signal: scoped.controller.signal,
       body: JSON.stringify({
         surface: surface.value,
-        target_id: needsTarget.value ? targetId.value || null : null,
-        department_path: surface.value === 'dept.feed' ? departmentPath.value || null : null,
+        target_id: needsTarget.value ? targetId.value.trim() || null : null,
+        department_path: surface.value === 'dept.feed' ? departmentPath.value.trim() || null : null,
         requires_ack: requiresAck.value,
       }),
     })
+    if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
+    if (res.status === 403) {
+      preview.value = null
+      error.value = 'Недостаточно прав для предпросмотра аудитории (403)'
+      return
+    }
     if (!res.ok) {
+      preview.value = null
       error.value = `Не удалось получить предпросмотр аудитории (${res.status})`
       return
     }
     preview.value = await res.json()
   } catch (err) {
+    if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
+    preview.value = null
     error.value = err instanceof Error ? err.message : 'Ошибка предпросмотра аудитории'
+  } finally {
+    scoped.cleanup()
+    if (previewAbort === scoped) {
+      previewAbort = null
+      previewLoading.value = false
+    }
   }
 }
 
 async function submit() {
+  if (inFlightSubmit || busy.value) return
   error.value = null
   statusMessage.value = null
   if (!title.value.trim()) {
@@ -195,91 +362,161 @@ async function submit() {
     return
   }
   if (kind.value === 'poll') {
-    const cleanOptions = pollOptions.value.map(o => o.trim()).filter(Boolean)
+    const cleanOptions = pollOptions.value.map((o) => o.trim()).filter(Boolean)
     if (cleanOptions.length < 2) {
       error.value = 'Укажите минимум два варианта ответа'
       return
     }
+    if (pollClosesAt.value) {
+      const parsedClose = new Date(pollClosesAt.value).getTime()
+      if (Number.isNaN(parsedClose) || parsedClose <= Date.now()) {
+        error.value = 'Дата закрытия опроса должна быть в будущем'
+        return
+      }
+    }
+    const bodyPayload = {
+      question: title.value.trim(),
+      options: cleanOptions,
+      is_anonymous: pollAnonymous.value,
+      allow_multiple: pollMultiple.value,
+      allow_vote_change: pollChangeable.value,
+      closes_at: pollClosesAt.value
+        ? new Date(pollClosesAt.value).toISOString()
+        : new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
+    }
+    const fingerprint = JSON.stringify({ scope: currentScopeKey.value, endpoint: 'poll', ...bodyPayload })
+    const capturedScope = { ...currentScope.value }
+    const capturedScopeKey = currentScopeKey.value
+    const scoped = createScopedAbortController()
+    submitAbort = scoped
+    inFlightSubmit = true
     busy.value = true
     try {
-      const closesAt = pollClosesAt.value
-        ? new Date(pollClosesAt.value).toISOString()
-        : new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString()
       const res = await fetch('/api/v1/polls', {
         method: 'POST',
-        headers: authHeaders({ 'Idempotency-Key': crypto.randomUUID() }),
-        body: JSON.stringify({
-          question: title.value.trim(),
-          options: cleanOptions,
-          is_anonymous: pollAnonymous.value,
-          allow_multiple: pollMultiple.value,
-          allow_vote_change: pollChangeable.value,
-          closes_at: closesAt,
-        }),
+        headers: authHeaders({ 'Idempotency-Key': resolveIdempotencyKey(fingerprint) }),
+        signal: scoped.controller.signal,
+        body: JSON.stringify(bodyPayload),
       })
       const payload = await res.json().catch(() => ({}))
+      if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
+      if (res.status === 403) {
+        preview.value = null
+        error.value = payload.detail || payload.message || 'Недостаточно прав для создания опроса (403)'
+        return
+      }
       if (!res.ok) {
         error.value = payload.detail || payload.message || `Ошибка создания опроса (${res.status})`
         return
       }
-      clearDraft()
-      title.value = ''
-      body.value = ''
-      pollOptions.value = ['', '']
+      resetIdempotency()
+      clearDraft(capturedScope)
+      hydratingDraft = true
+      try {
+        title.value = ''
+        body.value = ''
+        pollOptions.value = ['', '']
+        pollClosesAt.value = ''
+      } finally {
+        hydratingDraft = false
+      }
       emit('published', { id: payload.post_id, status: 'published' })
     } catch (err) {
+      if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
       error.value = err instanceof Error ? err.message : 'Ошибка сети при создании опроса'
     } finally {
-      busy.value = false
+      scoped.cleanup()
+      if (submitAbort === scoped) {
+        submitAbort = null
+        inFlightSubmit = false
+        busy.value = false
+      }
     }
     return
   }
+
   if (needsTarget.value && !targetId.value.trim()) {
     error.value = 'Укажите идентификатор цели для выбранной поверхности'
     return
   }
 
+  const bodyPayload = {
+    kind: kind.value,
+    title: title.value.trim(),
+    body: body.value.trim() || null,
+    surface: surface.value,
+    target_id: needsTarget.value ? targetId.value.trim() : null,
+    department_path: surface.value === 'dept.feed' ? departmentPath.value.trim() || null : null,
+    requires_ack: isHolding.value ? false : requiresAck.value,
+    ack_deadline_at:
+      kind.value === 'announcement' && requiresAck.value && ackDeadlineAt.value
+        ? new Date(ackDeadlineAt.value).toISOString()
+        : null,
+    subjects: subjects.value,
+  }
+  const fingerprint = JSON.stringify({ scope: currentScopeKey.value, endpoint: 'post', ...bodyPayload })
+  const capturedScope = { ...currentScope.value }
+  const capturedScopeKey = currentScopeKey.value
+  const scoped = createScopedAbortController()
+  submitAbort = scoped
+  inFlightSubmit = true
   busy.value = true
   try {
-    const idempotencyKey = crypto.randomUUID()
     const res = await fetch('/api/v1/feed/posts', {
       method: 'POST',
-      headers: authHeaders({ 'Idempotency-Key': idempotencyKey }),
-      body: JSON.stringify({
-        kind: kind.value,
-        title: title.value.trim(),
-        body: body.value.trim() || null,
-        surface: surface.value,
-        target_id: needsTarget.value ? targetId.value.trim() : null,
-        department_path: surface.value === 'dept.feed' ? departmentPath.value.trim() || null : null,
-        requires_ack: isHolding.value ? false : requiresAck.value,
-        ack_deadline_at: kind.value === 'announcement' && ackDeadlineAt.value ? new Date(ackDeadlineAt.value).toISOString() : null,
-        subjects: subjects.value,
-      }),
+      headers: authHeaders({ 'Idempotency-Key': resolveIdempotencyKey(fingerprint) }),
+      signal: scoped.controller.signal,
+      body: JSON.stringify(bodyPayload),
     })
     const payload = await res.json().catch(() => ({}))
+    if (capturedScopeKey !== currentScopeKey.value || scoped.controller.signal.aborted) return
     if (res.status === 202) {
       statusMessage.value = 'Публикация принята в обработку'
-      clearDraft()
-      title.value = ''
-      body.value = ''
-      subjects.value = []
+      resetIdempotency()
+      clearDraft(capturedScope)
+      hydratingDraft = true
+      try {
+        title.value = ''
+        body.value = ''
+        subjects.value = []
+        ackDeadlineAt.value = ''
+      } finally {
+        hydratingDraft = false
+      }
       emit('published', { operation_id: payload.operation_id, status: 'pending' })
+      return
+    }
+    if (res.status === 403) {
+      preview.value = null
+      error.value = payload.detail || payload.message || 'Недостаточно прав для публикации (403)'
       return
     }
     if (!res.ok) {
       error.value = payload.detail || payload.message || `Ошибка публикации (${res.status})`
       return
     }
-    clearDraft()
-    title.value = ''
-    body.value = ''
-    subjects.value = []
+    resetIdempotency()
+    clearDraft(capturedScope)
+    hydratingDraft = true
+    try {
+      title.value = ''
+      body.value = ''
+      subjects.value = []
+      ackDeadlineAt.value = ''
+    } finally {
+      hydratingDraft = false
+    }
     emit('published', { id: payload.id, status: 'published' })
   } catch (err) {
+    if (isAbortError(err) || capturedScopeKey !== currentScopeKey.value) return
     error.value = err instanceof Error ? err.message : 'Ошибка сети при публикации'
   } finally {
-    busy.value = false
+    scoped.cleanup()
+    if (submitAbort === scoped) {
+      submitAbort = null
+      inFlightSubmit = false
+      busy.value = false
+    }
   }
 }
 
@@ -334,7 +571,11 @@ function onKeydown(event: KeyboardEvent) {
     <div class="fx-post-composer__row">
       <label class="fx-post-composer__label">
         Тип
-        <select :value="kind" data-feed-composer-kind @change="selectKind(($event.target as HTMLSelectElement).value as 'post' | 'announcement' | 'poll')">
+        <select
+          :value="kind"
+          data-feed-composer-kind
+          @change="selectKind(($event.target as HTMLSelectElement).value as FeedPostKind)"
+        >
           <option value="post">Сообщение</option>
           <option value="announcement">Объявление</option>
           <option value="poll">Опрос</option>
@@ -409,18 +650,19 @@ function onKeydown(event: KeyboardEvent) {
 
     <FxInput
       v-model="title"
-      placeholder="Заголовок записи"
+      :placeholder="kind === 'poll' ? 'Вопрос опроса' : 'Заголовок записи'"
       data-feed-composer-title
     />
 
     <FxInput
+      v-if="kind !== 'poll'"
       v-model="body"
       type="textarea"
       placeholder="Текст сообщения..."
       data-feed-composer-body
     />
 
-    <div class="fx-post-composer__subjects">
+    <div v-if="kind !== 'poll'" class="fx-post-composer__subjects">
       <select v-model="newSubjectType" data-feed-composer-subject-type>
         <option value="file">Файл (Vaulter)</option>
         <option value="task">Задача</option>
@@ -453,16 +695,43 @@ function onKeydown(event: KeyboardEvent) {
       Получателей: {{ preview.recipient_count }} ({{ preview.surface }})
     </div>
 
-    <div class="fx-post-composer__actions">
-      <FxButton size="small" secondary attr-type="button" data-feed-preview-btn @click="previewAudience">
-        Предпросмотр аудитории
-      </FxButton>
-      <FxButton size="small" quaternary attr-type="button" data-feed-composer-cancel @click="emit('close')">
-        Отмена
-      </FxButton>
-      <FxButton size="small" type="primary" attr-type="submit" :loading="busy" data-feed-publish-btn>
-        Опубликовать
-      </FxButton>
+    <div class="fx-post-composer__footer">
+      <div
+        class="fx-post-composer__audience-summary"
+        :class="{ 'fx-post-composer__audience-summary--restricted': audienceRestricted }"
+        data-feed-composer-submit-audience
+      >
+        <span>Аудитория: {{ audienceLabel }}</span>
+        <span v-if="audienceRestricted" class="fx-post-composer__restricted-pill">
+          Ограниченная аудитория
+        </span>
+      </div>
+      <div class="fx-post-composer__actions">
+        <FxButton
+          size="small"
+          secondary
+          attr-type="button"
+          :loading="previewLoading"
+          :disabled="busy || previewLoading"
+          data-feed-preview-btn
+          @click="previewAudience"
+        >
+          Предпросмотр аудитории
+        </FxButton>
+        <FxButton size="small" quaternary attr-type="button" data-feed-composer-cancel @click="emit('close')">
+          Отмена
+        </FxButton>
+        <FxButton
+          size="small"
+          type="primary"
+          attr-type="submit"
+          :loading="busy"
+          :disabled="busy"
+          data-feed-publish-btn
+        >
+          Опубликовать
+        </FxButton>
+      </div>
     </div>
   </form>
 </template>
@@ -484,6 +753,33 @@ function onKeydown(event: KeyboardEvent) {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.fx-post-composer__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fx-border, #e2e8f0);
+}
+.fx-post-composer__audience-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--fx-text-muted, #475569);
+}
+.fx-post-composer__audience-summary--restricted {
+  color: var(--fx-warning-text, #9a3412);
+}
+.fx-post-composer__restricted-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--fx-warning-bg, #ffedd5);
 }
 .fx-post-composer__label {
   display: flex;
@@ -508,5 +804,16 @@ function onKeydown(event: KeyboardEvent) {
 .fx-post-composer__preview {
   font-size: 13px;
   color: var(--fx-text-muted, #475569);
+}
+@media (max-width: 767px) {
+  .fx-post-composer {
+    padding: 12px;
+  }
+  .fx-post-composer__footer,
+  .fx-post-composer__actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 </style>

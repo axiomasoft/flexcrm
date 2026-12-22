@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import AckReport, { type AckReportData } from './AckReport.vue'
+import { formatFeedAudienceLabel, isRestrictedAudience, isSafeMediaUrl } from './feedStorage'
 
 export interface FeedSubjectItem {
   subject_company_id: string
@@ -38,6 +39,7 @@ export interface FeedPostItem {
   kind: 'post' | 'announcement' | 'poll'
   title: string
   body?: string | null
+  headline?: string | null
   surface: string
   target_id?: string | null
   requires_ack?: boolean
@@ -46,16 +48,31 @@ export interface FeedPostItem {
   ack_report?: AckReportData | null
   poll?: FeedPollSummary | null
   created_at?: string
+  pinned_until?: string | null
   author_id?: string
   channel_id?: string | null
   media_url?: string | null
   subjects?: FeedSubjectItem[]
 }
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   post: FeedPostItem
   subjects?: FeedSubjectItem[]
-}>()
+  ackBusy?: boolean
+  voteBusy?: boolean
+  closeBusy?: boolean
+  ackReport?: AckReportData | null
+  ackReportLoading?: boolean
+  ackReportDenied?: boolean
+}>(), {
+  subjects: undefined,
+  ackBusy: false,
+  voteBusy: false,
+  closeBusy: false,
+  ackReport: undefined,
+  ackReportLoading: false,
+  ackReportDenied: undefined,
+})
 
 const emit = defineEmits<{
   (e: 'open-discussion', post: FeedPostItem): void
@@ -63,17 +80,34 @@ const emit = defineEmits<{
   (e: 'acknowledge', post: FeedPostItem): void
   (e: 'vote-poll', payload: { pollId: string; optionIds: string[] }): void
   (e: 'close-poll', payload: { pollId: string }): void
+  (e: 'toggle-ack-report', payload: { post: FeedPostItem; open: boolean }): void
 }>()
 
 const discussionOpen = ref(false)
 const ackReportOpen = ref(false)
 const selectedOptionIds = ref<string[]>([])
 
+const resolvedSubjects = computed(() => props.subjects ?? props.post.subjects ?? [])
+const audienceLabel = computed(() => formatFeedAudienceLabel(props.post.surface, props.post.target_id))
+const restrictedAudience = computed(() => isRestrictedAudience(props.post.surface))
+const safeMediaUrl = computed(() => (isSafeMediaUrl(props.post.media_url) ? props.post.media_url : null))
+const effectiveAckReport = computed(() =>
+  props.ackReport !== undefined ? props.ackReport : (props.post.ack_report ?? null),
+)
+const effectiveAckReportDenied = computed(() =>
+  props.ackReportDenied !== undefined ? props.ackReportDenied : !effectiveAckReport.value,
+)
+
 function toggleDiscussion() {
   discussionOpen.value = !discussionOpen.value
   if (discussionOpen.value) {
     emit('open-discussion', props.post)
   }
+}
+
+function toggleAckReport() {
+  ackReportOpen.value = !ackReportOpen.value
+  emit('toggle-ack-report', { post: props.post, open: ackReportOpen.value })
 }
 
 function toggleOption(optionId: string) {
@@ -87,11 +121,14 @@ function toggleOption(optionId: string) {
 }
 
 function submitVote() {
-  if (!props.post.poll || selectedOptionIds.value.length === 0) return
+  if (props.voteBusy || !props.post.poll || selectedOptionIds.value.length === 0) return
   emit('vote-poll', { pollId: props.post.poll.poll_id, optionIds: [...selectedOptionIds.value] })
 }
 
-const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
+function requestClosePoll() {
+  if (props.closeBusy || !props.post.poll) return
+  emit('close-poll', { pollId: props.post.poll.poll_id })
+}
 </script>
 
 <template>
@@ -106,8 +143,15 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
         <span class="fx-feed-card__badge" :data-kind="post.kind">
           {{ post.kind === 'announcement' ? 'Объявление' : post.kind === 'poll' ? 'Опрос' : 'Сообщение' }}
         </span>
-        <span class="fx-feed-card__badge">
-          {{ post.surface }}
+        <span
+          class="fx-feed-card__badge"
+          :class="{ 'fx-feed-card__badge--restricted': restrictedAudience }"
+          data-feed-post-audience
+        >
+          {{ audienceLabel }}
+        </span>
+        <span v-if="restrictedAudience" class="fx-feed-card__badge fx-feed-card__badge--restricted" data-feed-restricted-badge>
+          Ограниченная аудитория
         </span>
         <span v-if="post.requires_ack && !post.acknowledged_by_actor" class="fx-feed-card__badge fx-feed-card__badge--warn" data-feed-ack-pending-badge>
           Требует ознакомления
@@ -128,10 +172,13 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
     <p v-if="post.body" class="fx-feed-card__body" data-feed-post-body>
       {{ post.body }}
     </p>
+    <p v-else-if="post.headline" class="fx-feed-card__body fx-feed-card__headline" data-feed-post-headline>
+      {{ post.headline }}
+    </p>
 
-    <div v-if="post.media_url" class="fx-feed-card__media">
+    <div v-if="safeMediaUrl" class="fx-feed-card__media">
       <img
-        :src="post.media_url"
+        :src="safeMediaUrl"
         :alt="post.title"
         loading="lazy"
         decoding="async"
@@ -139,9 +186,9 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
       >
     </div>
 
-    <ul v-if="resolvedSubjects().length > 0" class="fx-feed-card__subjects" data-feed-subjects>
+    <ul v-if="resolvedSubjects.length > 0" class="fx-feed-card__subjects" data-feed-subjects>
       <li
-        v-for="subject in resolvedSubjects()"
+        v-for="subject in resolvedSubjects"
         :key="`${subject.subject_type}:${subject.subject_id}`"
         class="fx-feed-card__subject"
         :data-feed-subject="subject.subject_id"
@@ -187,15 +234,24 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
           <span>{{ opt.label }}</span>
         </label>
         <div class="fx-feed-card__poll-actions">
-          <FxButton size="small" type="primary" data-feed-poll-vote-btn @click="submitVote">
+          <FxButton
+            size="small"
+            type="primary"
+            :loading="voteBusy"
+            :disabled="voteBusy || selectedOptionIds.length === 0"
+            data-feed-poll-vote-btn
+            @click="submitVote"
+          >
             Проголосовать
           </FxButton>
           <FxButton
             v-if="post.poll.can_close"
             size="small"
             secondary
+            :loading="closeBusy"
+            :disabled="closeBusy"
             data-feed-poll-close-btn
-            @click="emit('close-poll', { pollId: post.poll.poll_id })"
+            @click="requestClosePoll"
           >
             Закрыть опрос
           </FxButton>
@@ -216,8 +272,10 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
         v-if="post.requires_ack && !post.acknowledged_by_actor"
         size="small"
         type="primary"
+        :loading="ackBusy"
+        :disabled="ackBusy"
         data-feed-ack-btn
-        @click="emit('acknowledge', post)"
+        @click="!ackBusy && emit('acknowledge', post)"
       >
         Ознакомлен
       </FxButton>
@@ -226,7 +284,7 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
         size="small"
         secondary
         data-feed-ack-report-toggle
-        @click="ackReportOpen = !ackReportOpen"
+        @click="toggleAckReport"
       >
         {{ ackReportOpen ? 'Скрыть отчёт' : 'Отчёт ознакомления' }}
       </FxButton>
@@ -240,7 +298,12 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
       </FxButton>
     </footer>
 
-    <AckReport v-if="ackReportOpen && post.requires_ack" :report="post.ack_report ?? null" :denied="!post.ack_report" />
+    <AckReport
+      v-if="ackReportOpen && post.requires_ack"
+      :report="effectiveAckReport"
+      :loading="ackReportLoading"
+      :denied="effectiveAckReportDenied"
+    />
 
     <div v-if="discussionOpen" class="fx-feed-card__discussion" data-feed-discussion-panel>
       <slot name="discussion" :post="post" />
@@ -260,6 +323,7 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
 }
 .fx-feed-card__header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -268,6 +332,21 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.fx-feed-card__badge {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fx-surface-subtle, #f1f5f9);
+  color: var(--fx-text-muted, #475569);
+}
+.fx-feed-card__badge--warn {
+  background: var(--fx-warning-bg, #ffedd5);
+  color: var(--fx-warning-text, #9a3412);
+}
+.fx-feed-card__badge--restricted {
+  background: var(--fx-warning-bg, #fef3c7);
+  color: var(--fx-warning-text, #92400e);
 }
 .fx-feed-card__time {
   font-size: 12px;
@@ -282,6 +361,9 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
   margin: 0;
   white-space: pre-wrap;
   line-height: 1.5;
+}
+.fx-feed-card__headline {
+  color: var(--fx-text-muted, #475569);
 }
 .fx-feed-card__img {
   max-width: 100%;
@@ -301,9 +383,26 @@ const resolvedSubjects = () => props.subjects ?? props.post.subjects ?? []
   color: var(--fx-text-muted, #64748b);
   font-style: italic;
 }
+.fx-feed-card__poll-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fx-feed-card__poll-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fx-feed-card__poll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .fx-feed-card__footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 8px;
 }
 .fx-feed-card__discussion {
   border-top: 1px solid var(--fx-border, #e2e8f0);
