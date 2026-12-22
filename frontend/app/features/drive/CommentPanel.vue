@@ -74,7 +74,7 @@ defineProps<{
   <div v-if="!comments.denied && comments.mutationError" class="mutation-alert">
     <FxAlert
       :type="comments.mutationError.kind === 'conflict' ? 'warning' : 'error'"
-      :retry-label="comments.mutationError.retryable ? 'Повторить' : undefined"
+      :retry-label="comments.mutationError.retryable && (comments.mutationError.thread || comments.canSend) ? 'Повторить' : undefined"
       :retrying="comments.pending"
       @retry="comments.retryMutation"
     >
@@ -88,6 +88,15 @@ defineProps<{
     @submit.prevent="comments.send"
   >
     <div v-if="comments.anchor" class="quote">{{ comments.anchor.quote }}</div>
+    <FxAlert v-if="comments.needsReview" type="warning">
+      Версия фрагмента {{ comments.anchor.version }}, текущая версия {{ comments.currentVersion }}.
+      Выделите текст в документе и подтвердите привязку.
+      <template #actions>
+        <FxButton size="small" :disabled="comments.pending || comments.revisionFailed" @click="comments.begin()">
+          Привязать к выделению
+        </FxButton>
+      </template>
+    </FxAlert>
     <FxTextField
       v-model:value="comments.draft"
       type="textarea"
@@ -107,7 +116,7 @@ defineProps<{
         type="primary"
         attr-type="submit"
         :loading="comments.pending"
-        :disabled="!comments.draft.trim()"
+        :disabled="!comments.canSend"
         >Отправить</FxButton
       >
     </div>

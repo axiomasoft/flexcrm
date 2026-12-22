@@ -35,6 +35,7 @@ const search = ref('')
 const list = ref<HTMLElement>()
 const opening = ref('')
 const failure = ref('')
+const deniedIds = ref(new Set<string>())
 
 const selected = computed(() => typeof route.query.document === 'string' ? route.query.document : '')
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/
@@ -75,7 +76,12 @@ const entry = useQuery({
   gcTime: 0,
   refetchOnWindowFocus: false,
 })
-const entryDenied = computed(() => isDriveDenied(entry.error.value))
+const entryDenied = computed(() => isDriveDenied(entry.error.value) || deniedIds.value.has(selected.value))
+const entryReady = computed(() => validDocument.value && !entryDenied.value &&
+  entry.data.value?.id === selected.value && entry.data.value.kind === 'document' && !disabledReason(entry.data.value))
+watch(entry.error, error => {
+  if (isDriveDenied(error)) deniedIds.value.add(selected.value)
+})
 
 const recent = useInfiniteQuery({
   queryKey: computed(() => [...session.queryScope, 'recent-documents']),
@@ -174,7 +180,7 @@ const documents = computed(() => {
   if (!available.value || recent.isError.value) return []
   const term = search.value.trim().toLocaleLowerCase('ru')
   const items = (recent.data.value?.pages.flatMap(page => page.items) ?? []).filter(node => {
-    if (node.kind !== 'document' || !node.abilities.view) return false
+    if (node.kind !== 'document' || !node.abilities.view || deniedIds.value.has(node.id)) return false
     if (typeFilter.value !== 'all' && kind(node) !== typeFilter.value) return false
     return node.name.toLocaleLowerCase('ru').includes(term)
   })
@@ -195,7 +201,7 @@ const documents = computed(() => {
 function standaloneHref(node: Node) {
   return router.resolve({
     path: '/doc/' + encodeURIComponent(node.id),
-    query: { ...driveLink().query, from: 'recent' },
+    query: { ...listQuery(), from: 'recent' },
   }).href
 }
 
@@ -229,6 +235,7 @@ async function open(node: Node) {
     await router.push({ query: { ...listQuery(), document: current.id } })
   } catch (error) {
     if (owner === session.contextEpoch && currentScope === scopeKey.value && route.fullPath === path) {
+      if (isDriveDenied(error)) deniedIds.value.add(node.id)
       failure.value = isDriveDenied(error)
         ? 'Нет прав доступа к документу или он был удалён.'
         : 'Не удалось открыть документ. Проверьте доступ и повторите попытку.'
@@ -252,6 +259,7 @@ function escape(event: KeyboardEvent) {
 }
 
 watch(scopeKey, () => {
+  deniedIds.value.clear()
   title.value = ''
   search.value = ''
   typeFilter.value = 'all'
@@ -277,16 +285,19 @@ watch(selected, async (id, previous, cleanup) => {
 
 <template>
   <section v-if="selected && available" class="opened">
-    <FxButton quaternary @click="back">К недавним документам</FxButton>
+    <div>
+      <FxButton quaternary @click="back">К недавним документам</FxButton>
+      <FxAlert v-if="validDocument && entry.isError.value && !entryDenied" type="error" role="alert"
+        retry-label="Повторить" :retrying="entry.isFetching.value" @retry="entry.refetch()">
+        {{ entryReady ? 'Не удалось обновить сведения о документе.' : 'Не удалось загрузить документ.' }}
+        Проверьте соединение и повторите попытку.
+      </FxAlert>
+    </div>
     <FxSpin v-if="validDocument && entry.isPending.value" />
-    <DocumentWorkspace v-else-if="validDocument && entry.isSuccess.value && entry.data.value?.id === selected
-      && entry.data.value.kind === 'document' && !disabledReason(entry.data.value)"
-      :key="JSON.stringify([session.queryScope, selected, route.query.revisionId])" :id="selected" />
-    <FxAlert v-else-if="validDocument && entry.isError.value && !entryDenied" type="error" role="alert"
-      retry-label="Повторить" :retrying="entry.isFetching.value" @retry="entry.refetch()">
-      Не удалось загрузить документ. Проверьте соединение и повторите попытку.
-    </FxAlert>
-    <FxAlert v-else type="error" role="alert">
+    <DocumentWorkspace v-else-if="entryReady"
+      :key="JSON.stringify([session.queryScope, selected, route.query.revisionId])" :id="selected"
+      @denied="deniedIds.add($event)" />
+    <FxAlert v-else-if="!validDocument || entryDenied || !entry.isError.value" type="error" role="alert">
       Документ или выбранная редакция недоступны. Возможно, ссылка устарела или нет прав доступа.
     </FxAlert>
   </section>

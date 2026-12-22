@@ -21,6 +21,7 @@ export type RevisionState = {
 export const documentContext: InjectionKey<{
   adapter: ReturnType<typeof createDriveAdapter>
   current: () => { node: Node; revision: RevisionState } | undefined
+  readonly revisionFailed: boolean
   refresh: () => Promise<void>
   denied: () => void
 }> = Symbol('document-context')

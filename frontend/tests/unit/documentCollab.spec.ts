@@ -213,6 +213,8 @@ async function mountCommentsHarness(options: {
     collabEpoch: options.collabEpoch,
   }))
   const writable = ref(options.writable ?? true)
+  const refresh = vi.fn(async () => {})
+  const revisionFailed = ref(false)
   const fake = makeFakeEditor()
   const editor = shallowRef<Editor | undefined>(fake.editor)
 
@@ -229,7 +231,8 @@ async function mountCommentsHarness(options: {
       provide(documentContext, {
         adapter,
         current: () => currentState.value,
-        refresh: vi.fn(async () => {}),
+        refresh,
+        get revisionFailed() { return revisionFailed.value },
         denied: deniedSpy,
       })
       const Child = defineComponent({
@@ -267,6 +270,8 @@ async function mountCommentsHarness(options: {
     stop,
     deniedSpy,
     currentState,
+    refresh,
+    revisionFailed,
     writable,
     editor,
     fake,
@@ -475,13 +480,15 @@ describe('Document collaboration & review (UI-21)', () => {
     wrapper.unmount()
   })
 
-  it('handles 409 conflict on comment creation while preserving draft and rotating Idempotency-Key on retry', async () => {
+  it('refreshes the revision after 409 and requires an explicit rebind without losing the draft', async () => {
     const keys: string[] = []
+    const posts: { body: string; anchor: CommentRow['anchor'] }[] = []
     let failNextPost = true
     const rows: CommentRow[] = [makeCommentRow({ id: 'c-existing', body: 'Существующий' })]
     const jsonImpl = async (_path: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
         keys.push(init.headers && (init.headers as Record<string, string>)['Idempotency-Key'] || '')
+        posts.push(JSON.parse(String(init.body)))
         if (failNextPost) {
           failNextPost = false
           throw httpError(409, 'Conflict')
@@ -494,7 +501,10 @@ describe('Document collaboration & review (UI-21)', () => {
       return { data: [...rows], next_cursor: null }
     }
 
-    const { wrapper, comments } = await mountCommentsHarness({ jsonImpl })
+    const { wrapper, comments, refresh, currentState } = await mountCommentsHarness({ jsonImpl })
+    refresh.mockImplementation(async () => {
+      currentState.value = makeContextState({ version: 4 })
+    })
 
     comments.begin({ from: 1, to: 16 })
     await nextTick()
@@ -509,7 +519,17 @@ describe('Document collaboration & review (UI-21)', () => {
     expect(wrapper.text()).toContain('Документ изменён в другой сессии')
     expect(wrapper.text()).toContain('Черновик сохранён')
 
-    // Re-sending after 409 must use a fresh Idempotency-Key.
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('текущая версия 4')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
+    expect(keys).toHaveLength(1)
+
+    mockBuildPayload.mockReturnValue(makePayload('new-start', 'new-end'))
+    await wrapper.findAll('button').find(b => b.text().includes('Привязать к выделению'))!.trigger('click')
+    expect(window.confirm).not.toHaveBeenCalled()
+    expect(comments.draft.value).toBe('Мой важный черновик')
+    expect(comments.needsReview.value).toBe(false)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     await nextTick()
@@ -518,9 +538,48 @@ describe('Document collaboration & review (UI-21)', () => {
     expect(keys[0]).toBeTruthy()
     expect(keys[1]).toBeTruthy()
     expect(keys[0]).not.toBe(keys[1])
+    expect(posts[0]?.anchor?.source_position).toBe(3)
+    expect(posts[1]).toMatchObject({
+      body: 'Мой важный черновик',
+      anchor: { source_position: 4, selector_payload: makePayload('new-start', 'new-end') },
+    })
     expect(comments.draft.value).toBe('')
     expect(comments.mutationError.value).toBeUndefined()
 
+    wrapper.unmount()
+  })
+
+  it('warns before submit if the head advances and blocks stale keyboard sends', async () => {
+    const { wrapper, comments, currentState, adapter } = await mountCommentsHarness({
+      jsonImpl: async () => ({ data: [], next_cursor: null }),
+    })
+    comments.begin()
+    comments.draft.value = 'Не потерять'
+    currentState.value = makeContextState({ version: 4 })
+    await nextTick()
+    expect(wrapper.text()).toContain('Версия фрагмента 3, текущая версия 4')
+    await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
+    expect(adapter.json).toHaveBeenCalledTimes(1)
+    expect(comments.begin()).toBe(true)
+    expect(comments.anchor.value?.version).toBe(4)
+    expect(comments.draft.value).toBe('Не потерять')
+    wrapper.unmount()
+  })
+
+  it('keeps the draft blocked if the revision refresh after 409 fails', async () => {
+    const { wrapper, comments, refresh, revisionFailed } = await mountCommentsHarness({
+      jsonImpl: async (_, init) => {
+        if (init?.method === 'POST') throw httpError(409)
+        return { data: [], next_cursor: null }
+      },
+    })
+    refresh.mockImplementation(async () => { revisionFailed.value = true })
+    comments.begin()
+    comments.draft.value = 'Текст'
+    await comments.send()
+    expect(comments.begin()).toBe(false)
+    expect(comments.draft.value).toBe('Текст')
+    expect(comments.needsReview.value).toBe(true)
     wrapper.unmount()
   })
 
@@ -611,6 +670,57 @@ describe('Document collaboration & review (UI-21)', () => {
     expect(comments.mutationError.value).toBeUndefined()
     expect(wrapper.text()).toContain('Черновик при 503')
 
+    wrapper.unmount()
+  })
+
+  it('retries the edited draft with a new key and preserves edits made while the request is pending', async () => {
+    const posts: RequestInit[] = []
+    let finish!: () => void
+    const { wrapper, comments } = await mountCommentsHarness({
+      jsonImpl: async (_, init) => {
+        if (init?.method !== 'POST') return { data: [], next_cursor: null }
+        posts.push(init)
+        if (posts.length === 1) throw httpError(503)
+        await new Promise<void>(resolve => { finish = resolve })
+        return { data: makeCommentRow() }
+      },
+    })
+    comments.begin()
+    comments.draft.value = 'draft A'
+    await comments.send()
+    await wrapper.get('textarea').setValue('draft B')
+    await wrapper.get('.mutation-alert button').trigger('click')
+    expect(posts.map(post => JSON.parse(String(post.body)).body)).toEqual(['draft A', 'draft B'])
+    const keys = posts.map(post => new Headers(post.headers).get('Idempotency-Key'))
+    expect(keys[1]).toBeTruthy()
+    expect(keys[1]).not.toBe(keys[0])
+    comments.draft.value = 'draft C'
+    finish()
+    await flushPromises()
+    expect(comments.draft.value).toBe('draft C')
+    expect(comments.anchor.value).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('scopes identical resolution attempts to the thread, retaining the key for a retry', async () => {
+    const keys: (string | null)[] = []
+    const { wrapper, comments } = await mountCommentsHarness({
+      jsonImpl: async (_, init) => {
+        if (init?.method !== 'PUT')
+          return { data: [makeCommentRow(), makeCommentRow({ id: 'c-2' })], next_cursor: null }
+        keys.push(new Headers(init.headers).get('Idempotency-Key'))
+        throw httpError(503)
+      },
+    })
+    await comments.toggle(comments.threads.value[0]!)
+    await comments.retryMutation()
+    await comments.toggle(comments.threads.value[1]!)
+    await comments.toggle(comments.threads.value[0]!)
+    expect(keys).toHaveLength(4)
+    expect(keys[0]).toBeTruthy()
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
+    expect(keys[3]).toBe(keys[0])
     wrapper.unmount()
   })
 

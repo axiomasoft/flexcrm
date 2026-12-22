@@ -21,7 +21,11 @@ vi.mock('~/features/drive/DocumentWorkspace.vue', () => {
   const DocumentWorkspaceStub = defineComponent({
     name: 'DocumentWorkspaceStub',
     props: { id: { type: String, required: true } },
-    setup: (props) => () => h('div', { 'data-testid': 'doc-workspace', 'data-id': props.id }, `Workspace ${props.id}`),
+    setup: (props) => () => h('div', { 'data-testid': 'doc-workspace', 'data-id': props.id }, [
+      h('textarea', { 'aria-label': 'Текст документа' }),
+      h('textarea', { 'aria-label': 'Комментарий' }),
+      `Workspace ${props.id}`,
+    ]),
   })
   return {
     __esModule: true,
@@ -454,6 +458,65 @@ describe('UI-19 · RecentDocuments', () => {
       expect(opened.wrapper.find('[data-testid="doc-workspace"]').exists()).toBe(true)
     } finally {
       opened.wrapper.unmount()
+    }
+  })
+
+  it.each([403, 404])('keeps the editor on reconnect 503 and retry, then tears it down on %i', async status => {
+    const { wrapper, router } = await mountRecent({ initialPath: `/drive/documents?document=${DOC_B}` })
+    try {
+      const editor = wrapper.get('[data-testid="doc-workspace"]').element
+      const text = () => wrapper.get<HTMLTextAreaElement>('textarea[aria-label="Текст документа"]')
+      const draft = () => wrapper.get<HTMLTextAreaElement>('textarea[aria-label="Комментарий"]')
+      await text().setValue('Правка')
+      await draft().setValue('Черновик')
+      const reconnect = async (code: number) => {
+        window.dispatchEvent(new Event('offline'))
+        mockNodeGet.mockRejectedValueOnce(Object.assign(new Error(), { status: code }))
+        window.dispatchEvent(new Event('online'))
+        await flushPromises()
+      }
+      await reconnect(503)
+      expect(wrapper.get('[data-testid="doc-workspace"]').element).toBe(editor)
+      await wrapper.get('[role="alert"] button').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="doc-workspace"]').element).toBe(editor)
+      expect(text().element.value).toBe('Правка')
+      expect(draft().element.value).toBe('Черновик')
+
+      await reconnect(status)
+      expect(wrapper.find('[data-testid="doc-workspace"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Повторить')
+      await router.replace('/drive/documents')
+      await flushPromises()
+      expect(docIds(wrapper)).not.toContain(DOC_B)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each([403, 404])('hides a document on %i before the list refresh, even if stale pages return', async status => {
+    const { wrapper, session } = await mountRecent()
+    try {
+      const late = deferred<{ items: RecentNode[]; nextCursor: null }>()
+      mockRecent.mockReturnValueOnce(late.promise)
+      mockNodeGet.mockRejectedValueOnce(Object.assign(new Error(), { status }))
+      await wrapper.get(`button[data-document="${DOC_B}"]`).trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Нет прав доступа')
+      expect(wrapper.text()).not.toContain('Акт сверки')
+      expect(wrapper.find(`a[href*="${DOC_B}"]`).exists()).toBe(false)
+      expect(docIds(wrapper)).toEqual([DOC_C, DOC_A, DOC_TPL])
+      late.resolve({ items: docs, nextCursor: null })
+      await flushPromises()
+      expect(docIds(wrapper)).not.toContain(DOC_B)
+
+      session.$patch({ activeCompanyId: 'comp-2', contextEpoch: session.contextEpoch + 1 })
+      await flushPromises()
+      expect(docIds(wrapper)).toContain(DOC_B)
+      expect(wrapper.text()).not.toContain('Нет прав доступа')
+    } finally {
+      wrapper.unmount()
     }
   })
 

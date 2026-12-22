@@ -17,6 +17,7 @@ import { createDriveAdapter, isDriveDenied } from './driveAdapter'
 import { documentContext, type RevisionState } from './useDocumentSession'
 
 const props = defineProps<{ id: string; standalone?: boolean }>()
+const emit = defineEmits<{ denied: [id: string] }>()
 const { scope, state, notify } = useWorkspace({ view: 'drive' })
 const router = useRouter()
 const route = useRoute()
@@ -110,7 +111,14 @@ const contextQuery = computed(() => ({
   revisionId: validPin.value,
   sheet: typeof route.query.sheet === 'string' ? route.query.sheet : undefined,
 }))
-const direct = computed(() => ({ path: '/doc/' + encodeURIComponent(props.id), query: contextQuery.value }))
+const direct = computed(() => ({
+  path: '/doc/' + encodeURIComponent(props.id),
+  query: fromRecent.value ? contextQuery.value : {
+    ...contextQuery.value,
+    drive: driveId.value,
+    folder: folder.value,
+  },
+}))
 const embedded = computed(() => fromRecent.value
   ? {
       path: '/drive/documents',
@@ -147,12 +155,16 @@ function deny() {
   clear()
   cache.removeQueries({ queryKey: queryKey.value, exact: true })
   cache.removeQueries({ queryKey: [...scope.value, 'drive', 'comments', props.id], exact: true })
+  emit('denied', props.id)
 }
 onScopeDispose(() => stop.abort())
 async function refresh() {
   if (!deniedError.value && valid.value && !adapter.signal.aborted) await query.refetch()
 }
-provide(documentContext, { adapter, current: () => current.value, refresh, denied: deny })
+provide(documentContext, {
+  adapter, current: () => current.value, refresh, denied: deny,
+  get revisionFailed() { return query.isError.value },
+})
 async function share() {
   const url = new URL(router.resolve(direct.value).href, window.location.origin).href
   try {

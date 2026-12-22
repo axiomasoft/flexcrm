@@ -3,11 +3,12 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { NConfigProvider, NMessageProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, defineComponent, h, inject, nextTick, ref, vaporInteropPlugin } from 'vue'
-import { createMemoryHistory, createRouter, RouterLink } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterLink, RouterView } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Node } from '@vaulter/vue'
 import DocumentWorkspace from '~/features/drive/DocumentWorkspace.vue'
 import StandaloneDocument from '~/features/drive/StandaloneDocument.vue'
+import RecentDocuments from '~/features/drive/RecentDocuments.vue'
 import { documentContext, type RevisionState } from '~/features/drive/useDocumentSession'
 import { useSessionStore } from '~/stores/session.store'
 
@@ -90,6 +91,8 @@ vi.mock('~/features/drive/driveAdapter', () => ({
       throw error
     }
     return {
+      recent: async () => ({ items: [makeNode()], nextCursor: null }),
+      drives: async () => [],
       client: {
         nodes: {
           get: async (id: string) => {
@@ -167,7 +170,7 @@ function httpError(status: number, message = `HTTP ${status}`) {
 }
 
 async function mountWorkspace(options: {
-  component?: 'workspace' | 'standalone'
+  component?: 'workspace' | 'standalone' | 'routes'
   initialPath?: string
   props?: { id: string; standalone?: boolean }
   companyId?: string | null
@@ -193,9 +196,9 @@ async function mountWorkspace(options: {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/doc/:id', name: 'doc-id', component: routeComponent },
+      { path: '/doc/:id', name: 'doc-id', component: StandaloneDocument },
       { path: '/drive/files', component: options.component === 'standalone' ? { template: '<div data-testid="drive-files" />' } : routeComponent },
-      { path: '/drive/documents', component: options.component === 'standalone' ? { template: '<div data-testid="drive-documents" />' } : routeComponent },
+      { path: '/drive/documents', component: RecentDocuments },
     ],
   })
   await router.push(options.initialPath ?? `/drive/files?workspace=acc-1&company=comp-1&document=${DOC_ID}`)
@@ -204,9 +207,7 @@ async function mountWorkspace(options: {
   const Root = defineComponent({
     setup: () => () => h(NConfigProvider, null, {
       default: () => h(NMessageProvider, null, {
-        default: () => h(defineComponent({
-          setup: () => () => h(routeComponent),
-        })),
+        default: () => h(options.component === 'routes' ? RouterView : routeComponent),
       }),
     }),
   })
@@ -265,9 +266,65 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     await wrapper.get('button[aria-label="На весь экран"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe(`/doc/${DOC_ID}`)
-    expect(router.currentRoute.value.query).toEqual({ workspace: 'acc-1', company: 'comp-1' })
+    expect(router.currentRoute.value.query).toEqual({
+      workspace: 'acc-1', company: 'comp-1', drive: DRIVE_ID, folder: FOLDER_ID,
+    })
 
     wrapper.unmount()
+  })
+
+  it.each([200, 404])('restores grid, sort and type from the new-window link on HTTP %i', async status => {
+    mockNodeGet.mockResolvedValue(makeNode())
+    if (status === 404) mockJson.mockRejectedValue(httpError(404))
+    else mockJson.mockResolvedValue(makeRevision())
+    const { wrapper, router } = await mountWorkspace({
+      component: 'routes',
+      initialPath: '/drive/documents?view=grid&sort=name&type=vaulter%2Frich-text',
+    })
+    try {
+      const href = wrapper.get(`a[href*="/doc/${DOC_ID}"]`).attributes('href')!
+      await router.push(href)
+      await flushPromises()
+      expect(wrapper.find('main.standalone').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(status === 200)
+      if (status === 404) expect(wrapper.text()).toContain('Документ или редакция недоступны.')
+      await wrapper.get('button[aria-label="Вернуться в папку"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/drive/documents')
+      expect(router.currentRoute.value.query).toEqual({
+        workspace: 'acc-1', company: 'comp-1', view: 'grid', sort: 'name', type: 'vaulter/rich-text',
+      })
+      expect(wrapper.get('ul.documents').classes()).toContain('tiles')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each([200, 404])('keeps the folder breadcrumbs and return path across fullscreen on HTTP %i', async status => {
+    mockNodeGet.mockResolvedValue(makeNode({ drive_id: PROJECT_DRIVE_ID }))
+    mockJson.mockResolvedValue(makeRevision())
+    const { wrapper, router } = await mountWorkspace({
+      component: 'routes',
+      initialPath: `/drive/files?drive=${PROJECT_DRIVE_ID}&folder=${FOLDER_ID}&document=${DOC_ID}`,
+    })
+    try {
+      if (status === 404) mockJson.mockRejectedValueOnce(httpError(404))
+      await wrapper.get('button[aria-label="На весь экран"]').trigger('click')
+      await flushPromises()
+      const location = { workspace: 'acc-1', company: 'comp-1', drive: PROJECT_DRIVE_ID, folder: FOLDER_ID }
+      expect(router.currentRoute.value.query).toEqual(location)
+      expect(wrapper.get('main.standalone').text()).toContain('Проект Альфа')
+      expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(status === 200)
+      if (status === 404) expect(wrapper.text()).toContain('Документ или редакция недоступны.')
+      const crumbs = wrapper.findAll('nav .folders a').map(link => router.resolve(link.attributes('href')!).query)
+      expect(crumbs).toEqual([{ workspace: 'acc-1', company: 'comp-1', drive: PROJECT_DRIVE_ID }, location])
+      await wrapper.get('button[aria-label="Вернуться в папку"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/drive/files')
+      expect(router.currentRoute.value.query).toEqual(location)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('opens the same document id in StandaloneDocument and returns to disk with drive, folder and document', async () => {
@@ -466,6 +523,41 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(true)
 
     wrapper.unmount()
+  })
+
+  it('keeps the open revision and editor while recent entry metadata is unavailable', async () => {
+    mockJson.mockResolvedValue(makeRevision())
+    mockNodeGet.mockResolvedValue(makeNode())
+    const { wrapper, router } = await mountWorkspace({
+      component: 'routes', initialPath: `/drive/documents?document=${DOC_ID}`,
+    })
+    try {
+      const editor = wrapper.get('[data-testid="drive-document"]').element
+      const revision = wrapper.get('.revision-bar').element
+      window.dispatchEvent(new Event('offline'))
+      mockNodeGet.mockRejectedValueOnce(httpError(503))
+      window.dispatchEvent(new Event('online'))
+      await flushPromises()
+      expect(wrapper.get('.revision-bar').element).toBe(revision)
+      expect(wrapper.text()).toContain('Текущая версия 3')
+      await wrapper.get('.opened > div [role="alert"] button').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="drive-document"]').element).toBe(editor)
+      expect(wrapper.get('.revision-bar').element).toBe(revision)
+      expect(wrapper.text()).toContain('Текущая версия 3')
+
+      mockJson.mockRejectedValueOnce(httpError(403))
+      await lastDriveContext!.refresh()
+      await flushPromises()
+      expect(wrapper.find('.revision-bar').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(false)
+      await router.replace('/drive/documents')
+      await flushPromises()
+      expect(wrapper.find(`[data-document="${DOC_ID}"]`).exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('handles pinned ?revisionId= in read-only mode and clears pin on return to current version', async () => {

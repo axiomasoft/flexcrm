@@ -47,6 +47,7 @@ export type CommentMutationError = {
   kind: 'conflict' | 'transient' | 'invalid'
   message: string
   retryable: boolean
+  thread?: string
 }
 
 function httpStatus(error: unknown): number | undefined {
@@ -64,7 +65,7 @@ export function useDocumentComments(
   const cache = useQueryClient()
   const context = inject(documentContext)
   if (!context) throw new Error('Нет контекста документа')
-  const { adapter, current } = context
+  const { adapter, current, refresh: refreshRevision, denied: denyDocument } = context
   const path = '/api/v1/docs/' + id + '/comments'
   const queryKey = computed(() => [...scope.value, 'drive', 'comments', id])
   const denied = ref(false)
@@ -76,6 +77,14 @@ export function useDocumentComments(
   const mutationError = shallowRef<CommentMutationError>()
   type Anchor = { payload: YjsRelativePayload; quote: string; version: number; generation: number; schema: number }
   const anchor = shallowRef<Anchor>()
+  const conflicted = ref(false)
+  const needsReview = computed(() => {
+    const saved = anchor.value
+    const doc = current()?.node.document
+    return !!saved && (conflicted.value || saved.version !== currentVersion.value ||
+      saved.generation !== doc?.collab_epoch || saved.schema !== doc?.schema_version)
+  })
+  const revisionFailed = computed(() => context.revisionFailed)
   type Row = {
     id: string; node_id: string; parent_id: string | null; actor_id: string; body: string
     version: number; created_at: string; resolved_at: string | null; archived_at: string | null
@@ -83,18 +92,21 @@ export function useDocumentComments(
       selector_payload: YjsRelativePayload; quote_text: string | null } | null
   }
   const pending = ref(false)
+  const canSend = computed(() => permitted.value && !pending.value && !!anchor.value &&
+    !needsReview.value && !revisionFailed.value && !!draft.value.trim())
   const ranges = shallowRef<ActiveRangeDecoration[]>([])
-  let attempt: { body: string; key: string } | undefined
-  let lastMutation: { input: object; thread?: string } | undefined
+  // A failed resolution must not replace an outstanding draft's key, or another thread's.
+  const attempts = new Map<string | undefined, { body: string; key: string }>()
   function clearDraftAndError() {
     anchor.value = undefined
     draft.value = ''
-    attempt = undefined
-    lastMutation = undefined
+    conflicted.value = false
+    attempts.delete(undefined)
     mutationError.value = undefined
   }
   function clearAll() {
     clearDraftAndError()
+    attempts.clear()
     active.value = ''
     ranges.value = []
     const e = editor.value
@@ -105,7 +117,7 @@ export function useDocumentComments(
     denied.value = true
     clearAll()
     cache.removeQueries({ queryKey: queryKey.value, exact: true })
-    context.denied()
+    denyDocument()
   }
   const onAbort = () => failClosed()
   adapter.signal.addEventListener('abort', onAbort, { once: true })
@@ -149,7 +161,10 @@ export function useDocumentComments(
   watch(
     () => current()?.node.abilities.comment,
     (allowed) => {
-      if (allowed === false) clearDraftAndError()
+      if (allowed === false) {
+        clearDraftAndError()
+        attempts.clear()
+      }
     },
   )
   const items = computed(() => (denied.value || query.isError.value ? [] : query.data.value?.items ?? []))
@@ -216,7 +231,7 @@ export function useDocumentComments(
   function begin(range?: Range) {
     const e = editor.value
     const state = current()
-    if (!e || !permitted.value || !state?.node.document || !canSwitch()) return false
+    if (!e || !permitted.value || !state?.node.document || pending.value || revisionFailed.value) return false
     const selection = range ?? e.state.selection
     // Select-all and cross-block selections can start outside a text node.
     let from = selection.to
@@ -236,7 +251,10 @@ export function useDocumentComments(
       message.info('Выделите фрагмент текста для комментария.')
       return false
     }
-    cancel()
+    // Changing the selection rebinds the current draft.
+    active.value = ''
+    mutationError.value = undefined
+    conflicted.value = false
     anchor.value = { payload, quote: quote.slice(0, 512), version: state.revision.head.version,
       generation: state.node.document.collab_epoch, schema: state.node.document.schema_version }
     e.commands.setTextSelection({ from, to })
@@ -255,28 +273,29 @@ export function useDocumentComments(
       document.getElementById('thread-' + thread)?.scrollIntoView({ block: 'nearest' })
     )
   }
-  async function mutate(input: object, thread?: string) {
+  async function mutate(body: string, thread?: string) {
     if (denied.value || !permitted.value || pending.value) return
     pending.value = true
     mutationError.value = undefined
-    lastMutation = { input, thread }
-    const body = JSON.stringify(input)
-    if (!attempt || attempt.body !== body) attempt = { body, key: crypto.randomUUID() }
+    const submittedDraft = draft.value
+    const submittedAnchor = anchor.value
+    const previous = attempts.get(thread)
+    const key = previous?.body === body ? previous.key : crypto.randomUUID()
+    attempts.set(thread, { body, key })
     try {
       const result = await adapter.json<{ data: Row }>(
         thread ? path + '/' + encodeURIComponent(thread) + '/resolution' : path,
         {
           method: thread ? 'PUT' : 'POST',
           body,
-          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
         },
       )
       if (result.data.node_id !== id || !result.data.id) {
         throw Object.assign(new Error('Некорректный ответ сервера'), { invalidReceipt: true })
       }
-      attempt = undefined
-      lastMutation = undefined
-      if (!thread) {
+      attempts.delete(thread)
+      if (!thread && draft.value === submittedDraft && anchor.value === submittedAnchor) {
         draft.value = ''
         anchor.value = undefined
         active.value = result.data.id
@@ -291,24 +310,25 @@ export function useDocumentComments(
       if (adapter.signal.aborted || denied.value) return
       const status = httpStatus(error)
       if (status === 409) {
-        attempt = undefined
-        lastMutation = undefined
+        attempts.delete(thread)
+        if (!thread) conflicted.value = true
         const msg = thread
           ? 'Комментарий изменён в другой сессии. Список обновлён — проверьте состояние перед повтором.'
           : 'Документ изменён в другой сессии. Черновик сохранён — сверьте фрагмент и повторите отправку.'
         mutationError.value = { kind: 'conflict', message: msg, retryable: false }
         message.warning(msg)
-        await query.refetch()
+        await Promise.all([query.refetch(), thread ? undefined : refreshRevision()])
       } else if (typeof error === 'object' && error !== null && 'invalidReceipt' in error) {
-        attempt = undefined
-        lastMutation = undefined
+        attempts.delete(thread)
         const msg = 'Не удалось подтвердить сохранение замечания. Сверьте его состояние перед повтором.'
         mutationError.value = { kind: 'invalid', message: msg, retryable: false }
         message.error(msg)
         await query.refetch()
       } else {
-        const msg = 'Не удалось сохранить замечание. Черновик сохранён — можно повторить отправку.'
-        mutationError.value = { kind: 'transient', message: msg, retryable: true }
+        const msg = thread
+          ? 'Не удалось изменить состояние обсуждения. Повторите попытку.'
+          : 'Не удалось сохранить замечание. Черновик сохранён — можно повторить отправку.'
+        mutationError.value = { kind: 'transient', message: msg, retryable: true, thread }
         message.error(msg)
       }
     } finally {
@@ -316,29 +336,34 @@ export function useDocumentComments(
     }
   }
   function retryMutation() {
-    if (!lastMutation) return
-    return mutate(lastMutation.input, lastMutation.thread)
+    if (!mutationError.value?.retryable) return
+    const { thread } = mutationError.value
+    const attempt = attempts.get(thread)
+    if (!attempt) return
+    return thread ? mutate(attempt.body, thread) : send()
   }
   function send() {
     const body = draft.value.trim()
     const saved = anchor.value
-    if (!body || !saved || denied.value || !permitted.value || pending.value) return
+    if (!saved || !canSend.value) return
     const { payload, quote, version, generation, schema } = saved
-    if (!editor.value || !resolve(editor.value, payload) || generation !== current()?.node.document?.collab_epoch) {
+    if (!editor.value || !resolve(editor.value, payload)) {
+      conflicted.value = true
       const msg = 'Фрагмент недоступен. Выберите текст заново.'
       mutationError.value = { kind: 'conflict', message: msg, retryable: false }
       message.warning(msg)
       return
     }
-    return mutate({ body, anchor: { generation, source_position: version, schema_version: schema,
-      block_id: payload.block_id, selector_kind: 'yjs_relative', selector_payload: payload, quote_text: quote } })
+    return mutate(JSON.stringify({ body, anchor: { generation, source_position: version, schema_version: schema,
+      block_id: payload.block_id, selector_kind: 'yjs_relative', selector_payload: payload, quote_text: quote } }))
   }
   function toggle(thread: Comment) {
-    return mutate({ version: thread.version, value: !thread.resolved }, thread.id)
+    return mutate(JSON.stringify({ version: thread.version, value: !thread.resolved }), thread.id)
   }
   onScopeDispose(() => {
     adapter.signal.removeEventListener('abort', onAbort)
     cancel()
+    attempts.clear()
     ranges.value = []
   })
   return {
@@ -346,6 +371,9 @@ export function useDocumentComments(
     denied,
     permitted,
     currentVersion,
+    canSend,
+    needsReview,
+    revisionFailed,
     anchor,
     draft,
     pending,
