@@ -38,11 +38,20 @@ import FxSheet from '~/components/ui/FxSheet.vue'
 import ShellSectionRail from '~/components/layout/ShellSectionRail.vue'
 import { useListRoute } from '~/composables/useListRoute'
 import { useWorkspace } from '~/composables/useWorkspace'
+import type { DiscussionSubject } from '~/core/contracts/extensions'
 import { WorkspaceSchema } from '~/core/contracts/workspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useShellStore } from '~/stores/shell.store'
 
-type Entry = { kind: MessengerEntryKind; id: string; title: string; channelKind?: string | null }
+type Entry = Pick<MessengerListItem, 'kind' | 'id' | 'title' | 'channelKind' | 'projectChannelId'>
+
+const messengerWorkspace = v.object({
+  ...WorkspaceSchema.entries,
+  projects: v.array(v.object({
+    ...WorkspaceSchema.entries.projects.item.entries,
+    chat_space_id: v.nullish(v.pipe(v.string(), v.uuid())),
+  })),
+})
 
 const shell = useShellStore()
 const panels = usePanelStackStore()
@@ -64,12 +73,13 @@ const subjects = useQuery({
   queryKey: computed(() => [...scope.value, 'discussion-subjects']),
   queryFn: async ({ signal }) => {
     const expectedCompany = scope.value[1]
-    const data = v.parse(WorkspaceSchema, await api('', undefined, signal))
+    const data = v.parse(messengerWorkspace, await api('', undefined, signal))
     if (data.company !== expectedCompany) throw new Error('Рабочий контекст изменился')
     const result: Entry[] = data.tasks.map(({ id, title }) => ({ kind: 'task', id, title }))
     if (data.permissions.some((permission) => ['messenger.chats.read', 'messenger.channel.read'].includes(permission))) {
       result.unshift({ id: data.company, kind: 'company', title: 'Общий чат' })
-      result.push(...data.projects.map(({ id, title }): Entry => ({ id, title, kind: 'project' })))
+      result.push(...data.projects.map(({ id, title, chat_space_id }): Entry =>
+        ({ id, title, kind: 'project', projectChannelId: chat_space_id ?? undefined })))
     }
     return { entries: result, permissions: data.permissions, actor: data.actor }
   },
@@ -100,36 +110,54 @@ const channelsErrorMessage = computed(() =>
 const subjectsRetryable = computed(() => subjects.isError.value && !subjectsDenied.value && !error.value)
 const channelsRetryable = computed(() => !tasksOnly.value && channels.isError.value && !channelsDenied.value)
 
-const subjectItems = computed((): MessengerListItem[] => {
-  if (subjects.isError.value) return []
-  return (subjects.data.value?.entries ?? [])
-    .filter((entry) => (!tasksOnly.value || entry.kind === 'task') && !deniedKeySet.value.has(`${entry.kind}:${entry.id}`))
-    .map((entry): MessengerListItem => ({
-      id: entry.id,
-      kind: entry.kind,
-      title: entry.title,
-      unreadCount: 0,
-    }))
+const availableChannels = computed(() => tasksOnly.value || channels.isError.value ? [] :
+  (channels.data.value ?? []).filter(entry => !deniedKeySet.value.has(`channel:${entry.id}`)))
+const visibleSubjects = computed(() => subjects.isError.value ? [] :
+  (subjects.data.value?.entries ?? []).filter(entry => (!tasksOnly.value || entry.kind === 'task')
+    && !deniedKeySet.value.has(`${entry.kind}:${entry.id}`)
+    && (!entry.projectChannelId || (!channels.isError.value && !deniedKeySet.value.has('channel:' + entry.projectChannelId)))))
+
+const badgeSubjects = computed((): DiscussionSubject[] => visibleSubjects.value
+  .filter(entry => entry.kind === 'company' || entry.kind === 'task')
+  .map(entry => ({ type: entry.kind === 'company' ? 'tenant_company' : entry.kind, id: entry.id })))
+const badges = useQuery({
+  enabled: computed(() => badgeSubjects.value.length > 0),
+  queryKey: computed(() => [...scope.value, 'discussion-badges', badgeSubjects.value]),
+  queryFn: ({ signal }) => discussionOwner(signal).discussionBadges(badgeSubjects.value),
+  retry: false,
+  refetchOnWindowFocus: true,
 })
 
-const channelItems = computed((): MessengerListItem[] => {
-  if (tasksOnly.value || channels.isError.value) return []
-  return (channels.data.value ?? [])
-    .filter((entry) => !deniedKeySet.value.has(`channel:${entry.id}`))
-    .map((entry): MessengerListItem => {
-      const readAtSeq = localReadAt.value[entry.id]
-      const serverSeq = entry.last_message_seq ?? 0
-      const unreadCount = readAtSeq !== undefined && serverSeq <= readAtSeq ? 0 : (entry.unread_count ?? 0)
-      return {
-        id: entry.id,
-        kind: 'channel',
-        title: entry.title?.trim() || 'Беседа',
-        channelKind: entry.channel_kind,
-        lastMessageAt: entry.last_message_at,
-        isFrozen: entry.is_frozen,
-        unreadCount,
-      }
-    })
+const projectChannels = computed(() => new Set(visibleSubjects.value.map(entry => entry.projectChannelId)))
+const directoryItems = computed((): MessengerListItem[] => availableChannels.value
+  .map((entry): MessengerListItem => {
+    const readAtSeq = localReadAt.value[entry.id] ?? 0
+    const unreadCount = readAtSeq > 0 && entry.last_message_seq > 0
+      ? Math.min(entry.unread_count, Math.max(0, entry.last_message_seq - readAtSeq))
+      : entry.unread_count
+    return {
+      id: entry.id,
+      kind: 'channel',
+      title: entry.title?.trim() || 'Беседа',
+      channelKind: entry.channel_kind,
+      lastMessageAt: entry.last_message_at,
+      isFrozen: entry.is_frozen,
+      unreadCount,
+    }
+  }))
+
+const channelItems = computed(() => directoryItems.value.filter(item => !projectChannels.value.has(item.id)))
+const subjectItems = computed((): MessengerListItem[] => {
+  const directory = new Map(directoryItems.value.map(item => [item.id, item]))
+  return visibleSubjects.value.map(entry => {
+    const channel = entry.projectChannelId ? directory.get(entry.projectChannelId) : undefined
+    const key = (entry.kind === 'company' ? 'tenant_company' : entry.kind) + ':' + entry.id
+    return {
+      ...entry,
+      lastMessageAt: channel?.lastMessageAt,
+      unreadCount: channel?.unreadCount ?? (badges.isError.value ? 0 : badges.data.value?.[key] ?? 0),
+    }
+  })
 })
 
 const allItems = computed((): MessengerListItem[] => [...subjectItems.value, ...channelItems.value])
@@ -159,24 +187,35 @@ const emptyState = computed(() => {
 })
 
 const channelId = v.pipe(v.string(), v.uuid())
+const automaticSelection = ref<string>()
+watch([scope, tasksOnly, mobile, () => route.query.chat], () => { automaticSelection.value = undefined }, { flush: 'sync' })
+watch([filteredItems, isListLoading], ([items, loading]) => {
+  if (loading || mobile.value || route.query.chat) return
+  if (allItems.value.some(item => item.kind + ':' + item.id === automaticSelection.value)) return
+  const first = items[0] ?? allItems.value[0]
+  automaticSelection.value = first ? first.kind + ':' + first.id : undefined
+}, { immediate: true })
+
 const selected = computed<Entry | null | undefined>(() => {
   const { kind, chat } = route.query
   if (kind !== undefined) {
     if (kind !== 'channel' || tasksOnly.value || !v.is(channelId, chat)) return null
     if (channels.isError.value || deniedKeySet.value.has(`channel:${chat}`)) return null
-    // The directory is paged. Conversation resolves this exact channel with the owner.
-    const existing = channelItems.value.find((entry) => entry.id === chat)
+    const project = subjectItems.value.find(entry => entry.projectChannelId === chat)
+    if (project) return project
+    const existing = directoryItems.value.find((entry) => entry.id === chat)
     return existing
       ? { kind: 'channel', id: existing.id, title: existing.title, channelKind: existing.channelKind }
       : { kind: 'channel', id: chat, title: 'Чат' }
   }
   if (typeof chat === 'string' && chat) {
     const found = allItems.value.find((entry) => entry.id === chat)
-    return found ? { kind: found.kind, id: found.id, title: found.title, channelKind: found.channelKind } : null
+    return found ?? null
   }
   if (mobile.value) return null
-  const first = filteredItems.value[0] ?? allItems.value[0]
-  return first ? { kind: first.kind, id: first.id, title: first.title, channelKind: first.channelKind } : undefined
+  if (isListLoading.value && !automaticSelection.value) return undefined
+  return allItems.value.find(item => item.kind + ':' + item.id === automaticSelection.value)
+    ?? filteredItems.value[0] ?? allItems.value[0]
 })
 
 const selectedDenied = computed(() => {
@@ -225,7 +264,7 @@ const createTypeOption = computed(() =>
   CHANNEL_TYPE_OPTIONS.find((option) => option.id === createType.value) ?? CHANNEL_TYPE_OPTIONS[0],
 )
 const duplicateTitleWarning = computed(() =>
-  !createdChannelId.value && hasDuplicateChannelTitle(channels.data.value ?? [], createType.value, createTitle.value),
+  !createdChannelId.value && hasDuplicateChannelTitle(availableChannels.value, createType.value, createTitle.value),
 )
 const selectedCountLabel = computed(() => {
   if (createdChannelId.value) return `Не добавлено: ${failedMemberIds.value.length}`
@@ -391,14 +430,13 @@ watch(() => channels.data.value, (rows) => {
   localReadAt.value = next
 })
 
-function handleConversationRead(payload: { kind: MessengerEntryKind; id: string }) {
-  if (payload.kind !== 'channel') return
-  const match = channels.data.value?.find((entry) => entry.id === payload.id)
-  if (match) {
-    localReadAt.value = {
-      ...localReadAt.value,
-      [payload.id]: match.last_message_seq ?? 0,
-    }
+function handleConversationRead(payload: { kind: MessengerEntryKind; id: string; position: number }) {
+  if (payload.kind !== 'channel') {
+    void badges.refetch()
+    return
+  }
+  if (payload.position > (localReadAt.value[payload.id] ?? 0)) {
+    localReadAt.value[payload.id] = payload.position
   }
   void channels.refetch()
 }
@@ -424,12 +462,12 @@ watch(hideList, async (hidden, wasHidden) => {
   }
 })
 
-function open(entry: { id: string; kind?: MessengerEntryKind }) {
+function open(entry: { id: string; kind?: MessengerEntryKind; projectChannelId?: string }) {
   if (mobile.value && threadsEl.value) {
     savedListScrollTop.value = threadsEl.value.scrollTop
   }
-  const kind = entry.kind === 'channel' ? 'channel' : undefined
-  void router.push({ path: route.path, query: { ...route.query, kind, chat: entry.id, message: undefined } })
+  const kind = entry.kind === 'channel' || entry.projectChannelId ? 'channel' : undefined
+  void router.push({ path: route.path, query: { ...route.query, kind, chat: entry.projectChannelId ?? entry.id, message: undefined } })
 }
 
 function backToList() {
@@ -590,9 +628,9 @@ function retryChannels() {
       <Conversation
         v-if="!panels.stack.length"
         :key="selected.kind + ':' + selected.id"
-        :id="selected.id"
-        :kind="selected.kind"
-        :channel-kind="selected.channelKind ?? null"
+        :id="selected.projectChannelId ?? selected.id"
+        :kind="selected.projectChannelId ? 'channel' : selected.kind"
+        :channel-kind="selected.projectChannelId ? 'project' : selected.channelKind ?? null"
         :title="selected.title"
         @read="handleConversationRead"
         @access-denied="handleAccessDenied"

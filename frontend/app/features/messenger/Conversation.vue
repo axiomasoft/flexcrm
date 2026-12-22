@@ -27,7 +27,7 @@ const props = withDefaults(defineProps<ConversationProps & { channelKind?: strin
   channelKind: null,
 })
 const emit = defineEmits<{
-  read: [payload: { kind: ConversationProps['kind']; id: string; messageId: string }]
+  read: [payload: { kind: ConversationProps['kind']; id: string; messageId: string; position: number }]
   accessDenied: [payload: { kind: ConversationProps['kind']; id: string; status: number | null }]
 }>()
 const enabled = import.meta.env.VITE_FLEXCRM_DISCUSSIONS !== 'off'
@@ -50,8 +50,13 @@ const resolutionAttempt = ref(0)
 const unconfirmed = shallowRef<SendMessageInput[]>([])
 const recoveringIds = ref<string[]>([])
 const unconfirmedErrors = ref<Record<string, { message: string; retryable: boolean }>>({})
+const corrections = ref<Record<string, string>>({})
 const lastRead = ref<string | null>(null)
-let watermarkTask = 0
+let readPosition = 0
+let reading = 0
+const atAnchor = ref(false)
+const jumping = ref(false)
+const conversationEl = ref<HTMLElement>()
 const details = ref(false)
 const searchOpen = ref(false)
 const query = ref('')
@@ -71,7 +76,7 @@ const activeReactions = new Set<string>()
 const capabilities = computed(() => new Set(discussion.value?.access.capabilities ?? []))
 
 watch(discussion, (value, _, cleanup) => {
-  details.value = false
+  atAnchor.value = false
   searchOpen.value = false
   searchRows.value = []
   searchCursor.value = null
@@ -84,6 +89,7 @@ watch(discussion, (value, _, cleanup) => {
   busyEditor.value = false
   recoveringIds.value = []
   unconfirmedErrors.value = {}
+  corrections.value = {}
   reactionAttempts.clear()
   activeReactions.clear()
   loaded.value = []
@@ -94,18 +100,28 @@ watch(discussion, (value, _, cleanup) => {
 })
 
 async function jump(message: string, reason: 'restore' | 'search') {
+  jumping.value = true
+  try {
+    await scrollToMessage(message, reason)
+  } finally {
+    jumping.value = false
+  }
+}
+
+async function scrollToMessage(message: string, reason: 'restore' | 'search') {
   const value = discussion.value
   const current = router.currentRoute.value
   const { signal } = session.contextHeaders
-  const active = () => !signal.aborted && discussion.value === value && router.currentRoute.value === current
+  const active = () => atAnchor.value && !signal.aborted && discussion.value === value && router.currentRoute.value === current
   if (!value || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(message)) return
+  atAnchor.value = true
   const handle = value.chat.channel(value.channelId)
   while (active() && !handle.messages.get().some((row) => row.id === message)) {
     if (!await handle.loadMore()) break
   }
   await nextTick()
   if (!active()) return
-  const row = document.querySelector<HTMLElement>(`[data-channel-id="${value.channelId}"] [data-message-id="${message}"]`)
+  const row = conversationEl.value?.querySelector<HTMLElement>(`[data-channel-id="${value.channelId}"] [data-message-id="${message}"]`)
   if (!row) {
     error.value = 'Сообщение недоступно'
     return
@@ -120,9 +136,19 @@ async function jump(message: string, reason: 'restore' | 'search') {
   }
 }
 
+function returnToLatest() {
+  const list = conversationEl.value?.querySelector<HTMLElement>('.chatom-message-list')
+  if (list) list.scrollTop = list.scrollHeight
+  atAnchor.value = false
+  if (route.query.chat === props.id && route.query.message) {
+    void router.replace({ query: { ...route.query, message: undefined }, hash: route.hash })
+  }
+}
+
 let restoredAnchor: string | null = null
 watch(discussion, () => { restoredAnchor = null })
 watch([loaded, () => route.query.message], ([rows, anchor]) => {
+  if (!anchor) restoredAnchor = null
   if (route.query.chat === props.id && typeof anchor === 'string' && anchor !== restoredAnchor && rows.length) {
     restoredAnchor = anchor
     void jump(anchor, 'restore').catch(() => { error.value = 'Не удалось открыть сообщение' })
@@ -219,6 +245,8 @@ async function toggleReaction(message: StoredMessage) {
 }
 
 
+// A new channel ACL epoch remounts ChannelDetails with fresh capabilities.
+watch([subject, () => session.queryScope], () => { details.value = false }, { flush: 'sync' })
 watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cleanup) => {
   const controller = new AbortController()
   const workspace = scope.value
@@ -226,7 +254,6 @@ watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cl
   let disposed = false
   cleanup(() => {
     disposed = true
-    window.clearTimeout(watermarkTask)
     controller.abort()
   })
   discussion.value = undefined
@@ -235,6 +262,7 @@ watch([subject, () => session.queryScope, resolutionAttempt], ([selected], _, cl
   retryable.value = false
   unconfirmed.value = []
   lastRead.value = null
+  readPosition = reading = 0
   if (!enabled) {
     pending.value = false
     error.value = 'Обсуждение недоступно'
@@ -304,32 +332,35 @@ function unconfirmedKey(input: SendMessageInput, index: number) {
 
 async function recover(index: number) {
   const value = discussion.value
-  const input = unconfirmed.value[index]
-  if (!value || !input || value.access.mode !== 'write') return
-  const key = unconfirmedKey(input, index)
+  const original = unconfirmed.value[index]
+  if (!value || !original || value.access.mode !== 'write') return
+  const key = unconfirmedKey(original, index)
   if (recoveringIds.value.includes(key)) return
+  const correcting = unconfirmedErrors.value[key]?.retryable === false
+  const body = corrections.value[key]?.trim() ?? ''
+  if (correcting && !body) return
   recoveringIds.value = [...recoveringIds.value, key]
   error.value = ''
-  const nextErrors = { ...unconfirmedErrors.value }
-  delete nextErrors[key]
-  unconfirmedErrors.value = nextErrors
+  let input = original
   try {
-    await value.chat.channel(value.channelId).send(input).result
-    if (discussion.value !== value) return
-    unconfirmed.value = unconfirmed.value.filter((item, position) =>
-      input.client_message_id ? item.client_message_id !== input.client_message_id : position !== index)
+    if (correcting) {
+      const replacement = { body, client_message_id: crypto.randomUUID(), reply_to_id: original.reply_to_id }
+      await value.prepareCorrection(replacement)
+      if (discussion.value !== value) return
+      input = replacement
+    }
+    await value.retrySend(input)
+    if (discussion.value === value) unconfirmed.value = unconfirmed.value.filter(item => item !== original)
   } catch (cause) {
     if (discussion.value !== value) return
     const info = describeDiscussionError(cause, 'Не удалось подтвердить отправку. Текст сохранён.')
-    error.value = info.message
-    unconfirmedErrors.value = {
-      ...unconfirmedErrors.value,
-      [key]: { message: info.message, retryable: info.retryable || !info.definitive },
-    }
+    const retry = !(correcting && input === original) && (info.retryable || !info.definitive)
+    const nextKey = unconfirmedKey(input, index)
+    if (!retry) corrections.value[nextKey] = input === original && correcting ? body : input.body ?? ''
+    unconfirmed.value = unconfirmed.value.map(item => item === original ? input : item)
+    unconfirmedErrors.value[nextKey] = { message: info.message, retryable: retry }
   } finally {
-    if (discussion.value === value) {
-      recoveringIds.value = recoveringIds.value.filter((id) => id !== key)
-    }
+    if (discussion.value === value) recoveringIds.value = recoveringIds.value.filter(id => id !== key)
   }
 }
 
@@ -352,19 +383,20 @@ async function dismissUnconfirmed(index: number) {
 
 function markRead(message: StoredMessage) {
   const value = discussion.value
-  if (!value || message._local || message.type === 'deleted' || message.id === lastRead.value || document.visibilityState !== 'visible') return
-  window.clearTimeout(watermarkTask)
-  watermarkTask = window.setTimeout(() => {
-    const handle = value.chat.channel(value.channelId)
-    const newest = handle.messages.get().find((row) => !row._local && row.type !== 'deleted')
-    if (discussion.value !== value || !newest || newest.id === lastRead.value) return
-    void handle.markRead(newest.id).then(() => {
-      if (discussion.value === value) {
-        lastRead.value = newest.id
-        emit('read', { kind: props.kind, id: props.id, messageId: newest.id })
-      }
-    }).catch(() => undefined)
-  }, 50)
+  const position = message.position ?? 0
+  if (!value || message.channel_id !== value.channelId || message._local || message.type === 'deleted'
+    || document.visibilityState !== 'visible' || message.id === lastRead.value) return
+  const previous = loaded.value.find(row => row.id === lastRead.value)?.position ?? 0
+  if (position <= Math.max(previous, readPosition, reading)) return
+  reading = position
+  void value.chat.channel(value.channelId).markRead(message.id).then(() => {
+    if (discussion.value !== value || position <= readPosition) return
+    readPosition = position
+    lastRead.value = message.id
+    emit('read', { kind: props.kind, id: props.id, messageId: message.id, position })
+  }).catch(() => undefined).finally(() => {
+    if (discussion.value === value && reading === position) reading = 0
+  })
 }
 
 const taskLinkPage = v.strictObject({
@@ -498,7 +530,36 @@ function resetAttachment() {
   attachmentRetryable.value = false
 }
 const attaching = ref(false)
-watch(discussion, () => { picking.value = ''; resetAttachment(); attaching.value = false })
+watch(discussion, async (value) => {
+  picking.value = ''
+  resetAttachment()
+  attaching.value = false
+  if (value?.access.mode !== 'write') return
+  try {
+    const pending = await value.pendingAttachment()
+    if (!pending || discussion.value !== value) return
+    attachment.value = pending.command
+    prepared.value = pending.caption
+    caption.value = pending.caption?.body ?? ''
+  } catch {
+    if (discussion.value === value) error.value = 'Не удалось восстановить очередь вложений'
+  }
+})
+
+async function cancelAttachment() {
+  const value = discussion.value
+  if (!value || !attachment.value || attaching.value) return
+  if (attachment.value.message === 'new' && !prepared.value) return resetAttachment()
+  attaching.value = true
+  try {
+    await value.cancelAttachment(attachment.value.key)
+    if (discussion.value === value) resetAttachment()
+  } catch {
+    if (discussion.value === value) attachmentError.value = 'Не удалось отменить прикрепление'
+  } finally {
+    if (discussion.value === value) attaching.value = false
+  }
+}
 function selectDrive(choice: DriveChoice) {
   if (!picking.value || attachment.value) return
   const random = crypto.randomUUID()
@@ -523,7 +584,7 @@ async function bind() {
     if (creatingMessage) {
       if (!caption.value.trim()) return
       prepared.value ??= { client_message_id: crypto.randomUUID(), body: caption.value.trim() }
-      const message = await value.attachmentMessage(prepared.value)
+      const message = await value.attachmentMessage(prepared.value, attachment.value)
       if (discussion.value !== value) return
       attachment.value = { ...attachment.value, message }
     }
@@ -564,7 +625,7 @@ async function readAttachment(file: Attachment) {
 </script>
 
 <template>
-  <div class="fx-conversation">
+  <div ref="conversationEl" class="fx-conversation">
     <FxAlert v-if="error && !editor && !attachmentError" type="error" role="alert">{{ error }}</FxAlert>
     <FxButton v-if="retryable" @click="retryResolution">Повторить загрузку</FxButton>
     <p v-if="pending" class="muted pad" role="status">Загрузка обсуждения…</p>
@@ -577,6 +638,7 @@ async function readAttachment(file: Attachment) {
         :channel-id="discussion.channelId"
       />
       <div class="conversation-toolbar">
+        <FxButton v-if="atAnchor" text @click="returnToLatest">К новым сообщениям</FxButton>
         <FxButton v-if="capabilities.has('search')" text @click="searchOpen = true">Поиск в чате</FxButton>
         <FxButton v-if="capabilities.has('members') || files.length" text @click="details = true">Сведения о чате</FxButton>
       </div>
@@ -636,6 +698,7 @@ async function readAttachment(file: Attachment) {
         :draft-adapter="discussion.draftAdapter"
         :actions="actions"
         :mark-read="markRead"
+        :read-paused="jumping || searchOpen || details || !!editor || !!linkMessage || !!picking"
         :name-for="author"
         :resolve-mention="mentions"
         :read-attachment="readAttachment"
@@ -675,7 +738,7 @@ async function readAttachment(file: Attachment) {
             >
               {{ attachment.message === 'new' ? 'Отправить с вложением' : 'Повторить прикрепление' }}
             </FxButton>
-            <FxButton :disabled="attaching" @click="resetAttachment">
+            <FxButton :disabled="attaching" @click="cancelAttachment">
               {{ attachment.message === 'new' ? 'Удалить вложение' : 'Отменить' }}
             </FxButton>
           </div>
@@ -690,7 +753,14 @@ async function readAttachment(file: Attachment) {
             class="unconfirmed-item"
           >
             <div class="unconfirmed-item__body">
-              <span class="unconfirmed-item__text">{{ attempt.body }}</span>
+              <textarea
+                v-if="unconfirmedErrors[unconfirmedKey(attempt, index)]?.retryable === false"
+                v-model="corrections[unconfirmedKey(attempt, index)]"
+                aria-label="Исправить сообщение"
+                maxlength="4000"
+                :disabled="recoveringIds.includes(unconfirmedKey(attempt, index))"
+              />
+              <span v-else class="unconfirmed-item__text">{{ attempt.body }}</span>
               <small v-if="unconfirmedErrors[unconfirmedKey(attempt, index)]" class="unconfirmed-item__error" role="alert">
                 {{ unconfirmedErrors[unconfirmedKey(attempt, index)]?.message }}
               </small>
@@ -701,7 +771,8 @@ async function readAttachment(file: Attachment) {
                 :disabled="recoveringIds.includes(unconfirmedKey(attempt, index))"
                 @click="recover(index)"
               >
-                Повторить отправку
+                {{ unconfirmedErrors[unconfirmedKey(attempt, index)]?.retryable === false
+                  ? 'Отправить исправленное' : 'Повторить отправку' }}
               </FxButton>
               <FxButton
                 text

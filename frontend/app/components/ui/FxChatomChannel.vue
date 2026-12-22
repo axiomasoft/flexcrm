@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defineComponent, h, type Component, type PropType } from 'vue'
+import { defineComponent, h, onScopeDispose, watch, type ObjectDirective, type Component, type PropType } from 'vue'
 import { useTheme } from '@themeply/vue'
 import type { ActorRef, Attachment, ChatomChat, StoredMessage } from '@axiomasoft/chatom'
 import {
@@ -21,10 +21,60 @@ const props = defineProps<{
   readAttachment: (file: Attachment) => Promise<void>
   actions: (message: StoredMessage) => readonly { id: string; label: string; run: () => void }[]
   markRead: (message: StoredMessage) => void
+  readPaused?: boolean
   inputRenderer?: Component
 }>()
 
 const { isDark } = useTheme()
+
+// The viewport observer also clips rows against the SDK's scrolling list.
+const rows = new Map<Element, StoredMessage>()
+const visible = new Set<Element>()
+let timer: number | undefined
+function scheduleRead() {
+  window.clearTimeout(timer)
+  if (props.readPaused || document.visibilityState !== 'visible') return
+  timer = window.setTimeout(() => {
+    if (props.readPaused || document.visibilityState !== 'visible') return
+    let latest: StoredMessage | undefined
+    for (const element of visible) {
+      const row = rows.get(element)
+      if (row && !row._local && row.type !== 'deleted' && (row.position ?? 0) > (latest?.position ?? 0)) latest = row
+    }
+    if (latest) props.markRead(latest)
+  }, 100)
+}
+
+const observer = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (rows.has(entry.target) && entry.isIntersecting && entry.intersectionRatio >= 0.5) visible.add(entry.target)
+    else visible.delete(entry.target)
+  }
+  scheduleRead()
+}, { threshold: 0.5 })
+
+const vObserveMessage: ObjectDirective<HTMLElement, StoredMessage> = {
+  mounted(el, { value }) {
+    rows.set(el, value)
+    observer?.observe(el)
+  },
+  updated(el, { value, oldValue }) {
+    rows.set(el, value)
+    if (visible.has(el) && (value.position !== oldValue?.position || value._local !== oldValue?._local)) scheduleRead()
+  },
+  unmounted(el) {
+    observer?.unobserve(el)
+    visible.delete(el)
+    rows.delete(el)
+  },
+}
+watch(() => props.readPaused, scheduleRead)
+if (observer) document.addEventListener('visibilitychange', scheduleRead)
+onScopeDispose(() => {
+  if (observer) document.removeEventListener('visibilitychange', scheduleRead)
+  window.clearTimeout(timer)
+  observer?.disconnect()
+})
 
 const NeverToggle = defineComponent({
   props: { message: { type: Object as PropType<StoredMessage>, required: true } },
@@ -113,7 +163,7 @@ const Renderers = defineComponent({
               :author-name="nameFor(message.sender.id, message.sender)"
               :resolve-mention="resolveMention"
               @retry="retry"
-              @vue:mounted="markRead(message)"
+              v-observe-message="message"
             />
           </template>
         </ChannelView>

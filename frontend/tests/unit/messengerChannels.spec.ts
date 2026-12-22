@@ -255,7 +255,9 @@ describe('messengerChannels helpers', () => {
       'announcement',
     ])
     expect(getChannelAccessSummary('direct').label).toBe('Личный диалог')
-    expect(getChannelAccessSummary('announcement').publishing).toContain('владелец')
+    const publishing = CHANNEL_TYPE_OPTIONS.find(option => option.id === 'announcement')!.publishing
+    expect(publishing).toContain('владелец и модератор')
+    expect(getChannelAccessSummary('announcement').publishing).toBe(publishing)
     expect(getChannelAccessSummary('team_private').history).toContain('скрыта')
     expect(getChannelAccessSummary('project').label).toBe('Обсуждение проекта')
     expect(getChannelAccessSummary('unknown').label).toBe('Чат')
@@ -528,6 +530,26 @@ describe('ChannelDetails.vue', () => {
 })
 
 describe('MessengerScreen.vue create chat modal', () => {
+  it('does not reveal a cached duplicate after directory access is revoked', async () => {
+    let allowed = true
+    setupRuntime({
+      fetchImpl: async url => url.endsWith('/comms/channels') && allowed
+        ? Response.json({ data: [{ id: CHANNEL_GROUP, title: 'Скрытый', channel_kind: 'group_dm' }] })
+        : new Response('{}', { status: 403 }),
+    })
+    const { wrapper, queryClient } = await makeWrapper(MessengerScreen, {})
+    await flushPromises()
+    expect(wrapper.text()).toContain('Скрытый')
+    allowed = false
+    await queryClient.refetchQueries()
+    await flushPromises()
+    await wrapper.get('button[aria-label="Создать чат"]').trigger('click')
+    await wrapper.get('.fx-sheet-stub select').setValue('group_dm')
+    await wrapper.get('.fx-sheet-stub input:not([type="search"]):not([type="checkbox"])').setValue('Скрытый')
+    expect(wrapper.find('[data-duplicate-title-warning]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('opens existing direct dialog without creating duplicate and keeps header channel kind label', async () => {
     const channelRows = [
       { id: CHANNEL_DIRECT, title: 'Анна Соколова', channel_kind: 'direct', is_frozen: false, unread_count: 0 },

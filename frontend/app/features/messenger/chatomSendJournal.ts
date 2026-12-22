@@ -18,7 +18,19 @@ type SendRow = {
   dispatch?: { path: string; body: string }
 }
 
-type StoreName = 'drafts' | 'sends'
+export type AttachmentCommand = {
+  key: string
+  message: string
+  nodeId: string
+  mode: 'live' | 'pin'
+  revisionId?: string
+}
+type PendingAttachment = {
+  command: AttachmentCommand
+  caption?: { client_message_id: string; body: string }
+}
+
+type StoreName = 'drafts' | 'sends' | 'attachments'
 
 function request<T>(value: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -28,10 +40,13 @@ function request<T>(value: IDBRequest<T>): Promise<T> {
 }
 
 function openJournal(): Promise<IDBDatabase> {
-  const opening = indexedDB.open('flexcrm-chatom', 1)
-  opening.onupgradeneeded = () => {
-    opening.result.createObjectStore('drafts', { keyPath: 'key' })
-    opening.result.createObjectStore('sends', { keyPath: 'key' }).createIndex('scope', 'scope')
+  const opening = indexedDB.open('flexcrm-chatom', 2)
+  opening.onupgradeneeded = (event) => {
+    if (!event.oldVersion) {
+      opening.result.createObjectStore('drafts', { keyPath: 'key' })
+      opening.result.createObjectStore('sends', { keyPath: 'key' }).createIndex('scope', 'scope')
+    }
+    opening.result.createObjectStore('attachments', { keyPath: 'key' })
   }
   return request(opening)
 }
@@ -117,6 +132,39 @@ export function createSendJournal(scope: string, channelId: string, generation: 
         return { kind: 'cleared' as const }
       })
     },
+  }
+
+  // One attachment slot per authorized composer. Another tab must not overwrite
+  // an unfinished binding or clear a newer one with a late acknowledgement.
+  async function pendingAttachment() {
+    return transaction('attachments', 'readonly', store =>
+      request<PendingAttachment | undefined>(store.get(scope)), signal)
+  }
+
+  async function saveAttachment(command: AttachmentCommand, caption?: PendingAttachment['caption']) {
+    await transaction('attachments', 'readwrite', async store => {
+      const pending = await request<PendingAttachment | undefined>(store.get(scope))
+      if (pending && canonicalSend(pending.command) !== canonicalSend(command)) {
+        throw new Error('Уже есть незавершённое прикрепление')
+      }
+      await request(store.put({ key: scope, command, caption }))
+    }, signal)
+  }
+
+  async function finishAttachment(key: string) {
+    await transaction('attachments', 'readwrite', async store => {
+      const pending = await request<PendingAttachment | undefined>(store.get(scope))
+      if (pending?.command.key === key) await request(store.delete(scope))
+    }, signal)
+  }
+
+  async function bindCaption(clientId: string, message: string) {
+    await transaction('attachments', 'readwrite', async store => {
+      const pending = await request<PendingAttachment | undefined>(store.get(scope))
+      if (pending?.caption?.client_message_id === clientId) {
+        await request(store.put({ key: scope, command: { ...pending.command, message } }))
+      }
+    }, signal)
   }
 
   async function prepare(attempt: ComposerSendAttempt): Promise<void> {
@@ -220,5 +268,6 @@ export function createSendJournal(scope: string, channelId: string, generation: 
     })
   }
 
-  return { drafts, prepare, dispatch, importLegacySend, outstanding, settle, discard }
+  return { drafts, prepare, dispatch, importLegacySend, outstanding, settle, discard,
+    pendingAttachment, saveAttachment, finishAttachment, bindCaption }
 }

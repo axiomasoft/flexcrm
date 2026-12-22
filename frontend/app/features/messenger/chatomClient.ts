@@ -11,7 +11,8 @@ import { unavailable } from '~/core/api/cellTransport'
 import type { DiscussionSubject } from '~/core/contracts/extensions'
 import { draftKey, readRecord } from '~/core/drafts/storage'
 import { useSessionStore } from '~/stores/session.store'
-import { canonicalSend, createSendJournal } from './chatomSendJournal'
+import { parseMessengerTimestamp } from './messengerList'
+import { canonicalSend, createSendJournal, type AttachmentCommand } from './chatomSendJournal'
 
 const discussions = '/api/v1/comms/discussions'
 const sdk = '/api/v1/chatom'
@@ -238,8 +239,9 @@ function json(data: unknown, status = 200) {
 }
 
 function timestamp(date: string) {
-  const iso = date.replace(' ', 'T')
-  return new Date(/(Z|[+-]\d{2}(:?\d{2})?)$/.test(iso) ? iso : iso + 'Z').toISOString()
+  const ms = parseMessengerTimestamp(date)
+  if (ms === null) throw new Error('Некорректная дата сообщения')
+  return new Date(ms).toISOString()
 }
 
 type Session = ReturnType<typeof useSessionStore>
@@ -374,9 +376,55 @@ export function discussionOwner(signal: AbortSignal, session = useSessionStore()
   }
 
   async function channels() {
-    const result = await request('/api/v1/comms/channels')
-    if (!result.ok) throw new DiscussionHttpError(result.status)
-    return v.parse(directory, await result.json()).data
+    const rows: ChannelDirectoryItem[] = []
+    let after = ''
+    for (;;) {
+      const result = await request('/api/v1/comms/channels' + (after ? '?after=' + after : ''))
+      if (!result.ok) throw new DiscussionHttpError(result.status)
+      const { data } = v.parse(directory, await result.json())
+      rows.push(...data)
+      if (data.length < 50) return rows
+      const next = data.at(-1)!.id
+      if (next <= after) throw new Error('Некорректная страница чатов')
+      after = next
+    }
+  }
+
+  async function discussionBadges(subjects: DiscussionSubject[]) {
+    const response = await request('/api/v1/discussions/badges')
+    if (!response.ok) throw new DiscussionHttpError(response.status)
+    const { items } = v.parse(v.object({
+      items: v.array(v.object({ channel_id: uuid, unread: nonNegativeInt })),
+    }), await response.json())
+    const remaining = new Map(items.filter(row => row.unread > 0).map(row => [row.channel_id, row.unread]))
+    const counts: Record<string, number> = {}
+    // PgMemberlessChat binds new task and tenant-company channels to the subject UUID.
+    // Older bindings can have a separate channel UUID. Only resolve unmatched entries.
+    const unmatched: DiscussionSubject[] = []
+    for (const subject of subjects) {
+      const count = remaining.get(subject.id)
+      if (count) {
+        counts[subject.type + ':' + subject.id] = count
+        remaining.delete(subject.id)
+      } else {
+        unmatched.push(subject)
+      }
+    }
+    for (const subject of unmatched) {
+      if (!remaining.size) break
+      const access = await resolve(subject).catch((error: unknown) => {
+        if (error instanceof DiscussionHttpError && [403, 404].includes(error.status)) return null
+        throw error
+      })
+      if (!access || access.mode === 'disabled' || access.space !== 'entity_discussions'
+        || !access.capabilities.includes('read')) continue
+      const count = remaining.get(access.channelId)
+      if (count) {
+        counts[subject.type + ':' + subject.id] = count
+        remaining.delete(access.channelId)
+      }
+    }
+    return counts
   }
 
   async function createChannel(input: { type: 'direct'; recipientId: string } | { type: 'group_dm' | 'team_public' | 'team_private' | 'announcement'; title: string }) {
@@ -400,7 +448,7 @@ export function discussionOwner(signal: AbortSignal, session = useSessionStore()
     if (!response.ok) throw await readDiscussionError(response)
   }
 
-  return { request, resolve, channels, createChannel, setChannelMember, assertCurrent, active, account: activeAccount, company: activeCompany, role: activeRole, sessionEpoch, contextEpoch }
+  return { request, resolve, channels, discussionBadges, createChannel, setChannelMember, assertCurrent, active, account: activeAccount, company: activeCompany, role: activeRole, sessionEpoch, contextEpoch }
 }
 
 export async function connectDiscussion(
@@ -476,6 +524,7 @@ export async function connectDiscussion(
     const row = v.parse(rowSchema, raw)
     if (row.channel_id !== channelId) throw new Error('Ответ относится к другому каналу')
     const created = timestamp(row.created_at)
+    const edited = row.edited_at ? timestamp(row.edited_at) : null
     return {
       id: row.id, channel_id: channelId, position: row.position, body: row.deleted ? 'Сообщение удалено' : row.body, content: null,
       sender: { type: row.sender_type, id: row.sender_id }, revision: row.revision, nodes: [],
@@ -484,8 +533,8 @@ export async function connectDiscussion(
         ? Object.fromEntries(Object.entries(row.reaction_summary).map(([emoji, count]) => [emoji, typeof count === 'number' ? count : count.count ?? 0]))
         : null,
       reply_to_id: row.reply_to_id, extra: null, extra_data: null, viewer_state: { own_reactions: row.own_reactions }, parent_id: null,
-      created_at: created, updated_at: row.edited_at ? timestamp(row.edited_at) : created,
-      edited_at: row.edited_at ? timestamp(row.edited_at) : null, silent: false, status: 'sent',
+      created_at: created, updated_at: edited ?? created,
+      edited_at: edited, silent: false, status: 'sent',
       type: row.deleted ? 'deleted' : row.sender_type === 'system' ? 'system' : 'regular',
       attachments: !row.deleted ? row.attachments.filter(file => space === 'messenger' || file.type === 'drive').map(({ id, type, size_bytes }) => ({
         url: new URL((space === 'messenger' ? '/api/v1/comms/attachments' : attachmentPath(row.id)) + '/' + id, location.origin).href,
@@ -566,7 +615,18 @@ export async function connectDiscussion(
 
   async function changeMember(member: string, role: 'participant' | 'moderator' | null, historyVisible: boolean) {
     await requireCapability('membership')
-    const response = await channelRequest('/members/' + v.parse(uuid, member), 'PUT', JSON.stringify({ role, history_visible: historyVisible }))
+    const response = await owner.request(path + '/members/' + v.parse(uuid, member), 'PUT',
+      JSON.stringify({ role, history_visible: historyVisible }), channelId)
+    if (response.status === 401) deny()
+    if (response.status === 403) {
+      // Membership can be denied while the same user still has read access.
+      try {
+        await currentAccess()
+      } catch (error) {
+        deny()
+        throw error
+      }
+    }
     if (!response.ok) throw await readDiscussionError(response)
   }
 
@@ -585,6 +645,7 @@ export async function connectDiscussion(
   async function settle(message: Message) {
     const key = message.client_message_id
     if (key) {
+      await journal.bindCaption(key, message.id)
       await journal.settle(key, recovered.has(key))
       recovered.delete(key)
     }
@@ -631,7 +692,8 @@ export async function connectDiscussion(
     }
   }
 
-  async function attachmentMessage(input: { client_message_id: string; body: string }) {
+  async function attachmentMessage(input: { client_message_id: string; body: string }, command: AttachmentCommand) {
+    await journal.saveAttachment(command, input)
     if (!preparedReplies.has(input.client_message_id)) {
       await beforeSend({ channelId, input, snapshot: null, signal })
       preparedReplies.add(input.client_message_id)
@@ -649,6 +711,7 @@ export async function connectDiscussion(
       return message.id
     } catch (error) {
       if (isDefinitiveDiscussionRejection(error)) {
+        await journal.finishAttachment(command.key).catch(() => undefined)
         preparedReplies.delete(input.client_message_id)
         if (error instanceof DiscussionHttpError && error.status !== 401 && error.status !== 403) {
           await journal.discard(input.client_message_id).catch(() => undefined)
@@ -797,6 +860,7 @@ export async function connectDiscussion(
 
   async function reconcile() {
     await migrateLegacyDraft()
+    const queued = await journal.pendingAttachment()
     const missing: SendMessageInput[] = []
     for (const attempt of await journal.outstanding()) {
       const found = await outcome(attempt.input.client_message_id)
@@ -804,7 +868,7 @@ export async function connectDiscussion(
       if (found) {
         chat.store.upsertMessage(found)
         await settle(found)
-      } else {
+      } else if (queued?.caption?.client_message_id !== attempt.input.client_message_id) {
         missing.push(attempt.input)
       }
     }
@@ -816,17 +880,19 @@ export async function connectDiscussion(
       : '/api/v1/discussions/' + subject.type + '/' + subject.id + '/messages/' + message + '/attachments'
   }
 
-  async function attach(command: { message: string; key: string; nodeId: string; mode: 'live' | 'pin'; revisionId?: string }) {
+  async function attach(command: AttachmentCommand) {
     await currentAccess(true)
     const { message, key, nodeId, mode, revisionId } = command
     const body = space === 'messenger'
       ? { operation_id: key, message_id: message, node_id: nodeId, mode, revision_id: revisionId }
       : { operationId: key, nodeId, mode, revisionId }
+    await journal.saveAttachment(command)
     const response = await owner.request(attachmentPath(v.parse(uuid, message)), 'POST', JSON.stringify(body), channelId, signal, key)
     if (response.status === 401 || response.status === 403) deny()
     if (response.status !== 201) throw await readDiscussionError(response)
     v.parse(v.object({ id: uuid }), await response.json())
     owner.assertCurrent()
+    await journal.finishAttachment(key)
     check()
   }
 
@@ -880,7 +946,21 @@ export async function connectDiscussion(
     await journal.discard(clientId)
   }
 
-  return { chat, channelId, access, actorId: owner.active, draftAdapter: journal.drafts, beforeSend, reconcile, discardUnconfirmed, download, search, edit, remove, setReaction, members, changeMember, sendReply, attach, openDrive, attachmentMessage }
+  async function prepareCorrection(input: { client_message_id: string; body: string; reply_to_id?: string | null }) {
+    await beforeSend({ channelId, input, snapshot: null, signal })
+  }
+
+  // The recovery queue owns the retry UI. Avoid a second SDK placeholder
+  // that would still offer to retry a definitively rejected client ID.
+  async function retrySend(input: SendMessageInput) {
+    const response = await send(input)
+    if (!response.ok) throw await readDiscussionError(response)
+    const { data } = await response.json() as { data: Message }
+    if (!signal.aborted) chat.store.upsertMessage(data)
+  }
+
+  return { pendingAttachment: journal.pendingAttachment, cancelAttachment: journal.finishAttachment, prepareCorrection, retrySend,
+    chat, channelId, access, actorId: owner.active, draftAdapter: journal.drafts, beforeSend, reconcile, discardUnconfirmed, download, search, edit, remove, setReaction, members, changeMember, sendReply, attach, openDrive, attachmentMessage }
 }
 
 function versionedTransport(

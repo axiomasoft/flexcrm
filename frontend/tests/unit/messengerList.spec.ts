@@ -69,7 +69,7 @@ const ConversationStub = defineComponent({
       h('button', {
         type: 'button',
         'data-emit-read': 'true',
-        onClick: () => emit('read', { kind: props.kind, id: props.id, messageId: MESSAGE_ID }),
+        onClick: () => emit('read', { kind: props.kind, id: props.id, messageId: MESSAGE_ID, position: 10 }),
       }, 'MarkRead'),
       h('button', {
         type: 'button',
@@ -150,7 +150,9 @@ function makeApiError(status: number, message: string) {
 function createRuntimeEnv(options: {
   initialUrl?: string
   workspaceImpl?: (company: string, signal?: AbortSignal) => Promise<unknown>
-  channelsImpl?: (company: string) => Promise<Response>
+  channelsImpl?: (company: string, after: string | null) => Promise<Response>
+  badges?: { channel_id: string; unread: number }[]
+  subjectChannels?: Record<string, string>
 } = {}) {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -222,10 +224,18 @@ function createRuntimeEnv(options: {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input)
     fetchCalls.push(url)
-    if (url.endsWith('/api/v1/comms/channels')) {
+    if (url.endsWith('/api/v1/discussions/badges')) return Response.json({ items: options.badges ?? [] })
+    if (url.endsWith('/api/v1/comms/discussions/resolve')) {
+      const { subject } = JSON.parse(String(init?.body))
+      const channelId = options.subjectChannels?.[subject.type + ':' + subject.id]
+      return Response.json(channelId ? {
+        mode: 'readonly', channelId, space: 'entity_discussions', capabilities: ['read'], accessEpoch: 1,
+      } : { mode: 'disabled' })
+    }
+    if (new URL(url).pathname === '/api/v1/comms/channels') {
       const headers = new Headers(init?.headers)
       const company = headers.get('FlexCrm-Company-Id') ?? COMPANY_A
-      return channelsImpl(company)
+      return channelsImpl(company, new URL(url).searchParams.get('after'))
     }
     throw new Error(`Unexpected fetch: ${url}`)
   })
@@ -458,6 +468,85 @@ describe('messengerList helpers', () => {
 })
 
 describe('MessengerScreen UI-24', () => {
+  it('keeps the same implicit selection when read removes A from two unread channels', async () => {
+    const env = createRuntimeEnv({ channelsImpl: async () => Response.json({ data: [
+      makeChannel(), makeChannel({ id: CHANNEL_2, last_message_at: null, title: 'Вторая' }),
+    ] }) })
+    const wrapper = await mountMessenger(env)
+    await wrapper.get('[data-filter="unread"]').trigger('click')
+    expect(wrapper.findAll('.thread')).toHaveLength(2)
+    await wrapper.get('[data-emit-read]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.thread')).toHaveLength(1)
+    expect(wrapper.get('.thread').attributes('data-chat-id')).toBe(CHANNEL_2)
+    expect(wrapper.get('.conversation-stub').attributes('data-selected-id')).toBe(CHANNEL_1)
+    wrapper.unmount()
+  })
+
+  it('does not clear position 11 when the acknowledgement for 10 arrives after a refresh', async () => {
+    let seq = 10
+    const env = createRuntimeEnv({ channelsImpl: async () => Response.json({
+      data: [makeChannel({ last_message_seq: seq, unread_count: 1 })],
+    }) })
+    const wrapper = await mountMessenger(env)
+    seq = 11
+    await env.queryClient.refetchQueries()
+    await wrapper.get('[data-emit-read]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.thread .fx-counter').text()).toBe('1')
+    wrapper.unmount()
+    env.queryClient.clear()
+    const reopened = await mountMessenger(env)
+    expect(reopened.get('.thread .fx-counter').text()).toBe('1')
+    reopened.unmount()
+  })
+
+  it('matches current task and company badge IDs without provisioning more channels', async () => {
+    const env = createRuntimeEnv({ badges: [
+      { channel_id: TASK_ID, unread: 4 }, { channel_id: COMPANY_A, unread: 2 },
+    ] })
+    const wrapper = await mountMessenger(env)
+    expect(wrapper.get(`[data-chat-id="${TASK_ID}"] .fx-counter`).text()).toBe('4')
+    expect(wrapper.get(`[data-chat-id="${COMPANY_A}"] .fx-counter`).text()).toBe('2')
+    expect(env.fetchCalls.some(url => url.endsWith('/resolve'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('finds the 51st channel and joins unread badges by authorized channel, including project spaces once', async () => {
+    const page = Array.from({ length: 50 }, (_, i) => makeChannel({
+      id: '01950000-0000-7000-8000-' + String(i + 100).padStart(12, '0'), unread_count: 0,
+    }))
+    const env = createRuntimeEnv({
+      workspaceImpl: async company => {
+        const workspace = makeWorkspace(company)
+        return { ...workspace, projects: [{ ...workspace.projects[0], chat_space_id: page[0]!.id }] }
+      },
+      channelsImpl: async (_, after) => {
+        if (after) {
+          expect(after).toBe(page[49]!.id)
+          return Response.json({ data: [makeChannel({ title: 'Пятьдесят первый' })] })
+        }
+        return Response.json({ data: [{ ...page[0], unread_count: 2 }, ...page.slice(1)] })
+      },
+      badges: [{ channel_id: CHANNEL_B, unread: 7 }, { channel_id: CHANNEL_2, unread: 1 }],
+      subjectChannels: { ['task:' + TASK_ID]: CHANNEL_B, ['tenant_company:' + COMPANY_A]: CHANNEL_2 },
+    })
+    const wrapper = await mountMessenger(env)
+    expect(wrapper.get(`[data-chat-id="${TASK_ID}"] .fx-counter`).text()).toBe('7')
+    expect(wrapper.get(`[data-chat-id="${COMPANY_A}"] .fx-counter`).text()).toBe('1')
+    expect(wrapper.get(`[data-chat-id="${PROJECT_ID}"] .fx-counter`).text()).toBe('2')
+    expect(wrapper.get('.list-heading .fx-counter').text()).toBe('13')
+    await wrapper.get(`[data-chat-id="${PROJECT_ID}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.conversation-stub').attributes('data-selected-id')).toBe(page[0]!.id)
+    expect(wrapper.get('.conversation-stub').attributes('data-selected-kind')).toBe('channel')
+    await wrapper.get('input[aria-label="Поиск бесед"]').setValue('пятьдесят')
+    await flushPromises()
+    expect(wrapper.findAll('.thread')).toHaveLength(1)
+    expect(wrapper.get('.thread').text()).toContain('Пятьдесят первый')
+    wrapper.unmount()
+  })
+
   it('renders unified list with timestamps, subtitles, unread counters, search, category and unread filters', async () => {
     const env = createRuntimeEnv()
     const wrapper = await mountMessenger(env)

@@ -8,6 +8,7 @@ export interface MessengerListItem {
   kind: MessengerEntryKind
   title: string
   channelKind?: string | null
+  projectChannelId?: string
   lastMessageAt?: string | null
   unreadCount: number
   isFrozen?: boolean

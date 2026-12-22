@@ -57,7 +57,7 @@ export const CHANNEL_TYPE_OPTIONS: readonly ChannelTypeOption[] = [
   {
     id: 'announcement',
     label: 'Канал объявлений',
-    publishing: 'Только владелец канала',
+    publishing: 'Публиковать могут владелец и модератор канала',
     history: 'Настраивается при добавлении участников',
     hint: 'Участники читают публикации и могут оставлять реакции.',
   },

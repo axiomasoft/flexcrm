@@ -121,6 +121,8 @@ function createFakeIndexedDb() {
 }
 
 const fakeIdb = createFakeIndexedDb()
+const markRead = vi.fn(async (_id: string) => undefined)
+const extraMessages = ref<string[]>([])
 const providedComponents = vi.hoisted(() => ({
   MessageActions: null as unknown as ReturnType<typeof defineComponent> | null,
   MessageReactions: null as unknown as ReturnType<typeof defineComponent> | null,
@@ -187,7 +189,7 @@ vi.mock('@axiomasoft/chatom', () => ({
           },
         },
         loadMore: async () => false,
-        markRead: async () => undefined,
+        markRead,
         react: async () => undefined,
         send: (input: Record<string, unknown>) => ({
           result: (async () => {
@@ -248,8 +250,11 @@ vi.mock('@axiomasoft/chatom/vue', () => ({
         type: 'regular',
         attachments: [],
       } as StoredMessage
-      return () => h('div', { class: 'chatom-channel-view' }, [
+      return () => h('div', { class: 'chatom-channel-view chatom-message-list' }, [
         slots.message?.({ message: sampleMsg, own: true, grouped: false, retry: () => undefined }),
+        ...extraMessages.value.map((id, index) => slots.message?.({
+          message: { ...sampleMsg, id, position: index + 2 }, own: false, grouped: false, retry: () => undefined,
+        })),
         slots.input?.(),
       ])
     },
@@ -460,6 +465,8 @@ async function mountWithProviders(
 }
 
 beforeEach(() => {
+  markRead.mockClear()
+  extraMessages.value = []
   fakeIdb.reset()
   vi.stubGlobal('indexedDB', fakeIdb.api)
   vi.stubGlobal('WebSocket', class {
@@ -484,6 +491,22 @@ afterEach(() => {
 })
 
 describe('chatomSendJournal (UI-25)', () => {
+  it('isolates attachment keys and prevents another tab from overwriting or clearing a pending bind', async () => {
+    const signal = new AbortController().signal
+    const journal = createSendJournal('actor-a', CHANNEL_ID, 1, signal)
+    const other = createSendJournal('actor-b', CHANNEL_ID, 1, signal)
+    const tab = createSendJournal('actor-a', CHANNEL_ID, 1, signal)
+    const command = { key: ATTACH_ID, message: MESSAGE_ID, nodeId: NODE_ID, mode: 'live' as const }
+    await journal.saveAttachment(command)
+    expect(await other.pendingAttachment()).toBeUndefined()
+    expect(await tab.pendingAttachment()).toMatchObject({ command })
+    await expect(tab.saveAttachment({ ...command, key: REPLY_ID })).rejects.toThrow()
+    await tab.finishAttachment(REPLY_ID)
+    expect(await journal.pendingAttachment()).toMatchObject({ command })
+    await journal.finishAttachment(ATTACH_ID)
+    expect(await tab.pendingAttachment()).toBeUndefined()
+  })
+
   it('saves, loads and clears drafts with CAS revision checks', async () => {
     const ac = new AbortController()
     const journal = createSendJournal('scope-1', CHANNEL_ID, 1, ac.signal)
@@ -628,7 +651,8 @@ describe('connectDiscussion send & reconcile (UI-25)', () => {
 
     const controller = new AbortController()
     const conn = await connectDiscussion({ type: 'channel', id: CHANNEL_ID }, 'Тест', controller, () => undefined)
-    const msg = await conn.attachmentMessage({ client_message_id: CLIENT_MSG_ID, body: 'Ответ с повтором' })
+    const msg = await conn.attachmentMessage({ client_message_id: CLIENT_MSG_ID, body: 'Ответ с повтором' },
+      { message: 'new', key: ATTACH_ID, nodeId: NODE_ID, mode: 'live' })
     expect(msg).toBe(REPLY_ID)
     expect(postBodies).toHaveLength(1)
     expect(JSON.parse(postBodies[0]!).client_message_id).toBe(CLIENT_MSG_ID)
@@ -731,6 +755,253 @@ describe('Conversation.vue UI-25', () => {
     vi.stubGlobal('fetch', fetchMock)
     return fetchMock
   }
+
+  function membershipServer() {
+    const state = { epoch: 1, readable: true, forbidden: false, revoke: false }
+    const roster = new Map([[USER_ID, 'owner']])
+    const employee = CLIENT_MSG_ID_2
+    mockCall.mockResolvedValue({ data: [{ id: employee, full_name: 'Сотрудник' }], meta: { has_more: false } })
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname
+      if (path.endsWith('/resolve')) return state.readable ? jsonResponse({
+        mode: 'write', channelId: CHANNEL_ID, accessEpoch: state.epoch, space: 'messenger',
+        capabilities: ['read', 'send', 'members', 'membership', 'add_member', 'change_member_role', 'remove_member'],
+      }) : jsonResponse({}, 403)
+      if (path.endsWith('/members')) return jsonResponse({
+        items: [...roster].map(([user_id, role]) => ({ user_id, role, history_visible: true })),
+      })
+      if (path.endsWith('/members/' + employee) && init?.method === 'PUT') {
+        if (state.revoke) state.readable = false
+        if (state.forbidden) return jsonResponse({ detail: 'Изменение запрещено' }, 403)
+        const { role } = JSON.parse(String(init.body))
+        if (role) roster.set(employee, role)
+        else roster.delete(employee)
+        state.epoch++
+        return new Response(null, { status: 204 })
+      }
+      return jsonResponse({}, 404)
+    })
+    return { state, employee }
+  }
+
+  it('keeps the membership form on PUT 403 only while read access is confirmed', async () => {
+    const { state, employee } = membershipServer()
+    state.forbidden = true
+    const denied = vi.fn()
+    const { wrapper } = await mountWithProviders(() => h(Conversation, { kind: 'channel', id: CHANNEL_ID, onAccessDenied: denied }))
+    await flushPromises()
+    await wrapper.get('.conversation-toolbar button').trigger('click')
+    await flushPromises()
+    const form = wrapper.get('[data-add-member-form]')
+    const [user, role] = form.findAll('select')
+    await user!.setValue(employee)
+    await role!.setValue('moderator')
+    await form.get('input[type=checkbox]').setValue(true)
+    await form.trigger('submit')
+    await flushPromises()
+    expect(denied).not.toHaveBeenCalled()
+    expect(wrapper.get('.fx-sheet-stub [role=alert]').text()).toBeTruthy()
+    expect(user!.element.value).toBe(employee)
+    expect(role!.element.value).toBe('moderator')
+    expect((form.get('input[type=checkbox]').element as HTMLInputElement).checked).toBe(true)
+    state.revoke = true
+    await form.trigger('submit')
+    await flushPromises()
+    expect(denied).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-add-member-form]').exists()).toBe(false)
+    expect(wrapper.find('.message-item').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('reopens details with the current roster across add, promotion and removal ACL epochs', async () => {
+    const { state, employee } = membershipServer()
+    const { wrapper } = await mountWithProviders(() => h(Conversation, { kind: 'channel', id: CHANNEL_ID }))
+    await flushPromises()
+    const click = async (label: string) => {
+      await wrapper.findAll('button').find(el => el.text() === label)!.trigger('click')
+      await flushPromises()
+    }
+    await click('Сведения о чате')
+    await wrapper.get('[data-add-member-form] select').setValue(employee)
+    await wrapper.get('[data-add-member-form]').trigger('submit')
+    await flushPromises()
+    const selector = `[data-member-id="${employee}"]`
+    expect(wrapper.get(selector).attributes('data-member-role')).toBe('participant')
+    await click('Назначить модератором')
+    expect(wrapper.get(selector).attributes('data-member-role')).toBe('moderator')
+    await click('Исключить')
+    await click('Подтвердить исключение')
+    expect(wrapper.find(selector).exists()).toBe(false)
+    expect(wrapper.get('.member-list').text()).toContain('Владелец')
+    expect(state.epoch).toBe(4)
+    wrapper.unmount()
+  })
+
+  it('normalizes PostgreSQL and ISO timestamps for history, search and send', async () => {
+    setupSession()
+    const row = makeMessageRow({
+      created_at: '2026-12-22 12:34:56.123456+00', edited_at: '2026-12-22 17:34:56.654321+04',
+    })
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname
+      if (path.endsWith('/resolve')) return jsonResponse({
+        mode: 'write', channelId: CHANNEL_ID, accessEpoch: 1, space: 'messenger', capabilities: ['read', 'send', 'search'],
+      })
+      if (path.endsWith('/search')) return jsonResponse({
+        data: [row, makeMessageRow({ created_at: '2026-12-22T16:34:56.123+04:00', edited_at: '2026-12-22T13:34:56.654Z' })],
+      })
+      if (init?.method === 'POST') return jsonResponse({ data: { ...row, client_message_id: CLIENT_MSG_ID } }, 201)
+      return jsonResponse({ data: [row] })
+    })
+    const controller = new AbortController()
+    const conn = await connectDiscussion({ type: 'channel', id: CHANNEL_ID }, 'Тест', controller, vi.fn())
+    const expected = { created_at: '2026-12-22T12:34:56.123Z', edited_at: '2026-12-22T13:34:56.654Z' }
+    expect((await conn.search('Привет')).messages).toMatchObject([expected, expected])
+    const handle = conn.chat.channel(CHANNEL_ID)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(handle.messages.get()).toMatchObject([expected])
+    const input = { client_message_id: CLIENT_MSG_ID, body: 'Привет' }
+    await conn.beforeSend({ channelId: CHANNEL_ID, input, snapshot: null, signal: controller.signal })
+    expect(await handle.send(input).result).toMatchObject(expected)
+    controller.abort()
+  })
+
+  it('advances only for visible rows and ignores an incoming row while scrolled up', async () => {
+    stubConversationFetch()
+    const observed = new Set<Element>()
+    let report!: IntersectionObserverCallback
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { report = callback }
+      observe(el: Element) { observed.add(el) }
+      unobserve(el: Element) { observed.delete(el) }
+      disconnect() { observed.clear() }
+    })
+    const read = vi.fn()
+    extraMessages.value = [REPLY_ID]
+    const { wrapper } = await mountWithProviders(() => h(Conversation, { kind: 'channel', id: CHANNEL_ID, onRead: read }))
+    await flushPromises()
+    const visible = async (id: string) => {
+      report([...observed].map(target => ({
+        target, isIntersecting: target.getAttribute('data-message-id') === id,
+        intersectionRatio: target.getAttribute('data-message-id') === id ? 1 : 0,
+      } as IntersectionObserverEntry)), {} as IntersectionObserver)
+      await new Promise(resolve => setTimeout(resolve, 130))
+    }
+    expect(observed.size).toBe(2)
+    expect(markRead).not.toHaveBeenCalled()
+    await visible(REPLY_ID)
+    expect(read).toHaveBeenCalledWith({ kind: 'channel', id: CHANNEL_ID, messageId: REPLY_ID, position: 2 })
+    extraMessages.value = [REPLY_ID, ATTACH_MSG_ID]
+    await nextTick()
+    await visible(MESSAGE_ID)
+    expect(markRead.mock.calls).toEqual([[REPLY_ID]])
+    await visible(ATTACH_MSG_ID)
+    expect(markRead.mock.calls).toEqual([[REPLY_ID], [ATTACH_MSG_ID]])
+    wrapper.unmount()
+    expect(observed.size).toBe(0)
+  })
+
+  it('returns from a history anchor to the newest row and removes the anchor from the route', async () => {
+    stubConversationFetch()
+    const { wrapper, router } = await mountWithProviders(() => h(Conversation, { kind: 'channel', id: CHANNEL_ID }))
+    await flushPromises()
+    const list = wrapper.get('.chatom-message-list').element
+    Object.defineProperty(list, 'scrollHeight', { value: 1200 })
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(wrapper.get('.message-item').element, 'scrollIntoView', { value: scrollIntoView })
+    await router.replace({ query: { chat: CHANNEL_ID, message: MESSAGE_ID } })
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(scrollIntoView).toHaveBeenCalled()
+    await wrapper.findAll('button').find(button => button.text() === 'К новым сообщениям')!.trigger('click')
+    await flushPromises()
+    expect(list.scrollTop).toBe(1200)
+    expect(router.currentRoute.value.query.message).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('corrects a restored send after 422, then retries a lost response with the new key', async () => {
+    const requests: Record<string, unknown>[] = []
+    stubConversationFetch({
+      onSend: (body, call) => {
+        requests.push(body)
+        if (call === 2) return jsonResponse({ detail: 'Исправьте текст' }, 422)
+        if (call < 4) throw new TypeError('offline')
+        return jsonResponse({ data: makeMessageRow(body) }, 201)
+      },
+    })
+    setupSession()
+    const controller = new AbortController()
+    const conn = await connectDiscussion({ type: 'channel', id: CHANNEL_ID }, 'Тест', controller, vi.fn())
+    await expect(conn.sendReply({ client_message_id: CLIENT_MSG_ID, body: 'Ошибка', reply_to_id: MESSAGE_ID })).rejects.toThrow()
+    controller.abort()
+    const { wrapper } = await mountWithProviders(() => h(Conversation, { kind: 'channel', id: CHANNEL_ID }))
+    await flushPromises()
+    const submit = async (label: string) => {
+      await wrapper.get('[data-unconfirmed-queue]').findAll('button').find(el => el.text() === label)!.trigger('click')
+      await flushPromises()
+    }
+    await submit('Повторить отправку')
+    expect(wrapper.get('[data-unconfirmed-queue]').text()).not.toContain('Повторить отправку')
+    const editor = wrapper.get('textarea[aria-label="Исправить сообщение"]')
+    expect((editor.element as HTMLTextAreaElement).value).toBe('Ошибка')
+    await editor.setValue('Исправлено')
+    await submit('Отправить исправленное')
+    await submit('Повторить отправку')
+    expect(requests).toHaveLength(4)
+    expect(requests[1]).toEqual(requests[0])
+    expect(requests[2]).toMatchObject({ body: 'Исправлено', reply_to_id: MESSAGE_ID })
+    expect(requests[2]!.client_message_id).not.toBe(CLIENT_MSG_ID)
+    expect(requests[3]).toEqual(requests[2])
+    expect(wrapper.find('[data-unconfirmed-queue]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('recovers a committed attachment after remount and reload using the same operation and message', async () => {
+    const attempts: Record<string, unknown>[] = []
+    const operations = new Set<string>()
+    const fetchMock = stubConversationFetch({
+      onAttach: (body, key, call) => {
+        attempts.push(body)
+        expect(key).toBe(body.operation_id)
+        operations.add(key!)
+        if (call === 1) throw new TypeError('response lost')
+        return jsonResponse({ id: ATTACH_ID }, 201)
+      },
+    })
+    const show = ref(true)
+    const open = () => mountWithProviders(() => show.value
+      ? h(Conversation, { kind: 'channel', id: CHANNEL_ID }) : h('div'), { extensions: makeExtensions() })
+    const first = await open()
+    await flushPromises()
+    const wrapper = first.wrapper
+    await wrapper.get('.composer-dock button').trigger('click')
+    await wrapper.get('[data-pick-pin]').trigger('click')
+    await wrapper.get('.attachment-queue__caption').setValue('План')
+    await wrapper.get('.attachment-queue button').trigger('click')
+    await flushPromises()
+    expect(attempts[0]).toMatchObject({ message_id: ATTACH_MSG_ID, node_id: NODE_ID, revision_id: REV_ID, mode: 'pin' })
+    show.value = false
+    await nextTick()
+    show.value = true
+    await flushPromises()
+    expect(wrapper.get('.attachment-queue').text()).toContain('Повторить прикрепление')
+    wrapper.unmount()
+    const reload = await open()
+    await flushPromises()
+    await reload.wrapper.get('.attachment-queue button').trigger('click')
+    await flushPromises()
+    expect(attempts).toHaveLength(2)
+    expect(attempts[1]).toEqual(attempts[0])
+    expect(operations.size).toBe(1)
+    expect(fetchMock.mock.calls.filter(([url, init]) => String(url).endsWith('/messages') && init?.method === 'POST')).toHaveLength(1)
+    reload.wrapper.unmount()
+    const finished = await open()
+    await flushPromises()
+    expect(finished.wrapper.find('.attachment-queue').exists()).toBe(false)
+    finished.wrapper.unmount()
+  })
 
   it('handles attachment select, remove, 422 unlock keeping caption, and idempotent retry after attach failure', async () => {
     const sentClientIds: string[] = []
