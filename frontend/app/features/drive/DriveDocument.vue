@@ -142,7 +142,10 @@ watch([connected, writable, doc], ([ready, canWrite, shared]) => {
       },
     })
   }
-  if (!canWrite && panel.value === 'ai') panel.value = undefined
+  if (!canWrite && panel.value === 'ai') {
+    panel.value = undefined
+    chat.discard()
+  }
   if (editor.value && editor.value.isEditable !== canWrite) {
     editor.value.setEditable(canWrite, false)
     editor.value.view.dom.setAttribute('aria-readonly', String(!canWrite))

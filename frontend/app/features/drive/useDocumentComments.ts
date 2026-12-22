@@ -1,5 +1,5 @@
 import { computed, inject, onScopeDispose, nextTick, ref, shallowRef, watch, type Ref } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import type { Editor } from '@tiptap/vue-3'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import {
@@ -10,6 +10,7 @@ import {
 } from '@vaulter/editor-pro-vue'
 import * as v from 'valibot'
 import { useWorkspace } from '~/composables/useWorkspace'
+import { isDriveDenied } from './driveAdapter'
 import { documentContext } from './useDocumentSession'
 import { useMessage } from '~/components/ui/controls'
 
@@ -42,20 +43,37 @@ function resolve(editor: Editor, payload: YjsRelativePayload) {
     return { from, to }
 }
 
+export type CommentMutationError = {
+  kind: 'conflict' | 'transient' | 'invalid'
+  message: string
+  retryable: boolean
+}
+
+function httpStatus(error: unknown): number | undefined {
+  return typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number'
+    ? error.status
+    : undefined
+}
+
 export function useDocumentComments(
   id: string,
   editor: Ref<Editor | undefined>,
   writable: Ref<boolean>
 ) {
   const { scope, notify, name } = useWorkspace({ view: 'drive' })
+  const cache = useQueryClient()
   const context = inject(documentContext)
   if (!context) throw new Error('Нет контекста документа')
   const { adapter, current } = context
   const path = '/api/v1/docs/' + id + '/comments'
-  const permitted = computed(() => writable.value && current()?.node.abilities.comment === true)
+  const queryKey = computed(() => [...scope.value, 'drive', 'comments', id])
+  const denied = ref(false)
+  const permitted = computed(() => !denied.value && writable.value && current()?.node.abilities.comment === true)
+  const currentVersion = computed(() => current()?.revision.head.version)
   const message = useMessage()
   const active = ref('')
   const draft = ref('')
+  const mutationError = shallowRef<CommentMutationError>()
   type Anchor = { payload: YjsRelativePayload; quote: string; version: number; generation: number; schema: number }
   const anchor = shallowRef<Anchor>()
   type Row = {
@@ -66,9 +84,34 @@ export function useDocumentComments(
   }
   const pending = ref(false)
   const ranges = shallowRef<ActiveRangeDecoration[]>([])
+  let attempt: { body: string; key: string } | undefined
+  let lastMutation: { input: object; thread?: string } | undefined
+  function clearDraftAndError() {
+    anchor.value = undefined
+    draft.value = ''
+    attempt = undefined
+    lastMutation = undefined
+    mutationError.value = undefined
+  }
+  function clearAll() {
+    clearDraftAndError()
+    active.value = ''
+    ranges.value = []
+    const e = editor.value
+    if (e && !e.isDestroyed) e.view.dispatch(e.state.tr.setMeta('addToHistory', false))
+  }
+  function failClosed() {
+    if (denied.value) return
+    denied.value = true
+    clearAll()
+    cache.removeQueries({ queryKey: queryKey.value, exact: true })
+    context.denied()
+  }
+  const onAbort = () => failClosed()
+  adapter.signal.addEventListener('abort', onAbort, { once: true })
   const query = useQuery({
-    queryKey: computed(() => [...scope.value, 'drive', 'comments', id]),
-    enabled: computed(() => current()?.revision.mode === 'head'),
+    queryKey,
+    enabled: computed(() => !denied.value && current()?.revision.mode === 'head'),
     gcTime: 0,
     queryFn: async ({ signal }) => {
       const items = []
@@ -96,7 +139,20 @@ export function useDocumentComments(
     refetchOnWindowFocus: true,
     retry: false,
   })
-  const items = computed(() => (query.isError.value ? [] : query.data.value?.items ?? []))
+  watch(
+    () => query.error.value,
+    (error) => {
+      if (error && isDriveDenied(error)) failClosed()
+    },
+    { immediate: true },
+  )
+  watch(
+    () => current()?.node.abilities.comment,
+    (allowed) => {
+      if (allowed === false) clearDraftAndError()
+    },
+  )
+  const items = computed(() => (denied.value || query.isError.value ? [] : query.data.value?.items ?? []))
   const threads = computed(() => {
     const replies = new Map<string, Comment[]>()
     for (const comment of items.value) {
@@ -111,12 +167,22 @@ export function useDocumentComments(
         ...c,
         replies: replies.get(c.id) ?? [],
         attached: ranges.value.some((r) => r.commentId === c.id),
+        outdated:
+          !c.resolved &&
+          c.source !== null &&
+          currentVersion.value !== undefined &&
+          c.source !== currentVersion.value,
       }))
   })
   const count = computed(() => threads.value.filter((t) => !t.resolved).length)
   function refresh() {
     const e = editor.value
     if (!e || e.isDestroyed) return
+    if (denied.value) {
+      ranges.value = []
+      e.view.dispatch(e.state.tr.setMeta('addToHistory', false))
+      return
+    }
     const next: ActiveRangeDecoration[] = []
     for (const c of items.value) {
       if (c.parent || !c.start || !c.end) continue
@@ -139,8 +205,7 @@ export function useDocumentComments(
   }
   watch([editor, items, active], () => nextTick(refresh))
   function cancel() {
-    anchor.value = undefined
-    draft.value = ''
+    clearDraftAndError()
     active.value = ''
   }
   function canSwitch() {
@@ -178,6 +243,7 @@ export function useDocumentComments(
     return true
   }
   function select(thread: string) {
+    if (denied.value) return
     if (active.value !== thread) {
       if (!canSwitch()) return
       cancel()
@@ -189,39 +255,79 @@ export function useDocumentComments(
       document.getElementById('thread-' + thread)?.scrollIntoView({ block: 'nearest' })
     )
   }
-  let attempt: { body: string; key: string } | undefined
   async function mutate(input: object, thread?: string) {
-    if (!permitted.value || pending.value) return
+    if (denied.value || !permitted.value || pending.value) return
     pending.value = true
+    mutationError.value = undefined
+    lastMutation = { input, thread }
+    const body = JSON.stringify(input)
+    if (!attempt || attempt.body !== body) attempt = { body, key: crypto.randomUUID() }
     try {
-      const body = JSON.stringify(input)
-      if (!attempt || attempt.body !== body) attempt = { body, key: crypto.randomUUID() }
-      const result = await adapter.json<{ data: Row }>(thread ? path + '/' + encodeURIComponent(thread) + '/resolution' : path, {
-        method: thread ? 'PUT' : 'POST', body,
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
-      })
-      if (result.data.node_id !== id || !result.data.id) throw new Error()
+      const result = await adapter.json<{ data: Row }>(
+        thread ? path + '/' + encodeURIComponent(thread) + '/resolution' : path,
+        {
+          method: thread ? 'PUT' : 'POST',
+          body,
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': attempt.key },
+        },
+      )
+      if (result.data.node_id !== id || !result.data.id) {
+        throw Object.assign(new Error('Некорректный ответ сервера'), { invalidReceipt: true })
+      }
       attempt = undefined
+      lastMutation = undefined
       if (!thread) {
         draft.value = ''
         anchor.value = undefined
         active.value = result.data.id
       }
       notify('drive')
-    } catch {
-      if (!adapter.signal.aborted) message.error('Не удалось сохранить замечание. Сверьте его состояние перед повтором.')
+      if (!adapter.signal.aborted && !denied.value) await query.refetch()
+    } catch (error) {
+      if (isDriveDenied(error)) {
+        failClosed()
+        return
+      }
+      if (adapter.signal.aborted || denied.value) return
+      const status = httpStatus(error)
+      if (status === 409) {
+        attempt = undefined
+        lastMutation = undefined
+        const msg = thread
+          ? 'Комментарий изменён в другой сессии. Список обновлён — проверьте состояние перед повтором.'
+          : 'Документ изменён в другой сессии. Черновик сохранён — сверьте фрагмент и повторите отправку.'
+        mutationError.value = { kind: 'conflict', message: msg, retryable: false }
+        message.warning(msg)
+        await query.refetch()
+      } else if (typeof error === 'object' && error !== null && 'invalidReceipt' in error) {
+        attempt = undefined
+        lastMutation = undefined
+        const msg = 'Не удалось подтвердить сохранение замечания. Сверьте его состояние перед повтором.'
+        mutationError.value = { kind: 'invalid', message: msg, retryable: false }
+        message.error(msg)
+        await query.refetch()
+      } else {
+        const msg = 'Не удалось сохранить замечание. Черновик сохранён — можно повторить отправку.'
+        mutationError.value = { kind: 'transient', message: msg, retryable: true }
+        message.error(msg)
+      }
     } finally {
-      if (!adapter.signal.aborted) await query.refetch()
       pending.value = false
     }
+  }
+  function retryMutation() {
+    if (!lastMutation) return
+    return mutate(lastMutation.input, lastMutation.thread)
   }
   function send() {
     const body = draft.value.trim()
     const saved = anchor.value
-    if (!body || !saved) return
+    if (!body || !saved || denied.value || !permitted.value || pending.value) return
     const { payload, quote, version, generation, schema } = saved
     if (!editor.value || !resolve(editor.value, payload) || generation !== current()?.node.document?.collab_epoch) {
-      message.warning('Фрагмент недоступен. Выберите текст заново.')
+      const msg = 'Фрагмент недоступен. Выберите текст заново.'
+      mutationError.value = { kind: 'conflict', message: msg, retryable: false }
+      message.warning(msg)
       return
     }
     return mutate({ body, anchor: { generation, source_position: version, schema_version: schema,
@@ -231,22 +337,29 @@ export function useDocumentComments(
     return mutate({ version: thread.version, value: !thread.resolved }, thread.id)
   }
   onScopeDispose(() => {
+    adapter.signal.removeEventListener('abort', onAbort)
     cancel()
-    attempt = undefined
     ranges.value = []
   })
   return {
     active,
+    denied,
     permitted,
+    currentVersion,
     anchor,
     draft,
     pending,
+    loading: query.isFetching,
+    mutationError,
     ranges,
     threads,
     count,
     name,
     failed: query.isError,
-    retry: () => query.refetch(),
+    retry: () => {
+      if (!denied.value && !adapter.signal.aborted) return query.refetch()
+    },
+    retryMutation,
     refresh,
     begin,
     select,

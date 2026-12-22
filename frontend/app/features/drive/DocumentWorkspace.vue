@@ -370,7 +370,13 @@ watch(spreadsheet, ready => {
       <span v-if="revision.mode === 'pin'">Только просмотр · закреплённая редакция</span>
       <span v-else-if="!can('redact')">Только просмотр</span>
       <span v-else>Редактирование</span>
-      <FxButton v-if="can('review')" size="small" :disabled="!!task" @click="perform('Закрепление', review)">На проверку</FxButton>
+      <FxButton
+        v-if="can('review')"
+        size="small"
+        :disabled="!!task || !revision.head.revisionId || revision.head.version !== revision.head.checkpointVersion"
+        :title="revision.head.version !== revision.head.checkpointVersion ? 'Дождитесь контрольной точки для отправки на проверку' : undefined"
+        @click="perform('Закрепление', review)"
+      >На проверку</FxButton>
       <details v-if="text && (can('redact') || can('export'))">
         <summary>Обмен DOCX</summary>
         <p>Оформление и часть элементов могут измениться.</p>

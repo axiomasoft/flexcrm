@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { UnwrapNestedRefs } from 'vue'
 import { Check, RotateCcw } from 'lucide-vue-next'
+import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import { FxIconBox, FxTextField } from '~/components/ui/controls'
 import { localDate } from '~/composables/useWorkspace'
@@ -13,10 +14,19 @@ defineProps<{
 </script>
 <template>
   <div class="threads">
-    <div v-if="comments.failed" role="alert">
+    <FxAlert v-if="comments.denied" type="error" role="alert">
+      Обсуждения недоступны.
+    </FxAlert>
+    <FxAlert
+      v-else-if="comments.failed"
+      type="error"
+      role="alert"
+      retry-label="Повторить"
+      :retrying="comments.loading"
+      @retry="comments.retry"
+    >
       Не удалось загрузить обсуждения.
-      <FxButton size="small" @click="comments.retry">Повторить</FxButton>
-    </div>
+    </FxAlert>
     <template v-else>
       <p v-if="!comments.anchor && !comments.threads.length" class="hint">
         {{
@@ -35,7 +45,9 @@ defineProps<{
         :class="{ active: comments.active === t.id }"
       >
         <button class="quote" @click="comments.select(t.id)">
-          <small v-if="t.source !== null">Версия {{ t.source }}</small>
+          <small v-if="t.source !== null">
+            Версия {{ t.source }}<template v-if="t.outdated"> · требуется сверка (текущая {{ comments.currentVersion }})</template>
+          </small>
           <small v-if="t.resolved">Обсуждение завершено</small>
           <small v-if="!t.attached">Фрагмент удалён или недоступен</small>
           {{ t.quote || 'К документу' }}
@@ -59,9 +71,19 @@ defineProps<{
       </article>
     </template>
   </div>
+  <div v-if="!comments.denied && comments.mutationError" class="mutation-alert">
+    <FxAlert
+      :type="comments.mutationError.kind === 'conflict' ? 'warning' : 'error'"
+      :retry-label="comments.mutationError.retryable ? 'Повторить' : undefined"
+      :retrying="comments.pending"
+      @retry="comments.retryMutation"
+    >
+      {{ comments.mutationError.message }}
+    </FxAlert>
+  </div>
   <form
     v-if="
-      writable && comments.permitted && comments.anchor
+      !comments.denied && writable && comments.permitted && comments.anchor
     "
     @submit.prevent="comments.send"
   >
@@ -76,6 +98,7 @@ defineProps<{
       :maxlength="4000"
       placeholder="Ваш комментарий"
       @keydown.ctrl.enter.prevent="comments.send"
+      @keydown.meta.enter.prevent="comments.send"
     />
     <div class="actions">
       <FxButton size="small" :disabled="comments.pending" @click="comments.cancel">Отмена</FxButton>
@@ -154,6 +177,10 @@ button.quote {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 10px;
+}
+.mutation-alert {
+  padding: 10px 12px 0;
+  border-top: 1px solid var(--color-border);
 }
 form {
   padding: 12px;

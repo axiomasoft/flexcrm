@@ -1,4 +1,4 @@
-import { ref, shallowRef, type Ref } from 'vue'
+import { onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
 import { VaulterAiCommands } from '@vaulter/ai-vue'
 import * as v from 'valibot'
@@ -132,6 +132,12 @@ export function useDocumentAi(id: string, editor: Ref<Editor | undefined>, writa
     proposal.value = undefined
     target = undefined
   }
+  watch(writable, (canWrite) => {
+    if (!canWrite && (pending.value || proposal.value)) discard()
+  })
+  onScopeDispose(() => {
+    if (pending.value || proposal.value) discard()
+  })
   return {
     extension,
     state: { messages, pending, prompt, proposal, replacing, error, ask, apply, discard },
