@@ -132,7 +132,7 @@ export function describeTaskError(
         firstFieldError || localizedDetail || detailCandidate || 'Проверьте заполненные поля и повторите попытку.',
     }
   }
-  if (status === null || status === 408 || status >= 500) {
+  if (status === null || status === 408 || status === 429 || status >= 500) {
     return {
       status,
       code,
