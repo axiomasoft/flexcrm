@@ -50,6 +50,7 @@ import type { DealTimelineEntry } from './ActivityTimeline.vue'
 import DealList from './DealList.vue'
 import DealPanel, { type DealClosePreview, type DealRecord, type DealStageSummary } from './DealPanel.vue'
 import DealPipeline from './DealPipeline.vue'
+import PipelineSettings from './PipelineSettings.vue'
 import QualificationSheet from './QualificationSheet.vue'
 
 interface SalesNotice {
@@ -72,13 +73,13 @@ const TAB_ITEMS: readonly { id: SalesTab; label: string; entityType: string; ico
   { id: 'leads', label: 'Лиды', entityType: 'crm.lead', icon: 'flag' },
 ]
 
-const DEAL_STATUS_OPTIONS: readonly { value: 'open' | 'won' | 'lost'; label: string }[] = [
+const DEAL_STATUS_OPTIONS: { value: 'open' | 'won' | 'lost'; label: string }[] = [
   { value: 'open', label: 'В работе' },
   { value: 'won', label: 'Выиграны' },
   { value: 'lost', label: 'Проиграны' },
 ]
 
-const DEAL_CURRENCY_OPTIONS: readonly { value: string; label: string }[] = [
+const DEAL_CURRENCY_OPTIONS: { value: string; label: string }[] = [
   { value: 'RUB', label: 'RUB (₽)' },
   { value: 'USD', label: 'USD ($)' },
   { value: 'EUR', label: 'EUR (€)' },
@@ -258,6 +259,7 @@ const createDealAmount = ref('')
 const createDealCurrency = ref('RUB')
 const createDealBusy = ref(false)
 const createDealError = ref<string | null>(null)
+const pipelineSettingsOpen = ref(false)
 
 const savedViews = ref<SavedViewItem[]>([])
 const savedViewsLoading = ref(false)
@@ -402,6 +404,7 @@ function clearRowsForTab(tab: SalesTab): void {
     selectedDeal.value = null
     pendingTransition.value = null
     createDealOpen.value = false
+    pipelineSettingsOpen.value = false
   } else if (tab === 'requests') requests.value = []
   else if (tab === 'conversations') conversations.value = []
   else leads.value = []
@@ -487,6 +490,7 @@ function resetScopeState(): void {
   createDealCurrency.value = 'RUB'
   createDealBusy.value = false
   createDealError.value = null
+  pipelineSettingsOpen.value = false
 
   savedViews.value = []
   savedViewRows.value = null
@@ -1399,6 +1403,7 @@ async function selectTab(tab: SalesTab): Promise<void> {
     selectedDeal.value = null
     pendingTransition.value = null
     createDealOpen.value = false
+    pipelineSettingsOpen.value = false
   }
   await syncQuery(tab, null, tab === 'deals' ? { dealView: activeDealView.value } : undefined)
   const jobs: Promise<unknown>[] = [loadTabData(), loadSavedViews()]
@@ -1868,6 +1873,14 @@ onBeforeUnmount(() => {
           @click="selectDealView('list')"
         >
           Список
+        </FxButton>
+        <FxButton
+          size="small"
+          secondary
+          data-open-pipeline-settings
+          @click="pipelineSettingsOpen = true"
+        >
+          Настройка
         </FxButton>
       </div>
     </section>
@@ -2450,6 +2463,28 @@ onBeforeUnmount(() => {
     >
       Сохраняет текущую вкладку «{{ currentTabMeta.label }}» как личное представление.
     </FxNameModal>
+
+    <FxSheet
+      :show="pipelineSettingsOpen"
+      title="Настройка воронки и представлений"
+      :width="760"
+      @close="pipelineSettingsOpen = false"
+    >
+      <PipelineSettings
+        :stages="dealPanelStages"
+        :lost-reasons="lostReasons"
+        :saved-views="savedViews"
+        :pipeline-id="selectedPipelineId ?? undefined"
+        :entity-type="currentTabMeta.entityType"
+        :active-view-id="activeViewId"
+        :can-manage-pipeline="dealsCapabilities.can_manage_pipeline === true"
+        :can-manage-shared-views="dealsCapabilities.can_manage_pipeline === true"
+        :api="api"
+        @close="pipelineSettingsOpen = false"
+        @refresh="() => { void loadTabData(); void loadDealsMeta(); void loadSavedViews() }"
+        @select-saved-view="(viewId: string | null) => { pipelineSettingsOpen = false; void onSelectSavedView(viewId) }"
+      />
+    </FxSheet>
   </div>
 </template>
 

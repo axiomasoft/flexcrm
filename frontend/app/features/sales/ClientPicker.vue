@@ -95,6 +95,63 @@ export interface SalesLostReasonOption {
   name: string
   code: string
   entity_scope: string
+  is_active?: boolean
+  sort_order?: number
+}
+
+export type SalesStageSemantics = 'open' | 'won' | 'lost'
+export type SalesForecastCategory = 'pipeline' | 'best_case' | 'commit' | 'omitted' | 'closed_won'
+export type SalesLostReasonScope = 'all' | 'request' | 'lead' | 'deal'
+export type SalesSavedViewVisibility = 'private' | 'shared'
+
+export interface SalesCreateStagePayload {
+  pipeline_id: string
+  name: string
+  code: string
+  semantics: SalesStageSemantics
+  win_probability: number
+  default_forecast_category: SalesForecastCategory
+  sort_order?: number
+  color_hex?: string | null
+  required_fields?: string[]
+}
+
+export interface SalesUpdateStagePayload {
+  pipeline_id?: string
+  name?: string
+  code?: string
+  semantics?: SalesStageSemantics
+  win_probability?: number
+  default_forecast_category?: Exclude<SalesForecastCategory, 'closed_won'>
+  sort_order?: number
+  color_hex?: string | null
+  required_fields?: string[]
+}
+
+export interface SalesCreateLostReasonPayload {
+  name: string
+  code: string
+  entity_scope: SalesLostReasonScope
+  is_active?: boolean
+  sort_order?: number
+}
+
+export interface SalesUpdateLostReasonPayload {
+  name?: string
+  code?: string
+  entity_scope?: SalesLostReasonScope
+  is_active?: boolean
+  sort_order?: number
+}
+
+export interface SalesUpdateSavedViewPayload {
+  expectedVersion: number
+  title?: string
+  visibility?: SalesSavedViewVisibility
+  filterAstJson?: string
+  sortSpecJson?: string
+  displayFields?: string[]
+  creatorTimezone?: string
 }
 
 export interface SalesCreateDealPayload {
@@ -426,7 +483,7 @@ export interface SalesUpdateActivityPayload {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const IDEMPOTENCY_KEY_RE = /^[!-~]{1,128}$/
 const SALES_PATH_RE =
-  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|deals(?:\/[0-9a-f-]{36}(?:\/(?:stage|close-preview))?)?|timeline|activities(?:\/[0-9a-f-]{36})?|pipelines|lost-reasons|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/execute)?)?)$/i
+  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|deals(?:\/[0-9a-f-]{36}(?:\/(?:stage|close-preview))?)?|timeline|activities(?:\/[0-9a-f-]{36})?|pipelines(?:\/[0-9a-f-]{36})?|stages(?:\/[0-9a-f-]{36})?|lost-reasons(?:\/[0-9a-f-]{36})?|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/(?:execute|shares))?)?)$/i
 
 export function isValidUuid(value: string | null | undefined): value is string {
   return typeof value === 'string' && UUID_RE.test(value)
@@ -1069,6 +1126,92 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
       const res = await sendRequest<unknown>('GET', '/api/v1/crm/lost-reasons', { signal })
       return unwrapList<SalesLostReasonOption>(res.data).data
     },
+    async createLostReason(
+      payload: SalesCreateLostReasonPayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<SalesLostReasonOption> {
+      const res = await sendRequest<unknown>('POST', '/api/v1/crm/lost-reasons', {
+        body: payload,
+        idempotencyKey,
+        signal,
+      })
+      return unwrapData<SalesLostReasonOption>(res.data)
+    },
+    async updateLostReason(
+      id: string,
+      payload: SalesUpdateLostReasonPayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<SalesLostReasonOption> {
+      const res = await sendRequest<unknown>(
+        'PATCH',
+        `/api/v1/crm/lost-reasons/${encodeURIComponent(id)}`,
+        {
+          body: payload,
+          idempotencyKey,
+          signal,
+        },
+      )
+      return unwrapData<SalesLostReasonOption>(res.data)
+    },
+    async deleteLostReason(
+      id: string,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<void> {
+      await sendRequest<void>('DELETE', `/api/v1/crm/lost-reasons/${encodeURIComponent(id)}`, {
+        idempotencyKey,
+        signal,
+        expectNoContent: true,
+      })
+    },
+    async listStages(signal?: AbortSignal): Promise<SalesDealStageSummary[]> {
+      const res = await sendRequest<unknown>('GET', '/api/v1/crm/stages', { signal })
+      return unwrapList<SalesDealStageSummary>(res.data).data
+    },
+    async createStage(
+      payload: SalesCreateStagePayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<SalesDealStageSummary> {
+      const res = await sendRequest<unknown>('POST', '/api/v1/crm/stages', {
+        body: payload,
+        idempotencyKey,
+        signal,
+      })
+      return unwrapData<SalesDealStageSummary>(res.data)
+    },
+    async updateStage(
+      id: string,
+      payload: SalesUpdateStagePayload,
+      idempotencyKey: string,
+      ifMatch?: string,
+      signal?: AbortSignal,
+    ): Promise<SalesDealStageSummary> {
+      const res = await sendRequest<unknown>(
+        'PATCH',
+        `/api/v1/crm/stages/${encodeURIComponent(id)}`,
+        {
+          body: payload,
+          idempotencyKey,
+          ifMatch,
+          signal,
+        },
+      )
+      return unwrapData<SalesDealStageSummary>(res.data)
+    },
+    async deleteStage(
+      id: string,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<void> {
+      await sendRequest<void>('DELETE', `/api/v1/crm/stages/${encodeURIComponent(id)}`, {
+        idempotencyKey,
+        signal,
+        expectNoContent: true,
+      })
+    },
     async listDeals(params?: SalesDealsQueryParams, signal?: AbortSignal): Promise<SalesDealsListResult> {
       const query = new URLSearchParams()
       if (params?.pipeline_id) query.set('pipeline_id', params.pipeline_id)
@@ -1257,7 +1400,7 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
         title: string
         entityType: string
         viewType: 'list'
-        visibility: 'private'
+        visibility: SalesSavedViewVisibility
         filterAstJson: string
         sortSpecJson: string
         displayFields: string[]
@@ -1272,6 +1415,38 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
         signal,
       })
       return unwrapData<SavedViewItem>(res.data)
+    },
+    async updateSavedView(
+      viewId: string,
+      body: SalesUpdateSavedViewPayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<SavedViewItem> {
+      const res = await sendRequest<unknown>(
+        'PATCH',
+        `/api/v1/views/saved-views/${encodeURIComponent(viewId)}`,
+        {
+          body,
+          idempotencyKey,
+          signal,
+        },
+      )
+      return unwrapData<SavedViewItem>(res.data)
+    },
+    async deleteSavedView(
+      viewId: string,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<void> {
+      await sendRequest<void>(
+        'DELETE',
+        `/api/v1/views/saved-views/${encodeURIComponent(viewId)}`,
+        {
+          idempotencyKey,
+          signal,
+          expectNoContent: true,
+        },
+      )
     },
     async executeSavedView(viewId: string, signal?: AbortSignal): Promise<SavedViewExecuteResult> {
       const res = await sendRequest<unknown>(
