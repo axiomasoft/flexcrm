@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
+import FxButton from '~/components/ui/FxButton.vue'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import { canAppendPanel } from '~/core/contracts/panel'
@@ -134,16 +135,68 @@ const loaded = ref(false)
 const pending = ref(false)
 const partial = ref(false)
 const issue = ref('')
+const forbidden = ref(false)
 const notice = ref('')
 const action = ref<string>()
 const openedTask = ref<string>()
 const commands = new Map<string, { command: Decision; key: string }>()
 const eligible = reactive(new Set<string>())
 const accepted = reactive(new Set<string>())
+const collapsedDays = reactive(new Set<string>())
 let loadRequest: AbortController | undefined
 let commandRequest: AbortController | undefined
 let scrollTop = 0
 let openTriggerId: string | undefined
+
+type DayGroup = { key: string; label: string; items: InboxItem[] }
+
+function parseDate(value: string): Date | null {
+  const normalized = value.includes('T')
+    ? value
+    : value.replace(' ', 'T') + (/(Z|[+-]\d\d(:\d\d)?)$/.test(value) ? '' : 'Z')
+  const parsed = new Date(normalized)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+function dayKey(date: Date | null): string {
+  if (!date) return 'unknown'
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+function dayLabel(key: string, date: Date | null): string {
+  if (!date || key === 'unknown') return 'Без даты'
+  const now = new Date()
+  if (key === dayKey(now)) return 'Сегодня'
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  if (key === dayKey(yesterday)) return 'Вчера'
+  const sameYear = date.getFullYear() === now.getFullYear()
+  return date.toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  })
+}
+
+function toggleDay(key: string) {
+  if (collapsedDays.has(key)) collapsedDays.delete(key)
+  else collapsedDays.add(key)
+}
+
+function escapeAttr(value: string) {
+  return typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+    ? CSS.escape(value)
+    : value.replace(/["\\]/g, '\\$&')
+}
+
+function itemTitle(row: InboxItem): string {
+  if (row.status === 'neutral') return 'Источник уведомления недоступен'
+  if (row.category === 'task.review') return 'Задача на проверке'
+  if (row.category === 'task.assigned') return 'Назначена задача'
+  return 'Уведомление о задаче'
+}
 
 const suspended = computed(() => !!openedTask.value && panels.stack.some(
   (panel) => panel.kind === 'task' && panel.id === openedTask.value,
@@ -152,6 +205,22 @@ const visible = computed(() => props.show && !suspended.value)
 const displayRows = computed(() => tab.value === 'decisions'
   ? rows.value.filter((row) => row.status === 'available' && row.urgency === 'direct_action')
   : rows.value)
+const dayGroups = computed<DayGroup[]>(() => {
+  const groups: DayGroup[] = []
+  const byKey = new Map<string, DayGroup>()
+  for (const row of displayRows.value) {
+    const date = parseDate(row.created_at)
+    const key = dayKey(date)
+    let group = byKey.get(key)
+    if (!group) {
+      group = { key, label: dayLabel(key, date), items: [] }
+      byKey.set(key, group)
+      groups.push(group)
+    }
+    group.items.push(row)
+  }
+  return groups
+})
 
 function reviewCommand(row: InboxItem) {
   if (quickActions && row.status === 'available' && row.category === 'task.review' &&
@@ -197,12 +266,15 @@ function clearProjection() {
   rows.value = []
   cursor.value = null
   loaded.value = partial.value = false
+  forbidden.value = false
+  issue.value = ''
   unread.value = scrollTop = 0
   openTriggerId = undefined
   notice.value = ''
   eligible.clear()
   accepted.clear()
   commands.clear()
+  collapsedDays.clear()
   emit('unread', 0, scope)
 }
 
@@ -224,17 +296,18 @@ async function restorePosition() {
   if (list.value) list.value.scrollTop = scrollTop
 }
 
-async function refresh(append = false, preserve = false) {
+async function refresh(append = false, preserve = false, useSavedScroll = false) {
   if (!props.show || scope !== JSON.stringify(session.queryScope)) return
   loadRequest?.abort()
   eligible.clear()
   const request = new AbortController()
   loadRequest = request
   const signal = AbortSignal.any([request.signal, session.contextHeaders.signal])
-  const previous = list.value?.scrollTop ?? scrollTop
+  const previous = useSavedScroll ? scrollTop : (list.value?.scrollTop ?? scrollTop)
   const depth = preserve ? Math.max(rows.value.length, 1) : 1
   pending.value = true
   issue.value = ''
+  forbidden.value = false
   try {
     let page = await inbox.list(filter, append ? cursor.value : null, signal)
     const nextRows = append ? [...rows.value, ...page.items] : [...page.items]
@@ -262,10 +335,16 @@ async function refresh(append = false, preserve = false) {
     if (error instanceof InboxRequestError && error.status < 500 && error.status !== 429) {
       commandRequest?.abort()
       clearProjection()
+      if (error.status === 403) {
+        forbidden.value = true
+        issue.value = 'Нет доступа к уведомлениям.'
+      } else {
+        issue.value = 'Не удалось загрузить уведомления'
+      }
     } else {
       rows.value = rows.value.map(neutral)
+      issue.value = loaded.value ? 'Не удалось обновить список' : 'Не удалось загрузить уведомления'
     }
-    issue.value = loaded.value ? 'Не удалось обновить список' : 'Не удалось загрузить уведомления'
   } finally {
     if (loadRequest === request) pending.value = false
   }
@@ -299,10 +378,15 @@ watch(() => props.show, (show) => {
 watch(suspended, (hidden, wasHidden) => {
   if (!hidden && wasHidden) {
     openedTask.value = undefined
-    void refresh(false, true).then(() => {
+    void refresh(false, true, true).then(async () => {
       if (visible.value && openTriggerId) {
+        const target = rows.value.find((row) => row.id === openTriggerId)
+        if (target) {
+          collapsedDays.delete(dayKey(parseDate(target.created_at)))
+          await nextTick()
+        }
         list.value?.querySelector<HTMLElement>(
-          `[data-notification-id="${CSS.escape(openTriggerId)}"] [data-notification-open]`,
+          `[data-notification-id="${escapeAttr(openTriggerId)}"] [data-notification-open]`,
         )?.focus()
       }
     })
@@ -326,7 +410,12 @@ async function run(id: string, operation: (signal: AbortSignal) => Promise<void>
         loadRequest?.abort()
         pending.value = false
         clearProjection()
-        issue.value = 'Не удалось загрузить уведомления'
+        if (error.status === 403) {
+          forbidden.value = true
+          issue.value = 'Нет доступа к уведомлениям.'
+        } else {
+          issue.value = 'Не удалось загрузить уведомления'
+        }
       } else if (error instanceof InboxRequestError && error.status === 404) {
         reviewUnavailable(id)
       } else {
@@ -363,7 +452,15 @@ function open(row: InboxItem, event: MouseEvent) {
     scrollTop = list.value?.scrollTop ?? 0
     openTriggerId = row.id
     openedTask.value = latest.ref.id
-    await panels.open(latest.ref, trigger)
+    try {
+      await panels.open(latest.ref, trigger)
+    } catch (error) {
+      if (openedTask.value === latest.ref.id) openedTask.value = undefined
+      throw error
+    }
+    if (!panels.stack.some((panel) => panel.kind === 'task' && panel.id === latest.ref.id)) {
+      if (openedTask.value === latest.ref.id) openedTask.value = undefined
+    }
   })
 }
 
@@ -473,7 +570,7 @@ function dismiss() {
         </div>
 
         <div v-if="notice" class="notification-center__feedback" role="status">{{ notice }}</div>
-        <div v-if="issue || partial" class="notification-center__feedback" role="alert">
+        <div v-if="issue || partial" class="notification-center__feedback" :class="{ 'notification-center__feedback--denied': forbidden }" role="alert">
           {{ issue || 'Часть источников сейчас недоступна.' }}
           <FxButton text size="small" :disabled="pending" @click="refresh(false, true)">Повторить</FxButton>
         </div>
@@ -482,29 +579,63 @@ function dismiss() {
             <div v-for="line in 4" :key="line" class="notification-center__placeholder" />
           </div>
           <p v-else-if="loaded && !displayRows.length && !cursor" class="notification-center__empty">Нет уведомлений по этому фильтру</p>
-          <ul v-if="displayRows.length" class="notification-center__list">
-            <li v-for="row in displayRows" :key="row.id" :data-notification-id="row.id" :data-status="row.status"
-              :class="{ 'notification-center__unread': row.read_at === null }">
-              <FxIcon :name="row.status === 'available' ? 'list' : 'bell'" :size="18" />
-              <div class="notification-center__details">
-                <strong v-if="row.status === 'neutral'">Источник уведомления недоступен</strong>
-                <strong v-else>{{ row.category === 'task.review' ? 'Задача на проверке' : 'Уведомление о задаче' }}</strong>
-                <small>
-                  <time :datetime="row.created_at">{{ localDate(row.created_at, true) }}</time>
-                  <template v-if="row.status === 'available' && row.item_count > 1"> · Событий: {{ row.item_count }}</template>
-                </small>
-                <div v-if="row.status === 'available'" class="notification-center__row-actions">
-                  <FxButton text size="small" data-notification-open :disabled="!!action || pending" @click="open(row, $event)">Открыть задачу</FxButton>
-                  <FxButton v-if="eligible.has(row.id) && !accepted.has(row.id)" text size="small"
-                    :disabled="!!action || pending" @click="accept(row)">Принять</FxButton>
-                </div>
-              </div>
-              <FxButton v-if="row.status === 'available' && row.read_at === null" text size="small" :disabled="!!action || pending"
-                aria-label="Отметить прочитанным" title="Отметить прочитанным" @click="read(row.id)">
-                <FxIcon name="check" :size="16" />
-              </FxButton>
-            </li>
-          </ul>
+          <p v-else-if="loaded && !displayRows.length && cursor" class="notification-center__empty">Нет событий, требующих решения, на загруженной странице.</p>
+          <div v-if="dayGroups.length" class="notification-center__groups">
+            <div v-for="group in dayGroups" :key="group.key" class="notification-center__group" :data-notification-day="group.key">
+              <button
+                type="button"
+                class="notification-center__group-toggle"
+                :aria-expanded="!collapsedDays.has(group.key)"
+                @click="toggleDay(group.key)"
+              >
+                <span class="notification-center__group-label">{{ group.label }}</span>
+                <span class="notification-center__group-count">{{ group.items.length }}</span>
+                <FxIcon :name="collapsedDays.has(group.key) ? 'chevron-right' : 'chevron-down'" :size="14" />
+              </button>
+              <ul v-if="!collapsedDays.has(group.key)" class="notification-center__list">
+                <li
+                  v-for="row in group.items"
+                  :key="row.id"
+                  :data-notification-id="row.id"
+                  :data-status="row.status"
+                  :data-read="row.read_at === null ? 'false' : 'true'"
+                  :data-completed="accepted.has(row.id) ? 'true' : 'false'"
+                  :class="{
+                    'notification-center__unread': row.read_at === null,
+                    'notification-center__completed': accepted.has(row.id),
+                  }"
+                >
+                  <FxIcon :name="row.status === 'available' ? 'list' : 'bell'" :size="18" />
+                  <div class="notification-center__details">
+                    <div class="notification-center__title-row">
+                      <span v-if="row.read_at === null" class="notification-center__dot" aria-hidden="true" />
+                      <strong>{{ itemTitle(row) }}</strong>
+                      <template v-if="row.status === 'available'">
+                        <span v-if="accepted.has(row.id)" class="notification-center__pill notification-center__pill--done">Выполнено</span>
+                        <span v-else-if="row.urgency === 'direct_action'" class="notification-center__pill notification-center__pill--action">Требует решения</span>
+                        <span v-else-if="row.is_mandatory_immediate" class="notification-center__pill notification-center__pill--mandatory">Обязательно</span>
+                        <span v-if="row.read_at === null" class="notification-center__pill notification-center__pill--unread">Непрочитано</span>
+                        <span v-else class="notification-center__pill notification-center__pill--read">Прочитано</span>
+                      </template>
+                    </div>
+                    <small>
+                      <time :datetime="row.created_at">{{ localDate(row.created_at, true) }}</time>
+                      <template v-if="row.status === 'available' && row.item_count > 1"> · Событий: {{ row.item_count }}</template>
+                    </small>
+                    <div v-if="row.status === 'available'" class="notification-center__row-actions">
+                      <FxButton text size="small" data-notification-open :disabled="!!action || pending" @click="open(row, $event)">Открыть задачу</FxButton>
+                      <FxButton v-if="eligible.has(row.id) && !accepted.has(row.id)" text size="small"
+                        :disabled="!!action || pending" @click="accept(row)">Принять</FxButton>
+                    </div>
+                  </div>
+                  <FxButton v-if="row.status === 'available' && row.read_at === null" text size="small" :disabled="!!action || pending"
+                    aria-label="Отметить прочитанным" title="Отметить прочитанным" @click="read(row.id)">
+                    <FxIcon name="check" :size="16" />
+                  </FxButton>
+                </li>
+              </ul>
+            </div>
+          </div>
           <FxButton v-if="cursor" text class="notification-center__next" :disabled="pending || !!action" @click="refresh(true)">
             Загрузить ещё
           </FxButton>
@@ -549,8 +680,41 @@ function dismiss() {
 
   &__scroll { flex: 1; min-height: 0; overflow: auto; }
   &__feedback, &__empty, &__skeletons { padding: 14px 20px; }
-  &__feedback { background: var(--color-bg-subtle); }
+  &__feedback {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--color-bg-subtle);
+  }
+  &__feedback--denied { color: var(--color-danger, #c62828); }
   &__empty { color: var(--color-text-muted); }
+
+  &__groups { display: flex; flex-direction: column; }
+
+  &__group-toggle {
+    @include fx-focus-ring;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 20px;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg-elevated, var(--color-bg-page));
+    color: var(--color-text-muted);
+    font-size: var(--text-xs, 12px);
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover { color: var(--color-text); }
+  }
+
+  &__group-count {
+    margin-inline-start: auto;
+    font-variant-numeric: tabular-nums;
+  }
 
   &__list {
     margin: 0;
@@ -567,15 +731,51 @@ function dismiss() {
     }
   }
 
-  &__details { display: grid; gap: 5px; }
+  &__details { display: grid; gap: 5px; min-width: 0; }
   &__details small { color: var(--color-text-muted); }
+  &__title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  &__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-accent, #2563eb);
+    flex-shrink: 0;
+  }
+  &__pill {
+    padding: 1px 6px;
+    border-radius: var(--radius-sm, 4px);
+    font-size: 11px;
+    line-height: 1.4;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    background: var(--color-bg-page);
+
+    &--action { color: var(--color-warning, #b45309); border-color: currentColor; }
+    &--mandatory { color: var(--color-danger, #c62828); border-color: currentColor; }
+    &--done { color: var(--color-success, #15803d); border-color: currentColor; }
+    &--unread { color: var(--color-accent, #2563eb); border-color: currentColor; }
+    &--read { opacity: 0.8; }
+  }
   &__unread { background: var(--color-bg-subtle); }
+  &__completed { border-inline-start: 3px solid var(--color-success, #15803d); }
   &__next { margin: 8px 20px; }
   &__placeholder {
     height: 58px;
     margin-bottom: 10px;
     border-radius: var(--radius-md);
     background: var(--color-bg-subtle);
+  }
+
+  @include fx-respond-below($bp-mobile) {
+    &__toolbar { padding: 8px 14px 14px; }
+    &__group-toggle { padding: 10px 14px; min-height: 40px; }
+    &__list li { padding: 12px 14px; }
+    &__feedback, &__empty, &__skeletons { padding: 12px 14px; }
   }
 }
 </style>

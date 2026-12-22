@@ -72,6 +72,7 @@ function showNotifications(event: MouseEvent) {
 function hideNotifications() {
   const query = { ...route.query }
   delete query.notifications
+  delete query['notification-settings']
   void router.replace({ query, hash: route.hash })
 }
 
