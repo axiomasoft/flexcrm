@@ -403,35 +403,29 @@ describe('UI-15 · TaskForm', () => {
     wrapper.unmount()
   })
 
-  it('preserves input on network failure and succeeds on local retry clearing draft', async () => {
-    let attempts = 0
+  it('requires a list check before resubmitting an ordinary task after a lost response', async () => {
+    const created: string[] = []
     mockWorkspace.mockImplementation(async (_ctx, action: string) => {
       if (action === 'view') return makeWorkspaceResponse()
-      if (action === 'task') {
-        attempts++
-        if (attempts === 1) throw new TypeError('Network error')
-        return { id: TASK_NEW }
-      }
-      return makeWorkspaceResponse()
+      created.push(crypto.randomUUID())
+      throw new TypeError('Response lost after insert')
     })
 
-    const onCreated = vi.fn()
-    const { wrapper } = await mountInApp(() => h(TaskForm, { projectId: '', onCreated }))
-    await wrapper.find('input[aria-label="Название"]').setValue('Сетевой повтор')
-    await wrapper.find('form').trigger('submit')
+    const { wrapper } = await mountInApp(() => h(TaskForm, { projectId: '' }))
+    await wrapper.get('input[aria-label="Название"]').setValue('Сетевой повтор')
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.find('[role="alert"]').text()).toContain('связаться с сервером')
-    expect((wrapper.find('input[aria-label="Название"]').element as HTMLInputElement).value).toBe('Сетевой повтор')
-
-    const retryBtn = wrapper.findAll('button').find((b) => b.text().includes('Повторить'))
-    expect(retryBtn).toBeDefined()
-    await retryBtn!.trigger('click')
+    expect(wrapper.get('[role="alert"]').text()).toContain('Проверьте список задач')
+    expect(wrapper.text()).not.toContain('Повторить')
+    expect((wrapper.get('input[aria-label="Название"]').element as HTMLInputElement).value).toBe('Сетевой повтор')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('form').trigger('submit')
     await flushPromises()
-
-    expect(attempts).toBe(2)
-    expect(onCreated).toHaveBeenCalledWith(TASK_NEW)
-    expect(testSessionStorage.length).toBe(0)
+    expect(created).toHaveLength(1)
+    await wrapper.findAll('button').find((b) => b.text() === 'Список проверен, задачи нет')!.trigger('click')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+    expect(created).toHaveLength(1)
     wrapper.unmount()
   })
 
@@ -446,10 +440,11 @@ describe('UI-15 · TaskForm', () => {
       { companyId: COMPANY_ID, activeRoleId: ROLE_ID },
     )
     const keys: string[] = []
+    let loseResponse!: (error: Error) => void
     mockCall.mockImplementation(async (op: string, _body: unknown, ctx: { idempotencyKey: string }) => {
       if (op === 'tasks.task.create_from_source') {
         keys.push(ctx.idempotencyKey)
-        if (keys.length === 1) throw new TypeError('offline')
+        if (keys.length === 1) return new Promise((_resolve, reject) => { loseResponse = reject })
         return { id: TASK_NEW, version: 1, origin: { kind: 'message', space: 'messenger' } }
       }
       throw new Error(`Unexpected call: ${op}`)
@@ -461,12 +456,20 @@ describe('UI-15 · TaskForm', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
+    const title = wrapper.get('input[aria-label="Название"]')
+    expect((title.element as HTMLInputElement).disabled).toBe(true)
+    // A late input event must not change the body used for replay.
+    await title.setValue('Позднее изменение')
+    loseResponse(new TypeError('offline'))
+    await flushPromises()
     expect(wrapper.find('[role="alert"]').text()).toContain('не подтверждено')
     expect((wrapper.find('input[aria-label="Название"]').element as HTMLInputElement).disabled).toBe(true)
 
-    await wrapper.find('form').trigger('submit')
+    await wrapper.findAll('button').find((b) => b.text() === 'Повторить')!.trigger('click')
     await flushPromises()
 
+    expect(mockCall.mock.calls[0]?.[1].title).toBe('Из сообщения')
+    expect(mockCall.mock.calls[1]?.[1]).toEqual(mockCall.mock.calls[0]?.[1])
     expect(keys).toHaveLength(2)
     expect(keys[1]).toBe(keys[0])
     expect(onCreated).toHaveBeenCalledWith(TASK_NEW)
@@ -628,40 +631,152 @@ describe('UI-15 · TaskPanel', () => {
     wrapper.unmount()
   })
 
-  it('replays same idempotencyKey on network error for task action and guards against double-submit', async () => {
-    const keys: string[] = []
-    mockCall.mockImplementation(async (op: string, _body: unknown, ctx?: { idempotencyKey?: string }) => {
-      if (op === 'tasks.task.read_source') return { state: 'unavailable' }
-      if (op === 'tasks.task.get') return { data: makeDetail() }
-      if (op === 'tasks.task.result_attempts') return { items: [], nextCursor: null }
-      if (op === 'tasks.task.pause') {
-        keys.push(ctx?.idempotencyKey ?? '')
-        if (keys.length === 1) throw new TypeError('network down')
-        return { data: { id: TASK_1, version: 3, status: 'waiting' } }
+  function panelButton(label: string) {
+    return [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!
+  }
+
+  function panelInput(placeholder: string, value?: string) {
+    const field = document.body.querySelector<HTMLTextAreaElement>(`textarea[placeholder="${placeholder}"]`)!
+    if (value !== undefined) {
+      field.value = value
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    return field
+  }
+
+  it.each([
+    ['Отложить', 'tasks.task.pause', { id: TASK_1, version: 2 }],
+    ['Запустить таймер', 'tasks.timer.start', { id: TASK_1 }],
+    ['Остановить таймер', 'tasks.timer.stop', { id: TASK_1 }],
+  ] as const)('locks %s until the original command is replayed', async (label, operation, body) => {
+    const stopping = operation === 'tasks.timer.stop'
+    const original = mockCall.getMockImplementation()!
+    mockCall.mockImplementation(async (op: string, ...args: unknown[]) => {
+      if (op === 'tasks.task.get' && stopping) {
+        return { data: makeDetail({
+          actions: ['timer_stop'],
+          activeTimer: { task_id: TASK_1, started_at: '2026-12-22T11:00:00Z' },
+        }) }
       }
-      throw new Error(`Unexpected: ${op}`)
+      return original(op, ...args)
     })
-
     const { wrapper } = await mountInApp(() => h(TaskPanel, { id: TASK_1, show: true }))
-    const pauseBtn = [...document.body.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Отложить'),
-    )
-    pauseBtn!.click()
-    pauseBtn!.click()
+    const calls = () => mockCall.mock.calls.filter(([op]) => op === operation)
+    mockCall.mockRejectedValueOnce(new TypeError('network down'))
+    panelButton(label).click()
+    panelButton(label).click()
     await flushPromises()
-
-    expect(keys).toHaveLength(1)
-    expect(document.body.textContent).toContain('связаться с сервером')
-
-    const retryBtn = [...document.body.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Повторить команду'),
-    )
-    expect(retryBtn).toBeDefined()
-    retryBtn!.click()
+    expect(panelButton(label).disabled).toBe(true)
+    panelButton(label).click()
     await flushPromises()
+    expect(calls()).toHaveLength(1)
 
-    expect(keys).toHaveLength(2)
-    expect(keys[1]).toBe(keys[0])
+    panelButton('Повторить команду').click()
+    await flushPromises()
+    expect(calls()).toHaveLength(2)
+    expect(calls()[0]?.[1]).toEqual(body)
+    expect(calls()[1]?.[1]).toEqual(body)
+    expect(calls()[0]?.[2].idempotencyKey).toBeTruthy()
+    expect(calls()[1]?.[2].idempotencyKey).toBe(calls()[0]?.[2].idempotencyKey)
+    wrapper.unmount()
+  })
+
+  it('keeps text, reason and pinned revisions across manual and background refresh after 409', async () => {
+    const { wrapper, queryClient } = await mountInApp(() => h(TaskPanel, { id: TASK_1, show: true }))
+    panelInput('Что выполнено?', 'Текст отчёта')
+    panelInput('Что доработать?', 'Нужны ссылки')
+    await nextTick()
+    panelButton('Файлы').click()
+    await nextTick()
+    panelButton('Выбрать редакцию').click()
+    await nextTick()
+    panelButton('Выбрать файл 1').click()
+    await nextTick()
+    mockCall.mockRejectedValueOnce(new ApiError({ status: 409, type: 'about:blank', title: 'Conflict' }))
+    panelButton('Сдать результат').click()
+    await flushPromises()
+    panelButton('Обновить карточку').click()
+    await flushPromises()
+    expect(panelButton('Сдать результат').disabled).toBe(false)
+    expect(document.body.textContent).toContain(REV_1)
+
+    mockWorkspace.mockResolvedValue(makeWorkspaceResponse({ tasks: [makeTask({ version: 3 })] }))
+    mockCall.mockResolvedValueOnce({ data: makeDetail({ version: 3 }) })
+    await queryClient.invalidateQueries()
+    await flushPromises()
+    expect(document.body.textContent).toContain(REV_1)
+    expect(panelInput('Что доработать?').value).toBe('Нужны ссылки')
+    panelButton('Текст').click()
+    await nextTick()
+    expect(panelInput('Что выполнено?').value).toBe('Текст отчёта')
+    panelButton('Сдать результат').click()
+    await flushPromises()
+    expect(mockCall.mock.calls.filter(([op]) => op === 'tasks.task.submit').at(-1)?.[1])
+      .toEqual({ id: TASK_1, version: 3, result: { text: 'Текст отчёта' } })
+    wrapper.unmount()
+  })
+
+  it.each([
+    new TypeError('lost response'),
+    new ApiError({ status: 409, type: 'about:blank', title: 'Busy', error_code: 'command_in_progress' }),
+  ])('retains the original result command through a failed workspace refetch after %s', async (failure) => {
+    const { wrapper, queryClient } = await mountInApp(() => h(TaskPanel, { id: TASK_1, show: true }))
+    panelInput('Что выполнено?', 'Отчёт')
+    await nextTick()
+    mockCall.mockRejectedValueOnce(failure)
+    panelButton('Сдать результат').click()
+    await flushPromises()
+    mockWorkspace.mockRejectedValueOnce(new TypeError('offline'))
+    await queryClient.invalidateQueries()
+    await flushPromises()
+    expect(panelInput('Что выполнено?').value).toBe('Отчёт')
+    expect(document.body.textContent).toContain('offline')
+    panelButton('Повторить').click()
+    await flushPromises()
+    expect(panelInput('Что выполнено?').value).toBe('Отчёт')
+    panelButton('Повторить команду').click()
+    await flushPromises()
+    const calls = mockCall.mock.calls.filter(([op]) => op === 'tasks.task.submit')
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.[2].idempotencyKey).toBeTruthy()
+    expect(calls[1]?.[2].idempotencyKey).toBe(calls[0]?.[2].idempotencyKey)
+    expect(calls[1]?.[1]).toEqual(calls[0]?.[1])
+    wrapper.unmount()
+  })
+
+  it.each(['403', 'actor', 'company', 'permissions'])('drops result input and pending command on %s change', async (change) => {
+    const { wrapper, session, queryClient } = await mountInApp(() => h(TaskPanel, { id: TASK_1, show: true }))
+    panelInput('Что выполнено?', 'Конфиденциально')
+    panelInput('Что доработать?', 'Причина')
+    await nextTick()
+    mockCall.mockRejectedValueOnce(new TypeError('lost response'))
+    panelButton('Сдать результат').click()
+    await flushPromises()
+    expect(panelButton('Повторить команду')).toBeDefined()
+
+    if (change === '403') {
+      mockWorkspace.mockRejectedValueOnce(new ApiError({ status: 403, type: 'about:blank', title: 'Forbidden' }))
+      await queryClient.invalidateQueries()
+      await flushPromises()
+      expect(document.body.querySelector('[data-testid="task-result"]')).toBeNull()
+      mockWorkspace.mockRejectedValueOnce(new TypeError('offline'))
+      await queryClient.invalidateQueries()
+      await flushPromises()
+      expect(document.body.querySelector('[data-testid="task-result"]')).toBeNull()
+      await queryClient.invalidateQueries()
+    } else if (change === 'actor') {
+      session.identity!.id = ASSIGNEE_ID
+    } else if (change === 'company') {
+      mockWorkspace.mockResolvedValue(makeWorkspaceResponse({ company: PROJECT_1 }))
+      session.activeCompanyId = PROJECT_1
+    } else {
+      mockWorkspace.mockResolvedValue(makeWorkspaceResponse({ task_submit: false }))
+      await queryClient.invalidateQueries()
+    }
+    await flushPromises()
+    expect(panelButton('Повторить команду')).toBeUndefined()
+    expect(panelInput('Что выполнено?').value).toBe('')
+    expect(panelInput('Что доработать?').value).toBe('')
     wrapper.unmount()
   })
 
@@ -811,7 +926,7 @@ describe('UI-15 · TaskResult files, history & conflict preservation', () => {
     await wrapper.findAll('button').find((b) => b.text() === 'Сдать результат')!.trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Сохраните текст и обновите карточку')
+    expect(wrapper.text()).toContain('Обновите карточку и проверьте введённые данные')
     expect((resultArea.element as HTMLTextAreaElement).value).toBe('Мой важный отчёт')
     expect(refresh).not.toHaveBeenCalled()
 

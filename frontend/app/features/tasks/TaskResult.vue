@@ -63,11 +63,12 @@ type Command = {
 const props = defineProps<{
   task: Task
   accessScope: string
+  revision?: number
   disabled: boolean
   actions: CellResult<'tasks.task.get'>['data']['actions']
   resultFormats?: CellResult<'tasks.task.get'>['data']['resultFormats']
   history: (id: string, cursor?: string) => Promise<{ items: Attempt[]; nextCursor: string | null }>
-  transition: (command: Command) => Promise<void>
+  transition: (command: Command, replay: boolean) => Promise<void>
 }>()
 const emit = defineEmits<{ refresh: []; busy: [boolean]; dirty: [boolean] }>()
 const labels = { pending: 'На проверке', accepted: 'Принято', returned: 'На доработке', cancelled: 'Отменено' }
@@ -90,7 +91,10 @@ const message = ref('')
 const messageType = ref<'error' | 'warning'>('error')
 const retry = shallowRef<Command | null>(null)
 const pending = computed(() => attempts.value.find((row) => row.reviewState === 'pending'))
-const locked = computed(() => props.disabled || sending.value || loading.value || !!retry.value || stale.value || failed.value)
+const unavailable = computed(() => props.disabled || sending.value || loading.value || failed.value)
+const locked = computed(() => unavailable.value || !!retry.value || stale.value)
+const canRetry = computed(() => retry.value && !unavailable.value &&
+  (retry.value.body.version < props.task.version || props.actions.includes(retry.value.action)))
 const size = (value: string) => new TextEncoder().encode(value).length
 const canSubmit = computed(() => kind.value && formats.value.includes(kind.value) && (kind.value === 'files' ? files.value.length > 0 : kind.value === 'text'
   ? !!result.value.trim() && !result.value.includes('\0') && size(result.value) <= 16384
@@ -111,23 +115,38 @@ const rejectHint = computed(() => {
   return 'Укажите причину возврата на доработку.'
 })
 let generation = 0
+let historyRequest = 0
+
+function clearDraft() {
+  retry.value = null
+  reason.value = result.value = ''
+  files.value = []
+  picking.value = false
+  kind.value = formats.value[0]
+}
 
 async function load(cursor?: string) {
   if (loading.value || !props.accessScope) return
-  const current = generation
+  const current = ++historyRequest
   loading.value = true
   failed.value = false
-  message.value = ''
+  if (!retry.value) message.value = ''
   try {
     const page = await props.history(props.task.id, cursor)
-    if (current !== generation) return
+    if (current !== historyRequest) return
     attempts.value = cursor
       ? [...attempts.value, ...page.items.filter((item) => !attempts.value.some((row) => row.attemptNo === item.attemptNo))]
       : page.items
     next.value = page.nextCursor
   } catch (error) {
-    if (current !== generation) return
+    if (current !== historyRequest) return
     const info = describeTaskError(error, 'Не удалось прочитать историю. Проверьте доступ и повторите загрузку.')
+    if (info.status === 401 || info.status === 403 || info.status === 404) {
+      generation++
+      sending.value = false
+      emit('busy', false)
+      clearDraft()
+    }
     attempts.value = []
     next.value = null
     failed.value = true
@@ -138,7 +157,7 @@ async function load(cursor?: string) {
         ? 'История результата не найдена.'
         : info.message
   } finally {
-    if (current === generation) loading.value = false
+    if (current === historyRequest) loading.value = false
   }
 }
 
@@ -163,8 +182,12 @@ function start(action: Action) {
 }
 
 async function send(command: Command) {
-  if (props.disabled || sending.value || !props.accessScope || !props.actions.includes(command.action)) return
-  if (command.action === 'submit') {
+  if (unavailable.value || !props.accessScope) return
+  // A committed command can disappear from the next version's available actions.
+  // Only the exact saved command can request its original receipt in that case.
+  const replay = command === retry.value && !!canRetry.value
+  if (!replay && !props.actions.includes(command.action)) return
+  if (!replay && command.action === 'submit') {
     const submitted = command.body.result
     if (!submitted || !formats.value.includes('files' in submitted ? 'files' : 'text' in submitted ? 'text' : 'url')) return
   }
@@ -173,13 +196,10 @@ async function send(command: Command) {
   emit('busy', true)
   message.value = ''
   try {
-    await props.transition(command)
+    await props.transition(command, replay)
     if (current !== generation) return
-    retry.value = null
+    clearDraft()
     conflictPendingRefresh.value = false
-    reason.value = result.value = ''
-    files.value = []
-    picking.value = false
     stale.value = true
     sending.value = false
     emit('busy', false)
@@ -196,14 +216,14 @@ async function send(command: Command) {
     }
     retry.value = null
     if (info.status === 409) {
-      // Preserve typed text/reason/files until the user explicitly refreshes the task card.
       stale.value = true
       conflictPendingRefresh.value = true
       messageType.value = 'warning'
-      message.value = 'Задача изменилась. Сохраните текст и обновите карточку.'
+      message.value = 'Задача изменилась. Обновите карточку и проверьте введённые данные.'
       return
     }
     if (info.status === 401 || info.status === 403 || info.status === 404) {
+      clearDraft()
       attempts.value = []
       next.value = null
       stale.value = true
@@ -225,21 +245,30 @@ async function send(command: Command) {
   }
 }
 
-watch([() => props.accessScope, () => props.task.id, () => props.task.version, () => formats.value.join()], () => {
-  generation++
-  sending.value = loading.value = failed.value = stale.value = conflictPendingRefresh.value = false
-  attempts.value = []
-  next.value = retry.value = null
-  result.value = reason.value = message.value = ''
-  messageType.value = 'error'
-  files.value = []
-  picking.value = false
-  kind.value = formats.value[0]
-  emit('busy', false)
-  void load()
-}, { immediate: true })
+// A new version invalidates the history, not the user's draft or an in-flight command.
+watch([() => props.accessScope, () => props.task.id, () => props.revision ?? props.task.version, () => formats.value.join()],
+  ([scope, id], [previousScope, previousId]) => {
+    if (scope !== previousScope || id !== previousId) {
+      generation++
+      sending.value = false
+      clearDraft()
+      message.value = ''
+      messageType.value = 'error'
+      emit('busy', false)
+    } else if (!kind.value || !formats.value.includes(kind.value)) {
+      kind.value = formats.value[0]
+    }
+    historyRequest++
+    loading.value = failed.value = stale.value = conflictPendingRefresh.value = false
+    attempts.value = []
+    next.value = null
+    void load()
+  }, { immediate: true })
 watch(() => !!(files.value.length || result.value || reason.value || retry.value), (value) => emit('dirty', value))
-onScopeDispose(() => { generation++ })
+onScopeDispose(() => {
+  generation++
+  historyRequest++
+})
 </script>
 
 <template>
@@ -250,7 +279,7 @@ onScopeDispose(() => { generation++ })
     </FxAlert>
     <div v-if="failed || retry || conflictPendingRefresh" class="row">
       <FxButton v-if="failed" :disabled="loading" @click="load()">Загрузить историю</FxButton>
-      <FxButton v-if="retry" :disabled="disabled || sending || !actions.includes(retry.action)" @click="send(retry)">
+      <FxButton v-if="retry" :disabled="!canRetry" @click="send(retry)">
         Повторить команду
       </FxButton>
       <FxButton v-if="conflictPendingRefresh" :disabled="disabled || sending" @click="emit('refresh')">

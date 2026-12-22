@@ -6,8 +6,10 @@ import { getApiClient } from '~/core/api/clientSingleton'
 import { useWorkspaceChanges } from './useWorkspaceChanges'
 import { invalidateWorkspace, type WorkspaceChange } from '~/core/api/workspaceChanges'
 import { ApiError } from '~/core/contracts/problem.contracts'
-import { type WorkspaceView, WorkspaceSchema } from '~/core/contracts/workspace'
+import { type Workspace, type WorkspaceView, WorkspaceSchema } from '~/core/contracts/workspace'
 import { useSessionStore } from '~/stores/session.store'
+
+class InvalidWorkspaceError extends Error {}
 
 export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
   const available = !!getApiClient().workspace
@@ -49,7 +51,7 @@ export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
         (['tasks', 'projects'].includes(params.view) &&
           (result.total === undefined || !result.size))
       ) {
-        throw new Error('Получены некорректные данные рабочей области')
+        throw new InvalidWorkspaceError('Получены некорректные данные рабочей области')
       }
       return result
     },
@@ -60,7 +62,20 @@ export function useWorkspace(view: MaybeRefOrGetter<WorkspaceView> | null) {
     refetchOnReconnect: 'always',
     refetchInterval: 60000,
   })
-  const state = computed(() => (!available || query.isError.value ? undefined : query.data.value))
+  const state = computed<Workspace | undefined>((previous) => {
+    if (!available) return
+    const data = query.data.value
+    if (request.value?.view !== 'task') return query.isError.value ? undefined : data
+    const issue = query.error.value
+    if (!issue) return data
+    // Only keep the already visible task during a transient refetch failure.
+    // A denied or invalid response breaks continuity even if the cache retains data.
+    if (data !== previous || data?.company !== session.activeCompanyId) return
+    if (issue instanceof InvalidWorkspaceError || v.isValiError(issue)) return
+    const status = typeof issue === 'object' && 'status' in issue ? issue.status : null
+    if (typeof status === 'number' && status < 500 && ![408, 409, 429].includes(status)) return
+    return data
+  })
   const error = computed(() =>
     available ? failure.value || query.error.value?.message || '' : unavailable().message,
   )

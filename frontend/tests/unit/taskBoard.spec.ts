@@ -1,3 +1,6 @@
+import { compileStyle, parse } from '@vue/compiler-sfc'
+import type { Window as HappyWindow } from 'happy-dom'
+import boardSource from '~/features/tasks/TaskBoard.vue?raw'
 import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { NConfigProvider, NMessageProvider } from 'naive-ui'
@@ -185,6 +188,55 @@ describe('UI-14 · TaskBoard & nullable WorkspaceSchema', () => {
     expect(wrapper.text()).toContain('Без срока')
     expect(wrapper.text()).toContain('Просрочено')
     expect(wrapper.text()).toContain('Требуется')
+    wrapper.unmount()
+  })
+
+  it('hides desktop cells at 390px while keeping the summary and mobile details visible', async () => {
+    const { wrapper } = await mountBoard()
+    const row = wrapper.get('.task-row')
+    const id = row.element.getAttributeNames().find((name) => name.startsWith('data-v-'))!
+    const style = document.createElement('style')
+    const source = parse(boardSource).descriptor.styles[0]!.content
+    const compiled = compileStyle({ source, id, scoped: true, filename: 'TaskBoard.vue' })
+    expect(compiled.errors).toEqual([])
+    style.textContent = compiled.code
+    const { happyDOM } = window as unknown as HappyWindow
+    const width = window.innerWidth
+    try {
+      happyDOM.setViewport({ width: 390 })
+      document.head.append(style)
+      expect(row.findAll('td.col-desktop')).toHaveLength(4)
+      for (const cell of row.findAll('td.col-desktop')) {
+        expect(getComputedStyle(cell.element).display).toBe('none')
+      }
+      for (const selector of ['.col-title', '.col-assignee', '.col-due', '.mobile-meta']) {
+        expect(getComputedStyle(row.get(selector).element).display).toBe('block')
+      }
+      expect(row.get('.mobile-meta').text()).toContain('Альфа CRM')
+      style.remove()
+      happyDOM.setViewport({ width: 1280 })
+      document.head.append(style)
+      expect(getComputedStyle(row.get('td.col-desktop').element).display).not.toBe('none')
+    } finally {
+      happyDOM.setViewport({ width })
+      style.remove()
+      wrapper.unmount()
+    }
+  })
+
+  it('opens completed tasks instead of resetting an already empty default filter', async () => {
+    const counts = { open: 0, late: 0, done: 2, all: 2 }
+    const completed = makeWorkspaceResponse().tasks.map((task) => ({ ...task, status: 'done' }))
+    mockWorkspace.mockImplementation(async (_ctx, _action, { status }) => {
+      const tasks = status === 'done' ? completed : []
+      return makeWorkspaceResponse({ counts, tasks, total: tasks.length })
+    })
+    const { wrapper, router } = await mountBoard()
+    expect(wrapper.text()).not.toContain('Сбросить фильтры')
+    await wrapper.findAll('button').find((b) => b.text() === 'Показать завершённые')!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.status).toBe('done')
+    expect(wrapper.findAll('.task-row')).toHaveLength(2)
     wrapper.unmount()
   })
 

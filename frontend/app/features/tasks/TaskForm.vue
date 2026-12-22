@@ -14,7 +14,7 @@ import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxDraftOptions from '~/components/ui/FxDraftOptions.vue'
 import { useDraft } from '~/composables/useDraft'
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { unavailable } from '~/core/api/cellTransport'
 import { ApiError } from '~/core/contracts/problem.contracts'
@@ -28,7 +28,7 @@ const props = defineProps<{ projectId: string; fromMessage?: ReturnType<typeof t
 const session = useSessionStore()
 const controller = new AbortController()
 onScopeDispose(() => controller.abort())
-const awaitingConfirmation = ref(false)
+const checkTaskList = ref(false)
 const submitted = ref(false)
 const inFlight = ref(false)
 const submitError = ref<TaskErrorInfo | null>(null)
@@ -74,6 +74,9 @@ const draft = props.fromMessage ? undefined : useDraft(
   isEmpty,
 )
 const form = draft?.value ?? ref(initial())
+// Replay through taskFromMessage so the original context and key are checked again.
+const messagePayload = shallowRef<typeof form.value>()
+const fieldsLocked = computed(() => isBusy.value || !!messagePayload.value || !can('tasks.task.create'))
 const isDirty = computed(() => !isEmpty(form.value))
 const moreOpen = ref(
   Boolean(form.value.description || form.value.priority !== 2 || form.value.requires_acceptance),
@@ -114,7 +117,7 @@ const optionsErrorInfo = computed(() =>
 )
 const errorMessage = computed(() => submitError.value?.message || '')
 const canRetrySubmit = computed(() =>
-  Boolean(submitError.value && (submitError.value.retryable || awaitingConfirmation.value)),
+  Boolean(messagePayload.value && submitError.value?.retryable),
 )
 function discard() {
   if (isDirty.value && !window.confirm('Удалить черновик задачи?')) return
@@ -125,7 +128,7 @@ function discard() {
 }
 function cancelFromMessage() {
   if (
-    awaitingConfirmation.value &&
+    messagePayload.value &&
     !window.confirm('Создание задачи ещё не подтверждено. Закрыть форму?')
   ) {
     return
@@ -141,7 +144,7 @@ const users = computed(() =>
 watch(
   [() => form.value.project_id, users],
   () => {
-    if (!awaitingConfirmation.value && users.value && !users.value.some((u) => u.id === form.value.assignee_id))
+    if (!fieldsLocked.value && users.value && !users.value.some((u) => u.id === form.value.assignee_id))
       form.value.assignee_id = state.value?.actor ?? ''
   },
   { immediate: true },
@@ -155,10 +158,10 @@ const projectOptions = computed(() =>
 )
 const userOptions = computed(() => users.value?.map((u) => ({ label: u.name, value: u.id })))
 function create() {
-  if (controller.signal.aborted || isBusy.value || !can('tasks.task.create')) return
+  if (controller.signal.aborted || isBusy.value || checkTaskList.value || !can('tasks.task.create')) return
   submitted.value = true
   submitError.value = null
-  if (hasValidationErrors.value) {
+  if (!messagePayload.value && hasValidationErrors.value) {
     if (fieldErrors.value.description) moreOpen.value = true
     return
   }
@@ -168,7 +171,9 @@ function create() {
       if (props.fromMessage) {
         const call = getApiClient().call
         if (!call) throw unavailable()
-        const command = props.fromMessage.submit(form.value, session.contextHeaders)
+        const payload = messagePayload.value ?? { ...form.value }
+        const command = props.fromMessage.submit(payload, session.contextHeaders)
+        messagePayload.value = payload
         let result
         try {
           result = await call('tasks.task.create_from_source', command.body, command.context, controller.signal)
@@ -176,20 +181,14 @@ function create() {
           const info = describeTaskError(failure, 'Не удалось создать задачу из сообщения.')
           if (
             failure instanceof ApiError &&
-            [400, 401, 403, 404, 422].includes(failure.status)
+            ([400, 401, 403, 404, 422].includes(failure.status) ||
+              (failure.status === 409 && info.code !== 'command_in_progress'))
           ) {
             props.fromMessage.settled()
-            awaitingConfirmation.value = false
+            messagePayload.value = undefined
             submitError.value = info
             return
           }
-          if (failure instanceof ApiError && failure.status === 409 && info.code !== 'command_in_progress') {
-            props.fromMessage.settled()
-            awaitingConfirmation.value = false
-            submitError.value = info
-            return
-          }
-          awaitingConfirmation.value = true
           submitError.value = {
             ...info,
             retryable: true,
@@ -199,7 +198,7 @@ function create() {
         }
         controller.signal.throwIfAborted()
         props.fromMessage.settled()
-        awaitingConfirmation.value = false
+        messagePayload.value = undefined
         emit('created', result.id)
         await refresh('task')
         return
@@ -217,7 +216,18 @@ function create() {
           }),
         )
       } catch (failure) {
-        submitError.value = describeTaskError(failure, 'Не удалось создать задачу.')
+        const info = describeTaskError(failure, 'Не удалось создать задачу.')
+        if (info.retryable) {
+          checkTaskList.value = true
+          submitError.value = {
+            ...info,
+            retryable: false,
+            message: 'Ответ не получен. Задача могла сохраниться. Проверьте список задач перед повторной отправкой.',
+          }
+          await refresh('task')
+        } else {
+          submitError.value = info
+        }
         return
       }
       controller.signal.throwIfAborted()
@@ -254,7 +264,7 @@ function create() {
       <FxTextField
         v-model:value="form.title"
         :input-props="{ 'aria-label': 'Название' }"
-        :disabled="awaitingConfirmation"
+        :disabled="fieldsLocked"
         autofocus
         placeholder="Что нужно сделать?"
         :maxlength="255"
@@ -269,7 +279,7 @@ function create() {
           :feedback="submitted ? fieldErrors.assignee_id : undefined"
           ><FxSelect
             v-model:value="form.assignee_id"
-            :disabled="awaitingConfirmation"
+            :disabled="fieldsLocked"
             aria-label="Исполнитель"
             filterable
             :options="userOptions" /></FxFormItem
@@ -278,7 +288,7 @@ function create() {
         ><FxFormItem label="Проект"
           ><FxSelect
             v-model:value="form.project_id"
-            :disabled="awaitingConfirmation"
+            :disabled="fieldsLocked"
             aria-label="Проект задачи"
             placeholder="Без проекта"
             clearable
@@ -292,7 +302,7 @@ function create() {
           :feedback="submitted ? fieldErrors.due_at : undefined"
           ><FxDatePicker
             v-model:value="form.due_at"
-            :disabled="awaitingConfirmation"
+            :disabled="fieldsLocked"
             aria-label="Крайний срок"
             type="datetime"
             clearable
@@ -328,7 +338,7 @@ function create() {
         <FxCheckbox
           v-if="can('tasks.task.accept')"
           v-model:checked="form.requires_acceptance"
-          :disabled="awaitingConfirmation"
+          :disabled="fieldsLocked"
         >
           Проверить результат перед завершением
         </FxCheckbox>
@@ -344,7 +354,7 @@ function create() {
       <FxCheckbox
         v-if="can('tasks.task.accept')"
         v-model:checked="form.requires_acceptance"
-        :disabled="awaitingConfirmation"
+        :disabled="fieldsLocked"
       >
         Проверить результат перед завершением
       </FxCheckbox>
@@ -372,13 +382,16 @@ function create() {
       >
         {{ errorMessage }}
       </FxAlert>
+      <FxButton v-if="checkTaskList" :disabled="isBusy" @click="checkTaskList = false; submitError = null">
+        Список проверен, задачи нет
+      </FxButton>
       <div class="task-form__actions">
         <FxButton v-if="fromMessage" :disabled="isBusy" @click="cancelFromMessage">Отмена</FxButton>
         <FxButton v-else :disabled="isBusy" @click="discard">Удалить черновик</FxButton>
         <FxButton
           attr-type="submit"
           type="primary"
-          :disabled="!can('tasks.task.create')"
+          :disabled="isBusy || checkTaskList || !can('tasks.task.create')"
           :loading="isBusy"
           >Создать задачу</FxButton
         >

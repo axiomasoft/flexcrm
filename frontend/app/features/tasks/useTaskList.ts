@@ -47,6 +47,9 @@ export function useTaskList() {
   const hasActiveFilters = computed(() =>
     Boolean(search.value.trim() || projectId.value || role.value !== 'all' || filter.value !== 'open' || sort.value),
   )
+  const onlyCompleted = computed(() =>
+    filter.value === 'open' && state.value?.counts?.open === 0 && state.value.counts.done > 0,
+  )
   function show(id: string, trigger?: HTMLElement) {
     void panels.open({ kind: 'task', id }, trigger)
   }
@@ -80,6 +83,7 @@ export function useTaskList() {
     project,
     activeProject,
     hasActiveFilters,
+    onlyCompleted,
     creating,
     search,
     page,

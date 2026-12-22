@@ -87,7 +87,10 @@ useIntervalFn(() => { now.value = Date.now() }, 30000)
 
 type Detail = CellResult<'tasks.task.get'>['data']
 const detail = shallowRef<Detail>()
-const accessScope = computed(() => JSON.stringify([session.queryScope, state.value?.permissions]))
+const accessScope = computed(() => JSON.stringify([
+  session.queryScope, state.value?.company, state.value?.actor, state.value?.task_submit,
+  state.value?.permissions.slice().sort(),
+]))
 const resultBusy = ref(false)
 const resultDirty = ref(false)
 const blocked = computed(() => busy.value || resultBusy.value)
@@ -100,6 +103,10 @@ type ActionKey = keyof typeof controls | 'timer_start' | 'timer_stop'
 type PendingCommand = { action: ActionKey; id: string; version: number; key: string }
 const pendingAction = ref<ActionKey | null>(null)
 const retryCommand = shallowRef<PendingCommand | null>(null)
+const detailRevision = ref(0)
+const actionsDisabled = computed(() =>
+  busy.value || detailLoading.value || !!detailError.value || !!retryCommand.value,
+)
 const counts = {
   checklistCount: 'Пункты чек-листа', coassigneeCount: 'Соисполнители',
   watcherCount: 'Наблюдатели', dependencyCount: 'Зависимости',
@@ -117,43 +124,55 @@ const workspaceErrorInfo = computed(() => {
   )
 })
 let requests = new AbortController()
+let detailRequest = 0
 
 async function loadDetail() {
   const id = selected.value?.id
   if (!id || !props.show) return
   const { signal } = requests
+  const request = ++detailRequest
   detailError.value = null
   detailLoading.value = true
   try {
     const call = getApiClient().call
     if (!call) throw unavailable()
     const { data } = await call('tasks.task.get', { id }, session.contextHeaders, signal)
-    if (signal.aborted) return
+    if (signal.aborted || request !== detailRequest) return
     if (selected.value?.version !== data.version) {
       await refresh('task')
-      if (signal.aborted) return
+      if (signal.aborted || request !== detailRequest) return
       if (selected.value?.version !== data.version) throw unavailable()
     }
     detail.value = data
+    detailRevision.value++
   } catch (failure) {
-    if (signal.aborted) return
-    detail.value = undefined
-    detailError.value = describeTaskError(failure, 'Не удалось загрузить действия задачи.')
+    if (signal.aborted || request !== detailRequest) return
+    const info = describeTaskError(failure, 'Не удалось загрузить действия задачи.')
+    detailError.value = info
+    if (info.status === 401 || info.status === 403 || info.status === 404) clearActions()
   } finally {
-    if (!signal.aborted) detailLoading.value = false
+    if (!signal.aborted && request === detailRequest) detailLoading.value = false
   }
 }
 
-watch([() => props.show, () => selected.value?.id, () => selected.value?.version, accessScope], () => {
+function clearActions() {
   requests.abort()
   requests = new AbortController()
   detail.value = undefined
-  detailError.value = commandError.value = null
+  commandError.value = null
   retryCommand.value = null
   pendingAction.value = null
   detailLoading.value = resultDirty.value = resultBusy.value = false
-  void loadDetail()
-}, { immediate: true, flush: 'sync' })
+}
+
+watch([() => props.show, () => selected.value?.id, accessScope, () => selected.value?.version],
+  ([show, id, scope], [wasShown, previousId, previousScope]) => {
+    if (show !== wasShown || id !== previousId || scope !== previousScope) {
+      clearActions()
+      detailError.value = null
+    }
+    void loadDetail()
+  }, { immediate: true, flush: 'sync' })
 onScopeDispose(() => requests.abort())
 
 onScopeDispose(panels.beforeClose({ kind: 'task', id: props.id }, () =>
@@ -166,25 +185,23 @@ function history(id: string, cursor?: string) {
   return call('tasks.task.result_attempts', { id, cursor }, session.contextHeaders, requests.signal)
 }
 
-const transition: InstanceType<typeof TaskResult>['$props']['transition'] = async ({ id, action, body, key }) => {
+const transition: InstanceType<typeof TaskResult>['$props']['transition'] = async ({ id, action, body, key }, replay) => {
   const call = getApiClient().call
-  if (!call || detail.value?.id !== id || !actions.value.includes(action)) throw unavailable()
+  if (!call || detail.value?.id !== id || (!replay && !actions.value.includes(action))) throw unavailable()
   await call(`tasks.task.${action}`, { id, ...body },
     { ...session.contextHeaders, idempotencyKey: key }, requests.signal)
 }
 
 async function reload() {
   const { signal } = requests
+  const request = detailRequest
   await refresh('task')
-  if (!signal.aborted) await loadDetail()
+  // A changed workspace version already triggered its own detail request.
+  if (!signal.aborted && request === detailRequest) await loadDetail()
 }
 
 function refreshReview() {
-  detail.value = undefined
-  resultDirty.value = false
-  resultBusy.value = false
   commandError.value = null
-  retryCommand.value = null
   void run(reload)
 }
 
@@ -233,7 +250,7 @@ function execute(command: PendingCommand) {
 
 function change(action: ActionKey) {
   const task = detail.value
-  if (!task || !task.actions.includes(action) || blocked.value || resultDirty.value) return
+  if (!task || !task.actions.includes(action) || actionsDisabled.value || resultBusy.value || resultDirty.value) return
   if (action === 'timer_start' && task.activeTimer) return
   if (action === 'timer_stop' && task.activeTimer?.task_id !== task.id) return
   execute({ action, id: task.id, version: task.version, key: crypto.randomUUID() })
@@ -330,7 +347,7 @@ function handleCommandAction() {
             <template v-for="(label, action) in controls" :key="action">
               <FxButton
                 v-if="actions.includes(action)"
-                :disabled="blocked || resultDirty || (!!retryCommand && retryCommand.action !== action)"
+                :disabled="actionsDisabled || resultBusy || resultDirty"
                 :loading="pendingAction === action"
                 @click="change(action)"
               >
@@ -346,7 +363,7 @@ function handleCommandAction() {
           <small v-if="detail.attemptsSummary?.count">Попыток сдачи · {{ detail.attemptsSummary.count }}</small>
           <TaskResult
             :task="selected" :access-scope="accessScope" :actions="actions" :result-formats="detail.resultFormats"
-            :history="history" :transition="transition" :disabled="busy"
+            :revision="detailRevision" :history="history" :transition="transition" :disabled="actionsDisabled"
             @busy="resultBusy = $event" @dirty="resultDirty = $event"
             @refresh="refreshReview"
           />
@@ -356,7 +373,7 @@ function handleCommandAction() {
               <p>Начало отсчёта {{ localDate(timer.started_at, true) }}</p>
               <FxButton
                 v-if="actions.includes('timer_stop')"
-                :disabled="blocked || resultDirty || (!!retryCommand && retryCommand.action !== 'timer_stop')"
+                :disabled="actionsDisabled || resultBusy || resultDirty"
                 :loading="pendingAction === 'timer_stop'"
                 @click="change('timer_stop')"
               >
@@ -365,7 +382,7 @@ function handleCommandAction() {
             </template>
             <FxButton
               v-else-if="actions.includes('timer_start')"
-              :disabled="blocked || resultDirty || (!!retryCommand && retryCommand.action !== 'timer_start')"
+              :disabled="actionsDisabled || resultBusy || resultDirty"
               :loading="pendingAction === 'timer_start'"
               @click="change('timer_start')"
             >
@@ -384,7 +401,9 @@ function handleCommandAction() {
         >
           {{ commandError.message }}
         </FxAlert>
-        <FxAlert v-else-if="error" type="error" role="alert">{{ error }}</FxAlert>
+        <FxAlert v-if="error" type="error" retry-label="Повторить" :retrying="isFetching" @retry="retryWorkspace()">
+          {{ error }}
+        </FxAlert>
       </div>
       <div v-if="can('messenger.channel.read') || can('messenger.chats.read')" class="stack chat" aria-label="Обсуждение задачи">
         <div class="row">

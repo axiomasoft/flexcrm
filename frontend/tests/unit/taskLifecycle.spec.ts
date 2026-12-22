@@ -421,6 +421,12 @@ describe('UI-16 · Task execution, result, rework and acceptance lifecycle', () 
     // Original submit button is locked while retry is pending
     expect(findButton(document.body, 'Сдать результат')?.disabled).toBe(true)
 
+    // The background refresh now sees the committed version without a submit action.
+    await execApp.queryClient.invalidateQueries()
+    await flushPromises()
+    expect(findButton(document.body, 'Сдать результат')).toBeUndefined()
+    expect(findButton(document.body, 'Повторить команду')?.disabled).toBe(false)
+
     // Replay with the exact same idempotencyKey -> still only 1 attempt!
     findButton(document.body, 'Повторить команду')!.click()
     await flushPromises()
@@ -428,6 +434,8 @@ describe('UI-16 · Task execution, result, rework and acceptance lifecycle', () 
 
     expect(submitKeys).toHaveLength(2)
     expect(submitKeys[1]).toBe(submitKeys[0])
+    const submissions = mockCall.mock.calls.filter(([op]) => op === 'tasks.task.submit')
+    expect(submissions[1]?.[1]).toEqual(submissions[0]?.[1])
     expect(attempts).toHaveLength(1)
     expect(task.status).toBe('review')
     expect(document.body.querySelector('[data-attempt="1"][data-review-state="pending"]')).not.toBeNull()
@@ -731,6 +739,7 @@ describe('UI-16 · Task execution, result, rework and acceptance lifecycle', () 
         action: 'cancel',
         body: expect.objectContaining({ version: 4, attemptNo: 2, confirmCancelPending: true }),
       }),
+      false,
     )
     app.wrapper.unmount()
   })

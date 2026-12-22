@@ -43,6 +43,7 @@ const {
   project,
   activeProject,
   hasActiveFilters,
+  onlyCompleted,
   creating,
   search,
   page,
@@ -321,6 +322,15 @@ function handleSelectionAction(actionId: string) {
           @reset="page = 1"
         />
         <FxEmptyState
+          v-else-if="onlyCompleted"
+          variant="search"
+          title="Нет активных задач"
+          reset-label="Показать завершённые"
+          :action-label="can('tasks.task.create') ? 'Новая задача' : ''"
+          @reset="filter = 'done'"
+          @action="creating = true"
+        />
+        <FxEmptyState
           v-else-if="hasActiveFilters || state?.counts?.all"
           variant="search"
           title="Нет подходящих задач"
@@ -562,7 +572,7 @@ function handleSelectionAction(actionId: string) {
     white-space: normal;
   }
   .tasks-table thead,
-  .col-desktop {
+  .task-row td.col-desktop {
     display: none;
   }
   .task-row {
@@ -576,7 +586,7 @@ function handleSelectionAction(actionId: string) {
     padding: 12px;
     border-bottom: 1px solid var(--color-border);
   }
-  .task-row td {
+  .task-row td:not(.col-desktop) {
     display: block;
     height: auto;
     padding: 0;
