@@ -9,6 +9,15 @@ export {
   sanitizeCatalogImageUrl,
   parseCategoryPathInput,
 } from './catalogMoney'
+export {
+  computePriceDeltaMinor,
+  computeQuoteLineMoney,
+  computeQuoteTotals,
+  hasQuotePriceDrift,
+  isExactPositiveIntegerQty,
+  parsePositiveIntegerQty,
+  toQuoteMinorBigInt,
+} from './quoteMoney'
 export type {
   CatalogProduct,
   CatalogProductKind,
@@ -18,4 +27,9 @@ export type {
   CatalogVariantDraft,
   PriceListOption,
 } from './CatalogScreen.vue'
-export type { DealQuoteState, QuoteLineDraft } from './QuoteSheet.vue'
+export type {
+  DealQuoteState,
+  QuoteLineDraft,
+  QuoteLineKind,
+  QuoteVersionSummary,
+} from './QuoteSheet.vue'
