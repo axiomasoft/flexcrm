@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FxDropdown, type DropdownOption, useMessage } from '~/components/ui/controls'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -17,6 +17,7 @@ withDefaults(
 )
 
 const router = useRouter()
+const navigateDrawer = inject<(target: string) => Promise<void>>('flexcrm:drawer-navigate')
 const route = useRoute()
 const message = useMessage()
 const session = useSessionStore()
@@ -119,16 +120,21 @@ async function handleSelect(key: string | number) {
 
   open.value = false
   shell.setGlobalSearchOpen(false)
-  shell.setMobileDrawer(false)
   switching.value = true
   try {
-    await router.push({
+    const target = {
       path: route.path === '/drive/files' ? route.path : shell.defaultRoute,
       query:
         kind === 'company'
           ? { workspace: session.activeAccountId!, company: id }
           : { workspace: id },
-    })
+    }
+    if (shell.mobileDrawerOpen && navigateDrawer) {
+      await navigateDrawer(router.resolve(target).fullPath)
+    } else {
+      shell.setMobileDrawer(false)
+      await router.push(target)
+    }
   } catch (err) {
     message.error(err instanceof Error ? err.message : 'Не удалось переключить пространство')
   } finally {

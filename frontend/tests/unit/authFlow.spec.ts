@@ -1,8 +1,9 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountSummary } from '~/core/contracts/auth.contracts'
 import { ApiError } from '~/core/contracts/problem.contracts'
+import AuthScreen from '~/features/auth/screens/login/AuthScreen.vue'
 import AccountSelector from '~/features/auth/screens/login/AccountSelector.vue'
 import ForgotPasswordForm from '~/features/auth/screens/login/ForgotPasswordForm.vue'
 import LoginForm from '~/features/auth/screens/login/LoginForm.vue'
@@ -22,6 +23,7 @@ const { routeState, router, session, shell, apiClient } = vi.hoisted(() => ({
     verifyTwoFactor: vi.fn(),
     switchAccount: vi.fn(),
     logout: vi.fn(),
+    resetLocalState: vi.fn(),
   },
   shell: {
     fetchBootstrap: vi.fn(),
@@ -67,6 +69,13 @@ const ACCOUNTS: AccountSummary[] = [
     last_company_id: 'cmp-2',
   },
 ]
+
+const NuxtLinkStub = defineComponent({
+  props: { to: { type: String, required: true } },
+  setup(props, { slots }) {
+    return () => h('a', { href: props.to }, slots.default?.())
+  },
+})
 
 describe('resolveSafeRedirect (UI-01)', () => {
   it('accepts valid internal relative paths including query and hash', () => {
@@ -148,27 +157,78 @@ describe('useAuthFlow (UI-33)', () => {
     },
   )
 
-  it('routes accountless login to storefront via router.replace without bootstrapping CRM', async () => {
+  it.each([false, true])('explains empty accounts and offers storefront after login (2FA %s)', async (mfa) => {
     session.activeAccountId = null
-    session.login.mockResolvedValue({ requiresTwoFactor: false, accounts: [] })
-    routeState.query = { redirect: '/work/tasks' }
-
-    await useAuthFlow().submitLogin('owner@flexcrm.ru', 'secret123')
-
+    session.login.mockResolvedValue({ requiresTwoFactor: mfa, accounts: [] })
+    session.verifyTwoFactor.mockResolvedValue({ accounts: [] })
+    routeState.query = { redirect: mfa ? '/storefront?plan=team' : '/work/tasks' }
+    const wrapper = mount(AuthScreen, {
+      global: { stubs: { NuxtLink: NuxtLinkStub } },
+    })
+    wrapper.getComponent(LoginForm).vm.$emit('submit', { email: 'owner@flexcrm.ru', password: 'secret123' })
+    await flushPromises()
+    if (mfa) {
+      wrapper.getComponent(TwoFactorForm).vm.$emit('submit', { value: '123456', useRecovery: false })
+      await flushPromises()
+    }
+    expect(wrapper.text()).toContain('Нет доступных пространств')
+    expect(wrapper.text()).toContain('Запросите приглашение')
+    expect(wrapper.get('a').attributes('href')).toBe(mfa ? '/storefront?plan=team' : '/storefront')
     expect(shell.fetchBootstrap).not.toHaveBeenCalled()
-    expect(router.replace).toHaveBeenCalledWith('/storefront')
-    expect(router.push).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
-  it('preserves storefront query string when redirecting to storefront', async () => {
-    session.activeAccountId = null
-    session.login.mockResolvedValue({ requiresTwoFactor: false, accounts: [] })
+  it('preserves storefront query string with a selected account', async () => {
     routeState.query = { redirect: '/storefront?plan=team' }
-
     await useAuthFlow().submitLogin('owner@flexcrm.ru', 'secret123')
-
     expect(router.replace).toHaveBeenCalledWith('/storefront?plan=team')
-    expect(router.push).not.toHaveBeenCalled()
+    expect(shell.fetchBootstrap).not.toHaveBeenCalled()
+  })
+
+  it.each(['two-factor', 'forgot', 'select-account'] as const)(
+    'ignores successes and errors arriving after leaving %s',
+    async (step) => {
+      const flow = useAuthFlow()
+      const request = step === 'two-factor' ? session.verifyTwoFactor
+        : step === 'forgot' ? apiClient.forgotPassword : session.switchAccount
+      for (const fail of [false, true]) {
+        flow.goToStep(step)
+        let finish!: () => void
+        request.mockReturnValueOnce(new Promise((resolve, reject) => {
+          finish = () => fail ? reject(new ApiError({ status: 401 })) : resolve({ accounts: ACCOUNTS })
+        }))
+        const pending = step === 'two-factor' ? flow.submitTwoFactor('123456', false)
+          : step === 'forgot' ? flow.submitForgotPassword('owner@flexcrm.ru') : flow.selectAccount('acc-2')
+        expect(flow.loading.value).toBe(true)
+        if (step === 'select-account') await flow.backToLoginFromAccounts()
+        else flow.goToStep('login')
+        expect(flow.loading.value).toBe(false)
+        finish()
+        await pending
+        expect(flow.step.value).toBe('login')
+        expect(flow.pendingAccounts.value).toEqual([])
+        expect(flow.forgotSent.value).toBe(false)
+        expect(flow.errorMessage.value).toBeNull()
+        expect(flow.mfaExpired.value).toBe(false)
+        expect(shell.fetchBootstrap).not.toHaveBeenCalled()
+        expect(router.replace).not.toHaveBeenCalled()
+      }
+    },
+  )
+
+  it('does not navigate if account selection was cancelled during bootstrap', async () => {
+    const flow = useAuthFlow()
+    flow.goToStep('select-account')
+    let finish!: () => void
+    shell.fetchBootstrap.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    const pending = flow.selectAccount('acc-2')
+    await flushPromises()
+    expect(shell.fetchBootstrap).toHaveBeenCalled()
+    await flow.backToLoginFromAccounts()
+    finish()
+    await pending
+    expect(router.replace).not.toHaveBeenCalled()
   })
 
   it('keeps user on login step and surfaces ApiError detail on failure', async () => {
@@ -415,13 +475,6 @@ describe('Auth login screen components (UI-33)', () => {
   })
 
   it('AccountSelector renders multiple accounts with long names, emits select/back, and handles empty list', async () => {
-    const NuxtLinkStub = defineComponent({
-      props: { to: { type: String, required: true } },
-      setup(props, { slots }) {
-        return () => h('a', { href: props.to }, slots.default?.())
-      },
-    })
-
     const wrapper = mount(AccountSelector, {
       props: { accounts: ACCOUNTS, loading: false, errorMessage: 'Доступ ограничен' },
       global: { stubs: { NuxtLink: NuxtLinkStub } },

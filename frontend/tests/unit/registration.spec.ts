@@ -263,12 +263,40 @@ describe('RegistrationForm /register (UI-34)', () => {
     expect(view.host.textContent).toContain('Письмо отправлено повторно.')
     expect(findButton(view.host, 'Отправить повторно через')?.disabled).toBe(true)
 
-    // Edit email brings user back with their original email pre-filled and clears stored state
+    // Edit email brings user back with their original email pre-filled without losing the cooldown
     findButton(view.host, 'Исправить адрес')!.click()
     await nextTick()
     expect(inputValue(view.host, '#fx-register-email')).toBe('anna.ivanova@company.ru')
-    expect(window.sessionStorage.getItem(REGISTRATION_PENDING_STORAGE_KEY)).toBeNull()
+    expect(readPendingRegistration()?.email).toBe('anna.ivanova@company.ru')
+    await vi.advanceTimersByTimeAsync(15_000)
+    await fill(view.host, '#fx-register-email', ' ANNA.ivanova@company.ru ')
+    await submitForm(view.host)
+    expect(view.fetch).toHaveBeenCalledTimes(3)
+    expect(findButton(view.host, 'Отправить повторно через 45 с')?.disabled).toBe(true)
+    findButton(view.host, 'Исправить адрес')!.click()
+    await nextTick()
+    await fill(view.host, '#fx-register-email', 'another@company.ru')
+    await submitForm(view.host)
+    expect(view.fetch).toHaveBeenCalledTimes(4)
+    expect(readPendingRegistration()?.email).toBe('another@company.ru')
     view.unmount()
+  })
+
+  it('restores the latest successful resend after the original TTL has elapsed', async () => {
+    vi.useFakeTimers()
+    const view = await mountRegistration('/register')
+    await fill(view.host, '#fx-register-email', 'anna@company.ru')
+    await submitForm(view.host)
+    await vi.advanceTimersByTimeAsync(REGISTRATION_PENDING_TTL_MS - 30_000)
+    findButton(view.host, 'Отправить письмо повторно')!.click()
+    await flushPromises()
+    expect(readPendingRegistration()?.sentAt).toBe(Date.now())
+    view.unmount()
+    await vi.advanceTimersByTimeAsync(31_000)
+    const reload = await mountRegistration('/register')
+    expect(findButton(reload.host, 'Отправить повторно через 29 с')?.disabled).toBe(true)
+    expect(reload.fetch).not.toHaveBeenCalled()
+    reload.unmount()
   })
 
   it('guards resend against double-click while request is in flight', async () => {

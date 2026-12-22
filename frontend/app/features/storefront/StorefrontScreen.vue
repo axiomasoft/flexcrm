@@ -37,6 +37,7 @@ const api = getApiClient().storefront
 
 // Only the guest's choices survive the trip through /login.
 const cart = useState<StorefrontCart>('storefront-cart', createDefaultCart)
+const cartOwner = useState<string | null>('storefront-cart-owner', () => null)
 const catalog = ref<StorefrontCatalog>()
 const quote = ref<StorefrontQuote>()
 const orders = ref<StorefrontOrder[]>([])
@@ -62,13 +63,6 @@ let requestKey: string | undefined
 let scopeVersion = 0
 let cartRevision = 0
 let historyRequestVersion = -1
-let prevContext: {
-  authenticated: boolean
-  identityId: string | null
-  accountId: string | null
-  companyId: string | null
-} | null = null
-
 const contextKey = computed(() => createScopeKey(session))
 
 const activeScopeLabel = computed(() => {
@@ -92,11 +86,31 @@ const options = computed(() =>
 )
 
 const activeQuote = computed(() =>
-  quoteMatchesCart(quote.value, cart.value, catalog.value) ? quote.value : undefined,
+  saved.value?.quote ?? (quoteMatchesCart(quote.value, cart.value, catalog.value) ? quote.value : undefined),
+)
+const tariffChanged = computed(() =>
+  saved.value && saved.value.quote.manifest_sha256 !== catalog.value?.manifest_sha256,
 )
 
-const savedMeta = computed(() => (saved.value ? getOrderStatusMeta(saved.value) : null))
-const savedPayment = computed(() => (saved.value ? getOrderPaymentState(saved.value) : null))
+const nowMs = ref(Date.now())
+// Wake up at the next expiry, including a receipt still visible outside the history list.
+watch([orders, saved], ([history, receipt], _, onCleanup) => {
+  const deadlines = (receipt ? [...history, receipt] : history)
+    .filter(order => order.status === 'quoted')
+    .map(order => Date.parse(order.expires_at))
+  let timer: ReturnType<typeof setTimeout>
+  function updateTime() {
+    const now = Date.now()
+    nowMs.value = now
+    const next = Math.min(...deadlines.filter(time => time > now))
+    if (Number.isFinite(next)) timer = setTimeout(updateTime, Math.min(next - now, 2_147_483_647))
+  }
+  updateTime()
+  onCleanup(() => clearTimeout(timer))
+})
+
+const savedMeta = computed(() => (saved.value ? getOrderStatusMeta(saved.value, nowMs.value) : null))
+const savedPayment = computed(() => (saved.value ? getOrderPaymentState(saved.value, nowMs.value) : null))
 
 const canSubmit = computed(
   () =>
@@ -112,7 +126,7 @@ const canSubmit = computed(
     !loggingOut.value,
 )
 
-function clearOwnedState(opts: { resetCart?: boolean; clearQuote?: boolean } = {}) {
+function clearOwnedState(resetCart: boolean) {
   orders.value = []
   saved.value = undefined
   historyError.value = ''
@@ -124,18 +138,17 @@ function clearOwnedState(opts: { resetCart?: boolean; clearQuote?: boolean } = {
   loadingHistory.value = false
   historyRequestVersion = -1
   requestKey = undefined
-  if (opts.clearQuote) {
+  if (resetCart) {
     quote.value = undefined
     quoteError.value = ''
     quoteNeedsAuth.value = false
     validationError.value = ''
-  }
-  if (opts.resetCart) {
     cart.value = createDefaultCart()
   }
 }
 
 function invalidateQuoteState() {
+  if (tariffChanged.value) catalog.value = undefined
   cartRevision++
   saved.value = undefined
   quote.value = undefined
@@ -162,8 +175,9 @@ function setLineSeats(index: number, value: number | null) {
 
 function addLine() {
   if (saving.value || !catalog.value || cart.value.lines.length >= MAX_CART_LINES) return
+  const seats = catalog.value.min_qty
   invalidateQuoteState()
-  cart.value.lines.push({ seats: catalog.value.min_qty })
+  cart.value.lines.push({ seats })
 }
 
 function removeLine(index: number) {
@@ -177,6 +191,22 @@ function refreshQuote() {
   invalidateQuoteState()
   retry.value++
 }
+
+watch(
+  contextKey,
+  (scope) => {
+    const owner = session.isAuthenticated ? scope : null
+    const resetCart = cartOwner.value !== null && cartOwner.value !== owner
+    cartOwner.value = owner
+    scopeVersion++
+    clearOwnedState(resetCart)
+    if (owner) {
+      logoutError.value = false
+      void loadHistory()
+    }
+  },
+  { immediate: true },
+)
 
 watch(
   [cart, retry],
@@ -269,51 +299,12 @@ async function loadHistory() {
   }
 }
 
-watch(
-  contextKey,
-  () => {
-    const nextContext = {
-      authenticated: session.isAuthenticated,
-      identityId: session.identity?.id ?? null,
-      accountId: session.activeAccountId ?? null,
-      companyId: session.activeCompanyId ?? null,
-    }
-    const leftAuthenticatedScope =
-      prevContext?.authenticated === true &&
-      (!nextContext.authenticated ||
-        prevContext.identityId !== nextContext.identityId ||
-        prevContext.accountId !== nextContext.accountId ||
-        prevContext.companyId !== nextContext.companyId)
-    const enteredNewAuth =
-      nextContext.authenticated &&
-      (!prevContext?.authenticated || prevContext.identityId !== nextContext.identityId)
-    prevContext = nextContext
-
-    scopeVersion++
-    const hadSaved = Boolean(saved.value)
-    clearOwnedState({
-      resetCart: leftAuthenticatedScope,
-      clearQuote: leftAuthenticatedScope,
-    })
-    if (enteredNewAuth) {
-      logoutError.value = false
-    }
-    if (hadSaved && !leftAuthenticatedScope) {
-      retry.value++
-    }
-    if (nextContext.authenticated && nextContext.identityId) {
-      void loadHistory()
-    }
-  },
-  { immediate: true },
-)
-
 async function logout() {
   if (loggingOut.value || saving.value) return
   loggingOut.value = true
   logoutError.value = false
   scopeVersion++
-  clearOwnedState({ resetCart: true, clearQuote: true })
+  clearOwnedState(true)
   try {
     await session.logout()
   } catch {
@@ -343,9 +334,7 @@ async function save() {
     const order = await api.place(cart.value, requestKey)
     if (scope !== contextKey.value || version !== scopeVersion || revision !== cartRevision) return
     saved.value = order
-    if (quoteMatchesCart(order.quote, cart.value, catalog.value)) {
-      quote.value = order.quote
-    }
+    quote.value = undefined
     orders.value = [order, ...orders.value.filter((o) => o.order_id !== order.order_id)].slice(0, 50)
   } catch (error) {
     if (scope !== contextKey.value || version !== scopeVersion) return
@@ -548,6 +537,7 @@ async function save() {
           <template v-if="saved && savedMeta && savedPayment">
             <FxAlert :type="savedMeta.expired ? 'warning' : 'success'" data-test="saved-order">
               <div>Заказ № {{ saved.order_id.slice(-8) }} · {{ savedMeta.label }}</div>
+              <small v-if="tariffChanged">Тариф изменился. Итог указан по сохранённому заказу.</small>
               <small v-if="savedMeta.expired">
                 Срок действия расчёта истёк {{ formatDateTime(saved.expires_at) }}.
               </small>
@@ -595,6 +585,7 @@ async function save() {
     <StorefrontHistory
       v-if="api && session.isAuthenticated"
       :orders="orders"
+      :now-ms="nowMs"
       :loading="loadingHistory"
       :error="historyError"
       :needs-auth="historyNeedsAuth"

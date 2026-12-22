@@ -7,10 +7,12 @@ import type { AccountSummary } from '~/core/contracts/auth.contracts'
 withDefaults(
   defineProps<{
     accounts: readonly AccountSummary[]
+    storefrontUrl?: string
     loading?: boolean
     errorMessage?: string | null
   }>(),
   {
+    storefrontUrl: '/storefront',
     loading: false,
     errorMessage: null,
   },
@@ -71,7 +73,7 @@ const emit = defineEmits<{
         Запросите приглашение у администратора компании или выберите тариф для создания нового
         пространства.
       </FxAlert>
-      <NuxtLink to="/storefront" class="fx-account-picker__storefront-link">
+      <NuxtLink :to="storefrontUrl" replace class="fx-account-picker__storefront-link">
         Перейти к тарифам
       </NuxtLink>
     </div>

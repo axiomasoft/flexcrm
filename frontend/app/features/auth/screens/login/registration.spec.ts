@@ -25,20 +25,28 @@ describe('First login after email verification', () => {
     session.activeAccountId = null
   })
 
-  it('enters the storefront without trying to bootstrap an unassigned CRM', async () => {
-    await useAuthFlow().submitLogin('owner@example.test', 'long-test-password')
-    expect(replace).toHaveBeenCalledWith('/storefront')
+  it('offers the storefront without trying to bootstrap an unassigned CRM', async () => {
+    const flow = useAuthFlow()
+    await flow.submitLogin('owner@example.test', 'long-test-password')
+    expect(flow.step.value).toBe('select-account')
+    expect(flow.pendingAccounts.value).toEqual([])
+    expect(replace).not.toHaveBeenCalled()
     expect(shell.fetchBootstrap).not.toHaveBeenCalled()
   })
 
   it('also handles a verified second factor for an accountless identity', async () => {
-    await useAuthFlow().submitTwoFactor('123456', false)
-    expect(replace).toHaveBeenCalledWith('/storefront')
+    const flow = useAuthFlow()
+    flow.goToStep('two-factor')
+    await flow.submitTwoFactor('123456', false)
+    expect(flow.step.value).toBe('select-account')
+    expect(flow.pendingAccounts.value).toEqual([])
+    expect(replace).not.toHaveBeenCalled()
     expect(shell.fetchBootstrap).not.toHaveBeenCalled()
   })
 
   it('preserves the regular workspace route when the identity has an active CRM', async () => {
     session.activeAccountId = 'account'
+    session.login.mockResolvedValueOnce({ requiresTwoFactor: false, accounts: [{ account_id: 'account' }] })
     await useAuthFlow().submitLogin('owner@example.test', 'long-test-password')
     expect(replace).toHaveBeenCalledWith('/work')
     expect(shell.fetchBootstrap).toHaveBeenCalledWith(true)

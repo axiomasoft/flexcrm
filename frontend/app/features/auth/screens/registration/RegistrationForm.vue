@@ -76,15 +76,12 @@ function startCooldown(untilMs: number): void {
   }
 }
 
-function recordSentState(targetEmail: string, isResend: boolean): void {
-  const now = Date.now()
-  if (!isResend || sentAt <= 0) {
-    sentAt = now
-  }
+function recordSentState(targetEmail: string): void {
+  sentAt = Date.now()
   submittedEmail.value = targetEmail
   email.value = targetEmail
   complete.value = true
-  const until = now + RESEND_COOLDOWN_SECONDS * 1000
+  const until = sentAt + RESEND_COOLDOWN_SECONDS * 1000
   startCooldown(until)
   writePendingRegistration({ email: targetEmail, sentAt, resendUntil: until })
 }
@@ -139,8 +136,6 @@ function changeEmail(): void {
   resendNotice.value = ''
   error.value = ''
   errorKind.value = null
-  stopCooldown()
-  clearPendingRegistration()
   if (submittedEmail.value) {
     email.value = submittedEmail.value
   }
@@ -187,10 +182,15 @@ async function submit(): Promise<void> {
     error.value = parsed.issues[0].message
     return
   }
+  if (parsed.output.email.toLowerCase() === submittedEmail.value.toLowerCase() && Date.now() < resendUntil) {
+    syncCooldown()
+    complete.value = true
+    return
+  }
   loading.value = true
   try {
     await api.register(parsed.output)
-    recordSentState(parsed.output.email, false)
+    recordSentState(parsed.output.email)
   } catch (failure) {
     applyFailure(failure, api.mode)
   } finally {
@@ -209,7 +209,7 @@ async function resend(): Promise<void> {
   loading.value = true
   try {
     await api.register({ email: submittedEmail.value })
-    recordSentState(submittedEmail.value, true)
+    recordSentState(submittedEmail.value)
     resendNotice.value = 'Письмо отправлено повторно.'
   } catch (failure) {
     applyFailure(failure, api.mode, true)

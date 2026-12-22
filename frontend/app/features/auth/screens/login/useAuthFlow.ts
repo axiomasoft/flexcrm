@@ -52,20 +52,38 @@ export function useAuthFlow() {
   const isMockMode = computed(() => getRuntimeConfigSnapshot().apiMode === 'mock')
   const hasRedirect = computed(() => resolveSafeRedirect(route.query.redirect) !== null)
 
-  async function finalizeNavigation(): Promise<void> {
-    const redirect = resolveSafeRedirect(route.query.redirect)
-    const redirectPath = redirect?.split(/[?#]/, 1)[0]?.replace(/\/+$/, '') || null
-    if (session.isAuthenticated && (!session.activeAccountId || redirectPath === '/storefront')) {
-      await router.replace(redirectPath === '/storefront' && redirect ? redirect : '/storefront')
+  const showRedirectHint = computed(() =>
+    hasRedirect.value && step.value !== 'forgot' &&
+    (step.value !== 'select-account' || pendingAccounts.value.length > 0),
+  )
+  const storefrontRedirect = computed(() => {
+    const target = resolveSafeRedirect(route.query.redirect)
+    return target?.split(/[?#]/, 1)[0]?.replace(/\/+$/, '') === '/storefront' ? target : null
+  })
+
+  let generation = 0
+
+  async function finalizeNavigation(attempt: number): Promise<void> {
+    if (session.isAuthenticated && (!session.activeAccountId || storefrontRedirect.value)) {
+      await router.replace(storefrontRedirect.value ?? '/storefront')
       return
     }
+    const redirect = resolveSafeRedirect(route.query.redirect)
     await shell.fetchBootstrap(true)
-    const target = redirect ?? shell.defaultRoute
-    await router.replace(target)
+    if (attempt === generation) await router.replace(redirect ?? shell.defaultRoute)
+  }
+
+  async function handleAccounts(accounts: AccountSummary[], attempt: number): Promise<void> {
+    if (accounts.length !== 1) {
+      pendingAccounts.value = accounts
+      step.value = 'select-account'
+      return
+    }
+    await finalizeNavigation(attempt)
   }
 
   async function submitLogin(email: string, password: string): Promise<void> {
-    if (loading.value) return
+    if (loading.value || step.value !== 'login') return
     errorMessage.value = null
     mfaExpired.value = false
     const trimmedEmail = email.trim()
@@ -80,29 +98,27 @@ export function useAuthFlow() {
       return
     }
 
+    const attempt = generation
     loading.value = true
     try {
       const res = await session.login(parsed.output)
+      if (attempt !== generation) return
       if (res.requiresTwoFactor) {
         step.value = 'two-factor'
         return
       }
-      if (res.accounts.length > 1) {
-        pendingAccounts.value = res.accounts
-        step.value = 'select-account'
-        return
-      }
-      await finalizeNavigation()
+      await handleAccounts(res.accounts, attempt)
     } catch (err) {
+      if (attempt !== generation) return
       errorMessage.value =
         err instanceof ApiError ? err.detail : 'Не удалось выполнить вход. Попробуйте ещё раз.'
     } finally {
-      loading.value = false
+      if (attempt === generation) loading.value = false
     }
   }
 
   async function submitTwoFactor(value: string, useRecovery: boolean): Promise<void> {
-    if (loading.value) return
+    if (loading.value || step.value !== 'two-factor') return
     errorMessage.value = null
     const normalized = useRecovery ? value.trim() : value.replace(/\s+/g, '')
     const payload = useRecovery ? { recovery_code: normalized } : { code: normalized }
@@ -112,27 +128,25 @@ export function useAuthFlow() {
       return
     }
 
+    const attempt = generation
     loading.value = true
     try {
       const res = await session.verifyTwoFactor(parsed.output)
+      if (attempt !== generation) return
       mfaExpired.value = false
-      if (res.accounts.length > 1) {
-        pendingAccounts.value = res.accounts
-        step.value = 'select-account'
-        return
-      }
-      await finalizeNavigation()
+      await handleAccounts(res.accounts, attempt)
     } catch (err) {
+      if (attempt !== generation) return
       mfaExpired.value = err instanceof ApiError && err.status === 401
       errorMessage.value =
         err instanceof ApiError ? err.detail : 'Код недействителен или истёк.'
     } finally {
-      loading.value = false
+      if (attempt === generation) loading.value = false
     }
   }
 
   async function submitForgotPassword(email: string): Promise<void> {
-    if (loading.value) return
+    if (loading.value || step.value !== 'forgot') return
     errorMessage.value = null
     const trimmedEmail = email.trim()
     lastEmail.value = trimmedEmail
@@ -142,29 +156,35 @@ export function useAuthFlow() {
       return
     }
 
+    const attempt = generation
     loading.value = true
     try {
       await getApiClient().forgotPassword(parsed.output)
+      if (attempt !== generation) return
       forgotEmail.value = parsed.output.email
       forgotSent.value = true
     } catch (err) {
+      if (attempt !== generation) return
       errorMessage.value = err instanceof ApiError ? err.detail : 'Не удалось отправить запрос.'
     } finally {
-      loading.value = false
+      if (attempt === generation) loading.value = false
     }
   }
 
   async function selectAccount(accountId: string): Promise<void> {
-    if (loading.value) return
+    if (loading.value || step.value !== 'select-account') return
     errorMessage.value = null
+    const attempt = generation
     loading.value = true
     try {
       await session.switchAccount(accountId)
-      await finalizeNavigation()
+      if (attempt !== generation) return
+      await finalizeNavigation(attempt)
     } catch (err) {
+      if (attempt !== generation) return
       errorMessage.value = err instanceof ApiError ? err.detail : 'Не удалось открыть пространство.'
     } finally {
-      loading.value = false
+      if (attempt === generation) loading.value = false
     }
   }
 
@@ -185,6 +205,12 @@ export function useAuthFlow() {
   }
 
   function goToStep(next: AuthStep): void {
+    generation++
+    loading.value = false
+    if (step.value === 'two-factor' && next === 'login') {
+      // Retire the session epoch too, before a pending verification can hydrate it.
+      session.resetLocalState()
+    }
     errorMessage.value = null
     forgotSent.value = false
     mfaExpired.value = false
@@ -195,9 +221,7 @@ export function useAuthFlow() {
   }
 
   async function backToLoginFromAccounts(): Promise<void> {
-    errorMessage.value = null
-    mfaExpired.value = false
-    pendingAccounts.value = []
+    goToStep('login')
     if (session.isAuthenticated) {
       try {
         await session.logout()
@@ -205,7 +229,6 @@ export function useAuthFlow() {
         // Return user to login even if remote logout failed.
       }
     }
-    step.value = 'login'
   }
 
   return {
@@ -219,6 +242,8 @@ export function useAuthFlow() {
     lastEmail,
     isMockMode,
     hasRedirect,
+    showRedirectHint,
+    storefrontRedirect,
     submitLogin,
     submitTwoFactor,
     submitForgotPassword,

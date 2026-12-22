@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { cleanDrafts } from '~/core/drafts/storage'
 import { useDisplayDensity } from '~/composables/useDisplayDensity'
 import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
-import { computed, nextTick, onBeforeUnmount, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
@@ -39,8 +39,11 @@ watch(() => session.queryScope, (_, previous) => {
 let drawerTrigger: HTMLElement | null = null
 let drawerNavigating = false
 
+provide('flexcrm:drawer-navigate', handleDrawerNavigate)
+
 async function handleDrawerNavigate(target: string) {
   drawerNavigating = true
+  shell.setMobileDrawer(false)
   try {
     if (history.state.__fxMobileDrawer) {
       const { path, query, hash } = router.resolve(target)

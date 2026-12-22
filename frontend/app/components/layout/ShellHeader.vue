@@ -17,8 +17,9 @@ const route = useRoute()
 const session = useSessionStore()
 const shell = useShellStore()
 const NotificationCenter = inject<Component<{ show: boolean }>>('flexcrm:notification-center')
-const notificationShown = computed(() => route.query.notifications === '1')
+const notificationRequested = computed(() => route.query.notifications === '1')
 const mountedCenter = ref(false)
+const notificationShown = computed(() => mountedCenter.value && notificationRequested.value)
 const scope = computed(() => JSON.stringify(session.queryScope))
 const scopedUnread = ref<number>()
 
@@ -41,14 +42,27 @@ const scopedBootstrap = computed(() => {
   return bootstrap
 })
 
-watch(notificationShown, (shown) => {
-  if (shown) mountedCenter.value = true
-}, { immediate: true })
-watch(() => session.queryScope, () => {
+let scopeChanged = false
+watch(scope, () => {
   scopedUnread.value = undefined
-  mountedCenter.value = notificationShown.value
+  mountedCenter.value = false
+  scopeChanged = true
   bell = undefined
 }, { flush: 'sync' })
+
+watch([scope, () => route.fullPath], () => {
+  if (scopeChanged) {
+    // Middleware switches the session first. Wait for the matching URL before
+    // removing an old notification query, including on browser Back.
+    if (!session.isAuthenticated) return
+    if (route.query.workspace && route.query.workspace !== session.activeAccountId) return
+    if (route.query.company && route.query.company !== session.activeCompanyId) return
+    scopeChanged = false
+    if (notificationRequested.value) hideNotifications()
+    return
+  }
+  if (notificationRequested.value) mountedCenter.value = true
+}, { immediate: true })
 
 function showNotifications(event: MouseEvent) {
   bell = event.currentTarget as HTMLElement

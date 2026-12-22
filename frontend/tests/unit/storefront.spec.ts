@@ -624,6 +624,88 @@ describe('StorefrontScreen (UI-41)', () => {
     expect(wrapper.find('[data-test="quote-summary"]').exists()).toBe(true)
   })
 
+  it.each([
+    { activeCompanyId: 'company-b' },
+    { activeAccountId: 'account-b' },
+    { identity: { id: 'user-b' } },
+    { activeRoleId: 'role-b' },
+    { contextEpoch: 2 },
+    { sessionEpoch: 2 },
+  ])('binds a guest cart to the first signed-in scope and resets it on %j', async (change) => {
+    const guest = mountStorefront()
+    await settleDebounce()
+    await guest.get('#crm-0').setValue('7')
+    guest.unmount()
+
+    reactiveSession.identity = { id: 'user-a' }
+    reactiveSession.activeCompanyId = 'company-a'
+    const owner = mountStorefront()
+    await settleDebounce()
+    expect((owner.get('#crm-0').element as HTMLInputElement).value).toBe('7')
+    owner.unmount()
+
+    Object.assign(reactiveSession, change)
+    const next = mountStorefront()
+    await settleDebounce()
+    expect((next.get('#crm-0').element as HTMLInputElement).value).toBe('1')
+    expect(mockState.storefrontApi!.preview).toHaveBeenLastCalledWith({
+      billing_cycle: 'monthly', lines: [{ seats: 1 }],
+    })
+    next.unmount()
+  })
+
+  it('resets the mounted cart on a role change and an epoch change alone', async () => {
+    reactiveSession.identity = { id: 'user-a' }
+    const wrapper = mountStorefront()
+    await settleDebounce()
+    for (const change of [{ activeRoleId: 'new-role' }, { contextEpoch: 1 }]) {
+      await wrapper.get('#crm-0').setValue('7')
+      Object.assign(reactiveSession, change)
+      await flushPromises()
+      expect((wrapper.get('#crm-0').element as HTMLInputElement).value).toBe('1')
+    }
+    wrapper.unmount()
+  })
+
+  it.each(['new-quote', 'add-crm'])('uses receipt prices, expires orders and refreshes the catalog on %s', async action => {
+    reactiveSession.identity = { id: 'user-a' }
+    const input = { billing_cycle: 'monthly' as const, lines: [{ seats: 1 }] }
+    const receipt = createOrderForCart(input, { expires_at: new Date(Date.now() + 2000).toISOString() })
+    receipt.quote = {
+      ...receipt.quote, manifest_sha256: 'd'.repeat(64),
+      net_minor: 100000, vat_minor: 22000, gross_minor: 122000,
+      lines: [{ ...receipt.quote.lines[0]!, net_minor: 100000, vat_minor: 22000, gross_minor: 122000 }],
+    }
+    const earlier = { ...order, expires_at: new Date(Date.now() + 1000).toISOString() }
+    mockState.storefrontApi!.history.mockResolvedValue({ orders: [earlier] })
+    mockState.storefrontApi!.place.mockResolvedValue(receipt)
+    const wrapper = mountStorefront()
+    await settleDebounce(0)
+    const total = () => wrapper.get('.summary-total').text()
+    expect(total()).toContain(formatMoney(buildQuoteForCart(input).gross_minor))
+    await wrapper.get('[data-test="save-order"]').trigger('click')
+    await flushPromises()
+    expect(total()).toContain(formatMoney(receipt.quote.gross_minor))
+    expect(wrapper.get('[data-test="saved-order"]').text()).toContain('Тариф изменился')
+    await settleDebounce(1000)
+    expect(wrapper.get('[data-test="saved-order"]').text()).toContain('действителен до')
+    expect(wrapper.findAll('[data-test="history-order"]')[1]!.text()).toContain('Расчёт истёк')
+    await settleDebounce(1000)
+    expect(wrapper.get('[data-test="saved-order"]').text()).toContain('Расчёт истёк')
+    expect(wrapper.get('[data-test="history-order"]').text()).toContain('Расчёт истёк')
+    const catalog = { ...catalogFixture, manifest_sha256: receipt.quote.manifest_sha256 }
+    mockState.storefrontApi!.catalog.mockResolvedValue(catalog)
+    mockState.storefrontApi!.preview.mockImplementation((cart: StorefrontCart) =>
+      buildQuoteForCart(cart, { manifest_sha256: catalog.manifest_sha256 }),
+    )
+    await wrapper.get(`[data-test="${action}"]`).trigger('click')
+    await settleDebounce()
+    expect(mockState.storefrontApi!.catalog).toHaveBeenCalledTimes(2)
+    expect(wrapper.findAll('.summary-line')).toHaveLength(action === 'add-crm' ? 2 : 1)
+    expect(wrapper.find('[data-test="saved-order"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('isolates orders and cart on company/account switch and ignores stale in-flight responses', async () => {
     reactiveSession.identity = { id: 'u-1' }
     reactiveSession.activeAccountId = 'acc-1'

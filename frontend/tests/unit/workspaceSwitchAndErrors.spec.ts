@@ -13,8 +13,12 @@ const { clearErrorMock } = vi.hoisted(() => ({
 
 vi.mock('#app', () => ({
   clearError: clearErrorMock,
+  defineNuxtRouteMiddleware: (guard: unknown) => guard,
+  navigateTo: (target: unknown) => target,
+  createError: (error: unknown) => error,
 }))
 
+import authGuard from '~/middleware/auth.global'
 import AppShell from '~/components/layout/AppShell.vue'
 import ShellGlobalSearch from '~/components/layout/ShellGlobalSearch.vue'
 import ShellHeader from '~/components/layout/ShellHeader.vue'
@@ -230,6 +234,58 @@ describe('UI-35: workspace switch, global search and error page', () => {
   })
 
   describe('ShellWorkspaceSwitcher', () => {
+    it('replaces the mobile drawer with company B and returns directly to A on Back', async () => {
+      const router = await makeRouter('/work/tasks?workspace=acc-1&company=comp-a&notifications=1')
+      const { session, shell } = seedCompanyA()
+      const api = createMockTransport()
+      vi.spyOn(api, 'fetchShellBootstrap').mockImplementation(async context => makeBootstrap({
+        accountId: 'acc-1',
+        tenantName: 'Холдинг Север',
+        companyId: context?.companyId!,
+        companyName: context?.companyId === 'comp-a' ? 'Альфа ООО' : 'Бета Групп',
+      }))
+      setApiRuntime({ api, config: DEFAULT_RUNTIME_CONFIG })
+      router.beforeEach(authGuard)
+      const wrapper = mount(wrapWithProviders(AppShell), {
+        global: {
+          plugins: [pinia, router, [VueQueryPlugin, { queryClient: new QueryClient() }], vaporInteropPlugin],
+          provide: provideTheme(),
+          stubs: { NuxtLink: true, ShellGlobalSearch: true, WorkspacePanelHost: true },
+        },
+      })
+      try {
+        const back = vi.spyOn(router, 'back')
+        shell.setGlobalSearchOpen(true)
+        await wrapper.get('[data-mobile-menu-trigger]').trigger('click')
+        await flushPromises()
+        expect(router.options.history.state.__fxMobileDrawer).toBe(true)
+        const switchers = wrapper.findAllComponents(ShellWorkspaceSwitcher)
+        const drawer = switchers.find(item => item.element.closest('.fx-shell__drawer'))
+        drawer!.getComponent({ name: 'Dropdown' }).vm.$emit('select', 'company/comp-b')
+        await flushPromises()
+        expect(back).not.toHaveBeenCalled()
+        expect(router.currentRoute.value.query).toEqual({ workspace: 'acc-1', company: 'comp-b' })
+        expect(session.activeCompanyId).toBe('comp-b')
+        expect(shell.mobileDrawerOpen).toBe(false)
+        expect(shell.globalSearchOpen).toBe(false)
+        expect(router.options.history.state.__fxMobileDrawer).toBeFalsy()
+        router.back()
+        await flushPromises()
+        expect(router.currentRoute.value.query).toEqual({ workspace: 'acc-1', company: 'comp-a' })
+        expect(wrapper.get('[data-notification-bell]').attributes('aria-expanded')).toBe('false')
+        expect(session.activeCompanyId).toBe('comp-a')
+        expect(shell.mobileDrawerOpen).toBe(false)
+        await wrapper.get('[data-mobile-menu-trigger]').trigger('click')
+        expect(router.options.history.state.__fxMobileDrawer).toBe(true)
+        router.back()
+        await flushPromises()
+        expect(shell.mobileDrawerOpen).toBe(false)
+        expect(session.activeCompanyId).toBe('comp-a')
+      } finally {
+        wrapper.unmount()
+      }
+    })
+
     it('shows active tenant and company and guards against stale bootstrap data', async () => {
       const router = await makeRouter('/sales')
       const { session, shell } = seedCompanyA()
@@ -521,6 +577,33 @@ describe('UI-35: workspace switch, global search and error page', () => {
   })
 
   describe('ShellHeader, ShellUserMenu and AppShell scope isolation', () => {
+    it('closes the notification query and bell on role change, preserving unrelated URL state', async () => {
+      const router = await makeRouter('/sales?notifications=1&view=list#row')
+      const { session } = seedCompanyA()
+      const wrapper = mount(wrapWithProviders(ShellHeader, { ready: true }), {
+        global: {
+          plugins: [pinia, router, vaporInteropPlugin],
+          provide: {
+            ...provideTheme(),
+            'flexcrm:notification-center': defineComponent(() => () => h('div', { class: 'center' })),
+          },
+          stubs: { ShellUserMenu: true },
+        },
+      })
+      const bell = wrapper.get('[data-notification-bell]')
+      expect(bell.attributes('aria-expanded')).toBe('true')
+      session.activeRoleId = 'role-sales'
+      await nextTick()
+      expect(bell.attributes('aria-expanded')).toBe('false')
+      expect(wrapper.find('.center').exists()).toBe(false)
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/sales?view=list#row')
+      await bell.trigger('click')
+      await flushPromises()
+      expect(bell.attributes('aria-expanded')).toBe('true')
+      wrapper.unmount()
+    })
+
     it('drops stale counters and search flag in ShellHeader and ignores late unread emits', async () => {
       const router = await makeRouter('/sales?notifications=1')
       const { session, shell } = seedCompanyA()

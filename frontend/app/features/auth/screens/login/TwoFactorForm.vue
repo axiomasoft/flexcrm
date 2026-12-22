@@ -62,7 +62,7 @@ function handleSubmit(): void {
 
 <template>
   <FxForm :show-feedback="false" novalidate class="fx-mfa-form" @submit.prevent="handleSubmit">
-    <FxButton text type="primary" class="fx-mfa-form__back" @click="emit('back')">
+    <FxButton text type="primary" attr-type="button" class="fx-mfa-form__back" @click="emit('back')">
       <FxIcon name="chevron-left" :size="15" />
       <span>Вернуться ко входу</span>
     </FxButton>
@@ -111,7 +111,7 @@ function handleSubmit(): void {
       Проверить
     </FxButton>
 
-    <FxButton text type="primary" class="fx-mfa-form__switch" @click="toggleMode">
+    <FxButton text type="primary" attr-type="button" :disabled="loading" class="fx-mfa-form__switch" @click="toggleMode">
       {{ useRecovery ? 'Использовать 6-значный код' : 'Использовать резервный код' }}
     </FxButton>
   </FxForm>

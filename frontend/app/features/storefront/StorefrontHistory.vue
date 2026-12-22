@@ -20,12 +20,11 @@ withDefaults(
     needsAuth?: boolean
     hasActiveAccount: boolean
     activeScopeLabel?: string
-    nowMs?: number
+    nowMs: number
   }>(),
   {
     needsAuth: false,
     activeScopeLabel: '',
-    nowMs: undefined,
   },
 )
 

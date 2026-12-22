@@ -9,7 +9,7 @@ const auth = useAuthFlow()
 </script>
 
 <template>
-  <p v-if="auth.hasRedirect.value && auth.step.value !== 'forgot'" class="fx-login-redirect-hint">
+  <p v-if="auth.showRedirectHint.value" class="fx-login-redirect-hint">
     После входа вы вернётесь к запрошенной странице
   </p>
 
@@ -48,6 +48,7 @@ const auth = useAuthFlow()
   <AccountSelector
     v-else
     :accounts="auth.pendingAccounts.value"
+    :storefront-url="auth.storefrontRedirect.value ?? '/storefront'"
     :loading="auth.loading.value"
     :error-message="auth.errorMessage.value"
     @select="auth.selectAccount($event)"
