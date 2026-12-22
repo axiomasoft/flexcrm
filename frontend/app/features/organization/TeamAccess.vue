@@ -160,7 +160,13 @@ function save() {
 <template>
   <template v-if="!props.access">
     <MemberSheet v-if="!props.picking" ref="sheet" :key="session.contextEpoch" @removed="treeRevision++" @revoked="revoked = true" />
-    <CompanyTree v-if="!revoked" :key="session.contextEpoch + '-' + treeRevision" :picking="props.picking" @confirmed="emit('selectionConfirmed', $event)">
+    <section v-if="revoked" class="fx-work">
+      <FxAlert type="error" role="alert">
+        Нет доступа в текущей рабочей области.
+        <FxButton size="small" @click="revoked = false; treeRevision++">Повторить</FxButton>
+      </FxAlert>
+    </section>
+    <CompanyTree v-else :key="session.contextEpoch + '-' + treeRevision" :picking="props.picking" @confirmed="emit('selectionConfirmed', $event)">
       <template #member="{ person, department }">
         <FxButton v-if="sheet" text :aria-label="'Карточка ' + person.full_name" @click="sheet?.open($event, person, department)">
           {{ person.full_name }}
