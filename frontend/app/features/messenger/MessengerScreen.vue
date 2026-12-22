@@ -7,6 +7,14 @@ import * as v from 'valibot'
 import Conversation from './Conversation.vue'
 import { discussionOwner, useRecipientDirectory } from './chatomClient'
 import {
+  CHANNEL_TYPE_OPTIONS,
+  describeChannelMutationError,
+  filterDirectoryPeople,
+  hasDuplicateChannelTitle,
+  type CreateChannelType,
+} from './messengerChannels'
+import {
+  CHANNEL_KIND_LABELS,
   MESSENGER_CATEGORY_OPTIONS,
   MESSENGER_KIND_ICONS,
   MESSENGER_KIND_LABELS,
@@ -34,7 +42,7 @@ import { WorkspaceSchema } from '~/core/contracts/workspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useShellStore } from '~/stores/shell.store'
 
-type Entry = { kind: MessengerEntryKind; id: string; title: string }
+type Entry = { kind: MessengerEntryKind; id: string; title: string; channelKind?: string | null }
 
 const shell = useShellStore()
 const panels = usePanelStackStore()
@@ -158,15 +166,17 @@ const selected = computed<Entry | null | undefined>(() => {
     if (channels.isError.value || deniedKeySet.value.has(`channel:${chat}`)) return null
     // The directory is paged. Conversation resolves this exact channel with the owner.
     const existing = channelItems.value.find((entry) => entry.id === chat)
-    return existing ? { kind: 'channel', id: existing.id, title: existing.title } : { kind: 'channel', id: chat, title: 'Чат' }
+    return existing
+      ? { kind: 'channel', id: existing.id, title: existing.title, channelKind: existing.channelKind }
+      : { kind: 'channel', id: chat, title: 'Чат' }
   }
   if (typeof chat === 'string' && chat) {
     const found = allItems.value.find((entry) => entry.id === chat)
-    return found ? { kind: found.kind, id: found.id, title: found.title } : null
+    return found ? { kind: found.kind, id: found.id, title: found.title, channelKind: found.channelKind } : null
   }
   if (mobile.value) return null
   const first = filteredItems.value[0] ?? allItems.value[0]
-  return first ? { kind: first.kind, id: first.id, title: first.title } : undefined
+  return first ? { kind: first.kind, id: first.id, title: first.title, channelKind: first.channelKind } : undefined
 })
 
 const selectedDenied = computed(() => {
@@ -183,25 +193,78 @@ const selectedDenied = computed(() => {
 
 const canCreate = computed(() => !tasksOnly.value && !subjects.isError.value &&
   subjects.data.value?.permissions.includes('messenger.channel.create'))
+const canManageInitialMembers = computed(() =>
+  !!subjects.data.value?.permissions.includes('messenger.channel.membership'))
 const creating = ref(false)
 const creatingBusy = ref(false)
 const creationError = ref('')
-const createType = ref<'direct' | 'group_dm' | 'team_public' | 'team_private' | 'announcement'>('direct')
+const createType = ref<CreateChannelType>('direct')
 const createTitle = ref('')
 const recipient = ref('')
+const recipientSearch = ref('')
+const memberSearch = ref('')
+const selectedMemberIds = ref<string[]>([])
+const initialHistoryVisible = ref(false)
+const createdChannelId = ref<string | null>(null)
+const failedMemberIds = ref<string[]>([])
 const { names, loading: loadingPeople, error: directoryError } = useRecipientDirectory(
-  () => creating.value && createType.value === 'direct' && !!canCreate.value,
+  () => creating.value && !!canCreate.value && (createType.value === 'direct' || canManageInitialMembers.value),
 )
-const recipients = computed(() => [...names.value].filter(([id]) => id !== subjects.data.value?.actor))
+const actorIdSet = computed(() => new Set(subjects.data.value?.actor ? [subjects.data.value.actor] : []))
+const recipients = computed(() =>
+  filterDirectoryPeople(names.value, '', actorIdSet.value),
+)
+const filteredRecipients = computed(() =>
+  filterDirectoryPeople(names.value, recipientSearch.value, actorIdSet.value, recipient.value),
+)
+const filteredMemberCandidates = computed(() =>
+  filterDirectoryPeople(names.value, memberSearch.value, actorIdSet.value),
+)
 const selectedRecipient = computed(() => recipients.value.some(([id]) => id === recipient.value))
+const createTypeOption = computed(() =>
+  CHANNEL_TYPE_OPTIONS.find((option) => option.id === createType.value) ?? CHANNEL_TYPE_OPTIONS[0],
+)
+const duplicateTitleWarning = computed(() =>
+  !createdChannelId.value && hasDuplicateChannelTitle(channels.data.value ?? [], createType.value, createTitle.value),
+)
+const selectedCountLabel = computed(() => {
+  if (createdChannelId.value) return `Не добавлено: ${failedMemberIds.value.length}`
+  if (createType.value === 'direct') return `Выбрано: ${selectedRecipient.value ? 1 : 0}`
+  if (!canManageInitialMembers.value) return ''
+  return `Выбрано участников: ${selectedMemberIds.value.length}`
+})
+const canSubmitCreate = computed(() => {
+  if (creatingBusy.value) return false
+  if (createdChannelId.value) return failedMemberIds.value.length > 0
+  return createType.value === 'direct' ? selectedRecipient.value : !!createTitle.value.trim()
+})
+const createSubmitLabel = computed(() => {
+  if (createdChannelId.value) return `Повторить добавление (${failedMemberIds.value.length})`
+  return createType.value === 'direct' ? 'Открыть диалог' : 'Создать чат'
+})
 let creationController: AbortController | undefined
 let createTrigger: HTMLElement | undefined
+
+function toggleInitialMember(id: string) {
+  if (creatingBusy.value || createdChannelId.value) return
+  if (selectedMemberIds.value.includes(id)) {
+    selectedMemberIds.value = selectedMemberIds.value.filter((entry) => entry !== id)
+  } else {
+    selectedMemberIds.value = [...selectedMemberIds.value, id]
+  }
+}
 
 function showCreate(event: MouseEvent) {
   createTrigger = event.currentTarget as HTMLElement
   createType.value = 'direct'
   createTitle.value = ''
   recipient.value = ''
+  recipientSearch.value = ''
+  memberSearch.value = ''
+  selectedMemberIds.value = []
+  initialHistoryVisible.value = false
+  createdChannelId.value = null
+  failedMemberIds.value = []
   creationError.value = ''
   creating.value = true
 }
@@ -212,6 +275,32 @@ function closeCreate() {
   creatingBusy.value = false
   creating.value = false
   recipient.value = ''
+  recipientSearch.value = ''
+  memberSearch.value = ''
+  selectedMemberIds.value = []
+  initialHistoryVisible.value = false
+  createdChannelId.value = null
+  failedMemberIds.value = []
+}
+
+function requestCloseCreate() {
+  if (creatingBusy.value) return
+  if (createdChannelId.value) {
+    const id = createdChannelId.value
+    closeCreate()
+    open({ id, kind: 'channel' })
+    void channels.refetch()
+    return
+  }
+  closeCreate()
+}
+
+function openCreatedChannel() {
+  if (creatingBusy.value || !createdChannelId.value) return
+  const id = createdChannelId.value
+  closeCreate()
+  open({ id, kind: 'channel' })
+  void channels.refetch()
 }
 
 function resetScopeState() {
@@ -228,28 +317,63 @@ watch(tasksOnly, () => {
   closeCreate()
   category.value = 'all'
 }, { flush: 'sync' })
-watch(createType, () => { recipient.value = '' })
+watch(createType, () => {
+  if (!createdChannelId.value) creationError.value = ''
+})
 onBeforeUnmount(closeCreate)
 
 async function createChannel() {
   if (!canCreate.value || creatingBusy.value) return
   const title = createTitle.value.trim()
-  if (createType.value === 'direct' ? !selectedRecipient.value : !title) return
+  const isRetryMembers = !!createdChannelId.value
+  if (!isRetryMembers && (createType.value === 'direct' ? !selectedRecipient.value : !title)) return
   const controller = new AbortController()
   creationController = controller
   creatingBusy.value = true
   creationError.value = ''
   try {
     const owner = discussionOwner(controller.signal)
-    const id = await owner.createChannel(createType.value === 'direct'
-      ? { type: 'direct', recipientId: recipient.value }
-      : { type: createType.value, title })
-    owner.assertCurrent()
+    let id = createdChannelId.value
+    if (!id) {
+      id = await owner.createChannel(createType.value === 'direct'
+        ? { type: 'direct', recipientId: recipient.value }
+        : { type: createType.value, title })
+      owner.assertCurrent()
+    }
+    const membersToAdd = isRetryMembers
+      ? [...failedMemberIds.value]
+      : (createType.value !== 'direct' && canManageInitialMembers.value
+          ? [...new Set(selectedMemberIds.value)].filter((memberId) => memberId !== owner.active)
+          : [])
+    if (membersToAdd.length) {
+      const failed: string[] = []
+      let lastMemberError: unknown = null
+      for (const memberId of membersToAdd) {
+        try {
+          await owner.setChannelMember(id, memberId, 'participant', initialHistoryVisible.value)
+        } catch (cause) {
+          if (controller.signal.aborted) throw cause
+          failed.push(memberId)
+          lastMemberError = cause
+        }
+      }
+      owner.assertCurrent()
+      if (failed.length) {
+        createdChannelId.value = id
+        failedMemberIds.value = failed
+        const memberError = describeChannelMutationError(lastMemberError, 'change_member').message
+        creationError.value = `Чат создан, но не удалось добавить ${failed.length} уч.: ${memberError}`
+        void channels.refetch()
+        return
+      }
+    }
     closeCreate()
     open({ id, kind: 'channel' })
     void channels.refetch()
-  } catch {
-    if (!controller.signal.aborted) creationError.value = 'Не удалось создать чат'
+  } catch (cause) {
+    if (!controller.signal.aborted) {
+      creationError.value = describeChannelMutationError(cause, 'create').message
+    }
   } finally {
     if (creationController === controller) creatingBusy.value = false
   }
@@ -446,7 +570,11 @@ function retryChannels() {
         <div class="wide clip">
           <h2 class="clip">{{ selected.title }}</h2>
           <small>{{
-            selected.kind === 'company' ? 'Все сотрудники компании' : MESSENGER_KIND_LABELS[selected.kind]
+            selected.kind === 'company'
+              ? 'Все сотрудники компании'
+              : selected.kind === 'channel' && selected.channelKind && CHANNEL_KIND_LABELS[selected.channelKind]
+                ? CHANNEL_KIND_LABELS[selected.channelKind]
+                : MESSENGER_KIND_LABELS[selected.kind]
           }}</small>
         </div>
         <FxButton
@@ -464,6 +592,7 @@ function retryChannels() {
         :key="selected.kind + ':' + selected.id"
         :id="selected.id"
         :kind="selected.kind"
+        :channel-kind="selected.channelKind ?? null"
         :title="selected.title"
         @read="handleConversationRead"
         @access-denied="handleAccessDenied"
@@ -473,39 +602,130 @@ function retryChannels() {
       <FxIcon name="messages" :size="44" />
       <h2>{{ selectedDenied ? 'Доступ к беседе запрещён' : route.query.kind !== undefined || route.query.chat ? 'Беседа недоступна' : 'Выберите беседу' }}</h2>
     </div>
-    <FxSheet :show="creating" title="Создать чат" :busy="creatingBusy" @close="closeCreate" @after-leave="createTrigger?.focus()">
+    <FxSheet
+      :show="creating"
+      title="Создать чат"
+      :busy="creatingBusy"
+      @close="requestCloseCreate"
+      @after-leave="createTrigger?.focus()"
+    >
       <form class="stack" @submit.prevent="createChannel">
         <FxAlert v-if="creationError" type="error" role="alert">{{ creationError }}</FxAlert>
         <label>Тип чата
-          <select v-model="createType" :disabled="creatingBusy">
-            <option value="direct">Личный диалог</option>
-            <option value="group_dm">Групповой чат</option>
-            <option value="team_public">Открытый чат</option>
-            <option value="team_private">Закрытый чат</option>
-            <option value="announcement">Канал объявлений</option>
+          <select v-model="createType" :disabled="creatingBusy || !!createdChannelId">
+            <option v-for="option in CHANNEL_TYPE_OPTIONS" :key="option.id" :value="option.id">
+              {{ option.label }}
+            </option>
           </select>
         </label>
+        <div v-if="createTypeOption" class="create-type-summary" data-create-type-summary>
+          <div><strong>Публикация:</strong> {{ createTypeOption.publishing }}</div>
+          <div><strong>История:</strong> {{ createTypeOption.history }}</div>
+          <small class="create-type-summary__hint">{{ createTypeOption.hint }}</small>
+        </div>
         <template v-if="createType === 'direct'">
           <FxAlert v-if="directoryError" type="error" role="alert">{{ directoryError }}</FxAlert>
+          <label>Поиск сотрудника
+            <input
+              v-model="recipientSearch"
+              type="search"
+              data-recipient-search
+              placeholder="Введите имя сотрудника"
+              :disabled="creatingBusy || loadingPeople"
+            >
+          </label>
           <label>Собеседник
-            <select v-model="recipient" required :disabled="creatingBusy || !recipients.length">
-              <option value="" disabled>{{ loadingPeople ? 'Загрузка…' : recipients.length ? 'Выберите сотрудника' : 'Нет доступных сотрудников' }}</option>
-              <option v-for="[id, name] in recipients" :key="id" :value="id">{{ name }}</option>
+            <select v-model="recipient" required :disabled="creatingBusy || !filteredRecipients.length">
+              <option value="" disabled>
+                {{ loadingPeople ? 'Загрузка…' : filteredRecipients.length ? 'Выберите сотрудника' : recipientSearch.trim() ? 'Сотрудники не найдены' : 'Нет доступных сотрудников' }}
+              </option>
+              <option v-for="[id, name] in filteredRecipients" :key="id" :value="id">{{ name }}</option>
             </select>
           </label>
+          <div v-if="recipientSearch.trim() && !filteredRecipients.length" class="empty-filter">
+            <span>По запросу «{{ recipientSearch.trim() }}» никого не найдено</span>
+            <FxButton size="small" text @click="recipientSearch = ''">Сбросить</FxButton>
+          </div>
         </template>
-        <label v-else>Название
-          <input v-model="createTitle" maxlength="255" required :disabled="creatingBusy">
-        </label>
-        <FxButton attr-type="submit" type="primary" :disabled="creatingBusy || (createType === 'direct' ? !selectedRecipient : !createTitle.trim())">
-          {{ createType === 'direct' ? 'Открыть диалог' : 'Создать чат' }}
-        </FxButton>
+        <template v-else>
+          <label>Название
+            <input
+              v-model="createTitle"
+              maxlength="255"
+              required
+              placeholder="Например, Команда проекта"
+              :disabled="creatingBusy || !!createdChannelId"
+            >
+          </label>
+          <FxAlert v-if="duplicateTitleWarning" type="warning" role="status" data-duplicate-title-warning>
+            Чат с таким названием уже есть в списке. Убедитесь, что не создаёте дубль.
+          </FxAlert>
+          <div v-if="canManageInitialMembers && !createdChannelId" class="stack initial-members" data-initial-members>
+            <label>Участники (необязательно)
+              <input
+                v-model="memberSearch"
+                type="search"
+                data-initial-member-search
+                placeholder="Найти сотрудника"
+                :disabled="creatingBusy || loadingPeople"
+              >
+            </label>
+            <FxAlert v-if="directoryError" type="error" role="alert">{{ directoryError }}</FxAlert>
+            <p v-if="loadingPeople" class="hint-text" role="status">Загрузка списка сотрудников…</p>
+            <ul v-else-if="filteredMemberCandidates.length" class="candidate-list">
+              <li v-for="[id, name] in filteredMemberCandidates" :key="id">
+                <label class="checkbox-row">
+                  <input
+                    type="checkbox"
+                    :value="id"
+                    :checked="selectedMemberIds.includes(id)"
+                    :disabled="creatingBusy"
+                    @change="toggleInitialMember(id)"
+                  >
+                  <span>{{ name }}</span>
+                </label>
+              </li>
+            </ul>
+            <p v-else class="hint-text">
+              {{ memberSearch.trim() ? 'Сотрудники не найдены' : 'Нет доступных сотрудников' }}
+            </p>
+            <label v-if="selectedMemberIds.length" class="checkbox-row">
+              <input v-model="initialHistoryVisible" type="checkbox" :disabled="creatingBusy">
+              <span>Разрешить просмотр предыдущей истории</span>
+            </label>
+            <small class="hint-text">Вы станете владельцем чата.</small>
+          </div>
+        </template>
       </form>
+      <template #footer>
+        <div class="create-footer">
+          <span v-if="selectedCountLabel" class="create-footer__count" data-selected-count>
+            {{ selectedCountLabel }}
+          </span>
+          <div class="create-footer__actions">
+            <FxButton v-if="createdChannelId" :disabled="creatingBusy" @click="openCreatedChannel">
+              Открыть чат
+            </FxButton>
+            <FxButton v-else :disabled="creatingBusy" @click="requestCloseCreate">
+              Отмена
+            </FxButton>
+            <FxButton
+              type="primary"
+              data-create-submit
+              :loading="creatingBusy"
+              :disabled="!canSubmitCreate"
+              @click="createChannel"
+            >
+              {{ createSubmitLabel }}
+            </FxButton>
+          </div>
+        </div>
+      </template>
     </FxSheet>
   </ShellSectionRail>
 </template>
 <style scoped lang="scss">
-select, input {
+select, input:not([type='checkbox']) {
   display: block;
   width: 100%;
   padding: 8px;
@@ -513,6 +733,71 @@ select, input {
   color: inherit;
   background: var(--color-surface);
   border-radius: 6px;
+  box-sizing: border-box;
+}
+.create-type-summary {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bg-subtle);
+  font-size: 12px;
+}
+.create-type-summary__hint,
+.hint-text {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  margin: 0;
+}
+.initial-members {
+  padding-top: 4px;
+}
+.candidate-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+}
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.checkbox-row input {
+  width: auto;
+}
+.empty-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.create-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.create-footer__count {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.create-footer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .list-heading {
   display: inline-flex;

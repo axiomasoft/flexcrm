@@ -384,11 +384,23 @@ export function discussionOwner(signal: AbortSignal, session = useSessionStore()
     const response = await request(direct ? '/api/v1/comms/direct' : '/api/v1/comms/channels', 'POST', JSON.stringify(
       direct ? { recipient_id: v.parse(uuid, input.recipientId) } : { type: input.type, title: input.title },
     ))
-    if (!response.ok) throw new DiscussionHttpError(response.status)
+    if (!response.ok) throw await readDiscussionError(response)
     return v.parse(v.object({ data: v.object({ id: uuid }) }), await response.json()).data.id
   }
 
-  return { request, resolve, channels, createChannel, assertCurrent, active, account: activeAccount, company: activeCompany, role: activeRole, sessionEpoch, contextEpoch }
+  async function setChannelMember(channelId: string, memberId: string, role: 'participant' | 'moderator' | null, historyVisible: boolean) {
+    const safeChannel = v.parse(uuid, channelId)
+    const safeMember = v.parse(uuid, memberId)
+    const response = await request(
+      '/api/v1/comms/channels/' + safeChannel + '/members/' + safeMember,
+      'PUT',
+      JSON.stringify({ role, history_visible: historyVisible }),
+      safeChannel,
+    )
+    if (!response.ok) throw await readDiscussionError(response)
+  }
+
+  return { request, resolve, channels, createChannel, setChannelMember, assertCurrent, active, account: activeAccount, company: activeCompany, role: activeRole, sessionEpoch, contextEpoch }
 }
 
 export async function connectDiscussion(

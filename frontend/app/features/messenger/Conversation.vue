@@ -22,7 +22,10 @@ import {
   isDefinitiveDiscussionRejection,
 } from './chatomClient'
 
-const props = withDefaults(defineProps<ConversationProps>(), { embedded: true })
+const props = withDefaults(defineProps<ConversationProps & { channelKind?: string | null }>(), {
+  embedded: true,
+  channelKind: null,
+})
 const emit = defineEmits<{
   read: [payload: { kind: ConversationProps['kind']; id: string; messageId: string }]
   accessDenied: [payload: { kind: ConversationProps['kind']; id: string; status: number | null }]
@@ -579,6 +582,7 @@ async function readAttachment(file: Attachment) {
       </div>
       <ChannelDetails
         :show="details" :title="title || 'Обсуждение'" :files="files"
+        :channel-kind="channelKind || kind" :actor-id="discussion.actorId"
         :can-manage="capabilities.has('membership')" :can-list="capabilities.has('members')"
         :can-add="capabilities.has('add_member')" :can-remove="capabilities.has('remove_member')" :can-change-role="capabilities.has('change_member_role')"
         :list-members="discussion.members" :change-member="discussion.changeMember" :download="readAttachment"
