@@ -53,6 +53,7 @@ export function taskFromMessage(ref: DiscussionMessageRef, context: ApiContextHe
   let pending: { request: string; key: string } | undefined
   return {
     projectId,
+    source: Object.freeze({ ...source }),
     submit(form: TaskFromMessageFields, current: ApiContextHeaders) {
       if (current.companyId !== companyId || current.activeRoleId !== activeRoleId
         || context.signal?.aborted || current.signal?.aborted) throw new Error('Рабочая область изменилась')

@@ -27,5 +27,9 @@ export {
   ChannelDirectorySchema,
   DiscussionHttpError,
   MessageRowSchema,
+  describeDiscussionError,
+  isDefinitiveDiscussionRejection,
+  readDiscussionError,
   type ChannelDirectoryItem,
+  type DiscussionErrorInfo,
 } from './chatomClient'

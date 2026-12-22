@@ -126,8 +126,17 @@ export function createSendJournal(scope: string, channelId: string, generation: 
     await transaction('sends', 'readwrite', async (store) => {
       current(attempt.channelId)
       attempt.signal.throwIfAborted()
+      const key = sendKey(input.client_message_id)
+      const existing = await request<SendRow | undefined>(store.get(key))
+      if (existing) {
+        if (existing.scope !== scope || existing.channel !== attempt.channelId
+          || canonicalSend(existing.input) !== canonicalSend(input)) {
+          throw new Error('В сохранённых сообщениях обнаружен конфликт')
+        }
+        return
+      }
       await request(store.add({
-        key: sendKey(input.client_message_id),
+        key,
         scope,
         channel: attempt.channelId,
         generation,
@@ -199,5 +208,17 @@ export function createSendJournal(scope: string, channelId: string, generation: 
     })
   }
 
-  return { drafts, prepare, dispatch, importLegacySend, outstanding, settle }
+  async function discard(clientId: string) {
+    current(channelId)
+    await transaction('sends', 'readwrite', async (store) => {
+      current(channelId)
+      const key = sendKey(clientId)
+      const existing = await request<SendRow | undefined>(store.get(key))
+      if (existing && existing.channel === channelId && existing.scope === scope) {
+        await request(store.delete(key))
+      }
+    })
+  }
+
+  return { drafts, prepare, dispatch, importLegacySend, outstanding, settle, discard }
 }

@@ -40,17 +40,32 @@ const Actions = defineComponent({
       const actions = props.actions(properties.message)
       return actions.length ? h('details', { class: 'fx-chatom-actions' }, [
         h('summary', { 'aria-label': 'Действия с сообщением' }, '⋯'),
-        ...actions.map((action) => h('button', { type: 'button', key: action.id, onClick: action.run }, action.label)),
+        ...actions.map((action) => h('button', {
+          type: 'button',
+          key: action.id,
+          onClick: (event: MouseEvent) => {
+            (event.currentTarget as HTMLElement | null)?.closest('details')?.removeAttribute('open')
+            action.run()
+          },
+        }, action.label)),
       ]) : null
     }
   },
 })
+function formatAttachmentLabel(file: Attachment): string {
+  const base = file.name ?? (file.type === 'drive' ? 'Открыть на диске' : 'Скачать вложение')
+  const prefix = file.type === 'drive' && !base.toLowerCase().includes('диск') ? 'Диск · ' : ''
+  const size = typeof file.size_bytes === 'number' && file.size_bytes > 0
+    ? ` (${file.size_bytes < 1024 ? `${file.size_bytes} Б` : file.size_bytes < 1024 * 1024 ? `${Math.round(file.size_bytes / 1024)} КБ` : `${(file.size_bytes / (1024 * 1024)).toFixed(1)} МБ`})`
+    : ''
+  return `${prefix}${base}${size}`
+}
 const Files = defineComponent({
   props: { files: { type: Array as PropType<readonly Attachment[]>, required: true } },
   setup(properties) {
     return () => h('ul', { class: 'fx-chatom-files' }, properties.files.map((file) =>
       h('li', { key: file.url }, [
-        h('button', { type: 'button', onClick: () => void props.readAttachment(file) }, file.name ?? 'Скачать вложение'),
+        h('button', { type: 'button', onClick: () => void props.readAttachment(file) }, formatAttachmentLabel(file)),
       ])))
   },
 })
@@ -129,8 +144,30 @@ const Renderers = defineComponent({
   .fx-chatom-reactions {
     padding: 0.5rem;
   }
+  .fx-chatom-actions summary {
+    cursor: pointer;
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+    border-radius: 6px;
+  }
   .fx-chatom-actions button {
     display: block;
+    width: 100%;
+    text-align: left;
+    padding: 6px 10px;
+  }
+  @media (max-width: 767px), (pointer: coarse) {
+    .fx-chatom-actions summary {
+      min-width: var(--layout-touch-target, 44px);
+      min-height: var(--layout-touch-target, 44px);
+    }
+    .fx-chatom-actions button {
+      min-height: var(--layout-touch-target, 44px);
+    }
   }
   .fx-chatom-channel .chatom-channel-view {
     height: 100%;

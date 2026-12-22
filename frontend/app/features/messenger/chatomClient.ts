@@ -83,8 +83,153 @@ const pageSchema = v.object({
 export class DiscussionResolutionUnavailable extends Error {}
 
 export class DiscussionHttpError extends Error {
-  constructor(readonly status: number) {
-    super('Обсуждение недоступно')
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+    readonly detail?: string,
+  ) {
+    super(detail || 'Обсуждение недоступно')
+  }
+}
+
+export type DiscussionErrorInfo = {
+  status: number | null
+  code: string | null
+  retryable: boolean
+  definitive: boolean
+  message: string
+}
+
+export async function readDiscussionError(response: Response): Promise<DiscussionHttpError> {
+  let code: string | undefined
+  let detail: string | undefined
+  try {
+    const payload: unknown = await response.clone().json()
+    if (payload && typeof payload === 'object') {
+      const record = payload as Record<string, unknown>
+      if (typeof record.error_code === 'string' && record.error_code) code = record.error_code
+      else if (typeof record.errorCode === 'string' && record.errorCode) code = record.errorCode
+      else if (typeof record.code === 'string' && record.code) code = record.code
+      if (typeof record.detail === 'string' && record.detail.trim()) detail = record.detail.trim()
+      else if (typeof record.message === 'string' && record.message.trim()) detail = record.message.trim()
+      else if (typeof record.title === 'string' && record.title.trim()) detail = record.title.trim()
+    }
+  } catch {
+    // Non-JSON error body is expected on some proxy/server failures.
+  }
+  return new DiscussionHttpError(response.status, code, detail)
+}
+
+export function isDefinitiveDiscussionRejection(error: unknown): boolean {
+  const status = error instanceof DiscussionHttpError
+    ? error.status
+    : (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number' && Number.isFinite(error.status)
+        ? error.status
+        : null)
+  const code = error instanceof DiscussionHttpError
+    ? error.code
+    : (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : undefined)
+  if (status === null) return false
+  if ([400, 401, 403, 404, 422].includes(status)) return true
+  return status === 409 && code !== 'command_in_progress'
+}
+
+export function describeDiscussionError(
+  error: unknown,
+  fallback = 'Не удалось выполнить действие. Попробуйте ещё раз.',
+): DiscussionErrorInfo {
+  const status = error instanceof DiscussionHttpError
+    ? error.status
+    : (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number' && Number.isFinite(error.status)
+        ? error.status
+        : null)
+  const code = error instanceof DiscussionHttpError && error.code
+    ? error.code
+    : (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' && error.code
+        ? error.code
+        : null)
+  const rawDetail = error instanceof DiscussionHttpError
+    ? (error.detail?.trim() ?? '')
+    : (error && typeof error === 'object' && 'detail' in error && typeof error.detail === 'string' && error.detail.trim()
+        ? error.detail.trim()
+        : (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' && error.message.trim()
+            ? error.message.trim()
+            : ''))
+  const localizedDetail = /[а-яёА-ЯЁ]/.test(rawDetail) ? rawDetail : ''
+
+  if (status === 401) {
+    return {
+      status,
+      code,
+      retryable: false,
+      definitive: true,
+      message: localizedDetail || 'Сессия истекла. Черновик сохранён — войдите заново.',
+    }
+  }
+  if (status === 403) {
+    return {
+      status,
+      code,
+      retryable: false,
+      definitive: true,
+      message: localizedDetail || 'Недостаточно прав для выполнения действия. Черновик сохранён.',
+    }
+  }
+  if (status === 404) {
+    return {
+      status,
+      code,
+      retryable: false,
+      definitive: true,
+      message: localizedDetail || 'Сообщение или беседа не найдены или удалены.',
+    }
+  }
+  if (status === 409) {
+    if (code === 'command_in_progress') {
+      return {
+        status,
+        code,
+        retryable: true,
+        definitive: false,
+        message: 'Операция ещё выполняется. Повторите попытку, чтобы проверить результат.',
+      }
+    }
+    return {
+      status,
+      code,
+      retryable: false,
+      definitive: true,
+      message: localizedDetail || 'Конфликт версии: сообщение изменилось. Проверьте актуальную историю; черновик сохранён.',
+    }
+  }
+  if (status === 400 || status === 422) {
+    return {
+      status,
+      code,
+      retryable: false,
+      definitive: true,
+      message: localizedDetail || 'Проверьте текст и параметры сообщения. Черновик сохранён.',
+    }
+  }
+  if (status === null || status === 408 || status === 429 || status >= 500) {
+    return {
+      status,
+      code,
+      retryable: true,
+      definitive: false,
+      message: localizedDetail && status !== null
+        ? localizedDetail
+        : 'Нет связи с сервером. Черновик сохранён — повторите попытку.',
+    }
+  }
+  return {
+    status,
+    code,
+    retryable: false,
+    definitive: false,
+    message: localizedDetail || fallback,
   }
 }
 
@@ -378,7 +523,7 @@ export async function connectDiscussion(
   async function edit(message: string, revision: number, body: string) {
     await requireCapability('edit')
     const response = await channelRequest('/messages/' + v.parse(uuid, message), 'PATCH', JSON.stringify({ revision, body }))
-    if (!response.ok) throw new DiscussionHttpError(response.status)
+    if (!response.ok) throw await readDiscussionError(response)
     const raw = await response.json()
     chat.store.upsertMessage(project(space === 'messenger' ? v.parse(v.object({ data: v.unknown() }), raw).data : raw))
   }
@@ -386,7 +531,7 @@ export async function connectDiscussion(
   async function remove(message: string, revision: number) {
     await requireCapability('delete')
     const response = await channelRequest('/messages/' + v.parse(uuid, message), 'DELETE', JSON.stringify({ revision }))
-    if (!response.ok) throw new DiscussionHttpError(response.status)
+    if (!response.ok) throw await readDiscussionError(response)
     chat.store.removeMessage(channelId, message, revision + 1)
   }
 
@@ -395,7 +540,7 @@ export async function connectDiscussion(
     const response = await channelRequest('/messages/' + v.parse(uuid, message) + '/reactions', 'PUT', JSON.stringify({
       emoji, present, operation_id: v.parse(uuid, operationId),
     }))
-    if (!response.ok) throw new DiscussionHttpError(response.status)
+    if (!response.ok) throw await readDiscussionError(response)
     const raw = await response.json()
     chat.store.upsertMessage(project(space === 'messenger' ? v.parse(v.object({ data: v.unknown() }), raw).data : raw))
   }
@@ -403,14 +548,14 @@ export async function connectDiscussion(
   async function members() {
     await requireCapability('members')
     const response = await channelRequest('/members')
-    if (!response.ok) throw new DiscussionHttpError(response.status)
+    if (!response.ok) throw await readDiscussionError(response)
     return v.parse(v.object({ items: v.array(memberSchema) }), await response.json()).items
   }
 
   async function changeMember(member: string, role: 'participant' | 'moderator' | null, historyVisible: boolean) {
     await requireCapability('membership')
     const response = await channelRequest('/members/' + v.parse(uuid, member), 'PUT', JSON.stringify({ role, history_visible: historyVisible }))
-    if (!response.ok) throw new DiscussionHttpError(response.status)
+    if (!response.ok) throw await readDiscussionError(response)
   }
 
   async function outcome(clientId: string, client = owner): Promise<Message | null> {
@@ -460,8 +605,18 @@ export async function connectDiscussion(
       await beforeSend({ channelId, input, snapshot: null, signal })
       preparedReplies.add(input.client_message_id)
     }
-    await chat.channel(channelId).send(input).result
-    preparedReplies.delete(input.client_message_id)
+    try {
+      await chat.channel(channelId).send(input).result
+      preparedReplies.delete(input.client_message_id)
+    } catch (error) {
+      if (isDefinitiveDiscussionRejection(error)) {
+        preparedReplies.delete(input.client_message_id)
+        if (error instanceof DiscussionHttpError && error.status !== 401 && error.status !== 403) {
+          await journal.discard(input.client_message_id).catch(() => undefined)
+        }
+      }
+      throw error
+    }
   }
 
   async function attachmentMessage(input: { client_message_id: string; body: string }) {
@@ -476,9 +631,19 @@ export async function connectDiscussion(
         return (await settle(found)).id
       }
     }
-    const message = await chat.channel(channelId).send(input).result
-    preparedReplies.delete(input.client_message_id)
-    return message.id
+    try {
+      const message = await chat.channel(channelId).send(input).result
+      preparedReplies.delete(input.client_message_id)
+      return message.id
+    } catch (error) {
+      if (isDefinitiveDiscussionRejection(error)) {
+        preparedReplies.delete(input.client_message_id)
+        if (error instanceof DiscussionHttpError && error.status !== 401 && error.status !== 403) {
+          await journal.discard(input.client_message_id).catch(() => undefined)
+        }
+      }
+      throw error
+    }
   }
 
   async function send(input: SendMessageInput): Promise<Response> {
@@ -496,7 +661,13 @@ export async function connectDiscussion(
       return json({ data: await settle(found) }, 201)
     }
     if (response.status === 401 || response.status === 403) deny()
-    if (!response.ok) return response
+    if (!response.ok) {
+      const failure = await readDiscussionError(response)
+      if (isDefinitiveDiscussionRejection(failure) && failure.status !== 401 && failure.status !== 403) {
+        await journal.discard(key).catch(() => undefined)
+      }
+      return response
+    }
     const raw = await response.json()
     const message = project(space === 'messenger' ? v.parse(v.object({ data: v.unknown() }), raw).data : raw)
     if (message.client_message_id !== key) throw new Error('Ответ относится к другой отправке')
@@ -640,7 +811,8 @@ export async function connectDiscussion(
       ? { operation_id: key, message_id: message, node_id: nodeId, mode, revision_id: revisionId }
       : { operationId: key, nodeId, mode, revisionId }
     const response = await owner.request(attachmentPath(v.parse(uuid, message)), 'POST', JSON.stringify(body), channelId, signal, key)
-    if (response.status !== 201) throw new DiscussionHttpError(response.status)
+    if (response.status === 401 || response.status === 403) deny()
+    if (response.status !== 201) throw await readDiscussionError(response)
     v.parse(v.object({ id: uuid }), await response.json())
     owner.assertCurrent()
     check()
@@ -655,7 +827,7 @@ export async function connectDiscussion(
     const id = v.parse(uuid, url.pathname.split('/').at(-1))
     const base = space === 'messenger' ? '/api/v1/comms/attachments' : attachmentPath(row.id)
     const response = await owner.request(base + '/' + id, 'GET', undefined, channelId)
-    if (!response.ok) throw new DiscussionHttpError(response.status)
+    if (!response.ok) throw await readDiscussionError(response)
     const result = v.parse(v.object({ id: v.literal(id), nodeId: uuid, revisionId: uuid,
       revisionKind: v.picklist(['file', 'document']), mode: v.picklist(['live', 'pin']) }), await response.json())
     owner.assertCurrent()
@@ -671,7 +843,7 @@ export async function connectDiscussion(
       throw new Error('Вложение недоступно')
     }
     const response = await owner.request(url.pathname)
-    if (!response.ok) throw new DiscussionHttpError(response.status)
+    if (!response.ok) throw await readDiscussionError(response)
     const file = await response.blob()
     owner.assertCurrent()
     const link = document.createElement('a')
@@ -691,7 +863,12 @@ export async function connectDiscussion(
     window.clearInterval(timer)
     window.removeEventListener('focus', check)
   }, { once: true })
-  return { chat, channelId, access, actorId: owner.active, draftAdapter: journal.drafts, beforeSend, reconcile, download, search, edit, remove, setReaction, members, changeMember, sendReply, attach, openDrive, attachmentMessage }
+  async function discardUnconfirmed(clientId: string) {
+    preparedReplies.delete(clientId)
+    await journal.discard(clientId)
+  }
+
+  return { chat, channelId, access, actorId: owner.active, draftAdapter: journal.drafts, beforeSend, reconcile, discardUnconfirmed, download, search, edit, remove, setReaction, members, changeMember, sendReply, attach, openDrive, attachmentMessage }
 }
 
 function versionedTransport(

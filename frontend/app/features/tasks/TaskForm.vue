@@ -250,8 +250,13 @@ function create() {
 </script>
 <template>
   <FxForm class="task-form" @submit.prevent="create" :disabled="isBusy || !can('tasks.task.create')">
-    <p v-if="fromMessage" class="task-form__hint">
-      Исходное сообщение будет доступно только участникам с правом чтения.
+    <p
+      v-if="fromMessage"
+      class="task-form__hint"
+      :data-source-channel-id="fromMessage.source.channelId"
+      :data-source-message-id="fromMessage.source.messageId"
+    >
+      Основание: сообщение в беседе. Исходное сообщение будет доступно только участникам с правом чтения.
     </p>
     <FxAlert
       v-if="optionsErrorInfo"
