@@ -1,4 +1,5 @@
 export { default as CatalogScreen } from './CatalogScreen.vue'
+export { default as InventoryScreen } from './InventoryScreen.vue'
 export { default as QuoteSheet } from './QuoteSheet.vue'
 export {
   formatCatalogMinor,
@@ -27,6 +28,14 @@ export type {
   CatalogVariantDraft,
   PriceListOption,
 } from './CatalogScreen.vue'
+export type {
+  InventoryOption,
+  StockDocumentDraftLine,
+  StockDocumentKind,
+  StockDocumentLine,
+  StockDocumentRecord,
+  StockDocumentState,
+} from './InventoryScreen.vue'
 export type {
   DealQuoteState,
   QuoteLineDraft,
