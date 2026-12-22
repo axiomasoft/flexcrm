@@ -1,4 +1,6 @@
 export { default as SalesScreen } from './SalesScreen.vue'
+export { default as DealPipeline } from './DealPipeline.vue'
+export { default as DealList } from './DealList.vue'
 export { default as ClientPicker } from './ClientPicker.vue'
 export { default as ClientPanel } from './ClientPanel.vue'
 export { default as MergePreview } from './MergePreview.vue'

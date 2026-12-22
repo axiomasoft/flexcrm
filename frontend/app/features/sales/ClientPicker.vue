@@ -2,9 +2,128 @@
 import { contextSignal, getRuntimeConfigSnapshot } from '~/core/api/clientSingleton'
 import { useSessionStore } from '~/stores/session.store'
 
-export type SalesTab = 'requests' | 'conversations' | 'leads'
+export type SalesTab = 'deals' | 'requests' | 'conversations' | 'leads'
+export type SalesDealView = 'pipeline' | 'list'
+export type SalesDealSort = 'id' | 'created_at' | 'updated_at' | 'amount_minor' | 'title'
+export type SalesSortDir = 'asc' | 'desc'
 export type LeadMode = 'enabled' | 'graceful_drain' | 'batch_convert_to_deals'
 export type CounterpartyKind = 'rf_org' | 'rf_ip' | 'foreign' | 'individual' | 'other'
+
+export interface SalesPipelineSummary {
+  id: string
+  code?: string
+  name: string
+  entity_type?: string
+  is_default?: boolean
+  [key: string]: unknown
+}
+
+export interface SalesDealStageSummary {
+  id: string
+  pipeline_id: string
+  code: string
+  name: string
+  semantics: 'open' | 'won' | 'lost'
+  sort_order: number
+  color_hex: string | null
+  win_probability: number
+  default_forecast_category: string
+  required_fields: string[]
+  deal_count?: number
+  total_amount_minor?: number | string
+}
+
+export interface SalesDealRow {
+  id: string
+  pipeline_id: string
+  stage_id: string
+  status: 'open' | 'won' | 'lost'
+  title: string
+  amount_minor?: string | number | null
+  currency?: string | null
+  version: number
+  owner_id?: string | null
+  lost_reason_id?: string | null
+  client_name?: string | null
+  company_name?: string | null
+  requester_company_name?: string | null
+  next_activity_title?: string | null
+  next_activity_at?: string | null
+  win_probability?: number | null
+  forecast_category?: string | null
+  created_at?: string | null
+  updated_at?: string | null
+  sourceRef?: { type: string; id: string } | null
+  [key: string]: unknown
+}
+
+export interface SalesDealCapabilities {
+  can_manage_pipeline?: boolean
+  can_move_stage?: boolean
+  can_create_deal?: boolean
+  can_edit_deal?: boolean
+  can_reopen_deal?: boolean
+}
+
+export interface SalesDealsMeta {
+  pipeline_id?: string | null
+  next_cursor?: string | null
+  amount_redacted?: boolean
+  capabilities?: SalesDealCapabilities
+  stages?: SalesDealStageSummary[]
+}
+
+export interface SalesDealsListResult {
+  data: SalesDealRow[]
+  meta: SalesDealsMeta
+}
+
+export interface SalesDealsQueryParams {
+  pipeline_id?: string | null
+  stage_id?: string | null
+  status?: 'open' | 'won' | 'lost' | null
+  owner_id?: string | null
+  search?: string | null
+  sort?: SalesDealSort
+  dir?: SalesSortDir
+  limit?: number
+  after?: string | null
+}
+
+export interface SalesLostReasonOption {
+  id: string
+  name: string
+  code: string
+  entity_scope: string
+}
+
+export interface SalesCreateDealPayload {
+  title: string
+  pipeline_id?: string
+  amount_minor?: string
+  currency?: string
+}
+
+export interface SalesUpdateDealPayload {
+  version: number
+  title?: string
+  amount_minor?: string
+  win_probability?: number
+  forecast_category?: string
+}
+
+export interface SalesMoveStagePayload {
+  stage_id: string
+  version: number
+  status?: string
+  reopen_reason?: string
+  lost_reason_id?: string
+}
+
+export interface SalesCurrencyTotal {
+  currency: string
+  amountMinor: string
+}
 
 export interface SalesMeta {
   lead_mode?: LeadMode
@@ -243,7 +362,7 @@ export interface SalesApiError extends Error {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const IDEMPOTENCY_KEY_RE = /^[!-~]{1,128}$/
 const SALES_PATH_RE =
-  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/execute)?)?)$/i
+  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|deals(?:\/[0-9a-f-]{36}(?:\/stage)?)?|pipelines|lost-reasons|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/execute)?)?)$/i
 
 export function isValidUuid(value: string | null | undefined): value is string {
   return typeof value === 'string' && UUID_RE.test(value)
@@ -378,6 +497,47 @@ export function formatMinorAmount(value: string | number | null | undefined, cur
   } catch {
     return `${amount.toFixed(2)} ${cur}`
   }
+}
+
+export function parseMajorToMinorString(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\s+/g, '').replace(',', '.')
+  if (!trimmed) return null
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(trimmed)
+  if (!match) return null
+  const whole = match[1]!
+  const frac = (match[2] ?? '').padEnd(2, '0')
+  return (BigInt(whole) * 100n + BigInt(frac)).toString()
+}
+
+export function aggregateMinorByCurrency(
+  deals: readonly SalesDealRow[],
+  redacted = false,
+): SalesCurrencyTotal[] {
+  if (redacted) return []
+  const totals = new Map<string, bigint>()
+  for (const deal of deals) {
+    const raw = deal.amount_minor
+    if (raw === null || raw === undefined || raw === '') continue
+    const str = String(raw).trim()
+    if (!/^-?\d+$/.test(str)) continue
+    const cur =
+      typeof deal.currency === 'string' && /^[A-Z]{3}$/.test(deal.currency)
+        ? deal.currency
+        : 'RUB'
+    totals.set(cur, (totals.get(cur) ?? 0n) + BigInt(str))
+  }
+  return [...totals.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, sum]) => ({ currency, amountMinor: sum.toString() }))
+}
+
+export function formatCurrencyTotals(
+  totals: readonly SalesCurrencyTotal[],
+  redacted = false,
+): string {
+  if (redacted) return 'Скрыто'
+  if (totals.length === 0) return '—'
+  return totals.map((t) => formatMinorAmount(t.amountMinor, t.currency)).join(' · ')
 }
 
 export function emptyClientPickerValue(
@@ -829,6 +989,86 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
         signal,
         expectNoContent: true,
       })
+    },
+    async listPipelines(signal?: AbortSignal): Promise<SalesPipelineSummary[]> {
+      const res = await sendRequest<unknown>('GET', '/api/v1/crm/pipelines', { signal })
+      return unwrapList<SalesPipelineSummary>(res.data).data
+    },
+    async listLostReasons(signal?: AbortSignal): Promise<SalesLostReasonOption[]> {
+      const res = await sendRequest<unknown>('GET', '/api/v1/crm/lost-reasons', { signal })
+      return unwrapList<SalesLostReasonOption>(res.data).data
+    },
+    async listDeals(params?: SalesDealsQueryParams, signal?: AbortSignal): Promise<SalesDealsListResult> {
+      const query = new URLSearchParams()
+      if (params?.pipeline_id) query.set('pipeline_id', params.pipeline_id)
+      if (params?.stage_id) query.set('stage_id', params.stage_id)
+      if (params?.status) query.set('status', params.status)
+      if (params?.owner_id) query.set('owner_id', params.owner_id)
+      if (params?.search && params.search.trim()) query.set('search', params.search.trim())
+      if (params?.sort) query.set('sort', params.sort)
+      if (params?.dir) query.set('dir', params.dir)
+      if (params?.limit) query.set('limit', String(params.limit))
+      if (params?.after) query.set('after', params.after)
+      const qs = query.toString() ? `?${query.toString()}` : ''
+      const res = await sendRequest<unknown>('GET', `/api/v1/crm/deals${qs}`, { signal })
+      if (Array.isArray(res.data)) return { data: res.data as SalesDealRow[], meta: {} }
+      if (res.data && typeof res.data === 'object') {
+        const obj = res.data as Record<string, unknown>
+        const items = Array.isArray(obj.data)
+          ? (obj.data as SalesDealRow[])
+          : Array.isArray(obj.items)
+            ? (obj.items as SalesDealRow[])
+            : []
+        const meta = (obj.meta && typeof obj.meta === 'object' ? obj.meta : {}) as SalesDealsMeta
+        return { data: items, meta }
+      }
+      return { data: [], meta: {} }
+    },
+    async getDeal(id: string, signal?: AbortSignal): Promise<SalesDealRow> {
+      const res = await sendRequest<unknown>('GET', `/api/v1/crm/deals/${encodeURIComponent(id)}`, { signal })
+      return unwrapData<SalesDealRow>(res.data)
+    },
+    async createDeal(
+      payload: SalesCreateDealPayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<SalesDealRow> {
+      const res = await sendRequest<unknown>('POST', '/api/v1/crm/deals', {
+        body: payload,
+        idempotencyKey,
+        signal,
+      })
+      return unwrapData<SalesDealRow>(res.data)
+    },
+    async updateDeal(
+      id: string,
+      payload: SalesUpdateDealPayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<SalesDealRow> {
+      const res = await sendRequest<unknown>('PATCH', `/api/v1/crm/deals/${encodeURIComponent(id)}`, {
+        body: payload,
+        idempotencyKey,
+        signal,
+      })
+      return unwrapData<SalesDealRow>(res.data)
+    },
+    async moveDealStage(
+      id: string,
+      payload: SalesMoveStagePayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<SalesDealRow> {
+      const res = await sendRequest<unknown>(
+        'POST',
+        `/api/v1/crm/deals/${encodeURIComponent(id)}/stage`,
+        {
+          body: payload,
+          idempotencyKey,
+          signal,
+        },
+      )
+      return unwrapData<SalesDealRow>(res.data)
     },
     async listSavedViews(entityType: string, signal?: AbortSignal): Promise<SavedViewItem[]> {
       const qs = new URLSearchParams({ entityType }).toString()

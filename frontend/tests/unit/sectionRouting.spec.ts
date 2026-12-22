@@ -25,6 +25,9 @@ import { useShellStore } from '~/stores/shell.store'
 vi.mock('~/features/sales/ClientPicker.vue', async (importOriginal) => ({
   ...await importOriginal<typeof import('~/features/sales/ClientPicker.vue')>(),
   createSalesApi: () => ({
+    listPipelines: async () => [],
+    listLostReasons: async () => [],
+    listDeals: async () => ({ data: [], meta: { stages: [] } }),
     listRequests: async () => ({ data: [], meta: {} }),
     listLeads: async () => ({ data: [], meta: {} }),
     listSavedViews: async () => [],

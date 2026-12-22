@@ -7,8 +7,9 @@ import FxEmptyState from '~/components/ui/FxEmptyState.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import FxNameModal from '~/components/ui/FxNameModal.vue'
 import FxPageHeader from '~/components/ui/FxPageHeader.vue'
+import FxSheet from '~/components/ui/FxSheet.vue'
 import FxSurface from '~/components/ui/FxSurface.vue'
-import { FxFlex, FxSelect, FxTable, FxTag, FxText } from '~/components/ui/controls'
+import { FxFlex, FxInput, FxSelect, FxTable, FxTag, FxText } from '~/components/ui/controls'
 import { useSessionStore } from '~/stores/session.store'
 import {
   createSalesApi,
@@ -22,17 +23,29 @@ import {
   isSalesNetworkError,
   isSalesUnprocessable,
   newSalesIdempotencyKey,
+  parseMajorToMinorString,
   type LeadMode,
   type QualificationOutcome,
   type QualificationSource,
   type SalesApi,
   type SalesConversationRow,
+  type SalesDealCapabilities,
+  type SalesDealRow,
+  type SalesDealSort,
+  type SalesDealStageSummary,
+  type SalesDealView,
   type SalesLeadRow,
+  type SalesLostReasonOption,
   type SalesMeta,
+  type SalesPipelineSummary,
   type SalesRequestRow,
+  type SalesSortDir,
   type SalesTab,
   type SavedViewItem,
 } from './ClientPicker.vue'
+import DealList from './DealList.vue'
+import DealPanel, { type DealRecord, type DealStageSummary } from './DealPanel.vue'
+import DealPipeline from './DealPipeline.vue'
 import QualificationSheet from './QualificationSheet.vue'
 
 interface SalesNotice {
@@ -41,10 +54,30 @@ interface SalesNotice {
   retry?: () => void
 }
 
+interface PendingDealTransition {
+  deal: SalesDealRow
+  targetStage: SalesDealStageSummary
+  missingFields: string[]
+  needsLostReason: boolean
+}
+
 const TAB_ITEMS: readonly { id: SalesTab; label: string; entityType: string; icon: string }[] = [
+  { id: 'deals', label: 'Сделки', entityType: 'sales.deal', icon: 'kanban' },
   { id: 'requests', label: 'Обращения', entityType: 'sales.request', icon: 'list' },
   { id: 'conversations', label: 'Входящие', entityType: 'crm.conversation', icon: 'messages' },
   { id: 'leads', label: 'Лиды', entityType: 'crm.lead', icon: 'flag' },
+]
+
+const DEAL_STATUS_OPTIONS: readonly { value: 'open' | 'won' | 'lost'; label: string }[] = [
+  { value: 'open', label: 'В работе' },
+  { value: 'won', label: 'Выиграны' },
+  { value: 'lost', label: 'Проиграны' },
+]
+
+const DEAL_CURRENCY_OPTIONS: readonly { value: string; label: string }[] = [
+  { value: 'RUB', label: 'RUB (₽)' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'EUR', label: 'EUR (€)' },
 ]
 
 const LEAD_MODE_OPTIONS: readonly { value: LeadMode; label: string; hint: string }[] = [
@@ -53,9 +86,68 @@ const LEAD_MODE_OPTIONS: readonly { value: LeadMode; label: string; hint: string
   { value: 'batch_convert_to_deals', label: 'Пакетная конверсия', hint: 'Обращение → Сделка + пакетный перевод лидов' },
 ]
 
-function parseTab(raw: unknown): SalesTab {
-  if (raw === 'conversations' || raw === 'leads' || raw === 'requests') return raw
+function parseTab(raw: unknown, viewRaw?: unknown): SalesTab {
+  if (raw === 'deals' || raw === 'requests' || raw === 'conversations' || raw === 'leads') return raw
+  if (viewRaw === 'pipeline' || viewRaw === 'list') return 'deals'
   return 'requests'
+}
+
+function parseDealView(raw: unknown): SalesDealView {
+  return raw === 'list' ? 'list' : 'pipeline'
+}
+
+function parseDealStatus(raw: unknown): 'open' | 'won' | 'lost' | null {
+  if (raw === 'open' || raw === 'won' || raw === 'lost') return raw
+  return null
+}
+
+function parseDealSort(raw: unknown): SalesDealSort {
+  if (raw === 'title' || raw === 'amount_minor' || raw === 'created_at' || raw === 'updated_at' || raw === 'id') {
+    return raw
+  }
+  return 'updated_at'
+}
+
+function parseSortDir(raw: unknown): SalesSortDir {
+  return raw === 'asc' ? 'asc' : 'desc'
+}
+
+function toStageSummary(s: SalesDealStageSummary): DealStageSummary {
+  return {
+    id: s.id,
+    pipeline_id: s.pipeline_id,
+    code: s.code,
+    name: s.name,
+    semantics: s.semantics,
+    sort_order: s.sort_order,
+    color_hex: s.color_hex,
+    win_probability: s.win_probability,
+    default_forecast_category: s.default_forecast_category,
+    required_fields: s.required_fields ?? [],
+    deal_count: s.deal_count ?? 0,
+    total_amount_minor:
+      typeof s.total_amount_minor === 'number'
+        ? s.total_amount_minor
+        : typeof s.total_amount_minor === 'string' && /^\d+$/.test(s.total_amount_minor)
+          ? Number(s.total_amount_minor)
+          : undefined,
+  }
+}
+
+function toDealRecord(d: SalesDealRow): DealRecord {
+  return {
+    id: d.id,
+    pipeline_id: d.pipeline_id,
+    stage_id: d.stage_id,
+    status: d.status,
+    title: d.title,
+    amount_minor: d.amount_minor,
+    currency: d.currency ?? 'RUB',
+    version: d.version,
+    lost_reason_id: d.lost_reason_id ?? null,
+    owner_id: d.owner_id ?? null,
+    sourceRef: d.sourceRef ?? null,
+  }
 }
 
 const route = useRoute()
@@ -64,13 +156,19 @@ const session = useSessionStore()
 
 let scopeController = new AbortController()
 let tabRequestSeq = 0
+let dealsMetaSeq = 0
+let dealDetailSeq = 0
 let savedViewsSeq = 0
 let viewRequestSeq = 0
 const api = shallowRef<SalesApi>(createSalesApi({ signal: scopeController.signal }))
 
-const activeTab = ref<SalesTab>(parseTab(route.query.tab))
+const activeTab = ref<SalesTab>(parseTab(route.query.tab, route.query.view))
+const activeDealView = ref<SalesDealView>(parseDealView(route.query.view))
 const activeViewId = ref<string | null>(
   typeof route.query.viewId === 'string' && route.query.viewId ? route.query.viewId : null,
+)
+const selectedDealId = ref<string | null>(
+  typeof route.query.deal === 'string' && route.query.deal ? route.query.deal : null,
 )
 
 const meta = ref<SalesMeta>({
@@ -88,6 +186,48 @@ const notice = ref<SalesNotice | null>(null)
 const requests = ref<SalesRequestRow[]>([])
 const conversations = ref<SalesConversationRow[]>([])
 const leads = ref<SalesLeadRow[]>([])
+
+const pipelines = ref<SalesPipelineSummary[]>([])
+const selectedPipelineId = ref<string | null>(
+  typeof route.query.pipeline === 'string' && route.query.pipeline ? route.query.pipeline : null,
+)
+const dealSearchInput = ref<string>(typeof route.query.q === 'string' ? route.query.q : '')
+const dealSearch = ref<string>(typeof route.query.q === 'string' ? route.query.q : '')
+const dealStatusFilter = ref<'open' | 'won' | 'lost' | null>(parseDealStatus(route.query.status))
+const dealSort = ref<SalesDealSort>(parseDealSort(route.query.sort))
+const dealDir = ref<SalesSortDir>(parseSortDir(route.query.dir))
+const deals = ref<SalesDealRow[]>([])
+const dealStages = ref<SalesDealStageSummary[]>([])
+const dealsAmountRedacted = ref(false)
+const dealsCapabilities = ref<SalesDealCapabilities>({
+  can_manage_pipeline: false,
+  can_move_stage: true,
+  can_create_deal: true,
+  can_edit_deal: true,
+  can_reopen_deal: false,
+})
+const lostReasons = ref<SalesLostReasonOption[]>([])
+const movingDealId = ref<string | null>(null)
+
+const selectedDeal = ref<DealRecord | null>(null)
+const dealPanelBusy = ref(false)
+const dealPanelError = ref<string | null>(null)
+
+const pendingTransition = ref<PendingDealTransition | null>(null)
+const transitionLostReasonId = ref<string | null>(null)
+const transitionLostReasonManual = ref<string>('')
+const transitionAmountInput = ref<string>('')
+const transitionTitleInput = ref<string>('')
+const transitionBusy = ref(false)
+const transitionError = ref<string | null>(null)
+
+const createDealOpen = ref(false)
+const createDealTitle = ref('')
+const createDealPipelineId = ref<string | null>(null)
+const createDealAmount = ref('')
+const createDealCurrency = ref('RUB')
+const createDealBusy = ref(false)
+const createDealError = ref<string | null>(null)
 
 const savedViews = ref<SavedViewItem[]>([])
 const savedViewsLoading = ref(false)
@@ -130,6 +270,45 @@ const savedViewOptions = computed(() =>
   })),
 )
 
+const pipelineOptions = computed(() =>
+  pipelines.value.map((p) => ({
+    value: p.id,
+    label: p.name,
+  })),
+)
+
+const lostReasonOptions = computed(() =>
+  lostReasons.value
+    .filter((r) => r.entity_scope === 'deal' || r.entity_scope === 'all')
+    .map((r) => ({ value: r.id, label: r.name })),
+)
+
+const dealPanelStages = computed<DealStageSummary[]>(() =>
+  dealStages.value.map(toStageSummary),
+)
+
+const visibleDeals = computed<SalesDealRow[]>(() => {
+  if (activeTab.value === 'deals' && savedViewRows.value !== null) {
+    return savedViewRows.value as unknown as SalesDealRow[]
+  }
+  return deals.value
+})
+
+const canCreateDeals = computed(
+  () => !tabForbidden.value && dealsCapabilities.value.can_create_deal !== false,
+)
+
+const canMoveDealStages = computed(
+  () => !tabForbidden.value && dealsCapabilities.value.can_move_stage !== false,
+)
+
+const hasActiveDealFilters = computed(
+  () =>
+    Boolean(selectedPipelineId.value) ||
+    Boolean(dealSearch.value.trim()) ||
+    Boolean(dealStatusFilter.value),
+)
+
 const visibleRequests = computed<SalesRequestRow[]>(() => {
   if (activeTab.value === 'requests' && savedViewRows.value !== null) {
     return savedViewRows.value as unknown as SalesRequestRow[]
@@ -156,12 +335,19 @@ const surfaceState = computed<'pending' | 'empty' | 'error' | 'ready'>(() => {
   if (tabForbidden.value) return 'ready'
   if (loadError.value) return 'error'
   if (savedViewFlsError.value) return 'ready'
+  if (activeTab.value === 'deals') {
+    if (activeDealView.value === 'pipeline' && dealStages.value.length > 0) return 'ready'
+    return visibleDeals.value.length ? 'ready' : 'empty'
+  }
   if (activeTab.value === 'requests') return visibleRequests.value.length ? 'ready' : 'empty'
   if (activeTab.value === 'conversations') return visibleConversations.value.length ? 'ready' : 'empty'
   return visibleLeads.value.length ? 'ready' : 'empty'
 })
 
 function forbiddenCopyForTab(tab: SalesTab): string {
+  if (tab === 'deals') {
+    return 'Доступ к сделкам и воронке запрещён (403). Данные и действия скрыты.'
+  }
   if (tab === 'conversations') {
     return 'Доступ к входящим диалогам запрещён (403). Содержимое и фрагменты переписки скрыты.'
   }
@@ -172,7 +358,21 @@ function forbiddenCopyForTab(tab: SalesTab): string {
 }
 
 function clearRowsForTab(tab: SalesTab): void {
-  if (tab === 'requests') requests.value = []
+  if (tab === 'deals') {
+    deals.value = []
+    dealStages.value = []
+    dealsAmountRedacted.value = false
+    dealsCapabilities.value = {
+      can_manage_pipeline: false,
+      can_move_stage: false,
+      can_create_deal: false,
+      can_edit_deal: false,
+      can_reopen_deal: false,
+    }
+    selectedDeal.value = null
+    pendingTransition.value = null
+    createDealOpen.value = false
+  } else if (tab === 'requests') requests.value = []
   else if (tab === 'conversations') conversations.value = []
   else leads.value = []
 }
@@ -181,6 +381,8 @@ function resetScopeState(): void {
   scopeController.abort()
   scopeController = new AbortController()
   tabRequestSeq++
+  dealsMetaSeq++
+  dealDetailSeq++
   savedViewsSeq++
   viewRequestSeq++
   api.value = createSalesApi({ signal: scopeController.signal })
@@ -188,6 +390,44 @@ function resetScopeState(): void {
   requests.value = []
   conversations.value = []
   leads.value = []
+  pipelines.value = []
+  deals.value = []
+  dealStages.value = []
+  dealsAmountRedacted.value = false
+  dealsCapabilities.value = {
+    can_manage_pipeline: false,
+    can_move_stage: true,
+    can_create_deal: true,
+    can_edit_deal: true,
+    can_reopen_deal: false,
+  }
+  lostReasons.value = []
+  selectedPipelineId.value = null
+  dealSearchInput.value = ''
+  dealSearch.value = ''
+  dealStatusFilter.value = null
+  dealSort.value = 'updated_at'
+  dealDir.value = 'desc'
+  movingDealId.value = null
+  selectedDeal.value = null
+  selectedDealId.value = null
+  dealPanelBusy.value = false
+  dealPanelError.value = null
+  pendingTransition.value = null
+  transitionLostReasonId.value = null
+  transitionLostReasonManual.value = ''
+  transitionAmountInput.value = ''
+  transitionTitleInput.value = ''
+  transitionBusy.value = false
+  transitionError.value = null
+  createDealOpen.value = false
+  createDealTitle.value = ''
+  createDealPipelineId.value = null
+  createDealAmount.value = ''
+  createDealCurrency.value = 'RUB'
+  createDealBusy.value = false
+  createDealError.value = null
+
   savedViews.value = []
   savedViewRows.value = null
   savedViewMaskedFields.value = []
@@ -220,12 +460,58 @@ function mergeMeta(incoming: SalesMeta): void {
   }
 }
 
-async function syncQuery(tab: SalesTab, viewId: string | null): Promise<void> {
-  if (route.query.tab === tab && route.query.viewId === (viewId ?? undefined)) return
+async function syncQuery(
+  tab: SalesTab,
+  viewId: string | null,
+  options?: { dealView?: SalesDealView; dealId?: string | null; omitTabWhenDeals?: boolean },
+): Promise<void> {
+  const nextQuery: Record<string, unknown> = {
+    ...route.query,
+    viewId: viewId ?? undefined,
+  }
+  if (options?.omitTabWhenDeals && tab === 'deals') {
+    // Preserve clean /sales?view=pipeline|list URLs coming from section aliases.
+    nextQuery.tab = undefined
+  } else {
+    nextQuery.tab = tab
+  }
+  if (tab === 'deals' || options?.dealView) {
+    nextQuery.view = options?.dealView ?? activeDealView.value
+  }
+  if (options && 'dealId' in options) {
+    nextQuery.deal = options.dealId ?? undefined
+  }
+  const sameTab = route.query.tab === nextQuery.tab
+  const sameViewId = route.query.viewId === nextQuery.viewId
+  const sameView = route.query.view === nextQuery.view
+  const sameDeal = route.query.deal === nextQuery.deal
+  if (sameTab && sameViewId && sameView && sameDeal) return
   await router.replace({
-    query: { ...route.query, tab, viewId: viewId ?? undefined },
+    query: nextQuery as Record<string, string | string[] | undefined>,
     hash: route.hash,
   })
+}
+
+async function loadDealsMeta(): Promise<void> {
+  const seq = ++dealsMetaSeq
+  const signal = scopeController.signal
+  const [pipeRes, reasonRes] = await Promise.allSettled([
+    api.value.listPipelines(signal),
+    api.value.listLostReasons(signal),
+  ])
+  if (seq !== dealsMetaSeq || signal.aborted) return
+  if (pipeRes.status === 'fulfilled') {
+    pipelines.value = pipeRes.value.filter(
+      (p) => !p.entity_type || p.entity_type === 'deal' || p.entity_type === 'both',
+    )
+    if (!createDealPipelineId.value) {
+      const def = pipelines.value.find((p) => p.is_default) ?? pipelines.value[0]
+      if (def) createDealPipelineId.value = def.id
+    }
+  }
+  if (reasonRes.status === 'fulfilled') {
+    lostReasons.value = reasonRes.value
+  }
 }
 
 async function loadTabData(): Promise<void> {
@@ -236,7 +522,36 @@ async function loadTabData(): Promise<void> {
   loadError.value = null
   tabForbidden.value = null
   try {
-    if (tab === 'requests') {
+    if (tab === 'deals') {
+      const res = await api.value.listDeals(
+        {
+          pipeline_id: selectedPipelineId.value,
+          status: dealStatusFilter.value,
+          search: dealSearch.value.trim() || null,
+          sort: dealSort.value,
+          dir: dealDir.value,
+          limit: 50,
+        },
+        signal,
+      )
+      if (seq !== tabRequestSeq || signal.aborted) return
+      deals.value = res.data
+      dealStages.value = Array.isArray(res.meta?.stages) ? res.meta.stages : []
+      dealsAmountRedacted.value = res.meta?.amount_redacted === true
+      if (res.meta?.capabilities) {
+        dealsCapabilities.value = {
+          can_manage_pipeline: res.meta.capabilities.can_manage_pipeline === true,
+          can_move_stage: res.meta.capabilities.can_move_stage !== false,
+          can_create_deal: res.meta.capabilities.can_create_deal !== false,
+          can_edit_deal: res.meta.capabilities.can_edit_deal !== false,
+          can_reopen_deal: res.meta.capabilities.can_reopen_deal === true,
+        }
+      }
+      if (selectedDealId.value) {
+        const match = deals.value.find((d) => d.id === selectedDealId.value)
+        if (match) selectedDeal.value = toDealRecord(match)
+      }
+    } else if (tab === 'requests') {
       const res = await api.value.listRequests(signal)
       if (seq !== tabRequestSeq || signal.aborted) return
       requests.value = res.data
@@ -255,7 +570,7 @@ async function loadTabData(): Promise<void> {
   } catch (err) {
     if (seq !== tabRequestSeq || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
-      // Fail closed: wipe any stale rows and close qualification drawer for this forbidden tab.
+      // Fail closed: wipe any stale rows and close qualification drawer / deal panel for this forbidden tab.
       clearRowsForTab(tab)
       savedViewRows.value = null
       savedViewMaskedFields.value = []
@@ -267,6 +582,415 @@ async function loadTabData(): Promise<void> {
     loadError.value = getSalesErrorMessage(err, 'Не удалось загрузить данные продаж.')
   } finally {
     if (seq === tabRequestSeq) loading.value = false
+  }
+}
+
+async function selectDealView(nextView: SalesDealView): Promise<void> {
+  if (activeDealView.value === nextView) return
+  activeDealView.value = nextView
+  await syncQuery(activeTab.value, activeViewId.value, {
+    dealView: nextView,
+    omitTabWhenDeals: !route.query.tab,
+  })
+}
+
+async function onPipelineChange(pipelineId: string | null): Promise<void> {
+  selectedPipelineId.value = pipelineId || null
+  if (activeTab.value === 'deals') {
+    await loadTabData()
+  }
+}
+
+async function onDealStatusChange(status: 'open' | 'won' | 'lost' | null): Promise<void> {
+  dealStatusFilter.value = status || null
+  if (activeTab.value === 'deals') {
+    await loadTabData()
+  }
+}
+
+async function applyDealSearch(): Promise<void> {
+  dealSearch.value = dealSearchInput.value.trim()
+  if (activeTab.value === 'deals') {
+    await loadTabData()
+  }
+}
+
+async function resetDealFilters(): Promise<void> {
+  selectedPipelineId.value = null
+  dealSearchInput.value = ''
+  dealSearch.value = ''
+  dealStatusFilter.value = null
+  if (activeTab.value === 'deals') {
+    await loadTabData()
+  }
+}
+
+async function onDealSort(field: SalesDealSort): Promise<void> {
+  if (dealSort.value === field) {
+    dealDir.value = dealDir.value === 'asc' ? 'desc' : 'asc'
+  } else {
+    dealSort.value = field
+    dealDir.value = field === 'title' ? 'asc' : 'desc'
+  }
+  await loadTabData()
+}
+
+function missingRequiredFields(deal: SalesDealRow, stage: SalesDealStageSummary): string[] {
+  const missing: string[] = []
+  for (const field of stage.required_fields ?? []) {
+    const val = deal[field]
+    if (val === null || val === undefined || (typeof val === 'string' && !val.trim())) {
+      missing.push(field)
+    }
+  }
+  return missing
+}
+
+function requestDealStageMove(payload: {
+  deal: SalesDealRow
+  targetStageId: string
+  method: 'drag' | 'keyboard' | 'menu'
+}): void {
+  if (!canMoveDealStages.value || movingDealId.value) return
+  const targetStage = dealStages.value.find((s) => s.id === payload.targetStageId)
+  if (!targetStage || targetStage.id === payload.deal.stage_id) return
+  const missingFields = missingRequiredFields(payload.deal, targetStage)
+  const needsLostReason = targetStage.semantics === 'lost'
+  if (missingFields.length > 0 || needsLostReason) {
+    pendingTransition.value = {
+      deal: payload.deal,
+      targetStage,
+      missingFields,
+      needsLostReason,
+    }
+    transitionLostReasonId.value = lostReasonOptions.value[0]?.value ?? null
+    transitionLostReasonManual.value = ''
+    transitionAmountInput.value =
+      payload.deal.amount_minor !== undefined && payload.deal.amount_minor !== null
+        ? String(payload.deal.amount_minor)
+        : ''
+    transitionTitleInput.value = payload.deal.title
+    transitionError.value = null
+    return
+  }
+  void executeDealStageMove(payload.deal, targetStage)
+}
+
+async function executeDealStageMove(
+  deal: SalesDealRow,
+  targetStage: SalesDealStageSummary,
+  extra?: { lostReasonId?: string; patchFields?: Record<string, unknown> },
+): Promise<boolean> {
+  if (movingDealId.value) return false
+  const signal = scopeController.signal
+  const snapshot = deals.value.map((d) => ({ ...d }))
+  const prevSelected = selectedDeal.value ? { ...selectedDeal.value } : null
+  const previousStageId = deal.stage_id
+  let activeVersion = deal.version
+
+  movingDealId.value = deal.id
+  notice.value = null
+  dealPanelError.value = null
+  transitionError.value = null
+
+  // Optimistic update so both source and target stage sums/counts react immediately.
+  deals.value = deals.value.map((d) =>
+    d.id === deal.id
+      ? {
+          ...d,
+          ...(extra?.patchFields ?? {}),
+          stage_id: targetStage.id,
+          status: targetStage.semantics,
+        }
+      : d,
+  )
+  if (selectedDeal.value?.id === deal.id) {
+    selectedDeal.value = {
+      ...selectedDeal.value,
+      stage_id: targetStage.id,
+      status: targetStage.semantics,
+    }
+  }
+
+  try {
+    if (extra?.patchFields && Object.keys(extra.patchFields).length > 0) {
+      const updated = await api.value.updateDeal(
+        deal.id,
+        {
+          version: activeVersion,
+          ...extra.patchFields,
+        },
+        newSalesIdempotencyKey(),
+        signal,
+      )
+      if (signal.aborted) return false
+      if (typeof updated?.version === 'number') activeVersion = updated.version
+    }
+
+    const moved = await api.value.moveDealStage(
+      deal.id,
+      {
+        stage_id: targetStage.id,
+        version: activeVersion,
+        ...(extra?.lostReasonId ? { lost_reason_id: extra.lostReasonId } : {}),
+      },
+      newSalesIdempotencyKey(),
+      signal,
+    )
+    if (signal.aborted) return false
+
+    deals.value = deals.value.map((d) =>
+      d.id === deal.id
+        ? {
+            ...d,
+            ...moved,
+            stage_id: moved?.stage_id ?? targetStage.id,
+            status: (moved?.status as SalesDealRow['status']) ?? targetStage.semantics,
+            version: typeof moved?.version === 'number' ? moved.version : activeVersion + 1,
+          }
+        : d,
+    )
+    if (selectedDeal.value?.id === deal.id) {
+      const refreshed = deals.value.find((d) => d.id === deal.id)
+      if (refreshed) selectedDeal.value = toDealRecord(refreshed)
+    }
+    notice.value = {
+      type: 'success',
+      text: `Сделка «${deal.title}» переведена на стадию «${targetStage.name}».`,
+    }
+    return true
+  } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return false
+    // Roll back deal to its original stage/version/position so column sums & counts recover.
+    deals.value = snapshot
+    selectedDeal.value = prevSelected
+    const originalDeal = snapshot.find((d) => d.id === deal.id) ?? deal
+    const rollbackMsg = isSalesForbidden(err)
+      ? 'Недостаточно прав для смены стадии сделки (403). Позиция восстановлена.'
+      : isSalesConflict(err)
+        ? `Конфликт версии при переносе «${deal.title}» (409). Позиция восстановлена, обновите данные.`
+        : isSalesNetworkError(err)
+          ? `Нет соединения при переносе «${deal.title}». Позиция восстановлена.`
+          : `${getSalesErrorMessage(err, 'Не удалось перенести сделку.')} Позиция восстановлена.`
+    notice.value = {
+      type: isSalesConflict(err) ? 'warning' : 'error',
+      text: rollbackMsg,
+      retry: isSalesConflict(err)
+        ? () => { void loadTabData() }
+        : !isSalesForbidden(err) && previousStageId !== targetStage.id
+          ? () => { void executeDealStageMove(originalDeal, targetStage, extra) }
+          : undefined,
+    }
+    if (selectedDeal.value?.id === deal.id) {
+      dealPanelError.value = rollbackMsg
+    }
+    transitionError.value = rollbackMsg
+    return false
+  } finally {
+    if (!signal.aborted) movingDealId.value = null
+  }
+}
+
+async function submitPendingTransition(): Promise<void> {
+  const pending = pendingTransition.value
+  if (!pending || transitionBusy.value) return
+  transitionError.value = null
+
+  const patchFields: Record<string, unknown> = {}
+  if (pending.missingFields.includes('amount_minor')) {
+    const minor = parseMajorToMinorString(transitionAmountInput.value)
+    if (!minor) {
+      transitionError.value = 'Укажите корректную сумму (целое число или до 2 знаков после запятой).'
+      return
+    }
+    patchFields.amount_minor = minor
+  }
+  if (pending.missingFields.includes('title')) {
+    if (!transitionTitleInput.value.trim()) {
+      transitionError.value = 'Название сделки обязательно.'
+      return
+    }
+    patchFields.title = transitionTitleInput.value.trim()
+  }
+
+  let lostReasonId: string | undefined
+  if (pending.needsLostReason) {
+    lostReasonId = transitionLostReasonId.value || transitionLostReasonManual.value.trim() || undefined
+    if (!lostReasonId) {
+      transitionError.value = 'Укажите причину проигрыша сделки.'
+      return
+    }
+  }
+
+  transitionBusy.value = true
+  try {
+    const ok = await executeDealStageMove(pending.deal, pending.targetStage, {
+      lostReasonId,
+      patchFields: Object.keys(patchFields).length > 0 ? patchFields : undefined,
+    })
+    if (ok) pendingTransition.value = null
+  } finally {
+    transitionBusy.value = false
+  }
+}
+
+function closePendingTransition(): void {
+  if (transitionBusy.value) return
+  pendingTransition.value = null
+  transitionError.value = null
+}
+
+function openCreateDealSheet(): void {
+  if (!canCreateDeals.value) return
+  createDealTitle.value = ''
+  createDealAmount.value = ''
+  createDealCurrency.value = 'RUB'
+  createDealPipelineId.value =
+    selectedPipelineId.value ?? pipelines.value.find((p) => p.is_default)?.id ?? pipelines.value[0]?.id ?? null
+  createDealError.value = null
+  createDealOpen.value = true
+}
+
+async function submitCreateDeal(): Promise<void> {
+  if (!canCreateDeals.value || createDealBusy.value) return
+  const title = createDealTitle.value.trim()
+  if (!title) {
+    createDealError.value = 'Введите название сделки.'
+    return
+  }
+  let amountMinor: string | undefined
+  if (createDealAmount.value.trim()) {
+    const parsed = parseMajorToMinorString(createDealAmount.value)
+    if (!parsed) {
+      createDealError.value = 'Сумма должна быть числом без лишних знаков (до 2 знаков после запятой).'
+      return
+    }
+    amountMinor = parsed
+  }
+  const signal = scopeController.signal
+  createDealBusy.value = true
+  createDealError.value = null
+  try {
+    const created = await api.value.createDeal(
+      {
+        title,
+        ...(createDealPipelineId.value ? { pipeline_id: createDealPipelineId.value } : {}),
+        ...(amountMinor !== undefined ? { amount_minor: amountMinor } : {}),
+        currency: createDealCurrency.value || 'RUB',
+      },
+      newSalesIdempotencyKey(),
+      signal,
+    )
+    if (signal.aborted) return
+    createDealOpen.value = false
+    if (created?.id) {
+      deals.value = [created, ...deals.value.filter((d) => d.id !== created.id)]
+    }
+    notice.value = { type: 'success', text: `Сделка «${title}» создана.` }
+  } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      createDealOpen.value = false
+      dealsCapabilities.value = { ...dealsCapabilities.value, can_create_deal: false }
+      notice.value = { type: 'error', text: 'Недостаточно прав для создания сделки (403).' }
+      return
+    }
+    createDealError.value = getSalesErrorMessage(err, 'Не удалось создать сделку.')
+  } finally {
+    if (!signal.aborted) createDealBusy.value = false
+  }
+}
+
+async function openDeal(deal: SalesDealRow): Promise<void> {
+  selectedDealId.value = deal.id
+  selectedDeal.value = toDealRecord(deal)
+  dealPanelError.value = null
+  await syncQuery(activeTab.value, activeViewId.value, {
+    dealView: activeDealView.value,
+    dealId: deal.id,
+    omitTabWhenDeals: !route.query.tab,
+  })
+}
+
+async function closeDealPanel(): Promise<void> {
+  selectedDealId.value = null
+  selectedDeal.value = null
+  dealPanelError.value = null
+  await syncQuery(activeTab.value, activeViewId.value, {
+    dealView: activeDealView.value,
+    dealId: null,
+    omitTabWhenDeals: !route.query.tab,
+  })
+}
+
+async function refreshDealDetail(dealId: string): Promise<void> {
+  const seq = ++dealDetailSeq
+  const signal = scopeController.signal
+  dealPanelBusy.value = true
+  dealPanelError.value = null
+  try {
+    const fresh = await api.value.getDeal(dealId, signal)
+    if (seq !== dealDetailSeq || signal.aborted) return
+    if (fresh) {
+      deals.value = deals.value.map((d) => (d.id === dealId ? { ...d, ...fresh } : d))
+      if (selectedDealId.value === dealId) selectedDeal.value = toDealRecord(fresh)
+    }
+  } catch (err) {
+    if (seq !== dealDetailSeq || signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      selectedDeal.value = null
+      selectedDealId.value = null
+      notice.value = { type: 'error', text: 'Доступ к карточке сделки запрещён (403).' }
+      return
+    }
+    dealPanelError.value = getSalesErrorMessage(err, 'Не удалось обновить карточку сделки.')
+  } finally {
+    if (seq === dealDetailSeq) dealPanelBusy.value = false
+  }
+}
+
+async function onPanelMoveStage(payload: {
+  dealId: string
+  stageId: string
+  version: number
+  lostReasonId?: string
+}): Promise<void> {
+  const deal = deals.value.find((d) => d.id === payload.dealId)
+  const targetStage = dealStages.value.find((s) => s.id === payload.stageId)
+  if (!deal || !targetStage) return
+  await executeDealStageMove(deal, targetStage, { lostReasonId: payload.lostReasonId })
+}
+
+async function onPanelSaveFields(payload: {
+  dealId: string
+  version: number
+  fields: Record<string, unknown>
+  idempotencyKey: string
+}): Promise<void> {
+  const signal = scopeController.signal
+  dealPanelBusy.value = true
+  dealPanelError.value = null
+  try {
+    const updated = await api.value.updateDeal(
+      payload.dealId,
+      {
+        version: payload.version,
+        ...(payload.fields as { title?: string; amount_minor?: string }),
+      },
+      payload.idempotencyKey,
+      signal,
+    )
+    if (signal.aborted) return
+    deals.value = deals.value.map((d) => (d.id === payload.dealId ? { ...d, ...updated } : d))
+    if (selectedDeal.value?.id === payload.dealId) {
+      const merged = deals.value.find((d) => d.id === payload.dealId)
+      if (merged) selectedDeal.value = toDealRecord(merged)
+    }
+  } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    dealPanelError.value = getSalesErrorMessage(err, 'Не удалось сохранить поля сделки.')
+  } finally {
+    if (!signal.aborted) dealPanelBusy.value = false
   }
 }
 
@@ -337,8 +1061,15 @@ async function selectTab(tab: SalesTab): Promise<void> {
   notice.value = null
   sheetOpen.value = false
   sheetSource.value = null
-  await syncQuery(tab, null)
-  await Promise.all([loadTabData(), loadSavedViews()])
+  if (tab !== 'deals') {
+    selectedDeal.value = null
+    pendingTransition.value = null
+    createDealOpen.value = false
+  }
+  await syncQuery(tab, null, tab === 'deals' ? { dealView: activeDealView.value } : undefined)
+  const jobs: Promise<unknown>[] = [loadTabData(), loadSavedViews()]
+  if (tab === 'deals') jobs.push(loadDealsMeta())
+  await Promise.all(jobs)
 }
 
 async function onSelectSavedView(viewId: string | null): Promise<void> {
@@ -373,11 +1104,13 @@ async function handleSaveView(title: string): Promise<void> {
         filterAstJson: JSON.stringify({ op: 'and', conditions: [] }),
         sortSpecJson: JSON.stringify([]),
         displayFields:
-          activeTab.value === 'requests'
-            ? ['id', 'subject', 'status', 'version']
-            : activeTab.value === 'conversations'
-              ? ['id', 'channel_type', 'status', 'version']
-              : ['id', 'title', 'status', 'version'],
+          activeTab.value === 'deals'
+            ? ['id', 'title', 'stage_id', 'amount_minor', 'currency', 'status', 'version']
+            : activeTab.value === 'requests'
+              ? ['id', 'subject', 'status', 'version']
+              : activeTab.value === 'conversations'
+                ? ['id', 'channel_type', 'status', 'version']
+                : ['id', 'title', 'status', 'version'],
         creatorTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       },
       newSalesIdempotencyKey(),
@@ -608,7 +1341,9 @@ watch(
   () => JSON.stringify(session.queryScope),
   async () => {
     resetScopeState()
-    await Promise.all([loadTabData(), loadSavedViews()])
+    const jobs: Promise<unknown>[] = [loadTabData(), loadSavedViews()]
+    if (activeTab.value === 'deals') jobs.push(loadDealsMeta())
+    await Promise.all(jobs)
     if (activeViewId.value) {
       await executeView(activeViewId.value)
     }
@@ -616,11 +1351,24 @@ watch(
 )
 
 watch(
-  () => [route.query.tab, route.query.viewId] as const,
-  async ([nextTabRaw, nextViewRaw]) => {
-    const nextTab = parseTab(nextTabRaw)
+  () => [route.query.tab, route.query.view, route.query.viewId, route.query.deal] as const,
+  async ([nextTabRaw, nextDealViewRaw, nextViewRaw, nextDealRaw]) => {
+    const nextTab = parseTab(nextTabRaw, nextDealViewRaw)
+    const nextDealView = parseDealView(nextDealViewRaw)
     const nextView = typeof nextViewRaw === 'string' && nextViewRaw ? nextViewRaw : null
-    if (nextTab === activeTab.value && nextView === activeViewId.value) return
+    const nextDealId = typeof nextDealRaw === 'string' && nextDealRaw ? nextDealRaw : null
+    selectedDealId.value = nextDealId
+    if (!nextDealId) selectedDeal.value = null
+    const dealViewChanged = nextDealView !== activeDealView.value
+    activeDealView.value = nextDealView
+    if (nextTab === activeTab.value && nextView === activeViewId.value) {
+      if (nextDealId && nextTab === 'deals' && !selectedDeal.value) {
+        const match = deals.value.find((d) => d.id === nextDealId)
+        if (match) selectedDeal.value = toDealRecord(match)
+      }
+      if (!dealViewChanged) return
+      return
+    }
     const tabChanged = nextTab !== activeTab.value
     activeTab.value = nextTab
     activeViewId.value = nextView
@@ -635,6 +1383,7 @@ watch(
       sheetOpen.value = false
       sheetSource.value = null
       await loadSavedViews()
+      if (nextTab === 'deals') await loadDealsMeta()
     }
     if (nextView) await executeView(nextView)
     else await loadTabData()
@@ -642,8 +1391,13 @@ watch(
 )
 
 onMounted(async () => {
-  await syncQuery(activeTab.value, activeViewId.value)
-  await Promise.all([loadTabData(), loadSavedViews()])
+  await syncQuery(activeTab.value, activeViewId.value, {
+    dealView: activeTab.value === 'deals' ? activeDealView.value : undefined,
+    omitTabWhenDeals: !route.query.tab,
+  })
+  const jobs: Promise<unknown>[] = [loadTabData(), loadSavedViews()]
+  if (activeTab.value === 'deals') jobs.push(loadDealsMeta())
+  await Promise.all(jobs)
   if (activeViewId.value) {
     await executeView(activeViewId.value)
   }
@@ -668,6 +1422,14 @@ onBeforeUnmount(() => {
         >
           {{ leadModeBadgeLabel }}
         </FxTag>
+        <FxButton
+          v-if="activeTab === 'deals' && canCreateDeals"
+          type="primary"
+          data-create-deal-btn
+          @click="openCreateDealSheet"
+        >
+          Создать сделку
+        </FxButton>
         <FxButton
           v-if="activeTab === 'conversations' && !tabForbidden"
           type="primary"
@@ -700,7 +1462,82 @@ onBeforeUnmount(() => {
     </FxPageHeader>
 
     <section
-      v-if="canManageLeadMode"
+      v-if="activeTab === 'deals' && !tabForbidden"
+      class="fx-deals-toolbar"
+      aria-label="Фильтры и вид сделок"
+      data-deals-toolbar
+    >
+      <div class="fx-deals-toolbar__filters">
+        <div class="fx-deals-toolbar__pipeline">
+          <FxSelect
+            :value="selectedPipelineId"
+            :options="pipelineOptions"
+            clearable
+            placeholder="Все воронки"
+            data-pipeline-select
+            @update:value="(val: string | null) => onPipelineChange(val)"
+          />
+        </div>
+        <div class="fx-deals-toolbar__search">
+          <FxInput
+            v-model:value="dealSearchInput"
+            placeholder="Поиск по названию сделки…"
+            clearable
+            data-deals-search
+            @keydown.enter.prevent="applyDealSearch"
+            @clear="applyDealSearch"
+          />
+        </div>
+        <FxButton size="small" secondary data-deals-search-btn @click="applyDealSearch">
+          Найти
+        </FxButton>
+        <div class="fx-deals-toolbar__status">
+          <FxSelect
+            :value="dealStatusFilter"
+            :options="DEAL_STATUS_OPTIONS"
+            clearable
+            placeholder="Все статусы"
+            data-deals-status-filter
+            @update:value="(val: 'open' | 'won' | 'lost' | null) => onDealStatusChange(val)"
+          />
+        </div>
+        <FxButton
+          v-if="hasActiveDealFilters"
+          size="small"
+          secondary
+          data-deals-reset-filters
+          @click="resetDealFilters"
+        >
+          Сбросить фильтры
+        </FxButton>
+      </div>
+
+      <div class="fx-deals-view-switch" role="group" aria-label="Вид сделок" data-deal-view-switcher>
+        <FxButton
+          size="small"
+          :type="activeDealView === 'pipeline' ? 'primary' : 'default'"
+          :secondary="activeDealView !== 'pipeline'"
+          :aria-pressed="activeDealView === 'pipeline'"
+          data-deal-view-switch="pipeline"
+          @click="selectDealView('pipeline')"
+        >
+          Воронка
+        </FxButton>
+        <FxButton
+          size="small"
+          :type="activeDealView === 'list' ? 'primary' : 'default'"
+          :secondary="activeDealView !== 'list'"
+          :aria-pressed="activeDealView === 'list'"
+          data-deal-view-switch="list"
+          @click="selectDealView('list')"
+        >
+          Список
+        </FxButton>
+      </div>
+    </section>
+
+    <section
+      v-if="canManageLeadMode && activeTab !== 'deals'"
       class="fx-sales-lead-mode"
       aria-label="Управление режимом лидов"
       data-lead-mode-panel
@@ -807,20 +1644,73 @@ onBeforeUnmount(() => {
       </div>
     </FxAlert>
 
-    <FxAlert v-if="tabForbidden" type="error" data-sales-forbidden>
+    <FxAlert
+      v-if="tabForbidden"
+      type="error"
+      :data-sales-forbidden="activeTab"
+      :data-deals-forbidden="activeTab === 'deals' ? 'true' : undefined"
+    >
       {{ tabForbidden }}
     </FxAlert>
 
-    <FxSurface :state="surfaceState" label="Список квалификации" @retry="loadTabData">
+    <FxSurface :state="surfaceState" :label="activeTab === 'deals' ? 'Сделки' : 'Список квалификации'" @retry="loadTabData">
       <template #empty>
         <FxEmptyState
-          icon="list"
-          title="Записей пока нет"
-          description="Новые обращения, входящие диалоги и лиды появятся здесь."
+          :icon="activeTab === 'deals' ? 'kanban' : 'list'"
+          :title="activeTab === 'deals' ? 'Сделки не найдены' : 'Записей пока нет'"
+          :description="activeTab === 'deals' ? 'Измените фильтры или создайте первую сделку.' : 'Новые обращения, входящие диалоги и лиды появятся здесь.'"
         />
       </template>
 
-      <div v-if="!tabForbidden && !savedViewFlsError && activeTab === 'requests'" class="fx-sales-table-wrap">
+      <div v-if="!tabForbidden && !savedViewFlsError && activeTab === 'deals'" class="fx-deals-view-container">
+        <FxAlert v-if="dealsAmountRedacted" type="info" data-deals-amount-redacted>
+          Суммы сделок скрыты политикой доступа (FLS).
+        </FxAlert>
+
+        <DealPipeline
+          v-if="activeDealView === 'pipeline'"
+          :deals="visibleDeals"
+          :stages="dealStages"
+          :amount-redacted="dealsAmountRedacted"
+          :can-move-stage="canMoveDealStages"
+          :moving-deal-id="movingDealId"
+          :selected-deal-id="selectedDealId"
+          @move-deal="requestDealStageMove"
+          @select-deal="openDeal"
+        />
+
+        <DealList
+          v-else
+          :deals="visibleDeals"
+          :stages="dealStages"
+          :sort="dealSort"
+          :dir="dealDir"
+          :amount-redacted="dealsAmountRedacted"
+          :can-move-stage="canMoveDealStages"
+          :moving-deal-id="movingDealId"
+          :selected-deal-id="selectedDealId"
+          @sort="onDealSort"
+          @move-deal="requestDealStageMove"
+          @select-deal="openDeal"
+        />
+
+        <DealPanel
+          v-if="selectedDeal"
+          :deal="selectedDeal"
+          :stages="dealPanelStages"
+          :lost-reasons="lostReasons"
+          :can-move-stage="canMoveDealStages"
+          :can-edit-deal="dealsCapabilities.can_edit_deal !== false"
+          :busy="dealPanelBusy || movingDealId === selectedDeal.id"
+          :error="dealPanelError"
+          @close="closeDealPanel"
+          @move-stage="onPanelMoveStage"
+          @save-fields="onPanelSaveFields"
+          @refresh="refreshDealDetail"
+        />
+      </div>
+
+      <div v-else-if="!tabForbidden && !savedViewFlsError && activeTab === 'requests'" class="fx-sales-table-wrap">
         <FxTable :bordered="false" :single-line="false" data-requests-table>
           <thead>
             <tr>
@@ -1038,6 +1928,144 @@ onBeforeUnmount(() => {
       @refresh="loadTabData"
     />
 
+    <FxSheet
+      :show="Boolean(pendingTransition)"
+      :title="pendingTransition ? `Перевод в «${pendingTransition.targetStage.name}»` : 'Перевод сделки'"
+      :busy="transitionBusy"
+      @close="closePendingTransition"
+    >
+      <form
+        v-if="pendingTransition"
+        class="fx-sales-sheet-form"
+        data-deal-transition-modal
+        @submit.prevent="submitPendingTransition"
+      >
+        <FxText depth="3">
+          Для перевода сделки «{{ pendingTransition.deal.title }}» заполните обязательные поля.
+        </FxText>
+
+        <label v-if="pendingTransition.missingFields.includes('title')" class="fx-sales-field">
+          <span>Название сделки</span>
+          <FxInput v-model:value="transitionTitleInput" data-transition-title />
+        </label>
+
+        <label v-if="pendingTransition.missingFields.includes('amount_minor')" class="fx-sales-field">
+          <span>Сумма ({{ pendingTransition.deal.currency || 'RUB' }})</span>
+          <FxInput
+            v-model:value="transitionAmountInput"
+            placeholder="Например: 15000.00"
+            data-transition-amount
+          />
+        </label>
+
+        <label v-if="pendingTransition.needsLostReason" class="fx-sales-field">
+          <span>Причина проигрыша</span>
+          <FxSelect
+            v-if="lostReasonOptions.length > 0"
+            :value="transitionLostReasonId"
+            :options="lostReasonOptions"
+            placeholder="Выберите причину проигрыша"
+            data-transition-lost-reason
+            @update:value="(val: string | null) => { transitionLostReasonId = val }"
+          />
+          <FxInput
+            v-else
+            v-model:value="transitionLostReasonManual"
+            placeholder="UUID причины проигрыша"
+            data-transition-lost-reason-input
+          />
+        </label>
+
+        <FxAlert v-if="transitionError" type="error" data-transition-error>
+          {{ transitionError }}
+        </FxAlert>
+
+        <FxFlex :size="8" justify="end">
+          <FxButton secondary :disabled="transitionBusy" @click="closePendingTransition">
+            Отмена
+          </FxButton>
+          <FxButton
+            type="primary"
+            attr-type="submit"
+            :loading="transitionBusy"
+            data-transition-submit
+          >
+            Перевести сделку
+          </FxButton>
+        </FxFlex>
+      </form>
+    </FxSheet>
+
+    <FxSheet
+      :show="createDealOpen"
+      title="Новая сделка"
+      :busy="createDealBusy"
+      @close="createDealOpen = false"
+    >
+      <form
+        class="fx-sales-sheet-form"
+        data-create-deal-sheet
+        @submit.prevent="submitCreateDeal"
+      >
+        <label class="fx-sales-field">
+          <span>Название сделки</span>
+          <FxInput
+            v-model:value="createDealTitle"
+            placeholder="Например: Поставка серверов"
+            data-create-deal-title
+          />
+        </label>
+
+        <label v-if="pipelineOptions.length > 0" class="fx-sales-field">
+          <span>Воронка</span>
+          <FxSelect
+            :value="createDealPipelineId"
+            :options="pipelineOptions"
+            placeholder="Воронка по умолчанию"
+            data-create-deal-pipeline
+            @update:value="(val: string | null) => { createDealPipelineId = val }"
+          />
+        </label>
+
+        <label class="fx-sales-field">
+          <span>Сумма</span>
+          <FxInput
+            v-model:value="createDealAmount"
+            placeholder="Например: 25000.50"
+            data-create-deal-amount
+          />
+        </label>
+
+        <label class="fx-sales-field">
+          <span>Валюта</span>
+          <FxSelect
+            :value="createDealCurrency"
+            :options="DEAL_CURRENCY_OPTIONS"
+            data-create-deal-currency
+            @update:value="(val: string | null) => { createDealCurrency = val || 'RUB' }"
+          />
+        </label>
+
+        <FxAlert v-if="createDealError" type="error" data-create-deal-error>
+          {{ createDealError }}
+        </FxAlert>
+
+        <FxFlex :size="8" justify="end">
+          <FxButton secondary :disabled="createDealBusy" @click="createDealOpen = false">
+            Отмена
+          </FxButton>
+          <FxButton
+            type="primary"
+            attr-type="submit"
+            :loading="createDealBusy"
+            data-create-deal-submit
+          >
+            Создать
+          </FxButton>
+        </FxFlex>
+      </form>
+    </FxSheet>
+
     <FxNameModal
       :show="saveViewModalOpen"
       title="Сохранить представление"
@@ -1084,6 +2112,64 @@ onBeforeUnmount(() => {
     background: var(--color-action-primary);
     color: var(--color-on-primary);
   }
+}
+
+.fx-deals-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+.fx-deals-toolbar__filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  flex: 1 1 auto;
+}
+
+.fx-deals-toolbar__pipeline {
+  min-width: 190px;
+}
+
+.fx-deals-toolbar__search {
+  min-width: 210px;
+  flex: 1 1 210px;
+  max-width: 320px;
+}
+
+.fx-deals-toolbar__status {
+  min-width: 150px;
+}
+
+.fx-deals-view-switch {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.fx-deals-view-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.fx-sales-sheet-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.fx-sales-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
 }
 
 .fx-sales-lead-mode {
