@@ -2,4 +2,22 @@ export { default as SiteStudio } from './SiteStudio.vue'
 export { default as BlockEditor } from './BlockEditor.vue'
 export { default as CatalogBlock } from './CatalogBlock.vue'
 export { default as CartView } from './CartView.vue'
-export type { SiteBlock } from './BlockEditor.vue'
+export {
+  ALLOWED_BLOCK_TYPES,
+  BLOCK_TYPE_LABELS,
+  SITE_STATE_LABELS,
+  extractSharedKeys,
+  formatPageLabel,
+  getAffectedPagesForSharedBlock,
+  isBlockHidden,
+  validateBlocks,
+  validatePageTitle,
+  validateSafeUrl,
+  type SiteBlock,
+  type SiteBlockType,
+  type SitePageSummary,
+  type SitePreviewMode,
+  type SiteRevision,
+  type SiteState,
+  type SiteSummary,
+} from './sitesRequest'
