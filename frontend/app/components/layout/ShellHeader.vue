@@ -27,11 +27,26 @@ function updateUnread(count: number, origin: string) {
 }
 let bell: HTMLElement | undefined
 
+const scopedBootstrap = computed(() => {
+  const bootstrap = shell.bootstrap
+  if (!bootstrap) return null
+  if (
+    bootstrap.tenant.account_id !== session.activeAccountId ||
+    bootstrap.context.company_id !== session.activeCompanyId ||
+    bootstrap.context.active_role_id !== session.activeRoleId ||
+    bootstrap.context.role_epoch !== session.sessionEpoch
+  ) {
+    return null
+  }
+  return bootstrap
+})
+
 watch(notificationShown, (shown) => {
   if (shown) mountedCenter.value = true
 }, { immediate: true })
 watch(() => session.queryScope, () => {
   scopedUnread.value = undefined
+  mountedCenter.value = notificationShown.value
   bell = undefined
 }, { flush: 'sync' })
 
@@ -53,16 +68,17 @@ function restoreBell() {
   }
 }
 
-const unreadNotifications = computed(() => {
+const unreadNotifications = computed<number>(() => {
   if (scopedUnread.value !== undefined) return scopedUnread.value
-  const bootstrap = shell.bootstrap
-  return bootstrap && bootstrap.tenant.account_id === session.activeAccountId &&
-    bootstrap.context.company_id === session.activeCompanyId && bootstrap.context.active_role_id === session.activeRoleId
-    ? bootstrap.topbar_actions.notifications_unread : 0
+  return scopedBootstrap.value?.topbar_actions.notifications_unread ?? 0
 })
 const searchEnabled = computed(
-  () => shell.bootstrap?.topbar_actions.global_search_enabled !== false,
+  () => scopedBootstrap.value?.topbar_actions.global_search_enabled !== false,
 )
+
+watch(searchEnabled, (enabled) => {
+  if (!enabled && shell.globalSearchOpen) shell.setGlobalSearchOpen(false)
+})
 
 async function handleTopNav(route: string): Promise<void> {
   await router.push(route)
@@ -93,6 +109,8 @@ async function handleTopNav(route: string): Promise<void> {
               class="fx-header__search-btn"
               aria-label="Глобальный поиск"
               aria-keyshortcuts="Control+K Meta+K"
+              aria-haspopup="dialog"
+              :aria-expanded="shell.globalSearchOpen"
               @click="shell.setGlobalSearchOpen(true)"
             >
               <FxIcon name="search" :size="16" />

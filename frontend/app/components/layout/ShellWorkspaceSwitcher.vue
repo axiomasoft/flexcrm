@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
-import { computed } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FxDropdown, type DropdownOption, useMessage } from '~/components/ui/controls'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -22,16 +22,53 @@ const message = useMessage()
 const session = useSessionStore()
 const shell = useShellStore()
 
+const open = ref(false)
+const switching = ref(false)
+
+watch(
+  () => session.queryScope,
+  () => {
+    open.value = false
+  },
+  { flush: 'sync' },
+)
+
+const scopedBootstrap = computed(() => {
+  const boot = shell.bootstrap
+  if (!boot) return null
+  if (
+    boot.tenant.account_id !== session.activeAccountId ||
+    boot.context.company_id !== session.activeCompanyId ||
+    boot.context.active_role_id !== session.activeRoleId ||
+    boot.context.role_epoch !== session.sessionEpoch
+  ) {
+    return null
+  }
+  return boot
+})
+
 const currentTenantName = computed(
   () =>
-    shell.bootstrap?.tenant.display_name ?? session.activeAccount?.display_name ?? 'Пространство',
+    scopedBootstrap.value?.tenant.display_name ??
+    session.activeAccount?.display_name ??
+    'Пространство',
 )
-const context = computed(() => shell.bootstrap?.context)
-const subtitle = computed(() =>
-  context.value && context.value.companies.length > 1
-    ? context.value.company_name
-    : (shell.bootstrap?.tenant.subdomain_host ?? ''),
+const context = computed(() => scopedBootstrap.value?.context ?? null)
+const subtitle = computed(() => {
+  const ctx = context.value
+  if (!ctx) return ''
+  if (ctx.companies.length > 1 && ctx.company_name) return ctx.company_name
+  if (ctx.company_name && ctx.company_name !== currentTenantName.value) return ctx.company_name
+  return scopedBootstrap.value?.tenant.subdomain_host ?? ''
+})
+const switcherTitle = computed(() =>
+  subtitle.value ? `${currentTenantName.value} (${subtitle.value})` : currentTenantName.value,
 )
+
+function renderCurrentIcon(isCurrent: boolean) {
+  return isCurrent ? () => h(FxIcon, { name: 'check', size: 14 }) : undefined
+}
+
 const options = computed<DropdownOption[]>(() => {
   const companies = context.value?.companies ?? []
   const groups: DropdownOption[] = []
@@ -40,11 +77,15 @@ const options = computed<DropdownOption[]>(() => {
       type: 'group',
       label: 'Компании',
       key: 'companies',
-      children: companies.map((company) => ({
-        label: company.name,
-        key: 'company/' + company.company_id,
-        disabled: company.company_id === context.value?.company_id,
-      })),
+      children: companies.map((company) => {
+        const isCurrent = company.company_id === context.value?.company_id
+        return {
+          label: company.name,
+          key: 'company/' + company.company_id,
+          disabled: isCurrent,
+          icon: renderCurrentIcon(isCurrent),
+        }
+      }),
     })
   }
   if (session.accounts.length > 1 || !groups.length) {
@@ -52,41 +93,69 @@ const options = computed<DropdownOption[]>(() => {
       type: 'group',
       label: 'Рабочие пространства',
       key: 'accounts',
-      children: session.accounts.map((account) => ({
-        label: account.display_name,
-        key: 'account/' + account.account_id,
-        disabled: account.account_id === session.activeAccountId,
-      })),
+      children: session.accounts.map((account) => {
+        const isCurrent = account.account_id === session.activeAccountId
+        return {
+          label: account.display_name,
+          key: 'account/' + account.account_id,
+          disabled: isCurrent,
+          icon: renderCurrentIcon(isCurrent),
+        }
+      }),
     })
   }
   return groups
 })
 
 async function handleSelect(key: string | number) {
-  if (typeof key !== 'string') return
-  const [kind, id] = key.split('/')
-  if (!id) return
+  if (typeof key !== 'string' || switching.value) return
+  const sep = key.indexOf('/')
+  if (sep <= 0) return
+  const kind = key.slice(0, sep)
+  const id = key.slice(sep + 1)
+  if (!id || (kind !== 'company' && kind !== 'account')) return
+  if (kind === 'company' && (!session.activeAccountId || id === context.value?.company_id)) return
+  if (kind === 'account' && id === session.activeAccountId) return
+
+  open.value = false
+  shell.setGlobalSearchOpen(false)
+  shell.setMobileDrawer(false)
+  switching.value = true
   try {
     await router.push({
       path: route.path === '/drive/files' ? route.path : shell.defaultRoute,
       query:
         kind === 'company'
-          ? { workspace: session.activeAccountId, company: id }
+          ? { workspace: session.activeAccountId!, company: id }
           : { workspace: id },
     })
   } catch (err) {
     message.error(err instanceof Error ? err.message : 'Не удалось переключить пространство')
+  } finally {
+    switching.value = false
   }
 }
 </script>
 
 <template>
-  <FxDropdown trigger="click" placement="bottom-start" :options="options" @select="handleSelect">
+  <FxDropdown
+    :show="open"
+    trigger="click"
+    placement="bottom-start"
+    :options="options"
+    @update:show="open = $event"
+    @select="handleSelect"
+  >
     <FxButton
       text
       class="fx-ws-switcher"
       :class="{ '--collapsed': collapsed }"
-      :title="`${currentTenantName} (${subtitle})`"
+      data-workspace-switcher
+      aria-haspopup="menu"
+      :aria-expanded="open"
+      :aria-label="`Переключить компанию или пространство: ${switcherTitle}`"
+      :disabled="switching"
+      :title="switcherTitle"
     >
       <span class="fx-ws-switcher__badge">
         <FxIcon name="building" :size="15" />

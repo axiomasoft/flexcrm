@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import FxButton from '~/components/ui/FxButton.vue'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FxDivider, FxPopover, FxTag, useMessage } from '~/components/ui/controls'
 import FxAppearanceControls from '~/components/ui/FxAppearanceControls.vue'
@@ -23,12 +23,37 @@ const switchingRole = ref(false)
 let hoverOpenTimer: ReturnType<typeof setTimeout> | null = null
 let hoverCloseTimer: ReturnType<typeof setTimeout> | null = null
 
+const scopedBootstrap = computed(() => {
+  const boot = shell.bootstrap
+  if (!boot) return null
+  if (
+    boot.tenant.account_id !== session.activeAccountId ||
+    boot.context.company_id !== session.activeCompanyId ||
+    boot.context.active_role_id !== session.activeRoleId ||
+    boot.context.role_epoch !== session.sessionEpoch
+  ) {
+    return null
+  }
+  return boot
+})
+
 const userName = computed(() => session.identity?.fullName ?? 'Пользователь')
 const userEmail = computed(() => session.identity?.email ?? '')
-const tenantName = computed(() => shell.bootstrap?.tenant.display_name ?? '')
-const activeRoleId = computed(() => shell.bootstrap?.context.active_role_id ?? session.activeRoleId)
-const activeRoleName = computed(() => shell.bootstrap?.context.active_role_name ?? 'Сотрудник')
-const switchableRoles = computed(() => shell.bootstrap?.context.switchable_roles ?? [])
+const tenantName = computed(() => scopedBootstrap.value?.tenant.display_name ?? '')
+const activeRoleId = computed(() => scopedBootstrap.value?.context.active_role_id ?? session.activeRoleId)
+const activeRoleName = computed(() => scopedBootstrap.value?.context.active_role_name ?? 'Сотрудник')
+const switchableRoles = computed(() => scopedBootstrap.value?.context.switchable_roles ?? [])
+
+watch(
+  () => session.queryScope,
+  () => {
+    clearTimers()
+    pinned.value = false
+    showPopover.value = false
+    switchingRole.value = false
+  },
+  { flush: 'sync' },
+)
 
 function clearTimers(): void {
   if (hoverOpenTimer) {
@@ -84,7 +109,7 @@ function handleUpdateShow(val: boolean): void {
 }
 
 async function handleRoleSwitch(roleId: string): Promise<void> {
-  const companyId = shell.bootstrap?.context.company_id ?? session.activeCompanyId
+  const companyId = scopedBootstrap.value?.context.company_id ?? session.activeCompanyId
   if (!companyId || roleId === activeRoleId.value || switchingRole.value) return
   switchingRole.value = true
   try {

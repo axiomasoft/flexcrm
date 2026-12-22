@@ -12,7 +12,18 @@ const vaulterThemeAlias = existsSync(vaulterThemeCss)
   ? {}
   : { '@vaulter/vue/theme.css': resolve(import.meta.dirname, 'node_modules/@vaulter/vue/dist/vaulter-vue.css') }
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      name: 'vitest-nuxt-app-stub',
+      resolveId(id) {
+        if (id === '#app') return '\0#app'
+      },
+      load(id) {
+        if (id === '\0#app') return 'export function clearError() {}'
+      },
+    },
+  ],
   resolve: {
     conditions: ['browser', 'module', 'import', 'default'],
     alias: {

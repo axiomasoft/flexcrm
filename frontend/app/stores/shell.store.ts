@@ -38,6 +38,8 @@ function readStorageArray(key: string): string[] | null {
   }
 }
 
+let bootstrapSeq = 0
+
 export const useShellStore = defineStore('shell', {
   state: () => ({
     bootstrap: null as ShellBootstrap | null,
@@ -93,6 +95,7 @@ export const useShellStore = defineStore('shell', {
 
     async fetchBootstrap(force = false, companyId?: string): Promise<ShellBootstrap | null> {
       if (this.bootstrap && !force) return this.bootstrap
+      const seq = ++bootstrapSeq
       this.loading = true
       const api = getApiClient()
       const session = useSessionStore()
@@ -122,7 +125,9 @@ export const useShellStore = defineStore('shell', {
         }
         return this.bootstrap
       } finally {
-        this.loading = false
+        if (seq === bootstrapSeq) {
+          this.loading = false
+        }
       }
     },
 

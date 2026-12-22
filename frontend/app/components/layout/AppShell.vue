@@ -32,6 +32,8 @@ const ready = computed(
 )
 watch(() => session.queryScope, (_, previous) => {
   void queryClient.cancelQueries({ queryKey: previous })
+  shell.setMobileDrawer(false)
+  shell.setGlobalSearchOpen(false)
 }, { flush: 'sync' })
 
 let drawerTrigger: HTMLElement | null = null
