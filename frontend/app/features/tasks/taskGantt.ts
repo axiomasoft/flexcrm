@@ -2,6 +2,8 @@ import type { Task } from '~/core/contracts/workspace'
 import { describeTaskError } from './taskList'
 
 export interface GanttTaskRow {
+  author_id?: string | null
+  assignee_id?: string | null
   id: string
   title: string
   status: string
@@ -63,6 +65,8 @@ export function getScaleConfig(scale: GanttScale): GanttScaleConfig {
 export function taskToGanttRow(task: Task): GanttTaskRow {
   return {
     id: task.id,
+    author_id: task.author_id,
+    assignee_id: task.assignee_id,
     title: task.title,
     status: task.status,
     planned_start_at: null,
@@ -363,7 +367,7 @@ export function computeBarGeometry(
   bounds: GanttTimelineBounds,
   scale: GanttScale,
   todayMs: number,
-  override?: { startIso: string; estimatedSeconds: number } | null,
+  override?: { startIso: string; endIso?: string; estimatedSeconds: number } | null,
 ): GanttBarGeometry {
   const config = getScaleConfig(scale)
   const base = getTaskSpan(row, todayMs)
@@ -372,11 +376,12 @@ export function computeBarGeometry(
 
   const startMs = overrideStartMs ?? base.startMs
   const endMs = overrideStartMs !== null && overrideEstMs !== null
-    ? overrideStartMs + overrideEstMs
+    ? parseMs(override?.endIso) ?? (overrideStartMs + overrideEstMs)
     : base.endMs
   const leftPx = Math.round(((startMs - bounds.startMs) / DAY_MS) * config.pxPerDay)
   const rawWidth = Math.round(((endMs - startMs) / DAY_MS) * config.pxPerDay)
-  const widthPx = Math.max(16, rawWidth)
+  // Ghost bars are passive. Only interactive bars need a minimum hit area.
+  const widthPx = Math.max(override?.endIso ? 1 : 16, rawWidth)
   const dueLeftPx = base.dueMs !== null
     ? Math.round(((base.dueMs - bounds.startMs) / DAY_MS) * config.pxPerDay)
     : null
@@ -506,20 +511,29 @@ export function formatGanttDate(iso: string | null | undefined, zone = 'Europe/M
   }
 }
 
-export function toDatetimeLocalInput(iso: string | null | undefined): string {
+export function toDatetimeLocalInput(iso: string | null | undefined, zone = 'Europe/Moscow'): string {
   const ms = parseMs(iso)
   if (ms === null) return ''
-  const date = new Date(ms)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  })
+  const parts = Object.fromEntries(formatter.formatToParts(ms).map(({ type, value }) => [type, value]))
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`
 }
 
-export function fromDatetimeLocalInput(value: string): string | null {
-  const trimmed = value.trim()
-  if (!trimmed) return null
-  const date = new Date(trimmed)
-  if (!Number.isFinite(date.getTime())) return null
-  return date.toISOString()
+export function fromDatetimeLocalInput(value: string, zone = 'Europe/Moscow'): string | null {
+  const wallTime = Date.parse(value + ':00Z')
+  if (!Number.isFinite(wallTime)) return null
+  // Resolve the offset at the target instant and reject skipped local times.
+  let instant = wallTime
+  for (let i = 0; i < 3; i++) {
+    const iso = new Date(instant).toISOString()
+    const local = toDatetimeLocalInput(iso, zone)
+    if (local === value) return iso
+    instant += wallTime - Date.parse(local + ':00Z')
+  }
+  return null
 }
 
 export interface GanttPreviewDeltaRow extends ScheduleImpact {
@@ -652,10 +666,11 @@ export function describeGanttError(
   }
 
   const base = describeTaskError(error, 'Не удалось рассчитать перенос расписания.')
+  const conflict = base.status === 409 && base.code !== 'command_in_progress'
   return {
     code: base.code,
     message: base.message,
-    conflict: base.status === 409,
-    retryPreview: base.status === 409,
+    conflict,
+    retryPreview: conflict,
   }
 }

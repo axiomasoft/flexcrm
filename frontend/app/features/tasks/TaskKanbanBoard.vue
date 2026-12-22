@@ -6,11 +6,11 @@ import FxButton from '~/components/ui/FxButton.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import { FxBadge, FxTag } from '~/components/ui/controls'
 import { localDate } from '~/composables/useWorkspace'
+import { ApiError } from '~/core/contracts/problem.contracts'
 import type { Task } from '~/core/contracts/workspace'
 import {
   captureTaskMoveSnapshot,
   computeTargetDueDate,
-  DEADLINE_COLUMN_DEFS,
   formatDuePreview,
   fromDatetimeLocalValue,
   groupTasksByDeadline,
@@ -164,7 +164,7 @@ function removeLocalOverride(taskId: string) {
 function previewNewDueForMenu(): { valid: boolean; iso: string | null } {
   if (menuCustomDate.value.trim()) {
     const parsed = fromDatetimeLocalValue(menuCustomDate.value)
-    if (parsed === undefined) return { valid: false, iso: null }
+    if (!parsed || Date.parse(parsed) < props.now) return { valid: false, iso: null }
     return { valid: true, iso: parsed }
   }
   const bucket = menuTargetColumnId.value as DeadlineBucketId
@@ -203,13 +203,24 @@ function openMoveMenu(task: Task): void {
 
   if (props.mode === 'deadlines') {
     const currentBucket = resolveDeadlineBucket(task, props.now)
-    const fallback = DEADLINE_COLUMN_DEFS.find((d) => d.canDropTarget)?.id ?? 'today'
-    menuTargetColumnId.value = currentBucket === 'overdue' ? fallback : currentBucket
-    menuCustomDate.value = toDatetimeLocalValue(task.due_at)
+    if (targetColumnOptions.value.some((col) => col.id === currentBucket)) {
+      menuTargetColumnId.value = currentBucket
+      menuCustomDate.value = toDatetimeLocalValue(task.due_at)
+    } else {
+      menuTargetColumnId.value = targetColumnOptions.value[0]?.id ?? 'no_date'
+      onMenuBucketChange()
+    }
   } else {
     menuTargetColumnId.value = task.status
     menuCustomDate.value = ''
   }
+}
+
+function onMenuDateChange(task: Task) {
+  const due_at = fromDatetimeLocalValue(menuCustomDate.value)
+  if (due_at === undefined) return
+  const bucket = resolveDeadlineBucket({ ...task, due_at }, props.now)
+  if (targetColumnOptions.value.some(col => col.id === bucket)) menuTargetColumnId.value = bucket
 }
 
 function onMenuBucketChange(): void {
@@ -315,7 +326,7 @@ function requestDeadlineMove(
   skipPreview = false,
 ): void {
   if (busy.value || !props.canMove) return
-  if (targetBucket === 'overdue') {
+  if (targetBucket === 'overdue' || targetBucket === 'closed_past') {
     moveNotice.value = {
       text: 'Нельзя перенести задачу в «Просрочено». Выберите будущую дату или «Без срока».',
       taskId: task.id,
@@ -382,9 +393,10 @@ async function commitDeadlineMove(payload: TaskReschedulePayload): Promise<void>
   setLocalOverride(payload.task.id, { due_at: payload.newDueAt })
 
   try {
-    if (props.onReschedule) {
-      await props.onReschedule(payload)
+    if (!props.onReschedule) {
+      throw new ApiError({ status: 501, type: 'about:blank', title: 'Перенос срока не подключён к серверу.' })
     }
+    await props.onReschedule(payload)
     removeLocalOverride(payload.task.id)
     mobileColumnId.value = payload.targetBucket
   } catch (err) {
@@ -422,11 +434,7 @@ function confirmMenuMove(task: Task): void {
     }
     return
   }
-  const bucket = menuTargetColumnId.value as DeadlineBucketId
-  const derivedBucket = preview.iso === null
-    ? 'no_date'
-    : resolveDeadlineBucket({ ...task, due_at: preview.iso }, props.now)
-  const targetBucket = derivedBucket === 'overdue' ? bucket : derivedBucket
+  const targetBucket = resolveDeadlineBucket({ ...task, due_at: preview.iso }, props.now)
   // In menu mode the user has already seen the live preview inside the menu dialog.
   requestDeadlineMove(task, targetBucket, preview.iso, 'menu', snapshot, true)
 }
@@ -486,6 +494,7 @@ function onDrop(column: TaskColumn, event: DragEvent): void {
   const task = findOriginalTask(taskId)
   if (!task) return
   if (!column.canDropTarget) {
+    if (column.id !== 'overdue') return
     moveNotice.value = {
       text: 'Нельзя перенести задачу в «Просрочено». Выберите будущую дату или «Без срока».',
       taskId: task.id,
@@ -512,7 +521,7 @@ function onCardKeydown(task: Task, column: TaskColumn, event: KeyboardEvent): vo
     }
     return
   }
-  if (!event.altKey || !props.canMove || busy.value) return
+  if (!event.altKey || !props.canMove || busy.value || closed(task)) return
 
   const colIdx = columns.value.findIndex((c) => c.id === column.id)
   if (colIdx < 0) return
@@ -563,6 +572,7 @@ function handleQuickCreate(column: TaskColumn): void {
   if (props.mode === 'deadlines') {
     const bucket = column.id as DeadlineBucketId
     const dueIso = computeTargetDueDate(bucket, props.now)
+    if (dueIso === undefined) return
     const dueAt = typeof dueIso === 'string' ? Date.parse(dueIso) : null
     emit('quickCreate', { dueAt })
     return
@@ -790,7 +800,7 @@ async function handleReload(): Promise<void> {
                 <span>{{ name(task.assignee_id) }}</span>
               </div>
               <FxButton
-                v-if="canMove"
+                v-if="canMove && !closed(task)"
                 text
                 size="small"
                 :disabled="busy"
@@ -835,6 +845,7 @@ async function handleReload(): Promise<void> {
                   type="datetime-local"
                   class="kanban-move-menu__control"
                   data-move-date-input
+                  @input="onMenuDateChange(task)"
                 />
               </label>
 
@@ -875,7 +886,7 @@ async function handleReload(): Promise<void> {
             class="kanban-column__empty"
             data-empty-column
           >
-            {{ col.canDropTarget ? 'Нет задач. Перетащите карточку сюда.' : 'Нет просроченных задач' }}
+            {{ col.canDropTarget ? 'Нет задач. Перетащите карточку сюда.' : 'Нет задач' }}
           </div>
         </div>
       </article>

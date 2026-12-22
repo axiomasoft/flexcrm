@@ -4,6 +4,7 @@ import { closed, overdue, statusTone } from './taskList'
 export type TaskBoardView = 'list' | 'deadlines' | 'kanban' | 'gantt'
 
 export type DeadlineBucketId =
+  | 'closed_past'
   | 'overdue'
   | 'today'
   | 'week'
@@ -63,13 +64,14 @@ export const DEADLINE_COLUMN_DEFS: readonly TaskColumnDef<DeadlineBucketId>[] = 
   { id: 'next_week', title: 'На следующей неделе', tone: 'info', canDropTarget: true, canQuickAdd: true },
   { id: 'later', title: 'Позже', tone: 'default', canDropTarget: true, canQuickAdd: true },
   { id: 'no_date', title: 'Без срока', tone: 'default', canDropTarget: true, canQuickAdd: true },
+  { id: 'closed_past', title: 'Закрытые с прошедшим сроком', tone: 'default', canDropTarget: false, canQuickAdd: false },
 ] as const
 
 export const STAGE_COLUMN_DEFS: readonly TaskColumnDef<StageColumnId>[] = [
   { id: 'open', title: 'Новая', tone: 'info', canDropTarget: true, canQuickAdd: true },
-  { id: 'in_progress', title: 'В работе', tone: 'info', canDropTarget: true, canQuickAdd: true },
-  { id: 'waiting', title: 'Пауза', tone: 'warning', canDropTarget: true, canQuickAdd: true },
-  { id: 'review', title: 'На проверке', tone: 'warning', canDropTarget: true, canQuickAdd: true },
+  { id: 'in_progress', title: 'В работе', tone: 'info', canDropTarget: true, canQuickAdd: false },
+  { id: 'waiting', title: 'Пауза', tone: 'warning', canDropTarget: true, canQuickAdd: false },
+  { id: 'review', title: 'На проверке', tone: 'warning', canDropTarget: true, canQuickAdd: false },
   { id: 'done', title: 'Завершена', tone: 'success', canDropTarget: true, canQuickAdd: false },
   { id: 'cancelled', title: 'Отменена', tone: 'default', canDropTarget: true, canQuickAdd: false },
 ] as const
@@ -136,6 +138,7 @@ export function resolveDeadlineBucket(task: Task, now = Date.now()): DeadlineBuc
   const dueMs = Date.parse(task.due_at)
   if (!Number.isFinite(dueMs)) return 'no_date'
   if (overdue(task, now)) return 'overdue'
+  if (dueMs < now) return 'closed_past'
 
   const todayStart = startOfLocalDay(now)
   const todayEnd = endOfLocalDay(todayStart)
@@ -155,7 +158,7 @@ export function resolveDeadlineBucket(task: Task, now = Date.now()): DeadlineBuc
 }
 
 export function computeTargetDueDate(bucket: DeadlineBucketId, now = Date.now()): string | null | undefined {
-  if (bucket === 'overdue') return undefined
+  if (bucket === 'overdue' || bucket === 'closed_past') return undefined
   if (bucket === 'no_date') return null
 
   const todayStart = startOfLocalDay(now)
@@ -165,13 +168,15 @@ export function computeTargetDueDate(bucket: DeadlineBucketId, now = Date.now())
     target.setHours(18, 0, 0, 0)
     if (target.getTime() <= now) {
       target.setHours(23, 59, 0, 0)
+      if (target.getTime() <= now) return undefined
     }
     return target.toISOString()
   }
 
   if (bucket === 'week') {
     const remaining = daysUntilEndOfIsoWeek(todayStart)
-    const offset = remaining > 0 ? Math.min(2, remaining) : 1
+    if (!remaining) return undefined
+    const offset = Math.min(2, remaining)
     target.setDate(target.getDate() + offset)
     target.setHours(18, 0, 0, 0)
     return target.toISOString()
@@ -236,10 +241,13 @@ export function groupTasksByDeadline(
       items.sort((a, b) => Date.parse(a.due_at ?? '') - Date.parse(b.due_at ?? ''))
     }
   }
-  return DEADLINE_COLUMN_DEFS.map((def) => {
+  return DEADLINE_COLUMN_DEFS.filter((def) => def.id !== 'closed_past' || buckets.get(def.id)?.length).map((def) => {
     const items = buckets.get(def.id) ?? []
+    const available = computeTargetDueDate(def.id, now) !== undefined
     return {
       ...def,
+      canDropTarget: available && def.canDropTarget,
+      canQuickAdd: available && def.canQuickAdd,
       tasks: items,
       wipLimit: null,
       wipExceeded: false,

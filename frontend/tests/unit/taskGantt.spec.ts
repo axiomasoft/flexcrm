@@ -9,6 +9,7 @@ import { ApiError } from '~/core/contracts/problem.contracts'
 import type { Task } from '~/core/contracts/workspace'
 import { useSessionStore } from '~/stores/session.store'
 import TaskBoard from '~/features/tasks/TaskBoard.vue'
+import { FxSelect } from '~/components/ui/controls'
 import TaskGantt from '~/features/tasks/TaskGantt.vue'
 import {
   buildChronologyRows,
@@ -20,7 +21,9 @@ import {
   describeGanttError,
   findDependencyCycle,
   formatDeltaLabel,
+  fromDatetimeLocalInput,
   getScaleConfig,
+  toDatetimeLocalInput,
   pixelDeltaToShiftMs,
   type GanttDependencyEdge,
   type GanttTaskRow,
@@ -141,7 +144,6 @@ function setupSession() {
   const session = useSessionStore()
   session.activeCompanyId = COMPANY_ID
   session.activeRoleId = ROLE_ID
-  session.activeCompanyPermissions = ['tasks.task.view', 'tasks.task.edit', 'tasks.task.create']
   return pinia
 }
 
@@ -177,6 +179,15 @@ async function mountGantt(props: Record<string, unknown> = {}) {
 }
 
 describe('taskGantt helpers', () => {
+  it('round-trips the selected working zone independently of the browser zone', () => {
+    const iso = '2026-12-21T06:00:00.000Z'
+    for (const [zone, hour] of [['Europe/Moscow', '09'], ['Europe/Astrakhan', '10'], ['UTC', '06']] as const) {
+      const wall = `2026-12-21T${hour}:00`
+      expect(toDatetimeLocalInput(iso, zone)).toBe(wall)
+      expect(fromDatetimeLocalInput(wall, zone)).toBe(iso)
+    }
+  })
+
   it('detects self-loops and multi-node cycles while allowing acyclic graphs', () => {
     const tasks = makeGanttTasks()
     expect(findDependencyCycle(makeDeps(), tasks)).toBeNull()
@@ -333,6 +344,7 @@ describe('TaskGantt component', () => {
     // Preview panel lists both affected tasks with delta and preserved due_at
     const preview = wrapper.find('[data-testid="task-gantt-preview"]')
     expect(preview.exists()).toBe(true)
+    expect(document.activeElement).toBe(preview.element)
     expect(preview.find(`[data-gantt-impact="${TASK_A}"]`).text()).toContain('+2 дн.')
     expect(preview.find(`[data-gantt-impact="${TASK_B}"]`).text()).toContain('Разработка клиента')
     expect(preview.text()).toContain('без изменений')
@@ -371,6 +383,130 @@ describe('TaskGantt component', () => {
     expect(wrapper.findComponent(TaskGantt).emitted('close')).toHaveLength(1)
   })
 
+  it('ignores a late preview response and pointer events after Escape', async () => {
+    let finish!: (value: ReturnType<typeof makePreviewResponse>) => void
+    mockCall.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = await mountGantt()
+    const bar = wrapper.get(`[data-gantt-bar="${TASK_A}"]`)
+    const start = bar.attributes('aria-valuenow')
+    await bar.trigger('keydown', { key: 'ArrowRight' })
+    await bar.trigger('keydown', { key: 'Enter' })
+    await bar.trigger('keydown.escape')
+    expect(mockCall.mock.calls[0]![3].aborted).toBe(true)
+    finish(makePreviewResponse())
+    await flushPromises()
+    expect(wrapper.find('[data-testid="gantt-apply-btn"]').exists()).toBe(false)
+    expect(bar.attributes('aria-valuenow')).toBe(start)
+
+    bar.element.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 5, clientX: 0 }))
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 5, clientX: 24 }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 5, clientX: 48 }))
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 5, clientX: 48 }))
+    await wrapper.getComponent(TaskGantt).vm.confirmApply()
+    await flushPromises()
+    expect(mockCall).toHaveBeenCalledTimes(1)
+    expect(bar.attributes('aria-valuenow')).toBe(start)
+    wrapper.unmount()
+  })
+
+  it('keeps Escape reachable while the submitted editor is no longer mounted', async () => {
+    let reject!: (error: Error) => void
+    mockCall.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+    const wrapper = await mountGantt()
+    await wrapper.get(`[data-gantt-edit="${TASK_A}"]`).trigger('click')
+    await wrapper.get('[data-testid="gantt-shift-plus-day"]').trigger('click')
+    const submit = wrapper.get<HTMLButtonElement>('[data-testid="gantt-editor-preview"]')
+    submit.element.focus()
+    await submit.trigger('click')
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="task-gantt"]').element)
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    reject(new Error('late failure'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="task-gantt-error"]').exists()).toBe(false)
+    expect(wrapper.find('.is-draft').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('discards the plan token after changing start, duration or zone', async () => {
+    mockCall.mockResolvedValue(makePreviewResponse())
+    const wrapper = await mountGantt()
+    const gantt = wrapper.getComponent(TaskGantt)
+    const bar = wrapper.get(`[data-gantt-bar="${TASK_A}"]`)
+    for (const edit of ['date', 'duration', 'zone']) {
+      await gantt.vm.requestPreview(makeGanttTasks()[0]!, '2026-12-23T06:00:00Z', 14400)
+      expect(wrapper.find('[data-testid="gantt-apply-btn"]').exists()).toBe(true)
+      if (edit === 'zone') {
+        wrapper.getComponent(FxSelect).vm.$emit('update:value', 'UTC')
+        await nextTick()
+      } else {
+        await bar.trigger('keydown', { key: 'ArrowRight', shiftKey: edit === 'duration' })
+      }
+      expect(wrapper.find('[data-testid="gantt-apply-btn"]').exists()).toBe(false)
+      await gantt.vm.confirmApply()
+    }
+    expect(mockCall.mock.calls.map(([op]) => op)).toEqual(Array(3).fill('tasks.schedule.preview'))
+    wrapper.unmount()
+  })
+
+  it('shifts from the drawn due-derived start and uses server end times across non-working hours', async () => {
+    const tasks = makeGanttTasks()
+    tasks[0]!.planned_start_at = null
+    const response = makePreviewResponse()
+    mockCall.mockResolvedValue(response)
+    const wrapper = await mountGantt({ items: tasks })
+    const bar = wrapper.get(`[data-gantt-bar="${TASK_A}"]`)
+    const before = Number(bar.attributes('aria-valuenow'))
+    await bar.trigger('keydown', { key: 'ArrowRight' })
+    expect(Number(bar.attributes('aria-valuenow')) - before).toBe(DAY_MS)
+    await bar.trigger('keydown.escape')
+    await wrapper.get(`[data-gantt-edit="${TASK_B}"]`).trigger('click')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="gantt-editor-start"]').element.value).toBe('2026-12-22T09:00')
+    await wrapper.get('[data-testid="gantt-editor-preview"]').trigger('click')
+    await flushPromises()
+    expect(mockCall.mock.calls[0]![1].change.plannedStartAt).toBe('2026-12-22T06:00:00.000Z')
+    expect(wrapper.get(`[data-gantt-ghost="${TASK_B}"]`).attributes('style')).toContain('width: 23px')
+    const weekend = computeBarGeometry(tasks[1]!, computeTimelineBounds(tasks, 'week', before, 'UTC'), 'week', before, {
+      startIso: '2026-12-25T13:00:00Z', endIso: '2026-12-28T10:00:00Z', estimatedSeconds: 14400,
+    })
+    expect(weekend.widthPx).toBe(69)
+    wrapper.unmount()
+  })
+
+  it('merges 51 rows and recovers a dependency split across CRM window pages', async () => {
+    const [a, b] = makeGanttTasks()
+    const first = [...Array.from({ length: 49 }, (_, i) => ({ ...a!, id: 'item-' + i })), a!]
+    mockCall.mockResolvedValueOnce({ data: { items: first, dependencies: [], next_cursor: TASK_A } })
+      .mockResolvedValueOnce({ data: {
+        items: [{ ...b!, has_hidden_predecessor: true }], dependencies: [], next_cursor: null,
+      } })
+      .mockResolvedValueOnce({ data: {
+        items: [...first.slice(1), b!], dependencies: makeDeps(), next_cursor: null,
+      } })
+    const wrapper = await mountGantt({ autoLoad: true })
+    expect(mockCall.mock.calls[1]![1].cursor).toBe(TASK_A)
+    expect(mockCall.mock.calls[2]![1].cursor).toBe(first[0]!.id)
+    expect(wrapper.findAll('[data-gantt-task]')).toHaveLength(51)
+    expect(wrapper.findAll(`[data-gantt-dep-line="${DEP_AB}"]`)).toHaveLength(1)
+    expect(wrapper.find(`[data-gantt-edit="${TASK_B}"]`).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps opaque cursors, deduplicates edges and reloads a changed range', async () => {
+    const [a, b] = makeGanttTasks()
+    mockCall.mockResolvedValueOnce({ data: { items: [a], dependencies: makeDeps(), next_cursor: 'more' } })
+      .mockResolvedValueOnce({ data: { items: [b], dependencies: makeDeps(), next_cursor: null } })
+      .mockResolvedValueOnce({ data: { items: [b], dependencies: [], next_cursor: null } })
+    const wrapper = await mountGantt({ autoLoad: true, q: 'API' })
+    expect(mockCall.mock.calls[1]![1]).toMatchObject({ q: 'API', cursor: 'more', projectId: PROJECT_1 })
+    expect(wrapper.findAll('[data-gantt-dep-line]')).toHaveLength(1)
+    await wrapper.get('[data-gantt-from]').setValue('2026-11-01')
+    await flushPromises()
+    expect(mockCall.mock.calls[2]![1]).toMatchObject({ from: '2026-10-31T21:00:00.000Z', cursor: undefined })
+    expect(wrapper.findAll('[data-gantt-task]')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
   it('supports mouse pointer drag to shift bar and triggers preview without mutating saved dates', async () => {
     mockCall.mockResolvedValueOnce(makePreviewResponse())
     const wrapper = await mountGantt()
@@ -388,11 +524,14 @@ describe('TaskGantt component', () => {
     expect(wrapper.find('[data-testid="task-gantt-preview"]').exists()).toBe(true)
   })
 
-  it('applies preview plan atomically and reuses idempotency key on transient retry', async () => {
+  it.each([
+    new Error('network timeout'),
+    new ApiError({ status: 409, type: 'about:blank', title: 'In progress', error_code: 'command_in_progress' }),
+  ])('retries apply with the same body and key after %s', async (failure) => {
     const previewRes = makePreviewResponse()
     mockCall
       .mockResolvedValueOnce(previewRes)
-      .mockRejectedValueOnce(new Error('network timeout'))
+      .mockRejectedValueOnce(failure)
       .mockResolvedValueOnce({ data: { updated: previewRes.data.impacts.map((i) => ({ ...i, version: i.version + 1 })) } })
 
     const wrapper = await mountGantt()
@@ -413,6 +552,8 @@ describe('TaskGantt component', () => {
     await flushPromises()
     const secondKey = mockCall.mock.calls[2]![2].idempotencyKey
     expect(secondKey).toBe(firstKey)
+    expect(mockCall.mock.calls[2]![1]).toEqual(mockCall.mock.calls[1]![1])
+    expect(mockCall.mock.calls[2]![0]).toBe('tasks.schedule.apply')
     expect(gantt.emitted('applied')).toHaveLength(1)
     expect(wrapper.find('[data-testid="task-gantt-preview"]').exists()).toBe(false)
   })
@@ -457,7 +598,15 @@ describe('TaskGantt component', () => {
     const wrapper = await mountGantt({ dependencies: cyclicDeps })
     expect(wrapper.find('[data-testid="task-gantt-cycle-alert"]').text()).toContain('Проектирование API')
 
-    await wrapper.findComponent(TaskGantt).vm.requestPreview(makeGanttTasks()[0]!, '2026-12-23T06:00:00Z', 14400)
+    const bar = wrapper.get(`[data-gantt-bar="${TASK_A}"]`)
+    const start = bar.attributes('aria-valuenow')
+    const table = wrapper.get('[data-testid="task-gantt-table"]')
+    const dates = table.text()
+    await bar.trigger('keydown', { key: 'ArrowRight' })
+    expect(bar.attributes('aria-valuenow')).not.toBe(start)
+    await bar.trigger('keydown', { key: 'Enter' })
+    expect(bar.attributes('aria-valuenow')).toBe(start)
+    expect(table.text()).toBe(dates)
     await flushPromises()
     expect(mockCall).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="task-gantt-error"]').text()).toContain('цикл зависимостей')
@@ -569,6 +718,25 @@ describe('TaskBoard gantt view integration', () => {
       expect.any(AbortSignal),
     )
     expect(wrapper.find(`[data-gantt-dep-line="${DEP_AB}"]`).exists()).toBe(true)
+
+    const [a, b] = makeGanttTasks()
+    mockCall.mockResolvedValue({ data: {
+      items: [{ ...a, assignee_id: ACTOR_ID }, { ...b, status: 'cancelled', author_id: ACTOR_ID }],
+      dependencies: makeDeps(), next_cursor: null,
+    } })
+    await router.replace('/work/tasks?view=gantt&role=self&status=open&q=API&page=3')
+    await new Promise(resolve => setTimeout(resolve, 300))
+    await flushPromises()
+    expect(mockCall.mock.calls.at(-1)![1].q).toBe('API')
+    expect(mockWorkspace.mock.calls.at(-1)![2].page).toBe(1)
+    expect(wrapper.find(`[data-gantt-task="${TASK_A}"]`).exists()).toBe(true)
+    expect(wrapper.find(`[data-gantt-task="${TASK_B}"]`).exists()).toBe(false)
+    await router.replace('/work/tasks?view=gantt&role=author&status=done&q=API')
+    await flushPromises()
+    expect(wrapper.find(`[data-gantt-task="${TASK_A}"]`).exists()).toBe(false)
+    expect(wrapper.find(`[data-gantt-task="${TASK_B}"]`).exists()).toBe(true)
+    expect(wrapper.find('[data-gantt-dep-line]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('renders gantt directly on /work/tasks?view=gantt with fallback when window fetch fails', async () => {

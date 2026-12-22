@@ -213,6 +213,8 @@ const submittedResult = v.union([
 const resultCursor = v.pipe(v.string(), v.nonEmpty(), v.maxLength(2048))
 const scheduleDependencyType = v.picklist(['FS', 'SS', 'FF', 'SF'])
 const scheduleTaskRow = v.object({
+  author_id: v.optional(v.nullable(messageId)),
+  assignee_id: v.optional(v.nullable(messageId)),
   id: messageId,
   title: v.string(),
   status: v.string(),
@@ -306,6 +308,10 @@ function taskCommand<S extends v.GenericSchema<{ id: string }>>(action: TaskActi
 const operations = {
   'tasks.task.get': operation('GET', v.strictObject({ id: messageId }), v.strictObject({ data: taskDetail }),
     ({ id }) => ({ path: `/api/v1/tasks/tasks/${id}` })),
+  'tasks.task.update': operation('PATCH', v.strictObject({
+    ...taskVersion, due_at: v.nullable(v.pipe(v.string(), v.isoTimestamp())),
+  }), v.strictObject({ data: v.object(taskVersion) }),
+  ({ id, ...body }) => ({ path: `/api/v1/tasks/tasks/${id}`, body })),
   'tasks.task.result_attempts': operation('GET', v.strictObject({ id: messageId, cursor: v.optional(resultCursor) }),
     historyPage, ({ id, cursor }) => ({ path: query(`/api/v1/tasks/${id}/result-attempts`, { cursor }) })),
   'tasks.task.start': taskCommand('start', versionOnly),
@@ -595,6 +601,11 @@ export function createCellCall(request: CellRequest): CellCall {
     }
     if (operation === 'tasks.task.get' &&
         v.parse(operations['tasks.task.get'].response, result).data.id !== v.parse(operations['tasks.task.get'].input, parsed).id) throw contextChanged()
+    if (operation === 'tasks.task.update') {
+      const expected = v.parse(operations['tasks.task.update'].input, parsed)
+      const { data } = v.parse(operations['tasks.task.update'].response, result)
+      if (data.id !== expected.id || data.version !== expected.version + 1) throw contextChanged()
+    }
     if (operation === 'tasks.timer.start' &&
         v.parse(operations['tasks.timer.start'].response, result).data.task_id !== v.parse(operations['tasks.timer.start'].input, parsed).id) throw contextChanged()
     if (route.response === transitionReceipt) {

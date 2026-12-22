@@ -5,6 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, nextTick, vaporInteropPlugin } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as v from 'valibot'
+import { createCellCall } from '~/core/api/cellTransport'
 import { ApiError } from '~/core/contracts/problem.contracts'
 import type { Task } from '~/core/contracts/workspace'
 import { useSessionStore } from '~/stores/session.store'
@@ -221,7 +223,7 @@ async function mountTaskBoard(
   )
   await flushPromises()
   await nextTick()
-  return { wrapper, router, session }
+  return { wrapper, router, session, queryClient }
 }
 
 function createFakeDragEvent(taskId?: string) {
@@ -260,7 +262,24 @@ describe('UI-17 · taskKanban helpers', () => {
       status: 'done',
       due_at: localIso(2026, 11, 10, 12, 0),
     })
-    expect(resolveDeadlineBucket(closedPast, FIXED_NOW)).not.toBe('overdue')
+    expect(resolveDeadlineBucket(closedPast, FIXED_NOW)).toBe('closed_past')
+    expect(groupTasksByDeadline([closedPast], FIXED_NOW).find(col => col.id === 'closed_past'))
+      .toMatchObject({ canDropTarget: false, tasks: [closedPast] })
+  })
+
+  it('only offers targets whose dates round-trip, including Sunday and the last minute of a day', () => {
+    const sunday = new Date(2026, 11, 20, 10).getTime()
+    expect(computeTargetDueDate('week', sunday)).toBeUndefined()
+    for (const now of [FIXED_NOW, sunday, new Date(2026, 11, 20, 23, 59, 30).getTime()]) {
+      for (const column of groupTasksByDeadline([], now)) {
+        const due_at = computeTargetDueDate(column.id, now)
+        expect(column.canDropTarget).toBe(due_at !== undefined)
+        expect(column.canQuickAdd).toBe(column.canDropTarget)
+        if (due_at !== undefined) {
+          expect(resolveDeadlineBucket(makeTask({ id: 't', title: 'Тест', due_at }), now)).toBe(column.id)
+        }
+      }
+    }
   })
 
   it('groups tasks strictly by stage with optional WIP limits', () => {
@@ -325,6 +344,31 @@ describe('UI-17 · TaskKanbanBoard interactions', () => {
 
   afterEach(() => {
     document.body.innerHTML = ''
+  })
+
+  it('starts an overdue move with the target date and refuses past custom dates', async () => {
+    const onReschedule = vi.fn()
+    const wrapper = await mountKanban({ mode: 'deadlines', onReschedule })
+    await wrapper.get(`[data-move-trigger="${TASK_OVERDUE}"]`).trigger('click')
+    const due = computeTargetDueDate('today', FIXED_NOW)!
+    const input = wrapper.get<HTMLInputElement>('[data-move-date-input]')
+    expect(wrapper.get<HTMLSelectElement>('[data-move-select]').element.value).toBe('today')
+    expect(input.element.value).toBe(toDatetimeLocalValue(due))
+    expect(wrapper.get('[data-move-date-preview] strong').text()).toBe(formatDuePreview(due))
+    await input.setValue('2026-12-01T10:00')
+    expect(wrapper.get('[data-confirm-move]').attributes('disabled')).toBeDefined()
+    await input.setValue(toDatetimeLocalValue(due))
+    await wrapper.get('[data-confirm-move]').trigger('click')
+    expect(onReschedule).toHaveBeenCalledWith(expect.objectContaining({ targetBucket: 'today', newDueAt: due }))
+    wrapper.unmount()
+  })
+
+  it('only offers stage creation in the supported initial column', async () => {
+    const wrapper = await mountKanban()
+    expect(wrapper.findAll('[data-quick-add]').map(button => button.attributes('data-quick-add'))).toEqual(['open'])
+    await wrapper.get('[data-quick-add="open"]').trigger('click')
+    expect(wrapper.getComponent(TaskKanbanBoard).emitted('quickCreate')).toEqual([[{ status: 'open' }]])
+    wrapper.unmount()
   })
 
   it('supports drag-and-drop and Alt+Arrow keyboard move between stages in kanban mode', async () => {
@@ -595,7 +639,7 @@ describe('UI-17 · TaskKanbanBoard interactions', () => {
 
 describe('UI-17 · TaskBoard view switcher integration', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     mockWorkspace.mockResolvedValue(makeWorkspaceResponse())
   })
 
@@ -611,14 +655,14 @@ describe('UI-17 · TaskBoard view switcher integration', () => {
     await wrapper.get('[data-view-id="deadlines"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.view).toBe('deadlines')
-    expect(wrapper.get('[data-grouping-mode="deadlines"]').exists()).toBe(true)
+    expect(wrapper.find('[data-grouping-mode="deadlines"]').exists()).toBe(true)
     expect(wrapper.get('[data-task-column="no_date"]').text()).toContain('Задача без срока')
 
     // Switch to Kanban
     await wrapper.get('[data-view-id="kanban"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.view).toBe('kanban')
-    expect(wrapper.get('[data-grouping-mode="kanban"]').exists()).toBe(true)
+    expect(wrapper.find('[data-grouping-mode="kanban"]').exists()).toBe(true)
     expect(wrapper.get('[data-task-column="open"]').text()).toContain('Задача на сегодня')
     expect(wrapper.get('[data-task-column="in_progress"]').text()).toContain('Просроченная задача')
 
@@ -661,7 +705,82 @@ describe('UI-17 · TaskBoard view switcher integration', () => {
     wrapper.unmount()
   })
 
+  it('PATCHes and clears due_at on /work/tasks with the visible version and refreshes the list', async () => {
+    const task = makeFixtureTasks().find(row => row.id === TASK_NO_DATE)!
+    mockWorkspace.mockImplementation(async () => makeWorkspaceResponse([{ ...task }]))
+    const requests: unknown[] = []
+    mockCall.mockImplementation(createCellCall(async (path, init) => {
+      if (init.method === 'GET') {
+        return v.parse(init.schema, { data: {
+          items: [{ ...task, planned_start_at: null, estimated_seconds: null }],
+          dependencies: [], next_cursor: null,
+        } })
+      }
+      requests.push({ path, method: init.method, key: init.idempotent, body: init.body })
+      const body = v.parse(v.object({ due_at: v.nullable(v.string()) }), init.body)
+      task.due_at = body.due_at
+      task.version++
+      return v.parse(init.schema, { data: { id: task.id, version: task.version } })
+    }))
+    const { wrapper, session, queryClient } = await mountTaskBoard('/work/tasks?view=deadlines')
+    const panelKey = [...session.queryScope, 'workspace', 'task', { view: 'task', id: task.id }]
+    for (const [index, bucket] of ['later', 'no_date'].entries()) {
+      queryClient.setQueryData(panelKey, makeWorkspaceResponse([{ ...task }]))
+      await wrapper.get(`[data-move-trigger="${task.id}"]`).trigger('click')
+      await wrapper.get('[data-move-select]').setValue(bucket)
+      await wrapper.get('[data-confirm-move]').trigger('click')
+      await flushPromises()
+      expect(requests[index]).toEqual({
+        path: `/api/v1/tasks/tasks/${task.id}`, method: 'PATCH', key: expect.any(String),
+        body: { version: index + 1, due_at: index ? null : expect.any(String) },
+      })
+      expect(wrapper.find(`[data-task-column="${bucket}"] [data-task-card="${task.id}"]`).exists()).toBe(true)
+      await wrapper.get('[data-view-id="list"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('.task-row .col-due').text().includes('Без срока')).toBe(!!index)
+      expect(queryClient.getQueryState(panelKey)?.isInvalidated).toBe(true)
+      await wrapper.get('[data-view-id="gantt"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="task-gantt-window-notice"]').exists()).toBe(false)
+      expect(wrapper.find(`[data-gantt-due-pin="${task.id}"]`).exists()).toBe(!index)
+      await wrapper.get('[data-view-id="deadlines"]').trigger('click')
+      await flushPromises()
+    }
+    wrapper.unmount()
+  })
+
+  it('accepts a pending attempt through the registered cell transport without a false 409', async () => {
+    const task = makeFixtureTasks().find(row => row.id === TASK_NEXT_WEEK)!
+    mockWorkspace.mockImplementation(async () => makeWorkspaceResponse([{ ...task }]))
+    const bodies: unknown[] = []
+    mockCall.mockImplementation(createCellCall(async (path, init) => {
+      if (path.endsWith('/result-attempts')) {
+        return v.parse(init.schema, {
+          items: [{ attemptNo: 3, version: 1, reviewState: 'pending' }], nextCursor: null,
+        })
+      }
+      if (path.endsWith('/accept')) {
+        bodies.push(init.body)
+        task.status = 'done'
+        return v.parse(init.schema, {
+          data: { id: task.id, version: 2, status: 'done', attemptNo: 3, reviewState: 'accepted' },
+        })
+      }
+      return v.parse(init.schema, { data: { id: task.id, version: 1, actions: ['accept'] } })
+    }))
+    const { wrapper } = await mountTaskBoard('/work/tasks?view=kanban&status=all')
+    await wrapper.get(`[data-task-card="${task.id}"]`).trigger('keydown', { key: 'ArrowRight', altKey: true })
+    await flushPromises()
+    expect(bodies).toEqual([{ version: 1, attemptNo: 3 }])
+    expect(wrapper.find('[data-move-error]').exists()).toBe(false)
+    expect(wrapper.find(`[data-task-column="done"] [data-task-card="${task.id}"]`).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('fails closed honestly when rescheduling without server handler and restores card', async () => {
+    mockCall.mockRejectedValueOnce(new ApiError({
+      status: 501, type: 'about:blank', title: 'Перенос срока не подключён к серверу.',
+    }))
     const { wrapper } = await mountTaskBoard('/work/tasks?view=deadlines')
     const card = wrapper.get(`[data-task-card="${TASK_NO_DATE}"]`)
     await card.trigger('keydown', { key: 'ArrowLeft', altKey: true })

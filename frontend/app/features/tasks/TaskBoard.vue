@@ -56,6 +56,7 @@ const {
   onlyCompleted,
   creating,
   search,
+  q,
   page,
   role,
   filter,
@@ -87,6 +88,7 @@ function openCreatedTask() {
   createdTask = undefined
 }
 function handleQuickCreate(hint: { dueAt?: number | null; status?: StageColumnId }) {
+  if (hint.status && hint.status !== 'open') return
   openCreate(hint.dueAt ?? null)
 }
 const roleOptions = [
@@ -102,7 +104,7 @@ const isForbidden = computed(() => errorStatus.value === 403)
 const surfaceState = computed<'pending' | 'empty' | 'error' | 'ready'>(() => {
   if (error.value) return 'error'
   if (!state.value) return 'pending'
-  if (!rows.value.length) return 'empty'
+  if (view.value !== 'gantt' && !rows.value.length) return 'empty'
   return 'ready'
 })
 
@@ -245,25 +247,34 @@ async function handleMoveStage(payload: TaskStageMovePayload): Promise<void> {
       title: 'Недостаточно прав или переход недоступен для текущей стадии задачи.',
     })
   }
-  await call(
-    `tasks.task.${payload.action}`,
-    { id: payload.task.id, version: data.version },
-    { ...context, idempotencyKey: crypto.randomUUID() },
-  )
+  const input = { id: payload.task.id, version: data.version }
+  const command = { ...context, idempotencyKey: crypto.randomUUID() }
+  if (payload.action === 'accept') {
+    // History is newest first. A legacy review may have no result attempt.
+    const { items } = await call('tasks.task.result_attempts', { id: input.id }, context)
+    const pending = items.find((item) => item.reviewState === 'pending')
+    await call('tasks.task.accept', pending ? { ...input, attemptNo: pending.attemptNo } : input, command)
+  } else {
+    await call(`tasks.task.${payload.action}`, input, command)
+  }
   await refresh('task')
 }
 
 async function handleReschedule(payload: TaskReschedulePayload): Promise<void> {
   if (props.onReschedule) {
     await props.onReschedule(payload)
-    await refresh('task')
-    return
+  } else {
+    const call = getApiClient().call
+    if (!call) {
+      throw new ApiError({
+        status: 501, type: 'about:blank', title: 'Перенос срока не подключён к серверу.',
+      })
+    }
+    await call('tasks.task.update', {
+      id: payload.task.id, version: payload.snapshot.version, due_at: payload.newDueAt,
+    }, { ...session.contextHeaders, idempotencyKey: crypto.randomUUID() })
   }
-  throw new ApiError({
-    status: 501,
-    type: 'about:blank',
-    title: 'Перенос срока с доски пока не подключён к серверу. Откройте карточку задачи для изменения даты.',
-  })
+  await refresh('task')
 }
 
 async function reloadBoard(): Promise<void> {
@@ -530,6 +541,11 @@ const ganttRows = computed(() => rows.value.map(taskToGanttRow))
         v-else-if="view === 'gantt'"
         :project-id="projectId"
         :items="ganttRows"
+        :q="q"
+        :status="filter"
+        :role="role"
+        :actor-id="state?.actor"
+        :sort-by-due="sort"
         :auto-load="true"
         :bulk-shift-enabled="can('tasks.task.edit') && !isForbidden"
         @open-task="show"
@@ -541,7 +557,7 @@ const ganttRows = computed(() => rows.value.map(taskToGanttRow))
         :tasks="rows"
         :now="+now"
         :can-create="can('tasks.task.create') && !isForbidden"
-        :can-move="canMoveTasks && !isForbidden"
+        :can-move="(view === 'deadlines' ? can('tasks.task.edit') : canMoveTasks) && !isForbidden"
         :name="name"
         :project-title="(id) => project(id)?.title || 'Без проекта'"
         :wip-limits="props.wipLimits"
@@ -553,7 +569,7 @@ const ganttRows = computed(() => rows.value.map(taskToGanttRow))
       />
     </FxSurface>
 
-    <FxPager v-model="page" :total="state?.total" :size="state?.size" :loading="isFetching" show-total />
+    <FxPager v-if="view !== 'gantt'" v-model="page" :total="state?.total" :size="state?.size" :loading="isFetching" show-total />
 
     <FxSheet
       :show="creating"

@@ -34,7 +34,7 @@ export function useTaskList() {
     role: role.value,
     status: filter.value,
     sort: order.value || undefined,
-    page: page.value,
+    page: view.value === 'gantt' ? 1 : page.value,
     q: q.value,
   }))
   const tabs = computed(() => [
@@ -87,6 +87,7 @@ export function useTaskList() {
     onlyCompleted,
     creating,
     search,
+    q,
     page,
     role,
     filter,

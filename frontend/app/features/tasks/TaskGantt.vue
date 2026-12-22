@@ -24,6 +24,7 @@ import {
   GANTT_SCALE_OPTIONS,
   getScaleConfig,
   getTaskRelations,
+  getTaskSpan,
   HOUR_MS,
   pixelDeltaToShiftMs,
   shiftIsoByMs,
@@ -40,6 +41,11 @@ export type { GanttDependencyEdge, GanttTaskRow, ScheduleImpact } from './taskGa
 const props = withDefaults(
   defineProps<{
     projectId?: string
+    q?: string
+    status?: string
+    role?: string
+    actorId?: string
+    sortByDue?: boolean
     zone?: string
     bulkShiftEnabled?: boolean
     items?: GanttTaskRow[]
@@ -66,7 +72,10 @@ const emit = defineEmits<{
 
 const session = useSessionStore()
 const rootRef = useTemplateRef<HTMLElement>('rootRef')
-const loading = ref(false)
+const previewRef = useTemplateRef<HTMLElement>('previewRef')
+const applying = ref(false)
+const previewRequest = ref<AbortController | null>(null)
+const loading = computed(() => applying.value || !!previewRequest.value)
 const windowLoading = ref(false)
 const windowNotice = ref<string | null>(null)
 const error = ref<string | null>(null)
@@ -106,7 +115,6 @@ interface ActiveDrag {
   pointerId: number
 }
 const activeDrag = ref<ActiveDrag | null>(null)
-const dragDeltaPx = ref(0)
 
 const zoneOptions = [
   { label: 'Europe/Moscow (MSK)', value: 'Europe/Moscow' },
@@ -118,13 +126,31 @@ const scaleOptions = GANTT_SCALE_OPTIONS.map((item) => ({
   label: item.label,
 }))
 
-const effectiveItems = computed<GanttTaskRow[]>(() =>
-  loadedItems.value !== null ? loadedItems.value : props.items,
-)
+// The window API accepts a single literal stage. Workspace tabs group several stages.
+const effectiveItems = computed<GanttTaskRow[]>(() => {
+  if (!loadedItems.value) return props.items
+  const rows = loadedItems.value.filter((row) => {
+    if (props.role === 'self' && (!props.actorId || row.assignee_id !== props.actorId)) return false
+    if (props.role === 'author' && (!props.actorId || row.author_id !== props.actorId)) return false
+    const closed = row.status === 'done' || row.status === 'cancelled'
+    if (props.status === 'open') return !closed
+    if (props.status === 'done') return closed
+    if (props.status === 'late') return !closed && !!row.due_at && Date.parse(row.due_at) < todayMs.value
+    return true
+  })
+  if (props.sortByDue) {
+    const due = (row: GanttTaskRow) => row.due_at ? Date.parse(row.due_at) : Infinity
+    rows.sort((a, b) => due(a) - due(b))
+  }
+  return rows
+})
 
-const effectiveDependencies = computed<GanttDependencyEdge[]>(() =>
-  loadedDependencies.value !== null ? loadedDependencies.value : props.dependencies,
-)
+const effectiveDependencies = computed<GanttDependencyEdge[]>(() => {
+  if (!loadedDependencies.value) return props.dependencies
+  const visible = new Set(effectiveItems.value.map((row) => row.id))
+  return loadedDependencies.value.filter((edge) =>
+    visible.has(edge.predecessor_task_id) && visible.has(edge.successor_task_id))
+})
 
 const todayMs = computed(() => {
   const parsed = props.todayIso ? Date.parse(props.todayIso) : Number.NaN
@@ -190,6 +216,7 @@ const previewGhostGeometries = computed(() => {
       row.id,
       computeBarGeometry(row, timelineBounds.value, selectedScale.value, todayMs.value, {
         startIso: impact.planned_start_at,
+        endIso: impact.planned_end_at,
         estimatedSeconds: impact.estimated_seconds,
       }),
     )
@@ -223,13 +250,19 @@ const svgHeight = computed(() =>
 )
 
 const canEditRow = (row: GanttTaskRow): boolean =>
-  props.bulkShiftEnabled && !row.has_hidden_predecessor
+  props.bulkShiftEnabled && !windowLoading.value && !row.has_hidden_predecessor
 
 function resolveBaseStartIso(row: GanttTaskRow): string {
-  return draftByTask.value[row.id]?.startIso
-    ?? row.planned_start_at
-    ?? row.due_at
-    ?? new Date(todayMs.value).toISOString()
+  return draftByTask.value[row.id]?.startIso ?? originalStart(row)
+}
+
+function originalStart(row: GanttTaskRow): string {
+  return new Date(getTaskSpan(row, todayMs.value).startMs).toISOString()
+}
+
+function displayedStart(row: GanttTaskRow) {
+  if (!row.planned_start_at && !row.due_at && !draftByTask.value[row.id]) return null
+  return resolveBaseStartIso(row)
 }
 
 function resolveBaseDuration(row: GanttTaskRow): number {
@@ -242,43 +275,89 @@ function rowRelations(taskId: string) {
   return getTaskRelations(taskId, effectiveItems.value, effectiveDependencies.value, cycleEdgeIds.value)
 }
 
+function overlapCursor(previous: GanttTaskRow[], next: GanttTaskRow[], cursor: string | undefined, limit: number) {
+  if (!next.length || previous.length !== limit || previous.at(-1)?.id !== cursor) return
+  const hidden = (row: GanttTaskRow) => row.has_hidden_predecessor
+  // Include as much of the preceding page as possible for the first missing link.
+  const incoming = next.findIndex(hidden)
+  if (incoming >= 0) return previous[incoming]?.id
+  const outgoing = previous.findLastIndex(hidden)
+  if (outgoing > 0) return previous[Math.min(outgoing, next.length) - 1]?.id
+}
+
+function windowDate(offset: number) {
+  return toDatetimeLocalInput(new Date(todayMs.value + offset * DAY_MS).toISOString(), selectedZone.value).slice(0, 10)
+}
+const fromDate = ref(windowDate(-14))
+const untilDate = ref(windowDate(60))
 let windowAbort: AbortController | undefined
 async function loadScheduleWindow() {
+  windowAbort?.abort()
+  windowLoading.value = false
+  windowNotice.value = null
+  loadedItems.value = null
+  loadedDependencies.value = null
   if (!props.autoLoad) return
+  const from = fromDatetimeLocalInput(fromDate.value + 'T00:00', selectedZone.value)
+  const lastMinute = fromDatetimeLocalInput(untilDate.value + 'T23:59', selectedZone.value)
+  if (!from || !lastMinute || from > lastMinute) {
+    loadedItems.value = []
+    windowNotice.value = 'Проверьте начало и конец диапазона.'
+    return
+  }
   const call = getApiClient().call
   if (!call) {
     windowNotice.value = 'Показаны задачи текущего списка. Загрузка окна зависимостей недоступна.'
     return
   }
-  windowAbort?.abort()
   windowAbort = new AbortController()
   const signal = windowAbort.signal
+  const context = session.contextHeaders
+  const params = {
+    projectId: props.projectId || undefined,
+    from, until: new Date(Date.parse(lastMinute) + 59999).toISOString(),
+    q: props.q || undefined, limit: 50,
+  }
+  const readPage = async (cursor?: string) => {
+    const { data } = await call('tasks.schedule.read_window', { ...params, cursor }, context, signal)
+    signal.throwIfAborted()
+    return data
+  }
   windowLoading.value = true
-  windowNotice.value = null
   try {
-    const fromIso = new Date(todayMs.value - 14 * DAY_MS).toISOString()
-    const untilIso = new Date(todayMs.value + 60 * DAY_MS).toISOString()
-    const res = await call(
-      'tasks.schedule.read_window',
-      {
-        projectId: props.projectId || undefined,
-        from: fromIso,
-        until: untilIso,
-        limit: 50,
-      },
-      session.contextHeaders,
-      signal,
-    )
+    const rows = new Map<string, GanttTaskRow>()
+    const edges = new Map<string, GanttDependencyEdge>()
+    const seen = new Set<string>()
+    let cursor: string | undefined
+    let previous: GanttTaskRow[] = []
+    do {
+      const page = await readPage(cursor)
+      for (const row of page.items) rows.set(row.id, row)
+      for (const edge of page.dependencies) edges.set(edge.id, edge)
+
+      // The CRM returns only edges whose endpoints share a page. For its ID cursor,
+      // reread across the boundary when either page reports a missing predecessor.
+      const split = overlapCursor(previous, page.items, cursor, params.limit)
+      if (split) {
+        const overlap = await readPage(split)
+        for (const edge of overlap.dependencies) edges.set(edge.id, edge)
+        for (const row of overlap.items) {
+          const known = rows.get(row.id)
+          if (known && known.version === row.version && !row.has_hidden_predecessor) {
+            rows.set(row.id, row)
+          }
+        }
+      }
+      previous = page.items
+      cursor = page.next_cursor || undefined
+      if (cursor && seen.has(cursor)) throw new Error('Повтор курсора расписания.')
+      if (cursor) seen.add(cursor)
+    } while (cursor)
     if (signal.aborted) return
-    if (!Array.isArray(res.data?.items) || !Array.isArray(res.data?.dependencies)) {
-      throw new Error('Некорректный ответ окна расписания.')
-    }
-    loadedItems.value = res.data.items
-    loadedDependencies.value = res.data.dependencies
+    loadedItems.value = [...rows.values()]
+    loadedDependencies.value = [...edges.values()]
   } catch {
     if (signal.aborted) return
-    loadedItems.value = null
-    loadedDependencies.value = null
     windowNotice.value =
       'Окно зависимостей с сервера сейчас недоступно — показан план по текущим задачам списка.'
   } finally {
@@ -287,14 +366,11 @@ async function loadScheduleWindow() {
 }
 
 watch(
-  () => [props.autoLoad, props.projectId, session.queryScope] as const,
-  ([autoLoad]) => {
-    if (autoLoad) void loadScheduleWindow()
-    else {
-      loadedItems.value = null
-      loadedDependencies.value = null
-      windowNotice.value = null
-    }
+  () => [props.autoLoad, props.projectId, props.q, props.status, props.role, props.actorId,
+    fromDate.value, untilDate.value, selectedZone.value, session.queryScope],
+  () => {
+    cancelPreview()
+    void loadScheduleWindow()
   },
   { immediate: true },
 )
@@ -307,29 +383,34 @@ watch(
 )
 
 onScopeDispose(() => {
+  previewRequest.value?.abort()
   windowAbort?.abort()
   cleanupPointerListeners()
 })
 
+function invalidatePlan() {
+  previewRequest.value?.abort()
+  previewRequest.value = null
+  previewImpacts.value = []
+  planToken.value = null
+  previewVersions.value = {}
+  activeTaskId.value = null
+  lastPreviewRequest.value = null
+  applyIdempotencyKey.value = null
+  error.value = null
+  errorRetryPreview.value = false
+}
+
 function setDraft(taskId: string, startIso: string, estimatedSeconds: number) {
+  // A plan covers a single root change. Never leave another draft under its token.
+  invalidatePlan()
   draftByTask.value = {
-    ...draftByTask.value,
-    [taskId]: {
-      startIso,
-      estimatedSeconds: Math.max(0, Math.round(estimatedSeconds)),
-    },
+    [taskId]: { startIso, estimatedSeconds: Math.max(0, Math.round(estimatedSeconds)) },
   }
 }
 
-function clearDraft(taskId?: string) {
-  if (!taskId) {
-    draftByTask.value = {}
-    return
-  }
-  if (!(taskId in draftByTask.value)) return
-  const next = { ...draftByTask.value }
-  delete next[taskId]
-  draftByTask.value = next
+function clearDraft() {
+  draftByTask.value = {}
 }
 
 function focusBackToTrigger() {
@@ -343,34 +424,25 @@ function focusBackToTrigger() {
 }
 
 function openEditor(row: GanttTaskRow, event?: Event) {
-  if (!canEditRow(row)) return
+  if (!canEditRow(row) || loading.value || activeDrag.value) return
   if (event?.currentTarget instanceof HTMLElement) {
     lastTriggerEl = event.currentTarget
   }
-  error.value = null
-  errorRetryPreview.value = false
+  invalidatePlan()
+  if (!draftByTask.value[row.id]) clearDraft()
   editorTaskId.value = row.id
-  editorStartLocal.value = toDatetimeLocalInput(resolveBaseStartIso(row))
+  editorStartLocal.value = toDatetimeLocalInput(resolveBaseStartIso(row), selectedZone.value)
   editorDurationHours.value = Math.max(
     0,
     Math.round((resolveBaseDuration(row) / 3600) * 10) / 10,
   )
 }
 
-function closeEditor(restoreDates = true) {
-  const closingId = editorTaskId.value
-  editorTaskId.value = null
-  if (restoreDates && closingId && !previewImpacts.value.length) {
-    clearDraft(closingId)
-  }
-  focusBackToTrigger()
-}
-
 function shiftEditorStart(deltaDays: number) {
-  const currentIso = fromDatetimeLocalInput(editorStartLocal.value)
+  const currentIso = fromDatetimeLocalInput(editorStartLocal.value, selectedZone.value)
     ?? (editorTask.value ? resolveBaseStartIso(editorTask.value) : new Date(todayMs.value).toISOString())
   const shifted = shiftIsoByMs(currentIso, deltaDays * DAY_MS)
-  editorStartLocal.value = toDatetimeLocalInput(shifted)
+  editorStartLocal.value = toDatetimeLocalInput(shifted, selectedZone.value)
   if (editorTask.value) {
     setDraft(editorTask.value.id, shifted, Math.max(0, editorDurationHours.value * 3600))
   }
@@ -379,7 +451,7 @@ function shiftEditorStart(deltaDays: number) {
 function shiftEditorDuration(deltaHours: number) {
   const next = Math.max(0, Math.round((editorDurationHours.value + deltaHours) * 10) / 10)
   editorDurationHours.value = next
-  const currentIso = fromDatetimeLocalInput(editorStartLocal.value)
+  const currentIso = fromDatetimeLocalInput(editorStartLocal.value, selectedZone.value)
   if (editorTask.value && currentIso) {
     setDraft(editorTask.value.id, currentIso, Math.round(next * 3600))
   }
@@ -388,44 +460,40 @@ function shiftEditorDuration(deltaHours: number) {
 async function submitEditorPreview() {
   const row = editorTask.value
   if (!row) return
-  const iso = fromDatetimeLocalInput(editorStartLocal.value)
+  const iso = fromDatetimeLocalInput(editorStartLocal.value, selectedZone.value)
   if (!iso) {
     error.value = 'Укажите корректную дату и время начала.'
     errorRetryPreview.value = false
     return
   }
   const estimatedSeconds = Math.max(0, Math.round(editorDurationHours.value * 3600))
-  setDraft(row.id, iso, estimatedSeconds)
   await requestPreview(row, iso, estimatedSeconds)
-  if (previewImpacts.value.length) {
-    editorTaskId.value = null
-  }
 }
 
 async function requestPreview(task: GanttTaskRow, plannedStartAt: string, estimatedSeconds: number) {
+  if (applying.value) return
+  // The initiating form is removed while the request runs. Keep Escape reachable.
+  rootRef.value?.focus({ preventScroll: true })
+  editorTaskId.value = null
+  let rejection: string | undefined
   if (!props.bulkShiftEnabled) {
-    error.value = 'Режим только чтения зависимостей: массовый перенос отключён.'
-    errorRetryPreview.value = false
-    return
+    rejection = 'Режим только чтения зависимостей: массовый перенос отключён.'
+  } else if (task.has_hidden_predecessor) {
+    rejection = `Перенос задачи «${task.title}» заблокирован: обнаружен скрытый или недоступный предшественник. Даты не изменены.`
+  } else if (cycleInfo.value) {
+    rejection = `Перенос отклонён: обнаружен цикл зависимостей (${cycleInfo.value.description}). Даты не изменены.`
   }
-  if (task.has_hidden_predecessor) {
-    error.value =
-      `Перенос задачи «${task.title}» заблокирован: обнаружен скрытый или недоступный предшественник. Даты не изменены.`
-    errorRetryPreview.value = false
-    return
-  }
-  if (cycleInfo.value) {
-    error.value =
-      `Перенос отклонён: обнаружен цикл зависимостей (${cycleInfo.value.description}). Даты не изменены.`
-    errorRetryPreview.value = false
+  if (rejection) {
+    invalidatePlan()
+    clearDraft()
+    error.value = rejection
     return
   }
 
-  error.value = null
-  errorRetryPreview.value = false
-  loading.value = true
-  lastPreviewRequest.value = { taskId: task.id, plannedStartAt, estimatedSeconds }
   setDraft(task.id, plannedStartAt, estimatedSeconds)
+  lastPreviewRequest.value = { taskId: task.id, plannedStartAt, estimatedSeconds }
+  const controller = new AbortController()
+  previewRequest.value = controller
 
   try {
     const call = getApiClient().call
@@ -441,23 +509,25 @@ async function requestPreview(task: GanttTaskRow, plannedStartAt: string, estima
         ...session.contextHeaders,
         idempotencyKey: crypto.randomUUID(),
       },
+      controller.signal,
     )
+    if (controller.signal.aborted) return
     activeTaskId.value = task.id
     previewImpacts.value = res.data.impacts ?? []
     planToken.value = res.data.planToken ?? null
     previewVersions.value = res.data.versions ?? {}
     applyIdempotencyKey.value = crypto.randomUUID()
+    void nextTick(() => {
+      if (!controller.signal.aborted && document.activeElement === rootRef.value) previewRef.value?.focus()
+    })
   } catch (err) {
+    if (controller.signal.aborted) return
     const info = describeGanttError(err, effectiveItems.value, effectiveDependencies.value)
     error.value = info.message
     errorRetryPreview.value = info.retryPreview
-    previewImpacts.value = []
-    planToken.value = null
-    activeTaskId.value = null
-    applyIdempotencyKey.value = null
-    clearDraft(task.id)
+    clearDraft()
   } finally {
-    loading.value = false
+    if (!controller.signal.aborted) previewRequest.value = null
   }
 }
 
@@ -470,10 +540,10 @@ async function retryLastPreview() {
 }
 
 async function confirmApply() {
-  if (!props.bulkShiftEnabled || !activeTaskId.value || !planToken.value) return
+  if (loading.value || !props.bulkShiftEnabled || !activeTaskId.value || !planToken.value) return
   error.value = null
   errorRetryPreview.value = false
-  loading.value = true
+  applying.value = true
   const idemKey = applyIdempotencyKey.value ?? crypto.randomUUID()
   applyIdempotencyKey.value = idemKey
 
@@ -493,11 +563,7 @@ async function confirmApply() {
       },
     )
     const updated: ScheduleImpact[] = res.data.updated ?? []
-    previewImpacts.value = []
-    planToken.value = null
-    activeTaskId.value = null
-    lastPreviewRequest.value = null
-    applyIdempotencyKey.value = null
+    invalidatePlan()
     clearDraft()
     emit('applied', updated)
     if (props.autoLoad) {
@@ -515,25 +581,23 @@ async function confirmApply() {
       clearDraft()
     }
   } finally {
-    loading.value = false
+    applying.value = false
   }
 }
 
 function cancelPreview() {
-  previewImpacts.value = []
-  planToken.value = null
-  activeTaskId.value = null
-  lastPreviewRequest.value = null
-  applyIdempotencyKey.value = null
+  if (applying.value) return
+  cleanupPointerListeners()
+  activeDrag.value = null
+  invalidatePlan()
   editorTaskId.value = null
-  error.value = null
-  errorRetryPreview.value = false
   clearDraft()
   focusBackToTrigger()
 }
 
 function handleEscape() {
-  if (previewImpacts.value.length || editorTaskId.value || Object.keys(draftByTask.value).length) {
+  if (loading.value || activeDrag.value || previewImpacts.value.length ||
+      editorTaskId.value || Object.keys(draftByTask.value).length) {
     cancelPreview()
     return
   }
@@ -541,7 +605,8 @@ function handleEscape() {
 }
 
 function handleBarKeydown(row: GanttTaskRow, event: KeyboardEvent) {
-  if (!canEditRow(row)) return
+  if (!canEditRow(row) || loading.value || activeDrag.value) return
+  if (editorTaskId.value) return
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault()
     if (event.currentTarget instanceof HTMLElement) lastTriggerEl = event.currentTarget
@@ -573,7 +638,6 @@ function onPointerMove(event: PointerEvent) {
   const drag = activeDrag.value
   if (!drag || event.pointerId !== drag.pointerId) return
   const deltaPx = event.clientX - drag.startClientX
-  dragDeltaPx.value = deltaPx
   const scaleConfig = getScaleConfig(selectedScale.value)
   const shiftMs = pixelDeltaToShiftMs(deltaPx, scaleConfig.pxPerDay, scaleConfig.snapHours)
   if (drag.kind === 'move') {
@@ -586,6 +650,7 @@ function onPointerMove(event: PointerEvent) {
 
 function cleanupPointerListeners() {
   if (typeof window === 'undefined') return
+  window.removeEventListener('keydown', onDragKeydown)
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)
   window.removeEventListener('pointercancel', onPointerCancel)
@@ -597,11 +662,10 @@ function onPointerUp(event: PointerEvent) {
   cleanupPointerListeners()
   activeDrag.value = null
   const draft = draftByTask.value[drag.taskId]
-  dragDeltaPx.value = 0
   if (!draft) return
   const changed = draft.startIso !== drag.baseStartIso || draft.estimatedSeconds !== drag.baseEstimatedSeconds
   if (!changed) {
-    clearDraft(drag.taskId)
+    clearDraft()
     return
   }
   const row = effectiveItems.value.find((item) => item.id === drag.taskId)
@@ -614,19 +678,22 @@ function onPointerCancel(event: PointerEvent) {
   const drag = activeDrag.value
   if (!drag || event.pointerId !== drag.pointerId) return
   cleanupPointerListeners()
-  const taskId = drag.taskId
   activeDrag.value = null
-  dragDeltaPx.value = 0
-  clearDraft(taskId)
+  clearDraft()
+}
+
+function onDragKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') cancelPreview()
 }
 
 function startBarDrag(row: GanttTaskRow, kind: 'move' | 'resize', event: PointerEvent) {
-  if (!canEditRow(row) || event.button !== 0) return
+  if (!canEditRow(row) || loading.value || activeDrag.value || editorTaskId.value || event.button !== 0) return
   event.preventDefault()
   event.stopPropagation()
   if (event.currentTarget instanceof HTMLElement) {
     lastTriggerEl = event.currentTarget
   }
+  invalidatePlan()
   activeDrag.value = {
     taskId: row.id,
     kind,
@@ -635,8 +702,8 @@ function startBarDrag(row: GanttTaskRow, kind: 'move' | 'resize', event: Pointer
     baseEstimatedSeconds: resolveBaseDuration(row),
     pointerId: event.pointerId,
   }
-  dragDeltaPx.value = 0
   if (typeof window !== 'undefined') {
+    window.addEventListener('keydown', onDragKeydown)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerCancel)
@@ -683,6 +750,7 @@ defineExpose({ requestPreview, confirmApply, cancelPreview })
 <template>
   <section
     ref="rootRef"
+    tabindex="-1"
     class="task-gantt"
     data-testid="task-gantt"
     aria-label="Диаграмма Ганта"
@@ -703,8 +771,19 @@ defineExpose({ requestPreview, confirmApply, cancelPreview })
             {{ opt.label }}
           </FxButton>
         </div>
+        <template v-if="autoLoad">
+          <label class="task-gantt__field">
+            С
+            <input v-model="fromDate" type="date" :max="untilDate" :disabled="applying" data-gantt-from>
+          </label>
+          <label class="task-gantt__field">
+            По
+            <input v-model="untilDate" type="date" :min="fromDate" :disabled="applying" data-gantt-until>
+          </label>
+        </template>
         <FxSelect
           v-model:value="selectedZone"
+          :disabled="applying"
           aria-label="Часовой пояс"
           :options="zoneOptions"
           size="small"
@@ -799,7 +878,7 @@ defineExpose({ requestPreview, confirmApply, cancelPreview })
             <dl class="task-gantt__chrono-meta">
               <div>
                 <dt>План</dt>
-                <dd>{{ formatGanttDate(entry.row.planned_start_at, selectedZone, true) }}</dd>
+                <dd>{{ formatGanttDate(displayedStart(entry.row), selectedZone, true) }}</dd>
               </div>
               <div>
                 <dt>Оценка</dt>
@@ -879,7 +958,7 @@ defineExpose({ requestPreview, confirmApply, cancelPreview })
                     <FxBadge v-if="row.recurrence_detached" value="отделена" />
                   </td>
                   <td class="col-start">
-                    {{ formatGanttDate(draftByTask[row.id]?.startIso ?? row.planned_start_at, selectedZone) }}
+                    {{ formatGanttDate(displayedStart(row), selectedZone) }}
                   </td>
                   <td class="col-est">
                     {{ formatDurationHours(draftByTask[row.id]?.estimatedSeconds ?? row.estimated_seconds) }}
@@ -1035,10 +1114,10 @@ defineExpose({ requestPreview, confirmApply, cancelPreview })
                     :aria-label="`${row.title}: перенос стрелками ←/→, длительность Shift+←/→, Enter — предпросмотр`"
                     :aria-readonly="!canEditRow(row)"
                     :aria-valuenow="barGeometries.get(row.id)?.startMs"
-                    :aria-valuetext="formatGanttDate(draftByTask[row.id]?.startIso ?? row.planned_start_at ?? row.due_at, selectedZone, true)"
+                    :aria-valuetext="formatGanttDate(displayedStart(row), selectedZone, true)"
                     :title="row.has_hidden_predecessor
                       ? 'Скрытый предшественник: перенос заблокирован'
-                      : `${row.title} · ${formatGanttDate(draftByTask[row.id]?.startIso ?? row.planned_start_at, selectedZone, true)} (${formatDurationHours(draftByTask[row.id]?.estimatedSeconds ?? row.estimated_seconds)})`"
+                      : `${row.title} · ${formatGanttDate(displayedStart(row), selectedZone, true)} (${formatDurationHours(draftByTask[row.id]?.estimatedSeconds ?? row.estimated_seconds)})`"
                     @pointerdown="startBarDrag(row, 'move', $event)"
                     @keydown="handleBarKeydown(row, $event)"
                   >
@@ -1079,14 +1158,14 @@ defineExpose({ requestPreview, confirmApply, cancelPreview })
       <div class="task-gantt__editor-head">
         <h4>Перенос: {{ editorTask.title }}</h4>
         <span class="muted">
-          Исходно: {{ formatGanttDate(editorTask.planned_start_at, selectedZone, true) }}
+          Исходно: {{ formatGanttDate(originalStart(editorTask), selectedZone, true) }}
           ({{ formatDurationHours(editorTask.estimated_seconds) }})
         </span>
       </div>
 
       <div class="task-gantt__editor-grid">
         <label class="task-gantt__field">
-          <span>План (старт)</span>
+          <span>Начало ({{ selectedZone }})</span>
           <input
             v-model="editorStartLocal"
             type="datetime-local"
@@ -1117,7 +1196,7 @@ defineExpose({ requestPreview, confirmApply, cancelPreview })
         <FxButton type="primary" size="small" data-testid="gantt-editor-preview" @click="submitEditorPreview">
           Рассчитать последствия
         </FxButton>
-        <FxButton size="small" data-testid="gantt-editor-cancel" @click="closeEditor(true)">
+        <FxButton size="small" data-testid="gantt-editor-cancel" @click="cancelPreview">
           Отмена
         </FxButton>
       </div>
@@ -1126,6 +1205,8 @@ defineExpose({ requestPreview, confirmApply, cancelPreview })
     <!-- Server preview of dependent impacts -->
     <div
       v-if="previewImpacts.length"
+      ref="previewRef"
+      tabindex="-1"
       class="task-gantt__preview"
       role="region"
       aria-live="polite"
