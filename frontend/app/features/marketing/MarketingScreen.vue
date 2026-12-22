@@ -1,0 +1,618 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import FxAlert from '~/components/ui/FxAlert.vue'
+import FxButton from '~/components/ui/FxButton.vue'
+import FxPageHeader from '~/components/ui/FxPageHeader.vue'
+import { FxTag } from '~/components/ui/controls'
+import { useSessionStore } from '~/stores/session.store'
+import CampaignReport, { type CampaignDeliveryItem } from './CampaignReport.vue'
+import CampaignWizard from './CampaignWizard.vue'
+import ConsentHistory, { type ConsentEvidenceItem } from './ConsentHistory.vue'
+import SegmentBuilder, {
+  type ConsentInspectPayload,
+  type SegmentEvaluatePayload,
+  type SegmentSavePayload,
+} from './SegmentBuilder.vue'
+import {
+  compareEvaluatedSegments,
+  createIdempotencyKey,
+  extractHttpStatus,
+  isAbortError,
+  isMarketingApiConfigured,
+  isMarketingApiUnavailableError,
+  isValidUuid,
+  marketingApiFetch,
+  type MarketingChannel,
+  type SegmentEvaluationResult,
+  type SegmentOverlapComparison,
+  type SegmentRecord,
+} from './marketingRequest'
+
+const session = useSessionStore()
+const scopeKey = computed(() => JSON.stringify(session.queryScope))
+
+const apiConfigured = ref(isMarketingApiConfigured())
+const apiUnavailable = ref(false)
+const apiConnected = computed(() => apiConfigured.value && !apiUnavailable.value)
+
+const segments = ref<SegmentRecord[]>([])
+const activeSegmentId = ref<string | null>(null)
+const evaluation = ref<SegmentEvaluationResult | null>(null)
+const previousEvaluation = ref<SegmentEvaluationResult | null>(null)
+const evaluationState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+const segmentBusy = ref(false)
+const segmentError = ref('')
+const forbiddenSegments = ref(false)
+
+const consentItems = ref<ConsentEvidenceItem[]>([])
+const consentRecipientId = ref('')
+const consentListId = ref('')
+const consentChannel = ref<'all' | MarketingChannel>('all')
+const consentPurpose = ref('')
+const consentLoading = ref(false)
+const consentError = ref('')
+const consentNextCursor = ref<string | null>(null)
+const forbiddenConsents = ref(false)
+
+const deliveryItems = ref<CampaignDeliveryItem[]>([])
+const deliverySummary = ref<Record<string, number>>({
+  pending: 0,
+  excluded: 0,
+  accepted: 0,
+  confirmed: 0,
+  failed: 0,
+  uncertain: 0,
+})
+
+const activeSegment = computed<SegmentRecord | null>(
+  () => segments.value.find((s) => s.id === activeSegmentId.value) ?? null,
+)
+
+const comparison = computed<SegmentOverlapComparison | null>(() => {
+  if (!evaluation.value || !previousEvaluation.value) return null
+  if (evaluation.value.segmentId === previousEvaluation.value.segmentId) return null
+  return compareEvaluatedSegments(previousEvaluation.value, evaluation.value)
+})
+
+const headerStatusLabel = computed(() => {
+  if (forbiddenSegments.value && forbiddenConsents.value) return 'Доступ запрещён (403)'
+  if (!apiConnected.value) return 'API не подключён'
+  return 'Предпросмотр · отправка отключена'
+})
+
+const headerStatusType = computed<'error' | 'warning' | 'info'>(() => {
+  if (forbiddenSegments.value || forbiddenConsents.value) return 'error'
+  if (!apiConnected.value) return 'warning'
+  return 'info'
+})
+
+let segmentsController: AbortController | null = null
+let consentsController: AbortController | null = null
+let segmentsSeq = 0
+let consentsSeq = 0
+
+function abortAll(): void {
+  segmentsController?.abort()
+  segmentsController = null
+  consentsController?.abort()
+  consentsController = null
+}
+
+function resetScopedState(): void {
+  segmentsSeq += 1
+  consentsSeq += 1
+  abortAll()
+
+  apiConfigured.value = isMarketingApiConfigured()
+  apiUnavailable.value = false
+
+  segments.value = []
+  activeSegmentId.value = null
+  evaluation.value = null
+  previousEvaluation.value = null
+  evaluationState.value = 'idle'
+  segmentBusy.value = false
+  segmentError.value = ''
+  forbiddenSegments.value = false
+
+  consentItems.value = []
+  consentRecipientId.value = ''
+  consentListId.value = ''
+  consentChannel.value = 'all'
+  consentPurpose.value = ''
+  consentLoading.value = false
+  consentError.value = ''
+  consentNextCursor.value = null
+  forbiddenConsents.value = false
+
+  deliveryItems.value = []
+  deliverySummary.value = {
+    pending: 0,
+    excluded: 0,
+    accepted: 0,
+    confirmed: 0,
+    failed: 0,
+    uncertain: 0,
+  }
+}
+
+async function loadSegments(): Promise<void> {
+  apiConfigured.value = isMarketingApiConfigured()
+  if (!apiConfigured.value) {
+    apiUnavailable.value = false
+    segments.value = []
+    return
+  }
+
+  segmentsController?.abort()
+  const controller = new AbortController()
+  segmentsController = controller
+  const seq = ++segmentsSeq
+  const currentScope = scopeKey.value
+
+  segmentError.value = ''
+  forbiddenSegments.value = false
+  apiUnavailable.value = false
+  segmentBusy.value = true
+
+  try {
+    const res = await marketingApiFetch<{ data?: { items?: SegmentRecord[] } }>(
+      session,
+      '/api/v1/crm/marketing/segments',
+      {
+        signal: controller.signal,
+        fallbackError: 'Не удалось загрузить список сегментов.',
+      },
+    )
+    if (seq !== segmentsSeq || currentScope !== scopeKey.value) return
+    segments.value = Array.isArray(res?.data?.items) ? res.data.items : []
+    if (segments.value.length > 0 && !activeSegmentId.value) {
+      activeSegmentId.value = segments.value[0]?.id ?? null
+    }
+  } catch (err) {
+    if (seq !== segmentsSeq || currentScope !== scopeKey.value || isAbortError(err, controller.signal)) {
+      return
+    }
+    const status = extractHttpStatus(err)
+    if (status === 403) {
+      forbiddenSegments.value = true
+      segments.value = []
+      activeSegmentId.value = null
+      evaluation.value = null
+      previousEvaluation.value = null
+      evaluationState.value = 'error'
+      segmentError.value = err instanceof Error ? err.message : 'Доступ к сегментам запрещён (403).'
+      return
+    }
+    if (isMarketingApiUnavailableError(err)) {
+      apiUnavailable.value = true
+      segments.value = []
+      evaluation.value = null
+      evaluationState.value = 'idle'
+      return
+    }
+    segmentError.value = err instanceof Error ? err.message : 'Не удалось загрузить сегменты.'
+    evaluationState.value = 'error'
+  } finally {
+    if (seq === segmentsSeq && currentScope === scopeKey.value) {
+      segmentBusy.value = false
+    }
+  }
+}
+
+async function handleSaveSegment(payload: SegmentSavePayload): Promise<void> {
+  if (!apiConnected.value || forbiddenSegments.value) return
+
+  segmentsController?.abort()
+  const controller = new AbortController()
+  segmentsController = controller
+  const seq = ++segmentsSeq
+  const currentScope = scopeKey.value
+
+  segmentBusy.value = true
+  segmentError.value = ''
+
+  try {
+    const isUpdate = Boolean(payload.segmentId && payload.expectedVersion)
+    const path = isUpdate
+      ? `/api/v1/crm/marketing/segments/${encodeURIComponent(payload.segmentId!)}`
+      : '/api/v1/crm/marketing/segments'
+    const body = isUpdate
+      ? {
+          expectedVersion: payload.expectedVersion,
+          name: payload.name,
+          rule: payload.mode === 'rules' ? payload.rule : null,
+          staticContactIds: payload.mode === 'static' ? payload.staticContactIds : undefined,
+        }
+      : {
+          name: payload.name,
+          mode: payload.mode,
+          rule: payload.mode === 'rules' ? payload.rule : null,
+          staticContactIds: payload.mode === 'static' ? payload.staticContactIds : [],
+        }
+
+    const res = await marketingApiFetch<{ data?: SegmentRecord }>(session, path, {
+      method: isUpdate ? 'PATCH' : 'POST',
+      body,
+      idempotencyKey: createIdempotencyKey('seg-save'),
+      signal: controller.signal,
+      fallbackError: 'Не удалось сохранить сегмент.',
+    })
+    if (seq !== segmentsSeq || currentScope !== scopeKey.value) return
+    const saved = res?.data
+    if (saved) {
+      const idx = segments.value.findIndex((s) => s.id === saved.id)
+      if (idx >= 0) segments.value[idx] = saved
+      else segments.value.unshift(saved)
+      activeSegmentId.value = saved.id
+      evaluation.value = null
+      evaluationState.value = 'idle'
+    }
+  } catch (err) {
+    if (seq !== segmentsSeq || currentScope !== scopeKey.value || isAbortError(err, controller.signal)) {
+      return
+    }
+    if (extractHttpStatus(err) === 403) {
+      forbiddenSegments.value = true
+      segments.value = []
+      activeSegmentId.value = null
+      evaluation.value = null
+      previousEvaluation.value = null
+      evaluationState.value = 'error'
+    } else if (isMarketingApiUnavailableError(err)) {
+      apiUnavailable.value = true
+    }
+    segmentError.value = err instanceof Error ? err.message : 'Не удалось сохранить сегмент.'
+  } finally {
+    if (seq === segmentsSeq && currentScope === scopeKey.value) {
+      segmentBusy.value = false
+    }
+  }
+}
+
+async function handleEvaluateSegment(payload: SegmentEvaluatePayload): Promise<void> {
+  if (!apiConnected.value || forbiddenSegments.value) return
+
+  let targetSegmentId = payload.segmentId
+  let targetVersion = payload.version
+
+  if (!isValidUuid(payload.listId)) {
+    segmentError.value = 'Укажите корректный UUID списка рассылки (listId) для расчёта согласий.'
+    evaluationState.value = 'error'
+    return
+  }
+
+  segmentsController?.abort()
+  const controller = new AbortController()
+  segmentsController = controller
+  const seq = ++segmentsSeq
+  const currentScope = scopeKey.value
+
+  segmentBusy.value = true
+  evaluationState.value = 'loading'
+  segmentError.value = ''
+
+  try {
+    if (!targetSegmentId || !targetVersion) {
+      const created = await marketingApiFetch<{ data?: SegmentRecord }>(
+        session,
+        '/api/v1/crm/marketing/segments',
+        {
+          method: 'POST',
+          body: {
+            name: payload.name || 'Черновик сегмента',
+            mode: payload.mode,
+            rule: payload.mode === 'rules' ? payload.rule : null,
+            staticContactIds: payload.mode === 'static' ? payload.staticContactIds : [],
+          },
+          idempotencyKey: createIdempotencyKey('seg-create-eval'),
+          signal: controller.signal,
+          fallbackError: 'Не удалось сохранить сегмент перед расчётом.',
+        },
+      )
+      if (seq !== segmentsSeq || currentScope !== scopeKey.value) return
+      if (!created?.data?.id) {
+        evaluationState.value = 'error'
+        segmentError.value = 'Сервер не вернул сохранённый сегмент для расчёта.'
+        return
+      }
+      targetSegmentId = created.data.id
+      targetVersion = created.data.version
+      activeSegmentId.value = created.data.id
+      segments.value.unshift(created.data)
+    }
+
+    const res = await marketingApiFetch<{ data?: SegmentEvaluationResult }>(
+      session,
+      `/api/v1/crm/marketing/segments/${encodeURIComponent(targetSegmentId)}/evaluate`,
+      {
+        method: 'POST',
+        body: {
+          version: targetVersion,
+          channel: payload.channel,
+          purpose: payload.purpose,
+          listId: payload.listId,
+        },
+        signal: controller.signal,
+        fallbackError: 'Не удалось рассчитать состав сегмента.',
+      },
+    )
+    if (seq !== segmentsSeq || currentScope !== scopeKey.value) return
+    if (!res?.data) {
+      evaluationState.value = 'error'
+      segmentError.value = 'Сервер вернул пустой результат расчёта.'
+      return
+    }
+    if (evaluation.value && evaluation.value.segmentId !== res.data.segmentId) {
+      previousEvaluation.value = evaluation.value
+    }
+    evaluation.value = res.data
+    evaluationState.value = 'ready'
+  } catch (err) {
+    if (seq !== segmentsSeq || currentScope !== scopeKey.value || isAbortError(err, controller.signal)) {
+      return
+    }
+    const status = extractHttpStatus(err)
+    if (status === 403) {
+      forbiddenSegments.value = true
+      segments.value = []
+      activeSegmentId.value = null
+      evaluation.value = null
+      previousEvaluation.value = null
+      evaluationState.value = 'error'
+      segmentError.value = err instanceof Error ? err.message : 'Доступ к расчёту сегмента запрещён (403).'
+      return
+    }
+    if (isMarketingApiUnavailableError(err)) {
+      apiUnavailable.value = true
+      evaluation.value = null
+      evaluationState.value = 'idle'
+      return
+    }
+    evaluationState.value = 'error'
+    segmentError.value = err instanceof Error ? err.message : 'Ошибка расчёта сегмента.'
+  } finally {
+    if (seq === segmentsSeq && currentScope === scopeKey.value) {
+      segmentBusy.value = false
+    }
+  }
+}
+
+async function fetchConsentHistory(opts: {
+  recipientId: string
+  listId: string
+  channel: 'all' | MarketingChannel
+  purpose: string
+  cursor?: string | null
+  append?: boolean
+}): Promise<void> {
+  if (!apiConnected.value || forbiddenConsents.value) return
+  if (!isValidUuid(opts.recipientId) || !isValidUuid(opts.listId)) {
+    consentError.value = 'Для загрузки истории нужны корректные UUID получателя и списка.'
+    return
+  }
+
+  consentsController?.abort()
+  const controller = new AbortController()
+  consentsController = controller
+  const seq = ++consentsSeq
+  const currentScope = scopeKey.value
+
+  consentLoading.value = true
+  consentError.value = ''
+
+  try {
+    const res = await marketingApiFetch<{
+      data?: { items?: ConsentEvidenceItem[]; nextCursor?: string | null }
+    }>(session, '/api/v1/crm/marketing/consents', {
+      query: {
+        recipientId: opts.recipientId,
+        listId: opts.listId,
+        channel: opts.channel !== 'all' ? opts.channel : undefined,
+        purpose: opts.purpose || undefined,
+        cursor: opts.cursor || undefined,
+        limit: 50,
+      },
+      signal: controller.signal,
+      fallbackError: 'Не удалось загрузить историю согласий.',
+    })
+    if (seq !== consentsSeq || currentScope !== scopeKey.value) return
+    const items = Array.isArray(res?.data?.items) ? res.data.items : []
+    consentItems.value = opts.append ? [...consentItems.value, ...items] : items
+    consentNextCursor.value = res?.data?.nextCursor ?? null
+  } catch (err) {
+    if (seq !== consentsSeq || currentScope !== scopeKey.value || isAbortError(err, controller.signal)) {
+      return
+    }
+    const status = extractHttpStatus(err)
+    if (status === 403) {
+      forbiddenConsents.value = true
+      consentItems.value = []
+      consentNextCursor.value = null
+      consentError.value = err instanceof Error ? err.message : 'Доступ к истории согласий запрещён (403).'
+      return
+    }
+    if (isMarketingApiUnavailableError(err)) {
+      apiUnavailable.value = true
+      consentItems.value = []
+      consentNextCursor.value = null
+      return
+    }
+    consentError.value = err instanceof Error ? err.message : 'Не удалось загрузить историю согласий.'
+  } finally {
+    if (seq === consentsSeq && currentScope === scopeKey.value) {
+      consentLoading.value = false
+    }
+  }
+}
+
+function handleSelectSegment(segmentId: string): void {
+  activeSegmentId.value = segmentId || null
+  if (evaluation.value && evaluation.value.segmentId !== segmentId) {
+    previousEvaluation.value = evaluation.value
+    evaluation.value = null
+    evaluationState.value = 'idle'
+  }
+}
+
+function handleInspectConsent(payload: ConsentInspectPayload): void {
+  consentRecipientId.value = payload.recipientId
+  consentListId.value = payload.listId
+  consentChannel.value = payload.channel
+  consentPurpose.value = payload.purpose
+  void fetchConsentHistory({
+    recipientId: payload.recipientId,
+    listId: payload.listId,
+    channel: payload.channel,
+    purpose: payload.purpose,
+  })
+}
+
+function handleConsentFilterChange(payload: { channel: 'all' | MarketingChannel; purpose: string }): void {
+  consentChannel.value = payload.channel
+  consentPurpose.value = payload.purpose
+  if (consentRecipientId.value && consentListId.value) {
+    void fetchConsentHistory({
+      recipientId: consentRecipientId.value,
+      listId: consentListId.value,
+      channel: payload.channel,
+      purpose: payload.purpose,
+    })
+  }
+}
+
+function handleConsentLoadMore(cursor: string): void {
+  if (!consentRecipientId.value || !consentListId.value) return
+  void fetchConsentHistory({
+    recipientId: consentRecipientId.value,
+    listId: consentListId.value,
+    channel: consentChannel.value,
+    purpose: consentPurpose.value,
+    cursor,
+    append: true,
+  })
+}
+
+watch(scopeKey, () => {
+  resetScopedState()
+  void loadSegments()
+})
+
+onMounted(() => {
+  void loadSegments()
+})
+
+onBeforeUnmount(() => {
+  abortAll()
+})
+</script>
+
+<template>
+  <main class="marketing-screen" aria-label="Маркетинг: сегменты и согласия">
+    <FxPageHeader
+      title="Маркетинг: сегменты и согласия"
+      description="Сборка аудитории, проверка дублей и исключение адресатов без действующего согласия."
+    >
+      <template #primary>
+        <FxTag :type="headerStatusType" size="small" :bordered="false">
+          {{ headerStatusLabel }}
+        </FxTag>
+        <FxButton
+          v-if="apiConfigured && !forbiddenSegments"
+          size="small"
+          secondary
+          :disabled="segmentBusy"
+          @click="loadSegments"
+        >
+          Обновить
+        </FxButton>
+      </template>
+    </FxPageHeader>
+
+    <FxAlert
+      v-if="!apiConnected"
+      type="warning"
+      title="Нет подключённого API маркетинга"
+    >
+      Приложение работает без подключённого сервиса маркетинга. Реальный расчёт охвата, история согласий и отправка рассылок отключены.
+    </FxAlert>
+
+    <SegmentBuilder
+      :segments="segments"
+      :active-segment="activeSegment"
+      :evaluation="evaluation"
+      :evaluation-state="evaluationState"
+      :comparison="comparison"
+      :api-connected="apiConnected"
+      :forbidden="forbiddenSegments"
+      :busy="segmentBusy"
+      :error-message="segmentError"
+      @save="handleSaveSegment"
+      @evaluate="handleEvaluateSegment"
+      @select-segment="handleSelectSegment"
+      @inspect-consent="handleInspectConsent"
+      @retry="loadSegments"
+    />
+
+    <ConsentHistory
+      :items="consentItems"
+      :recipient-id="consentRecipientId"
+      :list-id="consentListId"
+      :channel="consentChannel"
+      :purpose="consentPurpose"
+      :loading="consentLoading"
+      :forbidden="forbiddenConsents"
+      :api-connected="apiConnected"
+      :error-message="consentError"
+      :next-cursor="consentNextCursor"
+      @filter-change="handleConsentFilterChange"
+      @load-more="handleConsentLoadMore"
+      @retry="handleConsentFilterChange({ channel: consentChannel, purpose: consentPurpose })"
+    />
+
+    <section class="marketing-screen__campaigns" aria-label="Кампании и отчёты">
+      <h2 class="marketing-screen__section-title">Кампании и отчёты</h2>
+      <p class="marketing-screen__section-hint">
+        Модуль запуска кампаний остаётся в режиме черновика и не выполняет реальную отправку.
+      </p>
+      <CampaignWizard />
+      <CampaignReport :items="deliveryItems" :summary="deliverySummary" />
+    </section>
+  </main>
+</template>
+
+<style scoped lang="scss">
+.marketing-screen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+  padding: var(--spacing-md);
+}
+
+.marketing-screen__campaigns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--color-border);
+}
+
+.marketing-screen__section-title {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--color-text);
+}
+
+.marketing-screen__section-hint {
+  margin: 0;
+  font-size: var(--text-xs, 12px);
+  color: var(--color-text-muted);
+}
+
+@include fx-respond-below($bp-mobile) {
+  .marketing-screen {
+    padding: var(--spacing-sm);
+  }
+}
+</style>
