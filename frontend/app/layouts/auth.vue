@@ -51,6 +51,12 @@ import FxThemeSwitch from '~/components/ui/FxThemeSwitch.vue'
     background: var(--color-bg-elevated);
     box-shadow: var(--shadow-md);
 
+    @media (min-width: 900px) {
+      &:has(.fx-storefront) {
+        max-width: 920px;
+      }
+    }
+
     @include fx-respond-below($bp-mobile) {
       padding: 22px 18px;
     }

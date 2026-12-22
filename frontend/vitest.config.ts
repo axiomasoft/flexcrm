@@ -18,9 +18,12 @@ export default defineConfig({
       name: 'vitest-nuxt-app-stub',
       resolveId(id) {
         if (id === '#app') return '\0#app'
+        if (id === '#imports') return '\0#imports'
       },
       load(id) {
         if (id === '\0#app') return 'export function clearError() {}'
+        if (id === '\0#imports')
+          return "import { ref } from 'vue'\nexport function useState(_key, init) { return ref(init()) }"
       },
     },
   ],
