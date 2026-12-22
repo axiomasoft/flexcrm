@@ -89,6 +89,7 @@ const props = withDefaults(
     savedViews?: SavedViewItem[]
     pipelineId?: string
     entityType?: string
+    viewQuery?: { filterAstJson: string; sortSpecJson: string }
     activeViewId?: string | null
     canManagePipeline: boolean
     canManageSharedViews?: boolean
@@ -135,7 +136,7 @@ const emit = defineEmits<{
       code: string
       semantics: SalesStageSemantics
       winProbability: number
-      defaultForecastCategory: Exclude<SalesForecastCategory, 'closed_won'>
+      defaultForecastCategory: SalesForecastCategory
       sortOrder: number
       requiredFields: string[]
       idempotencyKey: string
@@ -144,7 +145,6 @@ const emit = defineEmits<{
   deleteStage: [
     payload: {
       stageId: string
-      targetStageId?: string
       dealCount: number
       idempotencyKey: string
     },
@@ -234,7 +234,6 @@ const newStageRequiredFields = ref<string[]>([])
 const newStageError = ref<string | null>(null)
 
 const pendingDeleteStage = ref<DealStageSummary | null>(null)
-const deleteTargetStageId = ref<string | null>(null)
 const deleteStageError = ref<string | null>(null)
 
 const reasonDrafts = ref<Record<string, LostReasonDraft>>({})
@@ -270,12 +269,10 @@ const sortedStages = computed<DealStageSummary[]>(() =>
   [...props.stages].sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
 )
 
-const deleteTargetOptions = computed<{ value: string; label: string }[]>(() => {
-  const target = pendingDeleteStage.value
-  if (!target) return []
-  return sortedStages.value
-    .filter((s) => s.id !== target.id)
-    .map((s) => ({ value: s.id, label: `${s.name} (${s.deal_count} сделок)` }))
+// Counts in the deals response cover only the visible page.
+const confirmedEmpty = computed(() => {
+  const stage = props.stages.find(item => item.id === pendingDeleteStage.value?.id)
+  return stage?.deal_count === 0 && stage.dealCountConfirmed === true
 })
 
 const visibilityOptions = computed<{ value: SalesSavedViewVisibility; label: string }[]>(() => {
@@ -336,7 +333,6 @@ function resetScopeState(): void {
   newStageRequiredFields.value = []
   newStageError.value = null
   pendingDeleteStage.value = null
-  deleteTargetStageId.value = null
   deleteStageError.value = null
   newReasonName.value = ''
   newReasonCode.value = ''
@@ -495,7 +491,6 @@ async function saveStage(stage: DealStageSummary): Promise<void> {
       {
         name: payload.name,
         sort_order: payload.sortOrder,
-        required_fields: payload.requiredFields,
       },
       idempotencyKey,
       undefined,
@@ -587,7 +582,10 @@ async function submitCreateStage(): Promise<void> {
     newStageError.value = 'Код стадии обязателен (латиница, цифры, дефис или подчёркивание, до 64 символов).'
     return
   }
-  const prob = parseStrictInt(newStageProbability.value)
+  const won = newStageSemantics.value === 'won'
+  const lost = newStageSemantics.value === 'lost'
+  const forecast: SalesForecastCategory = won ? 'closed_won' : lost ? 'omitted' : newStageForecast.value
+  const prob = won ? 100 : lost ? 0 : parseStrictInt(newStageProbability.value)
   if (prob === null || prob < 0 || prob > 100) {
     newStageError.value = 'Вероятность победы должна быть целым числом от 0 до 100.'
     return
@@ -604,7 +602,7 @@ async function submitCreateStage(): Promise<void> {
     code,
     semantics: newStageSemantics.value,
     winProbability: prob,
-    defaultForecastCategory: newStageForecast.value,
+    defaultForecastCategory: forecast,
     sortOrder: nextOrder,
     requiredFields: [...newStageRequiredFields.value],
     idempotencyKey,
@@ -633,9 +631,8 @@ async function submitCreateStage(): Promise<void> {
         code,
         semantics: newStageSemantics.value,
         win_probability: prob,
-        default_forecast_category: newStageForecast.value,
+        default_forecast_category: forecast,
         sort_order: nextOrder,
-        required_fields: [...newStageRequiredFields.value],
       },
       idempotencyKey,
       signal,
@@ -661,14 +658,11 @@ function requestDeleteStage(stage: DealStageSummary): void {
   if (!effectiveCanManagePipeline.value || props.busy || deletingStageId.value) return
   deleteStageError.value = null
   pendingDeleteStage.value = stage
-  const fallbackTarget = sortedStages.value.find((s) => s.id !== stage.id)
-  deleteTargetStageId.value = stage.deal_count > 0 ? (fallbackTarget?.id ?? null) : null
 }
 
 function cancelDeleteStage(): void {
   if (deletingStageId.value) return
   pendingDeleteStage.value = null
-  deleteTargetStageId.value = null
   deleteStageError.value = null
 }
 
@@ -678,16 +672,11 @@ async function confirmDeleteStage(): Promise<void> {
   deleteStageError.value = null
   clearFeedback()
 
-  if (target.deal_count > 0 && !deleteTargetStageId.value) {
-    deleteStageError.value =
-      'Нельзя удалить непустую стадию без выбора целевой стадии для переноса сделок.'
-    return
-  }
+  if (!confirmedEmpty.value) return
 
   const idempotencyKey = newSalesIdempotencyKey('stage-delete')
   const payload = {
     stageId: target.id,
-    ...(deleteTargetStageId.value ? { targetStageId: deleteTargetStageId.value } : {}),
     dealCount: target.deal_count,
     idempotencyKey,
   }
@@ -695,7 +684,6 @@ async function confirmDeleteStage(): Promise<void> {
   if (!props.api) {
     emit('deleteStage', payload)
     pendingDeleteStage.value = null
-    deleteTargetStageId.value = null
     return
   }
 
@@ -705,7 +693,6 @@ async function confirmDeleteStage(): Promise<void> {
     await props.api.deleteStage(target.id, idempotencyKey, signal)
     if (signal.aborted) return
     pendingDeleteStage.value = null
-    deleteTargetStageId.value = null
     localSuccess.value = `Стадия «${target.name}» удалена.`
     emit('refresh')
   } catch (err) {
@@ -897,8 +884,8 @@ async function submitCreateSavedView(): Promise<void> {
         entityType: props.entityType,
         viewType: 'list',
         visibility,
-        filterAstJson: JSON.stringify({ op: 'and', conditions: [] }),
-        sortSpecJson: JSON.stringify([]),
+        filterAstJson: props.viewQuery?.filterAstJson ?? JSON.stringify({ combinator: 'and', items: [] }),
+        sortSpecJson: props.viewQuery?.sortSpecJson ?? '[]',
         displayFields: [...selectedViewColumns.value],
         creatorTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       },
@@ -1124,18 +1111,19 @@ onBeforeUnmount(() => {
                 {{ stage.semantics }}
               </FxTag>
               <FxTag size="small" :bordered="false" :data-stage-deal-count="stage.id">
-                Сделок: {{ stage.deal_count }}
+                На странице: {{ stage.deal_count }}
               </FxTag>
             </div>
 
             <div class="stage-required-fields">
-              <FxText depth="3">Обязательные поля:</FxText>
+              <FxText depth="3">Обязательные поля</FxText>
+              <FxText v-if="api" depth="3">Изменение правил пока недоступно.</FxText>
               <FxFlex :size="10" wrap>
                 <FxCheckbox
                   v-for="field in fieldOptions"
                   :key="field.key"
                   :checked="draftFor(stage).requiredFields.includes(field.key)"
-                  :disabled="isAnyBusy"
+                  :disabled="isAnyBusy || Boolean(api)"
                   :data-stage-required-field="`${stage.id}:${field.key}`"
                   @update:checked="(checked: boolean) => toggleRequiredField(draftFor(stage).requiredFields, field.key, checked)"
                 >
@@ -1198,20 +1186,11 @@ onBeforeUnmount(() => {
         >
           <FxText strong>Удаление стадии «{{ pendingDeleteStage.name }}»</FxText>
           <FxText depth="3">
-            В этой стадии сделок: <strong>{{ pendingDeleteStage.deal_count }}</strong>.
+            Сделок на текущей странице: <strong>{{ pendingDeleteStage.deal_count }}</strong>.
           </FxText>
-          <template v-if="pendingDeleteStage.deal_count > 0">
-            <label class="field-group">
-              <span>Целевая стадия для переноса сделок (обязательно)</span>
-              <FxSelect
-                :value="deleteTargetStageId"
-                :options="deleteTargetOptions"
-                placeholder="Выберите стадию назначения…"
-                data-stage-delete-target
-                @update:value="(val: string | null) => { deleteTargetStageId = val }"
-              />
-            </label>
-          </template>
+          <FxAlert v-if="!confirmedEmpty" type="warning" data-stage-delete-blocked>
+            Удалить можно только подтверждённо пустую стадию. Перенос сделок пока недоступен.
+          </FxAlert>
           <FxAlert v-if="deleteStageError" type="warning" data-stage-delete-error>
             {{ deleteStageError }}
           </FxAlert>
@@ -1223,7 +1202,7 @@ onBeforeUnmount(() => {
               size="small"
               type="error"
               :loading="Boolean(deletingStageId)"
-              :disabled="Boolean(deletingStageId) || (pendingDeleteStage.deal_count > 0 && !deleteTargetStageId)"
+              :disabled="Boolean(deletingStageId) || !confirmedEmpty"
               data-stage-delete-confirm-btn
               @click="confirmDeleteStage"
             >
@@ -1265,7 +1244,7 @@ onBeforeUnmount(() => {
                 @update:value="(val: SalesStageSemantics | null) => { if (val) newStageSemantics = val }"
               />
             </label>
-            <label class="field-group">
+            <label v-if="newStageSemantics === 'open'" class="field-group">
               <span>Вероятность (%)</span>
               <FxInput
                 v-model:value="newStageProbability"
@@ -1274,7 +1253,7 @@ onBeforeUnmount(() => {
                 data-new-stage-probability
               />
             </label>
-            <label class="field-group">
+            <label v-if="newStageSemantics === 'open'" class="field-group">
               <span>Категория прогноза</span>
               <FxSelect
                 :value="newStageForecast"
@@ -1285,7 +1264,7 @@ onBeforeUnmount(() => {
               />
             </label>
           </div>
-          <div class="stage-required-fields">
+          <div v-if="!api" class="stage-required-fields">
             <FxText depth="3">Обязательные поля для входа в стадию:</FxText>
             <FxFlex :size="10" wrap>
               <FxCheckbox
@@ -1619,7 +1598,7 @@ onBeforeUnmount(() => {
         >
           <FxText strong>{{ stageDrafts[stage.id]?.name || stage.name }}</FxText>
           <FxText depth="3">Порядок: {{ stageDrafts[stage.id]?.sortOrder || stage.sort_order }}</FxText>
-          <FxTag size="small" :bordered="false">Сделок: {{ stage.deal_count }}</FxTag>
+          <FxTag size="small" :bordered="false">На странице: {{ stage.deal_count }}</FxTag>
         </div>
       </div>
       <div class="preview-columns" data-testid="pipeline-preview-columns">

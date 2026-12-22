@@ -18,7 +18,6 @@ import ClientPicker, {
   isSalesForbidden,
   isSalesNetworkError,
   isSalesUnprocessable,
-  isValidUuid,
   newSalesIdempotencyKey,
   type ClientPickerValue,
   type LeadMode,
@@ -45,6 +44,7 @@ const emit = defineEmits<{
   afterLeave: []
   converted: [outcome: QualificationOutcome]
   openExisting: [outcome: QualificationOutcome]
+  openClient: [client: { entityType: 'contact' | 'company'; id: string }]
   refresh: []
 }>()
 
@@ -252,10 +252,7 @@ function buildPayload(): QualificationPayload {
   const payload: QualificationPayload = { version: currentVersion.value }
   const title = targetTitle.value.trim()
   if (title) payload.title = title
-  if (props.source?.pipelineId && isValidUuid(props.source.pipelineId)) {
-    payload.pipeline_id = props.source.pipelineId
-  }
-
+  // The server selects the default pipeline for the destination entity.
   // Backend ConversionInput rejects sending both *_id and *_name simultaneously.
   if (clientValue.value.contactMode === 'existing' && clientValue.value.contactId) {
     payload.contact_id = clientValue.value.contactId
@@ -272,8 +269,8 @@ function buildPayload(): QualificationPayload {
   return payload
 }
 
-function getOrCreateCommandKey(signature: string, forceReuse: boolean): string {
-  if (pendingCommand && (forceReuse || pendingCommand.signature === signature)) {
+function getOrCreateCommandKey(signature: string): string {
+  if (pendingCommand?.signature === signature) {
     return pendingCommand.key
   }
   const key = newSalesIdempotencyKey()
@@ -317,14 +314,14 @@ async function rereadAfterConflict(source: QualificationSource, signal: AbortSig
   }
 }
 
-async function submit(forceReuse = false): Promise<void> {
+async function submit(): Promise<void> {
   const source = props.source
   if (!source || submitting.value || outcome.value || alreadyConverted.value || forbiddenMessage.value) return
 
   const signal = sheetController.signal
   const payload = buildPayload()
   const signature = JSON.stringify({ entity: source.entity, id: source.id, payload })
-  const key = getOrCreateCommandKey(signature, forceReuse)
+  const key = getOrCreateCommandKey(signature)
   lastIdempotencyKey.value = key
 
   submitting.value = true
@@ -345,6 +342,8 @@ async function submit(forceReuse = false): Promise<void> {
       entity_id: receipt.entity_id,
       source_version: receipt.source_version,
       path: receipt.entity_type === 'lead' ? 'via_lead' : 'direct',
+      contactId: payload.contact_id,
+      companyId: payload.crm_company_id,
     }
     currentVersion.value = receipt.source_version
     pendingCommand = null
@@ -409,6 +408,7 @@ function requestClose(): void {
 }
 
 function handleAfterLeave(): void {
+  if (props.show) return
   resetFromSource(null)
   emit('afterLeave')
 }
@@ -577,7 +577,7 @@ function handleAfterLeave(): void {
           <li v-for="(item, idx) in validationDetails" :key="idx">{{ item }}</li>
         </ul>
         <span v-if="canRetrySameKey && lastIdempotencyKey" class="fx-qual-sheet__key-note">
-          Ввод и ключ идемпотентности сохранены для безопасного повтора.
+          Повтор без изменений использует прежний ключ. После правки будет создан новый ключ.
         </span>
       </FxAlert>
 
@@ -596,6 +596,7 @@ function handleAfterLeave(): void {
 
         <ClientPicker
           v-model="clientValue"
+          @open-client="emit('openClient', $event)"
           :api="resolvedApi"
           :disabled="submitting || alreadyConverted || Boolean(forbiddenMessage)"
           :active="show && !forbiddenMessage"
@@ -625,9 +626,9 @@ function handleAfterLeave(): void {
           :loading="submitting"
           :disabled="alreadyConverted"
           data-qualification-retry
-          @click="submit(true)"
+          @click="submit()"
         >
-          Повторить с тем же ключом
+          Повторить
         </FxButton>
         <FxButton
           v-if="!outcome && !existingResult && !forbiddenMessage"
@@ -635,7 +636,7 @@ function handleAfterLeave(): void {
           :loading="submitting"
           :disabled="alreadyConverted || refreshing"
           data-qualification-submit
-          @click="submit(false)"
+          @click="submit()"
         >
           {{ submitLabel }}
         </FxButton>

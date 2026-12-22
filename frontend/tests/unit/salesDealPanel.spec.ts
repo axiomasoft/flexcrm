@@ -157,6 +157,7 @@ const STAGES: DealStageSummary[] = [
 ]
 
 const LOST_REASONS: LostReasonOption[] = [
+  { id: 'inactive', name: 'Старая причина', code: 'old', entity_scope: 'deal', is_active: false },
   { id: REASON_PRICE, name: 'Дорого', code: 'price', entity_scope: 'deal' },
   { id: '99999999-9999-4999-8999-999999999998', name: 'Нецелевой лид', code: 'lead_spam', entity_scope: 'lead' },
 ]
@@ -410,11 +411,20 @@ describe('UI-45: DealPanel, NextActivity, ActivityTimeline', () => {
       await wrapper.get(`[data-stage-id="${STAGE_LOST}"]`).trigger('click')
       const box = wrapper.get('[data-testid="deal-lost-reason-box"]')
       const options = box.findAll('option').map((o) => o.text())
+      expect(options).not.toContain('Старая причина')
       expect(options).toContain('Дорого')
       expect(options).not.toContain('Нецелевой лид')
 
       expect(wrapper.get('[data-testid="deal-lost-confirm"]').attributes('disabled')).toBeDefined()
       await wrapper.get('[data-testid="deal-lost-reason-select"]').setValue(REASON_PRICE)
+      expect(wrapper.emitted('previewClose')?.[0]?.[0]).toEqual({
+        dealId: DEAL_1, targetStageId: STAGE_LOST, expectedVersion: 3,
+      })
+      expect(wrapper.get('[data-testid="deal-lost-confirm"]').attributes('disabled')).toBeDefined()
+      await wrapper.setProps({ closePreview: {
+        dealId: DEAL_1, targetStageId: STAGE_LOST, currentVersion: 3, canClose: true, partial: false,
+        blockers: [], openTasks: [], openActivities: [], activeQuotes: [],
+      } })
       await wrapper.get('[data-testid="deal-lost-confirm"]').trigger('click')
 
       const move = wrapper.emitted('moveStage')?.[0]?.[0] as {
@@ -652,6 +662,7 @@ describe('UI-45: DealPanel, NextActivity, ActivityTimeline', () => {
           company: headers.get('FlexCrm-Company-Id'),
         })
 
+        if (url.pathname.endsWith('/relations')) return jsonResponse({ relations: [] })
         if (url.pathname === '/api/v1/crm/pipelines') return jsonResponse({ data: [{ id: PIPE_1, name: 'Основная', entity_type: 'deal', is_default: true }] })
         if (url.pathname === '/api/v1/crm/lost-reasons') return jsonResponse({ data: LOST_REASONS })
         if (url.pathname === '/api/v1/views/saved-views') return jsonResponse({ data: [] })
@@ -729,6 +740,8 @@ describe('UI-45: DealPanel, NextActivity, ActivityTimeline', () => {
       const createCall = calls.find((c) => c.path === '/api/v1/crm/activities' && c.method === 'POST')
       expect(createCall?.key).toMatch(/^deal-next-activity-/)
       expect(createCall?.company).toBe(COMPANY_A)
+      expect(wrapper.get('[data-deal-client]').text()).toContain('Постпродажный звонок')
+      expect(wrapper.find('[data-testid="deal-close-confirm"]').exists()).toBe(false)
 
       // Workspace switch resets deal panel & isolates queryScope
       session.activeCompanyId = COMPANY_B

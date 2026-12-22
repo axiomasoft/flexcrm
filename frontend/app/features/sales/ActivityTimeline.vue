@@ -57,6 +57,7 @@ const emit = defineEmits<{
   retry: []
   completeActivity: [payload: { activityId: string; idempotencyKey: string }]
   createNote: [payload: { body: string; idempotencyKey: string }]
+  createTask: []
   openEntry: [entry: DealTimelineEntry]
   quickAction: [kind: 'call' | 'meeting' | 'email']
 }>()
@@ -218,6 +219,9 @@ watch(
 
     <template v-else>
       <FxFlex v-if="canAddNote" gap="xs" wrap class="timeline-quick-actions" data-testid="timeline-quick-actions">
+        <FxButton size="small" secondary :disabled="busy" data-testid="timeline-quick-task" @click="emit('createTask')">
+          Задача
+        </FxButton>
         <FxButton size="small" secondary :disabled="busy" data-testid="timeline-quick-call" @click="emit('quickAction', 'call')">
           Звонок
         </FxButton>

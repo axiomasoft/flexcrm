@@ -44,6 +44,8 @@ export interface SalesDealRow {
   version: number
   owner_id?: string | null
   lost_reason_id?: string | null
+  contact_id?: string | null
+  crm_company_id?: string | null
   client_name?: string | null
   company_name?: string | null
   requester_company_name?: string | null
@@ -113,7 +115,6 @@ export interface SalesCreateStagePayload {
   default_forecast_category: SalesForecastCategory
   sort_order?: number
   color_hex?: string | null
-  required_fields?: string[]
 }
 
 export interface SalesUpdateStagePayload {
@@ -125,7 +126,6 @@ export interface SalesUpdateStagePayload {
   default_forecast_category?: Exclude<SalesForecastCategory, 'closed_won'>
   sort_order?: number
   color_hex?: string | null
-  required_fields?: string[]
 }
 
 export interface SalesCreateLostReasonPayload {
@@ -408,6 +408,8 @@ export interface QualificationOutcome {
   entity_id: string
   source_version: number
   path: 'direct' | 'via_lead'
+  contactId?: string
+  companyId?: string
 }
 
 export interface SalesApiError extends Error {
@@ -454,6 +456,8 @@ export interface SalesActivityRow {
   direction: 'in' | 'out'
   subject: string
   description?: string | null
+  starts_at?: string | null
+  ends_at?: string | null
   scheduled_at?: string | null
   due_at?: string | null
   completed_at?: string | null
@@ -482,8 +486,17 @@ export interface SalesUpdateActivityPayload {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const IDEMPOTENCY_KEY_RE = /^[!-~]{1,128}$/
+export interface DealRelation {
+  relation_id: string
+  relation_kind: string
+  relation_state: string
+  source: { type: string; id: string }
+  target: { type: string; id: string }
+  created_at: string
+}
+
 const SALES_PATH_RE =
-  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|deals(?:\/[0-9a-f-]{36}(?:\/(?:stage|close-preview))?)?|timeline|activities(?:\/[0-9a-f-]{36})?|pipelines(?:\/[0-9a-f-]{36})?|stages(?:\/[0-9a-f-]{36})?|lost-reasons(?:\/[0-9a-f-]{36})?|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/(?:execute|shares))?)?)$/i
+  /^\/api\/v1\/(?:tasks\/tasks\/[0-9a-f-]{36}|entities\/(?:sales\.deal\/[0-9a-f-]{36}\/)?relations|crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|deals(?:\/[0-9a-f-]{36}(?:\/(?:stage|close-preview))?)?|timeline|activities(?:\/[0-9a-f-]{36})?|pipelines(?:\/[0-9a-f-]{36})?|stages(?:\/[0-9a-f-]{36})?|lost-reasons(?:\/[0-9a-f-]{36})?|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/(?:execute|shares))?)?)$/i
 
 export function isValidUuid(value: string | null | undefined): value is string {
   return typeof value === 'string' && UUID_RE.test(value)
@@ -613,13 +626,16 @@ export function formatMinorAmount(value: string | number | null | undefined, cur
   if (value === null || value === undefined || value === '') return '—'
   const raw = String(value).trim()
   if (!/^-?\d+$/.test(raw)) return raw
-  const amount = Number(raw) / 100
+  const digits = raw.replace(/^-/, '').padStart(3, '0')
+  const whole = BigInt(digits.slice(0, -2))
   const cur = currency && /^[A-Z]{3}$/.test(currency) ? currency : 'RUB'
-  try {
-    return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: cur }).format(amount)
-  } catch {
-    return `${amount.toFixed(2)} ${cur}`
-  }
+  const formatter = new Intl.NumberFormat('ru-RU', {
+    style: 'currency', currency: cur, minimumFractionDigits: 2, maximumFractionDigits: 2,
+  })
+  const signed = raw.startsWith('-') ? (whole === 0n ? -0 : -whole) : whole
+  return formatter.formatToParts(signed)
+    .map(part => part.type === 'fraction' ? digits.slice(-2) : part.value)
+    .join('')
 }
 
 export function parseMajorToMinorString(raw: string): string | null {
@@ -1238,6 +1254,41 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
       }
       return { data: [], meta: {} }
     },
+    async readLinkedTask(id: string, signal: AbortSignal) {
+      const res = await sendRequest<unknown>('GET', `/api/v1/tasks/tasks/${encodeURIComponent(id)}`, { signal })
+      const task = unwrapData<SalesDealClosePreview['openTasks'][number]>(res.data)
+      if (task?.id !== id || !task.status) throw new Error('Не удалось проверить статус задачи.')
+      return task
+    },
+    async listDealRelations(dealId: string, signal: AbortSignal): Promise<DealRelation[]> {
+      const path = `/api/v1/entities/sales.deal/${encodeURIComponent(dealId)}/relations`
+      const links: DealRelation[] = []
+      let cursor: string | null = null
+      do {
+        const query = new URLSearchParams({ direction: 'outgoing' })
+        if (cursor) query.set('afterId', cursor)
+        const res = await sendRequest<unknown>('GET', `${path}?${query}`, { signal })
+        const page = unwrapData<{ relations: DealRelation[]; nextAfterId?: string | null }>(res.data)
+        for (const link of page.relations ?? []) {
+          if (link.source.type === 'sales.deal' && link.source.id === dealId && link.relation_state === 'active') {
+            links.push(link)
+          }
+        }
+        if (cursor && page.nextAfterId === cursor) throw new Error('Не удалось прочитать связи сделки.')
+        cursor = page.nextAfterId ?? null
+      } while (cursor)
+      return links
+    },
+    async linkDealEntity(dealId: string, targetType: 'sales.contact' | 'sales.company' | 'tasks.task', targetId: string, key: string, signal: AbortSignal) {
+      const res = await sendRequest<unknown>('POST', '/api/v1/entities/relations', {
+        body: { relationKind: targetType === 'tasks.task' ? 'related' : 'client', sourceType: 'sales.deal', sourceId: dealId, targetType, targetId },
+        idempotencyKey: key,
+        signal,
+      })
+      const { relation } = unwrapData<{ relation: DealRelation }>(res.data)
+      if (!relation?.relation_id) throw new Error('Сервер не подтвердил создание связи.')
+      return relation
+    },
     async getDeal(id: string, signal?: AbortSignal): Promise<SalesDealRow> {
       const res = await sendRequest<unknown>('GET', `/api/v1/crm/deals/${encodeURIComponent(id)}`, { signal })
       return unwrapData<SalesDealRow>(res.data)
@@ -1294,7 +1345,7 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
         'POST',
         `/api/v1/crm/deals/${encodeURIComponent(id)}/close-preview`,
         {
-          body: { target_stage_id: targetStageId, expected_version: expectedVersion },
+          body: { targetStageId, expectedVersion },
           signal,
         },
       )
@@ -1393,7 +1444,13 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
     async listSavedViews(entityType: string, signal?: AbortSignal): Promise<SavedViewItem[]> {
       const qs = new URLSearchParams({ entityType }).toString()
       const res = await sendRequest<unknown>('GET', `/api/v1/views/saved-views?${qs}`, { signal })
-      return unwrapList<SavedViewItem>(res.data).data
+      return unwrapList<SavedViewItem & { view_id: string; entity_type: string; view_type: string }>(res.data).data
+        .map(item => ({
+          ...item,
+          id: item.id ?? item.view_id,
+          entityType: item.entityType ?? item.entity_type,
+          viewType: item.viewType ?? item.view_type,
+        }))
     },
     async createSavedView(
       body: {
@@ -1414,7 +1471,8 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
         idempotencyKey,
         signal,
       })
-      return unwrapData<SavedViewItem>(res.data)
+      const created = unwrapData<SavedViewItem & { viewId: string }>(res.data)
+      return { ...created, id: created.id ?? created.viewId }
     },
     async updateSavedView(
       viewId: string,
@@ -2037,6 +2095,15 @@ onBeforeUnmount(() => {
             data-contact-select
             @update:value="(val: string | null) => patch({ contactId: val })"
           />
+          <FxButton
+            v-if="modelValue.contactId && !listForbidden"
+            secondary
+            :disabled="disabled"
+            data-open-contact
+            @click="emit('open-client', { entityType: 'contact', id: modelValue.contactId })"
+          >
+            Открыть карточку
+          </FxButton>
         </FxFormItem>
       </div>
 
@@ -2235,6 +2302,15 @@ onBeforeUnmount(() => {
             data-company-select
             @update:value="(val: string | null) => patch({ companyId: val })"
           />
+          <FxButton
+            v-if="modelValue.companyId && !listForbidden"
+            secondary
+            :disabled="disabled"
+            data-open-company
+            @click="emit('open-client', { entityType: 'company', id: modelValue.companyId })"
+          >
+            Открыть карточку
+          </FxButton>
         </FxFormItem>
       </div>
 

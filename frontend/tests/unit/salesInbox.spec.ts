@@ -245,11 +245,16 @@ function setupHarness(initialPath: string, handler: FetchHandler) {
 }
 
 function defaultSalesHandler(call: FetchCall): Response {
+  if (call.path === `/api/v1/crm/deals/${DEAL_1}`) {
+    return jsonResponse({ data: { id: DEAL_1, pipeline_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      title: 'Целевая сделка', stage_id: 'stage', version: 1, status: 'open' } })
+  }
   if (call.path === '/api/v1/crm/requests' && call.method === 'GET') {
     return jsonResponse({
       data: [
         {
           id: REQ_1,
+          pipeline_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
           subject: 'Запрос на поставку серверов',
           description: 'Нужны 4 стойки до конца месяца',
           intake_channel: 'webform',
@@ -415,7 +420,7 @@ describe('UI-42 SalesScreen tabs, query preservation and saved views', () => {
     })
     expect(ctx.router.currentRoute.value.hash).toBe('#inbox')
     expect(wrapper.find('[data-conversations-table]').exists()).toBe(true)
-    expect(wrapper.find('[data-saved-view-scope]').text()).toContain('Входящие')
+    expect(wrapper.find('[data-saved-views-bar]').exists()).toBe(false)
 
     await wrapper.get('[data-sales-tab="leads"]').trigger('click')
     await flushPromises()
@@ -426,6 +431,7 @@ describe('UI-42 SalesScreen tabs, query preservation and saved views', () => {
       view: 'pipeline',
       deal: DEAL_1,
     })
+    expect(ctx.calls.some(c => c.url.searchParams.get('entityType') === 'sales.lead')).toBe(true)
     expect(wrapper.find('[data-leads-table]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Лид ООО «Бета»')
     wrapper.unmount()
@@ -456,10 +462,11 @@ describe('UI-42 SalesScreen tabs, query preservation and saved views', () => {
     expect(ctx.router.currentRoute.value.query).toMatchObject({
       workspace: 'acc-1',
       company: 'comp-1',
-      tab: 'requests',
+      tab: 'deals',
       view: 'list',
       deal: DEAL_1,
     })
+    expect(wrapper.get('[data-testid="deal-panel"]').text()).toContain('Целевая сделка')
     wrapper.unmount()
   })
 
@@ -522,6 +529,12 @@ describe('UI-42 QualificationSheet outcomes and error recovery', () => {
   it('shows source history, restricted conversation notice, planned links and converts lead to deal', async () => {
     let convertBody: Record<string, unknown> | null = null
     const ctx = setupHarness('/sales?tab=requests&workspace=acc-1&company=comp-1', (call) => {
+      if (call.path.endsWith(`/leads/${LEAD_1}`)) return jsonResponse({ data: {
+        id: LEAD_1, title: 'Лид', pipeline_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', status: 'open', version: 1,
+      } })
+      if (call.path.endsWith(`/leads/${LEAD_1}/convert`)) return jsonResponse({ data: {
+        entity_type: 'deal', entity_id: DEAL_1, source_version: 2,
+      } })
       if (call.path === `/api/v1/crm/requests/${REQ_1}/convert` && call.method === 'POST') {
         convertBody = call.body
         return jsonResponse({
@@ -545,8 +558,79 @@ describe('UI-42 QualificationSheet outcomes and error recovery', () => {
     await sheet.get('[data-qualification-submit]').trigger('click')
     await flushPromises()
 
+    expect(convertBody).not.toHaveProperty('pipeline_id')
     expect(convertBody).toMatchObject({ version: 1, title: 'Запрос на поставку серверов' })
     expect(sheet.find('[data-qualification-success]').text()).toContain(LEAD_1)
+    await sheet.get('[data-open-created-result]').trigger('click')
+    await flushPromises()
+    expect(ctx.router.currentRoute.value.query.tab).toBe('leads')
+    await wrapper.get('[data-qualification-submit]').trigger('click')
+    await flushPromises()
+    expect(ctx.calls.find(c => c.path.endsWith(`/leads/${LEAD_1}/convert`))?.body).not.toHaveProperty('pipeline_id')
+    await wrapper.get('[data-open-created-result]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="deal-panel"]').text()).toContain('Целевая сделка')
+    wrapper.unmount()
+  })
+
+  it('C17-01/02/07 converts directly after editing a failed command, then reopens by URL', async () => {
+    let attempt = 0
+    const ctx = setupHarness(`/sales?tab=requests&viewId=${VIEW_1}&company=comp-1#inbox`, call => {
+      if (call.path.endsWith('/contacts/' + CONTACT_1)) return jsonResponse({ id: CONTACT_1, full_name: 'Иван Петров' })
+      if (call.path.endsWith('/execute')) return jsonResponse({
+        viewId: VIEW_1, entityType: 'sales.request', rows: [{ id: REQ_1 }], _fls_masked_fields: [],
+      })
+      if (call.path.endsWith('/convert')) {
+        if (!attempt++) throw new TypeError('Failed to fetch')
+        return jsonResponse({ data: { entity_type: 'deal', entity_id: DEAL_1, source_version: 2 } })
+      }
+      return defaultSalesHandler(call)
+    })
+    const wrapper = await ctx.mountScreen()
+    await wrapper.get(`[data-qualify-request="${REQ_1}"]`).trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-contact-select]').setValue(CONTACT_1)
+    await wrapper.get('[data-qualification-submit]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-qualification-title] input, input[data-qualification-title]').setValue('Новая тема')
+    await wrapper.get('[data-qualification-retry]').trigger('click')
+    await flushPromises()
+    const requests = ctx.calls.filter(c => c.path.endsWith('/convert'))
+    expect(requests[1]!.body).toMatchObject({ contact_id: CONTACT_1, title: 'Новая тема' })
+    expect(requests[1]!.body).not.toHaveProperty('pipeline_id')
+    expect(requests[1]!.headers.get('Idempotency-Key')).not.toBe(requests[0]!.headers.get('Idempotency-Key'))
+    await wrapper.get('[data-open-created-result]').trigger('click')
+    await flushPromises()
+    expect(ctx.router.currentRoute.value.query.viewId).toBeUndefined()
+    expect(ctx.router.currentRoute.value.hash).toBe('#inbox')
+    expect(wrapper.get('[data-testid="deal-panel"]').text()).toContain('Целевая сделка')
+    expect(wrapper.get('[data-deal-client]').text()).toContain('Иван Петров')
+    const url = ctx.router.currentRoute.value.fullPath
+    wrapper.unmount()
+    const reload = await setupHarness(url, defaultSalesHandler).mountScreen()
+    expect(reload.get('[data-testid="deal-panel"]').text()).toContain('Целевая сделка')
+    reload.unmount()
+  })
+
+  it('C17-08 opens a visible duplicate from qualification without losing the selection', async () => {
+    const ctx = setupHarness('/sales?tab=requests', call => {
+      if (call.path.endsWith('/contacts') && call.method === 'POST') {
+        return problemResponse(409, { title: 'Duplicate', existing_id: CONTACT_1 })
+      }
+      if (call.path.endsWith('/contacts/' + CONTACT_1)) return jsonResponse({ id: CONTACT_1, full_name: 'Иван Петров' })
+      return defaultSalesHandler(call)
+    })
+    const wrapper = await ctx.mountScreen()
+    await wrapper.get(`[data-qualify-request="${REQ_1}"]`).trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-contact-mode="new"]').trigger('click')
+    await wrapper.get('[data-create-contact]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-open-contact-conflict]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-client-panel-title]').text()).toBe('Иван Петров')
+    await wrapper.get('[data-client-panel-close]').trigger('click')
+    expect((wrapper.get('[data-contact-select]').element as HTMLSelectElement).value).toBe(CONTACT_1)
     wrapper.unmount()
   })
 
@@ -591,10 +675,11 @@ describe('UI-42 QualificationSheet outcomes and error recovery', () => {
     expect(ctx.router.currentRoute.value.query).toMatchObject({
       workspace: 'acc-1',
       company: 'comp-1',
-      tab: 'requests',
+      tab: 'deals',
       view: 'pipeline',
       deal: DEAL_1,
     })
+    expect(wrapper.get('[data-testid="deal-panel"]').text()).toContain('Целевая сделка')
     wrapper.unmount()
   })
 

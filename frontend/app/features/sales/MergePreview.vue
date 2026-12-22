@@ -105,6 +105,8 @@ async function loadPreview(): Promise<void> {
   if (!props.open || !props.survivorId || !props.victimId) return
   const seq = ++previewSeq
   const signal = scopeController.signal
+  preview.value = null
+  selection.value = {}
   loading.value = true
   error.value = null
   validationDetails.value = []
@@ -119,6 +121,10 @@ async function loadPreview(): Promise<void> {
       signal,
     )
     if (seq !== previewSeq || signal.aborted) return
+    if (data.entity_type !== props.entityType || data.survivor_id !== props.survivorId || data.victim_id !== props.victimId) {
+      error.value = 'Предпросмотр не соответствует выбранной паре.'
+      return
+    }
     preview.value = data
     const nextSel: Record<string, 'survivor' | 'victim'> = {}
     for (const f of data.fields) {
@@ -149,7 +155,8 @@ async function loadPreview(): Promise<void> {
 }
 
 async function confirmMerge(): Promise<void> {
-  if (!preview.value || submitting.value || forbiddenMessage.value) return
+  if (!props.open || !preview.value || submitting.value || loading.value || forbiddenMessage.value || conflictDetected.value) return
+  if (preview.value.survivor_id !== props.survivorId || preview.value.victim_id !== props.victimId) return
   const seq = ++mergeSeq
   const signal = scopeController.signal
   submitting.value = true
@@ -204,9 +211,15 @@ async function confirmMerge(): Promise<void> {
   }
 }
 
+function cancel() {
+  if (submitting.value) return
+  resetScopeState()
+  emit('close')
+}
+
 function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape' && props.open) {
-    emit('close')
+    cancel()
   }
 }
 
@@ -222,7 +235,8 @@ watch(
 watch(
   () => [props.entityType, props.survivorId, props.victimId, props.open] as const,
   ([, s, v, isOpen]) => {
-    if (isOpen && s && v) void loadPreview()
+    resetScopeState()
+    if (isOpen && s && v && s !== v) void loadPreview()
   },
   { immediate: true },
 )
@@ -247,7 +261,7 @@ onBeforeUnmount(() => {
   >
     <FxFlex justify="space-between" align="center" :size="8" class="fx-merge-preview__header">
       <FxText strong>Слияние дублей ({{ entityType === 'contact' ? 'Контакты' : 'Контрагенты' }})</FxText>
-      <FxButton size="small" quaternary data-merge-cancel @click="emit('close')">Отмена</FxButton>
+      <FxButton size="small" quaternary data-merge-cancel :disabled="submitting" @click="cancel">Отмена</FxButton>
     </FxFlex>
 
     <FxAlert v-if="forbiddenMessage" type="error" data-merge-forbidden>
@@ -265,6 +279,9 @@ onBeforeUnmount(() => {
       </ul>
     </FxAlert>
 
+    <FxButton v-if="!preview && error && !loading" data-merge-refresh @click="loadPreview">
+      Обновить предпросмотр
+    </FxButton>
     <div v-if="loading && !preview" class="fx-merge-preview__loading" data-merge-loading>
       <FxText depth="3">Подготовка предпросмотра слияния…</FxText>
     </div>
@@ -347,7 +364,7 @@ onBeforeUnmount(() => {
         <FxButton
           size="small"
           type="primary"
-          :disabled="submitting || loading"
+          :disabled="submitting || loading || conflictDetected"
           :loading="submitting"
           data-merge-confirm
           @click="confirmMerge"

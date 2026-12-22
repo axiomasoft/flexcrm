@@ -301,6 +301,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -433,42 +434,39 @@ describe('PipelineSettings (UI-46)', () => {
     })
   })
 
-  it('requires target stage when deleting a non-empty stage and allows direct delete when empty', async () => {
+  it('C17-06 blocks occupied and unverified stages including a filtered zero', async () => {
+    const api = makeMockApi()
     const wrapper = mount(PipelineSettings, {
-      props: {
-        stages: makeStages(),
-        pipelineId: PIPE_1,
-        canManagePipeline: true,
-      },
+      props: { stages: makeStages(), pipelineId: PIPE_1, canManagePipeline: true, api },
       global: { plugins: [vaporInteropPlugin] },
     })
+    for (const id of [STAGE_1, STAGE_2]) {
+      await wrapper.get(`[data-stage-delete="${id}"]`).trigger('click')
+      expect(wrapper.find('[data-stage-delete-target]').exists()).toBe(false)
+      expect(wrapper.get('[data-stage-delete-confirm-btn]').attributes('disabled')).toBeDefined()
+      await wrapper.get('[data-stage-delete-confirm-btn]').trigger('click')
+    }
+    expect(api.deleteStage).not.toHaveBeenCalled()
+  })
 
-    // Non-empty stage (deal_count = 3)
-    await wrapper.get(`[data-stage-delete="${STAGE_1}"]`).trigger('click')
-    expect(wrapper.find('[data-testid="stage-delete-confirm"]').text()).toContain('3')
-    expect(wrapper.find('[data-stage-delete-target]').exists()).toBe(true)
-
-    // Clearing target disables confirm button
-    await wrapper.get('[data-stage-delete-target]').setValue('')
-    expect(wrapper.get('[data-stage-delete-confirm-btn]').attributes('disabled')).toBeDefined()
-
-    // Select target stage and confirm
-    await wrapper.get('[data-stage-delete-target]').setValue(STAGE_2)
-    await wrapper.get('[data-stage-delete-confirm-btn]').trigger('click')
-    expect(wrapper.emitted('deleteStage')![0]![0]).toMatchObject({
-      stageId: STAGE_1,
-      targetStageId: STAGE_2,
-      dealCount: 3,
+  it('C17-15 creates and renames with supported fields and requests fresh data', async () => {
+    const api = makeMockApi()
+    const wrapper = mount(PipelineSettings, {
+      props: { stages: makeStages(), pipelineId: PIPE_1, canManagePipeline: true, api },
+      global: { plugins: [vaporInteropPlugin] },
     })
-
-    // Empty stage (deal_count = 0) requires no target
-    await wrapper.get(`[data-stage-delete="${STAGE_2}"]`).trigger('click')
-    expect(wrapper.find('[data-stage-delete-target]').exists()).toBe(false)
-    await wrapper.get('[data-stage-delete-confirm-btn]').trigger('click')
-    expect(wrapper.emitted('deleteStage')![1]![0]).toMatchObject({
-      stageId: STAGE_2,
-      dealCount: 0,
-    })
+    await wrapper.get('[data-new-stage-name]').setValue('Договор')
+    await wrapper.get('[data-new-stage-code]').setValue('contract')
+    await wrapper.get('[data-testid="stage-create-form"]').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(api.createStage).mock.calls[0]![0]).not.toHaveProperty('required_fields')
+    await wrapper.get(`[data-stage-name-input="${STAGE_1}"]`).setValue('Старт')
+    await wrapper.get(`[data-stage-save="${STAGE_1}"]`).trigger('click')
+    await flushPromises()
+    const update = vi.mocked(api.updateStage).mock.calls[0]![1]
+    expect(update.name).toBe('Старт')
+    expect(update).not.toHaveProperty('required_fields')
+    expect(wrapper.emitted('refresh')).toHaveLength(2)
   })
 
   it('manages lost reasons: create, rename, scope, active toggle, delete confirm', async () => {
@@ -552,6 +550,46 @@ describe('PipelineSettings (UI-46)', () => {
     await wrapper.get('[data-settings-tab="preview"]').trigger('click')
     expect(wrapper.findAll('[data-preview-stage]')).toHaveLength(3)
     expect(wrapper.find('[data-testid="pipeline-preview-columns"]').text()).toContain('Ответственный')
+  })
+
+  it('C17-16 saves current filters, sort and selected columns and applies the server viewId', async () => {
+    const creates: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (url.pathname.endsWith('/saved-views') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body))
+        creates.push(body)
+        return jsonResponse({ ...body, viewId: VIEW_PRIVATE }, 201)
+      }
+      if (url.pathname.endsWith('/execute')) {
+        return jsonResponse({ viewId: VIEW_PRIVATE, entityType: 'sales.deal', rows: [], _fls_masked_fields: [] })
+      }
+      if (url.pathname.endsWith('/deals')) return jsonResponse({ data: [], meta: { stages: makeStages() } })
+      return jsonResponse({ data: [] })
+    }))
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/sales', component: SalesScreen }] })
+    await router.push(`/sales?view=list&pipeline=${PIPE_1}&status=open&q=Договор&sort=title&dir=asc`)
+    const wrapper = mount(RouterView, { global: { plugins: [router, vaporInteropPlugin] } })
+    await flushPromises()
+    await wrapper.get('[data-open-pipeline-settings]').trigger('click')
+    await wrapper.get('[data-settings-tab="views"]').trigger('click')
+    await wrapper.get('[data-new-view-title]').setValue('В работе')
+    await wrapper.get('[data-view-column="amount_minor"]').setValue(false)
+    await wrapper.get('[data-view-column="owner_id"]').setValue(true)
+    await wrapper.get('[data-testid="saved-view-create-form"]').trigger('submit')
+    await flushPromises()
+    expect(creates[0]).toMatchObject({
+      title: 'В работе', visibility: 'private', entityType: 'sales.deal',
+      displayFields: ['title', 'stage_id', 'currency', 'status', 'owner_id'],
+    })
+    expect(JSON.parse(String(creates[0]!.filterAstJson))).toEqual({ combinator: 'and', items: [
+      { field: 'pipeline_id', op: 'eq', value: PIPE_1 },
+      { field: 'status', op: 'eq', value: 'open' },
+      { field: 'title', op: 'contains', value: 'Договор' },
+    ] })
+    expect(JSON.parse(String(creates[0]!.sortSpecJson))).toEqual([{ field: 'title', direction: 'asc' }])
+    expect(router.currentRoute.value.query.viewId).toBe(VIEW_PRIVATE)
+    wrapper.unmount()
   })
 
   it('guards against double-click submissions while stage mutation is in flight', async () => {

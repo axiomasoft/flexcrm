@@ -6,7 +6,7 @@ import FxSurface from '~/components/ui/FxSurface.vue'
 import { FxFlex, FxInput, FxSelect, FxTag, FxText } from '~/components/ui/controls'
 import { useSessionStore } from '~/stores/session.store'
 import ActivityTimeline, { type DealTimelineEntry } from './ActivityTimeline.vue'
-import { formatMinorAmount, newSalesIdempotencyKey } from './ClientPicker.vue'
+import ClientPicker, { emptyClientPickerValue, formatMinorAmount, newSalesIdempotencyKey, type SalesApi } from './ClientPicker.vue'
 import NextActivity from './NextActivity.vue'
 
 export interface DealClosePreview {
@@ -33,7 +33,8 @@ export interface DealStageSummary {
   default_forecast_category: string
   required_fields: string[]
   deal_count: number
-  total_amount_minor?: number
+  dealCountConfirmed?: boolean
+  total_amount_minor?: number | string
 }
 
 export interface DealStageHistoryEntry {
@@ -57,6 +58,13 @@ export interface DealRecord {
   version: number
   lost_reason_id?: string | null
   owner_id?: string | null
+  client_name?: string | null
+  company_name?: string | null
+  requester_company_name?: string | null
+  contact_id?: string | null
+  crm_company_id?: string | null
+  next_activity_title?: string | null
+  next_activity_at?: string | null
   stage_history?: DealStageHistoryEntry[]
   sourceRef?: { type: string; id: string } | null
 }
@@ -66,10 +74,13 @@ export interface LostReasonOption {
   name: string
   code: string
   entity_scope: string
+  is_active?: boolean
 }
 
 const props = withDefaults(
   defineProps<{
+    api?: SalesApi
+    overlayOpen?: boolean
     deal: DealRecord | null
     stages: DealStageSummary[]
     lostReasons: LostReasonOption[]
@@ -147,6 +158,10 @@ const emit = defineEmits<{
   timelineRetry: []
   completeActivity: [payload: { activityId: string; idempotencyKey: string }]
   createNote: [payload: { body: string; idempotencyKey: string }]
+  createTask: []
+  openTask: [id: string]
+  openClient: [client: { entityType: 'contact' | 'company'; id: string }]
+  linkClient: [client: { entityType: 'contact' | 'company'; id: string }]
   openTimelineEntry: [entry: DealTimelineEntry]
   saveFields: [payload: { dealId: string; version: number; fields: Record<string, unknown>; idempotencyKey: string }]
   refresh: [dealId: string]
@@ -155,6 +170,9 @@ const emit = defineEmits<{
 
 const session = useSessionStore()
 
+const heading = ref<HTMLElement | null>(null)
+const pickingClient = ref(false)
+const picked = ref(emptyClientPickerValue())
 const pendingLostStageId = ref<string | null>(null)
 const selectedLostReasonId = ref<string>('')
 const pendingRequiredStage = ref<DealStageSummary | null>(null)
@@ -182,6 +200,8 @@ function syncFieldsFromDeal(deal: DealRecord | null) {
 }
 
 function resetAllLocalState(deal: DealRecord | null) {
+  pickingClient.value = false
+  picked.value = emptyClientPickerValue()
   pendingLostStageId.value = null
   selectedLostReasonId.value = ''
   pendingRequiredStage.value = null
@@ -208,6 +228,10 @@ watch(
     }
     // Version changed: rotate pending close/stage keys so retry targets fresh state cleanly.
     if (next.version !== prev?.version) {
+      if (pendingRequiredStage.value && !findMissingFields(next, pendingRequiredStage.value).length) {
+        pendingRequiredStage.value = null
+        missingFieldNames.value = []
+      }
       stageIdempotencyKey.value = null
       stageIdempotencyTarget.value = null
       lostIdempotencyKey.value = null
@@ -226,12 +250,12 @@ watch(
 )
 
 const orderedStages = computed(() =>
-  [...props.stages].sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id)),
+  props.stages.filter(stage => !props.deal || stage.pipeline_id === props.deal.pipeline_id).sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id)),
 )
 
 const lostReasonOptions = computed(() =>
   props.lostReasons
-    .filter((r) => r.entity_scope === 'deal' || r.entity_scope === 'all')
+    .filter((r) => r.is_active !== false && (r.entity_scope === 'deal' || r.entity_scope === 'all'))
     .map((r) => ({ value: r.id, label: r.name })),
 )
 
@@ -261,6 +285,9 @@ function findMissingFields(deal: DealRecord, stage: DealStageSummary): string[] 
       if (props.amountRedacted) continue
       const val = deal.amount_minor
       if (val === null || val === undefined || String(val).trim() === '') missing.push(field)
+    } else if (field !== 'lost_reason_id' || stage.semantics !== 'lost') {
+      const value = deal[field as keyof DealRecord]
+      if (value == null || String(value).trim() === '') missing.push(field)
     }
   }
   return missing
@@ -293,23 +320,51 @@ function onLostReasonChange(value: string | null) {
   lostReasonError.value = null
 }
 
+const previewStage = computed(() => props.stages.find(s => s.id === props.closePreview?.targetStageId))
+const canConfirmClose = computed(() => {
+  const preview = props.closePreview
+  return Boolean(preview && props.deal && props.canMoveStage && !props.closePreviewForbidden &&
+    preview.dealId === props.deal.id && preview.currentVersion === props.deal.version &&
+    preview.canClose && !preview.partial && !preview.blockers.length && previewStage.value &&
+    !(props.amountRedacted && previewStage.value.required_fields.includes('amount_minor')) &&
+    !findMissingFields(props.deal, previewStage.value).length)
+})
+
+function cancelPreview() {
+  pendingLostStageId.value = null
+  emit('dismissClosePreview')
+}
+
 function onStageClick(stage: DealStageSummary) {
   if (!props.deal || props.forbidden || !props.canMoveStage || props.busy) return
-  if (stage.id === props.deal.stage_id) return
+  if (stage.id === props.deal.stage_id || stage.pipeline_id !== props.deal.pipeline_id) return
   pendingRequiredStage.value = null
   missingFieldNames.value = []
   lostReasonError.value = null
 
+  cancelPreview()
+  if (props.amountRedacted && stage.required_fields?.includes('amount_minor')) {
+    localFieldError.value = 'Для перехода нужна сумма, скрытая политикой доступа.'
+    return
+  }
+  localFieldError.value = null
   const missing = findMissingFields(props.deal, stage)
-  if (missing.length > 0 && stage.semantics !== 'lost') {
+  if (missing.length > 0) {
     pendingLostStageId.value = null
+    if (missing.some(field => !['title', 'amount_minor'].includes(field))) {
+      localFieldError.value = 'Для перехода нужны недоступные в карточке поля: ' + missing.map(fieldLabel).join(', ')
+      return
+    }
     pendingRequiredStage.value = stage
     missingFieldNames.value = missing
     return
   }
 
-  if (stage.semantics === 'won') {
-    pendingLostStageId.value = null
+  if (stage.semantics !== 'open') {
+    pendingLostStageId.value = stage.semantics === 'lost' ? stage.id : null
+    selectedLostReasonId.value = ''
+    lostIdempotencyKey.value = null
+    closeIdempotencyKey.value = null
     emit('previewClose', {
       dealId: props.deal.id,
       targetStageId: stage.id,
@@ -317,13 +372,6 @@ function onStageClick(stage: DealStageSummary) {
     })
     return
   }
-  if (stage.semantics === 'lost') {
-    pendingLostStageId.value = stage.id
-    lostIdempotencyKey.value = null
-    return
-  }
-
-  pendingLostStageId.value = null
   if (stageIdempotencyTarget.value !== stage.id || !stageIdempotencyKey.value) {
     stageIdempotencyTarget.value = stage.id
     stageIdempotencyKey.value = newSalesIdempotencyKey('deal-stage')
@@ -336,9 +384,12 @@ function onStageClick(stage: DealStageSummary) {
   })
 }
 
+defineExpose({ onStageClick })
+
 function confirmLostMove() {
   if (!props.deal || props.forbidden || !pendingLostStageId.value || props.busy) return
-  if (!selectedLostReasonId.value) {
+  if (!canConfirmClose.value || previewStage.value?.id !== pendingLostStageId.value) return
+  if (!lostReasonOptions.value.some(opt => opt.value === selectedLostReasonId.value)) {
     lostReasonError.value = 'Выберите причину проигрыша.'
     return
   }
@@ -357,7 +408,7 @@ function confirmLostMove() {
 }
 
 function confirmCloseWon() {
-  if (!props.deal || props.forbidden || !props.closePreview || !props.closePreview.canClose || props.busy) return
+  if (!props.deal || props.forbidden || !props.closePreview || !canConfirmClose.value || previewStage.value?.semantics !== 'won' || props.busy) return
   if (!closeIdempotencyKey.value) {
     closeIdempotencyKey.value = newSalesIdempotencyKey('deal-close')
   }
@@ -414,12 +465,15 @@ function resetFieldDrafts() {
 }
 
 function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') {
+  if (event.key === 'Escape' && !props.overlayOpen && !event.defaultPrevented) {
     emit('close')
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  heading.value?.focus()
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
@@ -440,7 +494,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
   <FxSurface v-else-if="deal" class="deal-panel" data-testid="deal-panel">
     <FxFlex justify="space-between" align="center" gap="sm" wrap>
-      <div>
+      <div ref="heading" tabindex="-1">
         <FxText as="h2" size="lg" weight="semibold">{{ deal.title }}</FxText>
         <FxFlex gap="xs" align="center" wrap>
           <FxTag :type="deal.status === 'won' ? 'success' : deal.status === 'lost' ? 'error' : 'info'" size="small">
@@ -546,6 +600,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <FxSurface v-if="pendingLostStageId" data-testid="deal-lost-reason-box" class="deal-inline-box">
       <FxFlex direction="column" gap="xs">
         <FxText size="sm" weight="medium">Выберите причину проигрыша</FxText>
+        <FxAlert v-if="!lostReasonOptions.length" type="warning">Нет доступных причин проигрыша.</FxAlert>
         <FxSelect
           :value="selectedLostReasonId"
           :options="lostReasonOptions"
@@ -558,13 +613,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <FxButton
             size="small"
             type="primary"
-            :disabled="!selectedLostReasonId || busy"
+            :disabled="!selectedLostReasonId || busy || !canConfirmClose"
             data-testid="deal-lost-confirm"
             @click="confirmLostMove"
           >
             Подтвердить
           </FxButton>
-          <FxButton size="small" quaternary data-testid="deal-lost-cancel" @click="pendingLostStageId = null">
+          <FxButton size="small" quaternary data-testid="deal-lost-cancel" @click="cancelPreview">
             Отмена
           </FxButton>
         </FxFlex>
@@ -592,7 +647,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </FxText>
         <ul v-if="closePreview.openTasks.length > 0" class="deal-blocker-list" data-testid="deal-close-open-tasks">
           <li v-for="task in closePreview.openTasks" :key="task.id">
-            Задача: {{ task.title }} ({{ task.status }})
+            <FxButton secondary size="small" @click="emit('openTask', task.id)">
+              Задача: {{ task.title }} ({{ task.status }})
+            </FxButton>
           </li>
         </ul>
         <ul v-if="closePreview.activeQuotes.length > 0" class="deal-blocker-list" data-testid="deal-close-active-quotes">
@@ -609,13 +666,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <FxButton
             size="small"
             type="primary"
-            :disabled="!closePreview.canClose || busy"
+            v-if="previewStage?.semantics === 'won'"
+            :disabled="!canConfirmClose || busy"
             data-testid="deal-close-confirm"
             @click="confirmCloseWon"
           >
             Закрыть сделку
           </FxButton>
-          <FxButton size="small" quaternary data-testid="deal-close-cancel" @click="emit('dismissClosePreview')">
+          <FxButton size="small" quaternary data-testid="deal-close-cancel" @click="cancelPreview">
             Отмена
           </FxButton>
         </FxFlex>
@@ -624,6 +682,30 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <div class="deal-panel__grid">
       <div class="deal-panel__col" :class="{ 'mobile-hidden': mobileTab !== 'data' && mobileTab !== 'items' }">
+        <div v-if="mobileTab === 'data'" class="deal-fields" data-deal-client>
+          <FxText>Клиент · {{ deal.client_name || deal.company_name || deal.requester_company_name || '—' }}</FxText>
+          <FxText>Следующее дело · {{ deal.next_activity_title || deal.next_activity_at || '—' }}</FxText>
+          <FxButton v-if="deal.contact_id" secondary @click="emit('openClient', { entityType: 'contact', id: deal.contact_id })">Контакт</FxButton>
+          <FxButton v-if="deal.crm_company_id" secondary @click="emit('openClient', { entityType: 'company', id: deal.crm_company_id })">Компания</FxButton>
+          <FxButton v-if="api && canEditDeal" secondary data-pick-client @click="pickingClient = !pickingClient">
+            {{ pickingClient ? 'Свернуть' : 'Выбрать клиента' }}
+          </FxButton>
+        </div>
+        <template v-if="api && pickingClient && canEditDeal">
+          <ClientPicker v-model="picked" :api="api" :disabled="busy" @open-client="emit('openClient', $event)" />
+          <FxButton
+            v-if="picked.contactMode === 'existing' && picked.contactId && picked.contactId !== deal.contact_id"
+            :disabled="busy"
+            data-link-contact
+            @click="emit('linkClient', { entityType: 'contact', id: picked.contactId })"
+          >Связать контакт</FxButton>
+          <FxButton
+            v-if="picked.companyMode === 'existing' && picked.companyId && picked.companyId !== deal.crm_company_id"
+            :disabled="busy"
+            data-link-company
+            @click="emit('linkClient', { entityType: 'company', id: picked.companyId })"
+          >Связать компанию</FxButton>
+        </template>
         <div v-if="canEditDeal && mobileTab !== 'items'" class="deal-fields" data-testid="deal-fields-form">
           <FxInput
             :value="editTitle"
@@ -633,7 +715,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             @update:value="onTitleInput"
           />
           <FxInput
-            v-if="deal.amount_minor !== undefined && !amountRedacted"
+            v-if="!amountRedacted"
             :value="editAmount"
             placeholder="Сумма (minor units)"
             :disabled="busy"
@@ -696,7 +778,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         />
 
         <ActivityTimeline
-          v-if="timeline !== undefined || timelineForbidden || timelineError || timelineLoading"
+          :key="deal.id"
+          @create-task="emit('createTask')"          v-if="timeline !== undefined || timelineForbidden || timelineError || timelineLoading"
           :entries="timeline ?? []"
           :has-more="timelineHasMore"
           :busy="busy"

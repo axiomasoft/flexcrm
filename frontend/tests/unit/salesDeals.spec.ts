@@ -15,6 +15,20 @@ import {
   type SalesDealStageSummary,
 } from '~/features/sales/ClientPicker.vue'
 
+vi.mock('~/features/tasks/TaskForm.vue', () => ({
+  default: defineComponent({
+    emits: ['created'],
+    setup: (_, { emit }) => () => h('button', { 'data-task-create': '', onClick: () => emit('created', DEAL_3) }),
+  }),
+}))
+vi.mock('~/features/tasks/TaskPanel.vue', () => ({
+  default: defineComponent({
+    props: { id: String },
+    emits: ['close'],
+    setup: (props, { emit }) => () => h('button', { 'data-task-back': '', onClick: () => emit('close') }, props.id),
+  }),
+}))
+
 vi.mock('~/components/ui/FxSheet.vue', async () => {
   const { defineComponent: def, h: create } = await import('vue')
   return {
@@ -560,6 +574,12 @@ describe('UI-44 stage transitions (mouse, keyboard, menu) and rollback', () => {
   it('moves deal via drag-and-drop and supports non-mouse menu in list view', async () => {
     const moved: string[] = []
     const ctx = setupHarness('/sales?view=pipeline', (call) => {
+      if (call.path.endsWith('/close-preview')) {
+        const dealId = call.path.split('/').at(-2)
+        const currentVersion = dealId === DEAL_1 ? 1 : 2
+        return jsonResponse({ dealId, targetStageId: STAGE_WON, currentVersion, canClose: true,
+          partial: false, blockers: [], openTasks: [], activeQuotes: [], openActivities: [] })
+      }
       if (call.path.endsWith('/stage') && call.method === 'POST') {
         moved.push(call.path)
         return jsonResponse({
@@ -584,6 +604,9 @@ describe('UI-44 stage transitions (mouse, keyboard, menu) and rollback', () => {
     await wrapper.get(`[data-pipeline-stage="${STAGE_WON}"]`).trigger('drop', { dataTransfer: dt })
     await flushPromises()
 
+    expect(moved).toHaveLength(0)
+    await wrapper.get('[data-testid="deal-close-confirm"]').trigger('click')
+    await flushPromises()
     expect(moved).toContain(`/api/v1/crm/deals/${DEAL_1}/stage`)
     expect(wrapper.find(`[data-stage-count="${STAGE_WON}"]`).text()).toBe('1')
 
@@ -595,6 +618,9 @@ describe('UI-44 stage transitions (mouse, keyboard, menu) and rollback', () => {
     await wrapper.get(`[data-deal-list-move-apply="${DEAL_2}"]`).trigger('click')
     await flushPromises()
 
+    expect(moved).toHaveLength(1)
+    await wrapper.get('[data-testid="deal-close-confirm"]').trigger('click')
+    await flushPromises()
     expect(moved).toContain(`/api/v1/crm/deals/${DEAL_2}/stage`)
     wrapper.unmount()
   })
@@ -670,6 +696,10 @@ describe('UI-44 stage transitions (mouse, keyboard, menu) and rollback', () => {
     let patchBody: Record<string, unknown> | null = null
     let moveBody: Record<string, unknown> | null = null
     const ctx = setupHarness('/sales?view=pipeline', (call) => {
+      if (call.path.endsWith('/close-preview')) {
+        return jsonResponse({ dealId: DEAL_NO_AMOUNT, targetStageId: STAGE_LOST, currentVersion: 3,
+          canClose: true, partial: false, blockers: [], openTasks: [], activeQuotes: [], openActivities: [] })
+      }
       if (call.path === `/api/v1/crm/deals/${DEAL_NO_AMOUNT}` && call.method === 'PATCH') {
         patchBody = call.body
         return jsonResponse({ data: { ...dealWithoutAmount, amount_minor: '1250050', version: 2 } })
@@ -710,9 +740,8 @@ describe('UI-44 stage transitions (mouse, keyboard, menu) and rollback', () => {
     await wrapper.get(`[data-deal-move-apply="${DEAL_NO_AMOUNT}"]`).trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('[data-deal-transition-modal]').exists()).toBe(true)
-    await wrapper.get('[data-transition-lost-reason]').setValue(REASON_PRICE)
-    await wrapper.get('[data-deal-transition-modal]').trigger('submit')
+    await wrapper.get('[data-testid="deal-lost-reason-select"]').setValue(REASON_PRICE)
+    await wrapper.get('[data-testid="deal-lost-confirm"]').trigger('click')
     await flushPromises()
 
     expect(moveBody).toMatchObject({ stage_id: STAGE_LOST, lost_reason_id: REASON_PRICE })
@@ -748,6 +777,18 @@ describe('UI-44 filters, sorting, create deal, 403 fail-closed and queryScope is
     expect(lastSearch).toContain('sort=amount_minor')
     expect(lastSearch).toContain('dir=desc')
 
+    await wrapper.get('[data-deal-view-switch="pipeline"]').trigger('click')
+    await flushPromises()
+    const query = { q: 'сервер', status: 'open', pipeline: PIPE_2, sort: 'amount_minor', dir: 'desc' }
+    expect(ctx.router.currentRoute.value.query).toMatchObject(query)
+    const reload = setupHarness(ctx.router.currentRoute.value.fullPath, call => defaultDealsHandler(call))
+    const reloaded = await reload.mountScreen()
+    expect(reload.calls.find(c => c.path.endsWith('/deals'))?.search).toBe(lastSearch)
+    await reloaded.get('[data-deal-view-switch="list"]').trigger('click')
+    await flushPromises()
+    expect(reload.router.currentRoute.value.query).toMatchObject(query)
+    reloaded.unmount()
+    globalThis.fetch = ctx.fetchMock
     await wrapper.get('[data-deals-reset-filters]').trigger('click')
     await flushPromises()
     const resetSearch = dealCalls[dealCalls.length - 1] ?? ''
@@ -883,6 +924,276 @@ describe('UI-44 filters, sorting, create deal, 403 fail-closed and queryScope is
 
     expect(workTab.attributes('aria-selected')).toBe('true')
     expect(wrapper.get(`[data-pipeline-stage="${STAGE_WORK}"]`).classes()).toContain('--mobile-active')
+    wrapper.unmount()
+  })
+})
+
+describe('C17 Sales regressions', () => {
+  it('C17-03 keeps a collection denial even when a saved view would return rows', async () => {
+    const ctx = setupHarness(`/sales?view=list&viewId=${PIPE_1}&deal=${DEAL_1}`, call => {
+      if (call.path.endsWith('/deals')) return problemResponse(403, { title: 'Denied' })
+      if (call.path.endsWith('/execute')) return jsonResponse({ viewId: PIPE_1, entityType: 'sales.deal', rows: makeDeals() })
+      return defaultDealsHandler(call)
+    })
+    const wrapper = await ctx.mountScreen()
+    expect(wrapper.find('[data-deals-forbidden]').exists()).toBe(true)
+    expect(wrapper.find('[data-deal-row]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="deal-panel"]').exists()).toBe(false)
+    expect(ctx.calls.some(c => c.path.endsWith('/execute'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('C17-03/16 ignores a late private view after switching company and user', async () => {
+    let resolve!: (response: Response) => void
+    const delayed = new Promise<Response>(done => { resolve = done })
+    const ctx = setupHarness(`/sales?view=list&viewId=${PIPE_1}`, call =>
+      call.path.endsWith('/execute') ? delayed : defaultDealsHandler(call))
+    const wrapper = await ctx.mountScreen()
+    ctx.session.activeCompanyId = 'company-2'
+    ctx.session.identity = { id: 'user-2', name: 'Второй', email: 'second@example.test', avatar_url: null, locale: 'ru', timezone: 'UTC' }
+    ctx.session.contextEpoch++
+    await flushPromises()
+    resolve(jsonResponse({ viewId: PIPE_1, entityType: 'sales.deal', rows: [{ ...makeDeals()[0], title: 'Чужое' }] }))
+    await flushPromises()
+    expect(ctx.router.currentRoute.value.query.viewId).toBeUndefined()
+    expect(ctx.calls.filter(c => c.path.endsWith('/execute'))).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('Чужое')
+    wrapper.unmount()
+  })
+
+  it('C17-05 isolates drafts and tracks the deal URL through a conflict and navigation', async () => {
+    const ctx = setupHarness(`/sales?view=list&deal=${DEAL_1}`, call => {
+      if (call.path.endsWith('/timeline') && call.method === 'POST') return problemResponse(409, { title: 'Conflict' })
+      return defaultDealsHandler(call)
+    })
+    const wrapper = await ctx.mountScreen()
+    const input = () => wrapper.get('[data-testid="timeline-note-input"]')
+    const submit = () => wrapper.get('[data-testid="timeline-note-submit"]').trigger('click')
+    await input().setValue('Только первая сделка')
+    await submit()
+    await flushPromises()
+    expect((input().element as HTMLInputElement).value).toBe('Только первая сделка')
+    await ctx.router.replace(`/sales?view=list&deal=${DEAL_2}`)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="deal-panel"]').text()).toContain('Облачная подписка')
+    expect((input().element as HTMLInputElement).value).toBe('')
+    await submit()
+    await flushPromises()
+    expect(ctx.calls.filter(c => c.method === 'POST')).toHaveLength(1)
+    await input().setValue('Вторая')
+    await wrapper.get(`[data-open-deal="${DEAL_1}"]`).trigger('click')
+    await flushPromises()
+    expect((input().element as HTMLInputElement).value).toBe('')
+    expect(ctx.router.currentRoute.value.query.deal).toBe(DEAL_1)
+    wrapper.unmount()
+  })
+
+  it('C17-10 formats exact large amounts on the board, list and panel', async () => {
+    const rows = makeDeals().slice(0, 2).map(row => ({ ...row, amount_minor: '9007199254740993' }))
+    const ctx = setupHarness(`/sales?view=pipeline&deal=${DEAL_1}`, call => defaultDealsHandler(call, rows))
+    const wrapper = await ctx.mountScreen()
+    const compact = (selector: string) => wrapper.get(selector).text().replace(/\s+/g, '')
+    expect(compact(`[data-stage-total="${STAGE_NEW}"]`)).toContain('90071992547409,93₽')
+    expect(compact(`[data-stage-total="${STAGE_NEW}"]`)).toContain('90071992547409,93$')
+    expect(compact('[data-testid="deal-panel"]')).toContain('90071992547409,93₽')
+    await wrapper.get('[data-deal-view-switch="list"]').trigger('click')
+    await flushPromises()
+    expect(compact(`[data-deal-amount="${DEAL_2}"]`)).toContain('90071992547409,93$')
+    wrapper.unmount()
+  })
+
+  it('C17-11 rejects transitions requiring a hidden amount without sending PATCH', async () => {
+    const ctx = setupHarness(`/sales?view=pipeline&deal=${DEAL_1}`, call =>
+      defaultDealsHandler(call, [{ ...makeDeals()[0]!, amount_minor: null }], { amount_redacted: true }))
+    const wrapper = await ctx.mountScreen()
+    await wrapper.get(`[data-deal-card="${DEAL_1}"]`).trigger('keydown', { key: 'ArrowRight', altKey: true })
+    await flushPromises()
+    expect(wrapper.get('[data-sales-notice]').text()).toContain('скрытая')
+    expect(wrapper.find('[data-transition-amount]').exists()).toBe(false)
+    await wrapper.get(`[data-stage-id="${STAGE_WORK}"]`).trigger('click')
+    expect(wrapper.find('[data-testid="deal-edit-amount"]').exists()).toBe(false)
+    expect(ctx.calls.some(c => c.method !== 'GET')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each(['pipeline', 'list'])('C17-12/13 blocks both closing stages from %s on open tasks and activities', async view => {
+    const ctx = setupHarness(`/sales?view=${view}`, call => {
+      if (call.path.endsWith('/close-preview')) return jsonResponse({
+        dealId: DEAL_1, targetStageId: call.body?.targetStageId, currentVersion: 1, canClose: false,
+        partial: false, blockers: [{ kind: 'open_task' }, { kind: 'open_activity' }], activeQuotes: [],
+        openTasks: [{ id: 'task', title: 'Проверить договор', status: 'open', version: 1 }],
+        openActivities: [{ id: 'act', subject: 'Позвонить', status: 'planned' }],
+      })
+      return defaultDealsHandler(call)
+    })
+    const wrapper = await ctx.mountScreen()
+    const menu = view === 'list' ? 'deal-list-move' : 'deal-move'
+    for (const stage of [STAGE_WON, STAGE_LOST]) {
+      await wrapper.get(`[data-${menu}-trigger="${DEAL_1}"]`).trigger('click')
+      await wrapper.get(`[data-${menu}-select="${DEAL_1}"]`).setValue(stage)
+      await wrapper.get(`[data-${menu}-apply="${DEAL_1}"]`).trigger('click')
+      await flushPromises()
+      expect(ctx.calls.filter(c => c.path.endsWith('/close-preview')).at(-1)?.body)
+        .toEqual({ targetStageId: stage, expectedVersion: 1 })
+      const preview = wrapper.get('[data-testid="deal-close-preview"]')
+      expect(preview.text()).toContain('Проверить договор')
+      expect(preview.text()).toContain('Позвонить')
+      if (stage === STAGE_LOST) await wrapper.get('[data-testid="deal-lost-reason-select"]').setValue(REASON_PRICE)
+      const button = stage === STAGE_WON ? 'deal-close-confirm' : 'deal-lost-confirm'
+      expect(wrapper.get(`[data-testid="${button}"]`).attributes('disabled')).toBeDefined()
+    }
+    expect(ctx.calls.some(c => c.path.endsWith('/stage'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('C17-13 requires missing fields before a lost preview and uses the updated version', async () => {
+    const deal = { ...makeDeals()[0]!, amount_minor: null }
+    const stages = STAGES.map(stage => stage.id === STAGE_LOST ? { ...stage, required_fields: ['amount_minor'] } : stage)
+    const ctx = setupHarness(`/sales?view=list&deal=${DEAL_1}`, call => {
+      if (call.method === 'PATCH') return jsonResponse({ ...deal, amount_minor: '25000', version: 2 })
+      return defaultDealsHandler(call, [deal], { stages })
+    })
+    const wrapper = await ctx.mountScreen()
+    const lose = () => wrapper.get(`[data-stage-id="${STAGE_LOST}"]`).trigger('click')
+    await lose()
+    expect(wrapper.find('[data-testid="deal-required-fields-box"]').exists()).toBe(true)
+    expect(ctx.calls.some(c => c.path.endsWith('/close-preview'))).toBe(false)
+    await wrapper.get('[data-testid="deal-edit-amount"]').setValue('25000')
+    await wrapper.get('[data-testid="deal-save-fields"]').trigger('click')
+    await flushPromises()
+    await lose()
+    await flushPromises()
+    expect(ctx.calls.find(c => c.path.endsWith('/close-preview'))?.body).toEqual({ targetStageId: STAGE_LOST, expectedVersion: 2 })
+    expect(ctx.calls.some(c => c.path.endsWith('/stage'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('C17-08/14 links an existing contact and keeps the relation when comparison is cancelled', async () => {
+    const contacts = [{ id: PIPE_1, full_name: 'Иван Петров' }, { id: PIPE_2, full_name: 'Иван П.' }]
+    const ctx = setupHarness(`/sales?view=list&deal=${DEAL_1}`, call => {
+      if (call.path.endsWith('/contacts')) return jsonResponse(contacts)
+      if (call.path.endsWith('/contacts/' + PIPE_1)) return jsonResponse(contacts[0])
+      if (call.path.endsWith('/merge-preview')) return jsonResponse({ ...call.body, entity_type: 'contact',
+        expected_versions: { [PIPE_1]: 1, [PIPE_2]: 2 }, fields: [], transferable_links: { deals: 1 } })
+      if (call.path === '/api/v1/entities/relations') return jsonResponse({ relation: { relation_id: 'relation' } })
+      return defaultDealsHandler(call)
+    })
+    const wrapper = await ctx.mountScreen()
+    await wrapper.get('[data-pick-client]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-contact-select]').setValue(PIPE_1)
+    await wrapper.get('[data-link-contact]').trigger('click')
+    await flushPromises()
+    expect(ctx.calls.find(c => c.path === '/api/v1/entities/relations')?.body).toMatchObject({
+      sourceType: 'sales.deal', sourceId: DEAL_1, targetType: 'sales.contact', targetId: PIPE_1,
+    })
+    await wrapper.get('[data-open-contact]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-client-panel-merge]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-merge-candidate]').setValue(PIPE_2)
+    await flushPromises()
+    await wrapper.get('[data-merge-cancel]').trigger('click')
+    await flushPromises()
+    expect(ctx.calls.some(c => c.path.endsWith('/merge'))).toBe(false)
+    expect(wrapper.get('[data-deal-client]').text()).toContain('Иван Петров')
+    expect(wrapper.get(`[data-deal-row="${DEAL_1}"]`).text()).toContain('Иван Петров')
+    expect(wrapper.get('[data-deal-client]').text()).toContain('Звонок 14:00')
+    wrapper.unmount()
+  })
+
+  it('C17-14 reflects the same next activity, client and amount in the panel, table and board', async () => {
+    const ctx = setupHarness(`/sales?view=list&deal=${DEAL_1}`, call => {
+      if (call.path.endsWith('/activities') && call.method === 'POST') return jsonResponse({ data: { id: PIPE_2, created: true } })
+      return defaultDealsHandler(call)
+    })
+    const wrapper = await ctx.mountScreen()
+    await wrapper.get('[data-testid="timeline-quick-meeting"]').trigger('click')
+    await wrapper.get('[data-testid="next-activity-subject"]').setValue('Встреча по поставке')
+    await wrapper.get('[data-testid="next-activity-submit"]').trigger('click')
+    await flushPromises()
+    const check = (selector: string) => {
+      const text = wrapper.get(selector).text()
+      expect(text).toContain('Встреча по поставке')
+      expect(text).toContain('ООО «Альфа»')
+      expect(text.replace(/\s/g, '')).toContain('15000,00₽')
+    }
+    check('[data-testid="deal-panel"]')
+    check(`[data-deal-row="${DEAL_1}"]`)
+    await wrapper.get('[data-deal-view-switch="pipeline"]').trigger('click')
+    await flushPromises()
+    check(`[data-deal-card="${DEAL_1}"]`)
+    wrapper.unmount()
+  })
+
+  it('C17-14 creates a linked task, returns to the same deal and checks it before closing', async () => {
+    let linked = false
+    const link = {
+      relation_id: 'link', relation_kind: 'related', relation_state: 'active', created_at: '2026-12-20T10:00:00Z',
+      source: { type: 'sales.deal', id: DEAL_1 }, target: { type: 'tasks.task', id: DEAL_3 },
+    }
+    const ctx = setupHarness(`/sales?view=list&deal=${DEAL_1}`, call => {
+      if (call.method === 'POST' && call.path === '/api/v1/entities/relations') {
+        linked = call.body?.sourceId === DEAL_1 && call.body.targetId === DEAL_3 && call.body.targetType === 'tasks.task'
+        return jsonResponse({ relation: link, changed: true })
+      }
+      if (call.path.endsWith('/relations')) return jsonResponse({ relations: linked ? [link] : [] })
+      if (call.path.endsWith('/close-preview')) return jsonResponse({
+        dealId: DEAL_1, targetStageId: STAGE_WON, currentVersion: 1, canClose: true, partial: false,
+        blockers: [], openTasks: [], openActivities: [], activeQuotes: [],
+      })
+      if (call.path === '/api/v1/tasks/tasks/' + DEAL_3) {
+        return jsonResponse({ data: { id: DEAL_3, status: 'in_progress', title: 'Подготовить счёт', version: 1 } })
+      }
+      return defaultDealsHandler(call)
+    })
+    const wrapper = await ctx.mountScreen()
+    await wrapper.get('[data-testid="timeline-quick-task"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-task-create]').exists()).toBe(true))
+    await wrapper.get('[data-task-create]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-task-back]').exists()).toBe(true))
+    expect(linked).toBe(true)
+    await wrapper.get('[data-task-back]').trigger('click')
+    await wrapper.get('[data-open-entry="link"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-task-back]').text()).toBe(DEAL_3)
+    await wrapper.get('[data-task-back]').trigger('click')
+    expect(ctx.router.currentRoute.value.query.deal).toBe(DEAL_1)
+    await wrapper.get(`[data-stage-id="${STAGE_WON}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="deal-close-preview"]').text()).toContain('Подготовить счёт')
+    expect(wrapper.get('[data-testid="deal-close-confirm"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('C17-16 reopens projected columns and moves with the base version in both views', async () => {
+    const rows = makeDeals()
+    const ctx = setupHarness(`/sales?view=list&viewId=${PIPE_1}`, call => {
+      if (call.path.endsWith('/saved-views')) return jsonResponse({ items: [
+        { view_id: PIPE_1, entity_type: 'sales.deal', title: 'Мои', visibility: 'private', view_type: 'list' },
+      ] })
+      if (call.path.endsWith('/execute')) return jsonResponse({ viewId: PIPE_1, entityType: 'sales.deal',
+        rows: [{ id: DEAL_1, title: rows[0]!.title, stage_id: STAGE_NEW }], _fls_masked_fields: [] })
+      if (call.path.endsWith('/stage')) {
+        rows[0] = { ...rows[0]!, stage_id: STAGE_WORK, version: 2 }
+        return jsonResponse(rows[0])
+      }
+      return defaultDealsHandler(call, rows)
+    })
+    const wrapper = await ctx.mountScreen()
+    expect(wrapper.get('[data-saved-view-select]').text()).toContain('Мои')
+    expect(wrapper.get('[data-deals-table]').text()).not.toContain('Сумма')
+    await wrapper.get(`[data-deal-list-move-trigger="${DEAL_1}"]`).trigger('click')
+    await wrapper.get(`[data-deal-list-move-select="${DEAL_1}"]`).setValue(STAGE_WORK)
+    await wrapper.get(`[data-deal-list-move-apply="${DEAL_1}"]`).trigger('click')
+    await flushPromises()
+    expect(ctx.calls.find(c => c.path.endsWith('/stage'))?.body).toEqual({ stage_id: STAGE_WORK, version: 1 })
+    const row = () => wrapper.get(`[data-deal-row="${DEAL_1}"]`)
+    expect(row().attributes('data-deal-stage')).toBe(STAGE_WORK)
+    await wrapper.get('[data-saved-view-clear]').trigger('click')
+    await flushPromises()
+    expect(row().attributes('data-deal-stage')).toBe(STAGE_WORK)
+    expect(wrapper.get('[data-deals-table]').text()).toContain('Сумма')
     wrapper.unmount()
   })
 })

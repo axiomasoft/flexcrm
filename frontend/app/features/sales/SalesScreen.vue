@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
@@ -25,13 +25,13 @@ import {
   isSalesUnprocessable,
   newSalesIdempotencyKey,
   parseMajorToMinorString,
+  type DealRelation,
   type LeadMode,
   type QualificationOutcome,
   type QualificationSource,
   type SalesApi,
   type SalesConversationRow,
   type SalesDealCapabilities,
-  type SalesDealClosePreview,
   type SalesDealRow,
   type SalesDealSort,
   type SalesDealStageSummary,
@@ -51,7 +51,12 @@ import DealList from './DealList.vue'
 import DealPanel, { type DealClosePreview, type DealRecord, type DealStageSummary } from './DealPanel.vue'
 import DealPipeline from './DealPipeline.vue'
 import PipelineSettings from './PipelineSettings.vue'
+import SalesClientSheet from './SalesClientSheet.vue'
 import QualificationSheet from './QualificationSheet.vue'
+
+const TaskForm = defineAsyncComponent(() => import('../tasks/TaskForm.vue').then(module => module.default))
+const TaskPanel = defineAsyncComponent(() => import('../tasks/TaskPanel.vue').then(module => module.default))
+type ClientRef = { entityType: 'contact' | 'company'; id: string }
 
 interface SalesNotice {
   type: 'success' | 'info' | 'warning' | 'error'
@@ -63,14 +68,13 @@ interface PendingDealTransition {
   deal: SalesDealRow
   targetStage: SalesDealStageSummary
   missingFields: string[]
-  needsLostReason: boolean
 }
 
 const TAB_ITEMS: readonly { id: SalesTab; label: string; entityType: string; icon: string }[] = [
   { id: 'deals', label: 'Сделки', entityType: 'sales.deal', icon: 'kanban' },
   { id: 'requests', label: 'Обращения', entityType: 'sales.request', icon: 'list' },
   { id: 'conversations', label: 'Входящие', entityType: 'crm.conversation', icon: 'messages' },
-  { id: 'leads', label: 'Лиды', entityType: 'crm.lead', icon: 'flag' },
+  { id: 'leads', label: 'Лиды', entityType: 'sales.lead', icon: 'flag' },
 ]
 
 const DEAL_STATUS_OPTIONS: { value: 'open' | 'won' | 'lost'; label: string }[] = [
@@ -130,25 +134,14 @@ function toStageSummary(s: SalesDealStageSummary): DealStageSummary {
     default_forecast_category: s.default_forecast_category,
     required_fields: s.required_fields ?? [],
     deal_count: s.deal_count ?? 0,
-    total_amount_minor:
-      typeof s.total_amount_minor === 'number'
-        ? s.total_amount_minor
-        : typeof s.total_amount_minor === 'string' && /^\d+$/.test(s.total_amount_minor)
-          ? Number(s.total_amount_minor)
-          : undefined,
+    total_amount_minor: s.total_amount_minor,
   }
 }
 
 function toDealRecord(d: SalesDealRow): DealRecord {
   return {
-    id: d.id,
-    pipeline_id: d.pipeline_id,
-    stage_id: d.stage_id,
-    status: d.status,
-    title: d.title,
-    amount_minor: d.amount_minor,
+    ...d,
     currency: d.currency ?? 'RUB',
-    version: d.version,
     lost_reason_id: d.lost_reason_id ?? null,
     owner_id: d.owner_id ?? null,
     sourceRef: d.sourceRef ?? null,
@@ -216,6 +209,12 @@ const dealsCapabilities = ref<SalesDealCapabilities>({
 const lostReasons = ref<SalesLostReasonOption[]>([])
 const movingDealId = ref<string | null>(null)
 
+const panel = ref<InstanceType<typeof DealPanel> | null>(null)
+const activeClient = ref<ClientRef | null>(null)
+const creatingTask = ref(false)
+const openTaskId = ref<string | null>(null)
+const openEntry = ref<DealTimelineEntry | null>(null)
+let panelEpoch = 0
 const selectedDeal = ref<DealRecord | null>(null)
 const dealPanelBusy = ref(false)
 const dealPanelError = ref<string | null>(null)
@@ -226,6 +225,13 @@ const dealClosePreview = ref<DealClosePreview | null>(null)
 const dealClosePreviewError = ref<string | null>(null)
 const dealClosePreviewForbidden = ref(false)
 const dealTimeline = ref<DealTimelineEntry[]>([])
+const linkedTasks = ref<DealTimelineEntry[]>([])
+const timelineEntries = computed(() => {
+  const entries = dealTimeline.value
+  const linked = linkedTasks.value.filter(task => !entries.some(e => e.source_ref_id === task.source_ref_id))
+  if (!linked.length) return entries
+  return [...entries, ...linked].sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
+})
 const dealTimelineCursor = ref<{ id: string; occurred_at: string } | null>(null)
 const dealTimelineLoading = ref(false)
 const dealTimelineError = ref<string | null>(null)
@@ -245,8 +251,6 @@ const noteError = ref<string | null>(null)
 const noteSuccessSeq = ref(0)
 
 const pendingTransition = ref<PendingDealTransition | null>(null)
-const transitionLostReasonId = ref<string | null>(null)
-const transitionLostReasonManual = ref<string>('')
 const transitionAmountInput = ref<string>('')
 const transitionTitleInput = ref<string>('')
 const transitionBusy = ref(false)
@@ -276,6 +280,9 @@ const claimingId = ref<string | null>(null)
 
 const sheetOpen = ref(false)
 const sheetSource = ref<QualificationSource | null>(null)
+// Conversion links are not included in every Sales read projection. Keep only
+// submitted IDs for this scope and resolve labels through authorized reads.
+const convertedClients = new Map<string, Pick<QualificationOutcome, 'contactId' | 'companyId'>>()
 let sheetTriggerEl: HTMLElement | null = null
 
 const currentTabMeta = computed(
@@ -309,11 +316,26 @@ const pipelineOptions = computed(() =>
   })),
 )
 
-const lostReasonOptions = computed(() =>
-  lostReasons.value
-    .filter((r) => r.entity_scope === 'deal' || r.entity_scope === 'all')
-    .map((r) => ({ value: r.id, label: r.name })),
-)
+const amountHidden = computed(() => dealsAmountRedacted.value || savedViewMaskedFields.value.includes('amount_minor'))
+
+const viewQuery = computed(() => {
+  const items = []
+  if (selectedPipelineId.value) items.push({ field: 'pipeline_id', op: 'eq', value: selectedPipelineId.value })
+  if (dealStatusFilter.value) items.push({ field: 'status', op: 'eq', value: dealStatusFilter.value })
+  if (dealSearch.value) items.push({ field: 'title', op: 'contains', value: dealSearch.value })
+  return {
+    filterAstJson: JSON.stringify({ combinator: 'and', items }),
+    sortSpecJson: JSON.stringify(dealSort.value === 'id' ? [] : [{ field: dealSort.value, direction: dealDir.value }]),
+  }
+})
+
+const projectedFields = ref<string[]>([])
+const viewColumns = computed(() => {
+  if (!activeViewId.value || !savedViewRows.value) return undefined
+  // The list endpoint only returns metadata. Execution projects the selected fields.
+  return savedViews.value.find(v => v.id === activeViewId.value)?.displayFields ??
+    projectedFields.value
+})
 
 const dealPanelStages = computed<DealStageSummary[]>(() =>
   dealStages.value.map(toStageSummary),
@@ -411,6 +433,14 @@ function clearRowsForTab(tab: SalesTab): void {
 }
 
 function clearDealSubState(): void {
+  panelEpoch++
+  linkedTasks.value = []
+  dealDetailSeq++
+  dealPanelBusy.value = false
+  activeClient.value = null
+  creatingTask.value = false
+  openTaskId.value = null
+  openEntry.value = null
   dealTimelineSeq++
   closePreviewSeq++
   dealPanelError.value = null
@@ -439,6 +469,7 @@ function clearDealSubState(): void {
 }
 
 function resetScopeState(): void {
+  convertedClients.clear()
   scopeController.abort()
   scopeController = new AbortController()
   tabRequestSeq++
@@ -477,8 +508,6 @@ function resetScopeState(): void {
   dealPanelBusy.value = false
   clearDealSubState()
   pendingTransition.value = null
-  transitionLostReasonId.value = null
-  transitionLostReasonManual.value = ''
   transitionAmountInput.value = ''
   transitionTitleInput.value = ''
   transitionBusy.value = false
@@ -492,6 +521,7 @@ function resetScopeState(): void {
   createDealError.value = null
   pipelineSettingsOpen.value = false
 
+  activeViewId.value = null
   savedViews.value = []
   savedViewRows.value = null
   savedViewMaskedFields.value = []
@@ -508,6 +538,7 @@ function resetScopeState(): void {
   sheetOpen.value = false
   sheetSource.value = null
   saveViewModalOpen.value = false
+  saveViewBusy.value = false
   saveViewError.value = undefined
   claimingNext.value = false
   claimingId.value = null
@@ -545,11 +576,16 @@ async function syncQuery(
   if (options && 'dealId' in options) {
     nextQuery.deal = options.dealId ?? undefined
   }
-  const sameTab = route.query.tab === nextQuery.tab
-  const sameViewId = route.query.viewId === nextQuery.viewId
-  const sameView = route.query.view === nextQuery.view
-  const sameDeal = route.query.deal === nextQuery.deal
-  if (sameTab && sameViewId && sameView && sameDeal) return
+  if (tab === 'deals') {
+    Object.assign(nextQuery, {
+      pipeline: selectedPipelineId.value ?? undefined,
+      status: dealStatusFilter.value ?? undefined,
+      q: dealSearch.value || undefined,
+      sort: dealSort.value === 'updated_at' && dealDir.value === 'desc' ? undefined : dealSort.value,
+      dir: dealSort.value === 'updated_at' && dealDir.value === 'desc' ? undefined : dealDir.value,
+    })
+  }
+  if (Object.keys(nextQuery).every(key => nextQuery[key] === route.query[key])) return
   await router.replace({
     query: nextQuery as Record<string, string | string[] | undefined>,
     hash: route.hash,
@@ -581,10 +617,10 @@ async function loadDealsMeta(): Promise<void> {
 async function loadTabData(): Promise<void> {
   const tab = activeTab.value
   const seq = ++tabRequestSeq
+  viewRequestSeq++
   const signal = scopeController.signal
   loading.value = true
   loadError.value = null
-  tabForbidden.value = null
   try {
     if (tab === 'deals') {
       const res = await api.value.listDeals(
@@ -599,6 +635,7 @@ async function loadTabData(): Promise<void> {
         signal,
       )
       if (seq !== tabRequestSeq || signal.aborted) return
+      tabForbidden.value = null
       deals.value = res.data
       dealStages.value = Array.isArray(res.meta?.stages) ? res.meta.stages : []
       dealsAmountRedacted.value = res.meta?.amount_redacted === true
@@ -611,35 +648,44 @@ async function loadTabData(): Promise<void> {
           can_reopen_deal: res.meta.capabilities.can_reopen_deal === true,
         }
       }
-      if (selectedDealId.value) {
-        const match = deals.value.find((d) => d.id === selectedDealId.value)
-        if (match) {
-          selectedDeal.value = toDealRecord(match)
-        } else {
-          void refreshDealDetail(selectedDealId.value)
-        }
-        void loadDealTimeline(selectedDealId.value)
-      }
     } else if (tab === 'requests') {
       const res = await api.value.listRequests(signal)
       if (seq !== tabRequestSeq || signal.aborted) return
       requests.value = res.data
+      tabForbidden.value = null
       mergeMeta(res.meta)
     } else if (tab === 'conversations') {
       const res = await api.value.listConversations(signal)
       if (seq !== tabRequestSeq || signal.aborted) return
       conversations.value = res.data
+      tabForbidden.value = null
       mergeMeta(res.meta)
     } else {
       const res = await api.value.listLeads(signal)
       if (seq !== tabRequestSeq || signal.aborted) return
       leads.value = res.data
+      tabForbidden.value = null
       mergeMeta(res.meta)
+    }
+    if (activeViewId.value) await executeView(activeViewId.value)
+    if (seq !== tabRequestSeq || signal.aborted || savedViewFlsError.value || savedViewError.value) return
+    if (tab === 'deals' && selectedDealId.value) {
+      const id = selectedDealId.value
+      const match = visibleDeals.value.find(row => row.id === id)
+      if (match) {
+        dealPanelForbidden.value = false
+        selectedDeal.value = toDealRecord(match)
+      } else {
+        void refreshDealDetail(id)
+      }
+      void loadDealTimeline(id)
     }
   } catch (err) {
     if (seq !== tabRequestSeq || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
       // Fail closed: wipe any stale rows and close qualification drawer / deal panel for this forbidden tab.
+      viewRequestSeq++
+      clearDealSubState()
       clearRowsForTab(tab)
       savedViewRows.value = null
       savedViewMaskedFields.value = []
@@ -663,45 +709,46 @@ async function selectDealView(nextView: SalesDealView): Promise<void> {
   })
 }
 
-async function onPipelineChange(pipelineId: string | null): Promise<void> {
+async function changeDealQuery(): Promise<void> {
+  if (activeTab.value !== 'deals') return
+  // Editing a filter or sort switches back to the standard query.
+  const hadView = Boolean(activeViewId.value)
+  const signal = scopeController.signal
+  await syncQuery('deals', null, { omitTabWhenDeals: !route.query.tab })
+  if (!hadView && !signal.aborted && activeTab.value === 'deals') await loadTabData()
+}
+
+function onPipelineChange(pipelineId: string | null) {
   selectedPipelineId.value = pipelineId || null
-  if (activeTab.value === 'deals') {
-    await loadTabData()
-  }
+  void changeDealQuery()
 }
 
-async function onDealStatusChange(status: 'open' | 'won' | 'lost' | null): Promise<void> {
+function onDealStatusChange(status: 'open' | 'won' | 'lost' | null) {
   dealStatusFilter.value = status || null
-  if (activeTab.value === 'deals') {
-    await loadTabData()
-  }
+  void changeDealQuery()
 }
 
-async function applyDealSearch(): Promise<void> {
+function applyDealSearch() {
   dealSearch.value = dealSearchInput.value.trim()
-  if (activeTab.value === 'deals') {
-    await loadTabData()
-  }
+  void changeDealQuery()
 }
 
-async function resetDealFilters(): Promise<void> {
+function resetDealFilters() {
   selectedPipelineId.value = null
   dealSearchInput.value = ''
   dealSearch.value = ''
   dealStatusFilter.value = null
-  if (activeTab.value === 'deals') {
-    await loadTabData()
-  }
+  void changeDealQuery()
 }
 
-async function onDealSort(field: SalesDealSort): Promise<void> {
+function onDealSort(field: SalesDealSort) {
   if (dealSort.value === field) {
     dealDir.value = dealDir.value === 'asc' ? 'desc' : 'asc'
   } else {
     dealSort.value = field
     dealDir.value = field === 'title' ? 'asc' : 'desc'
   }
-  await loadTabData()
+  void changeDealQuery()
 }
 
 function missingRequiredFields(deal: SalesDealRow, stage: SalesDealStageSummary): string[] {
@@ -715,25 +762,39 @@ function missingRequiredFields(deal: SalesDealRow, stage: SalesDealStageSummary)
   return missing
 }
 
-function requestDealStageMove(payload: {
+async function requestDealStageMove(payload: {
   deal: SalesDealRow
   targetStageId: string
   method: 'drag' | 'keyboard' | 'menu'
-}): void {
+}): Promise<void> {
   if (!canMoveDealStages.value || movingDealId.value) return
   const targetStage = dealStages.value.find((s) => s.id === payload.targetStageId)
   if (!targetStage || targetStage.id === payload.deal.stage_id) return
-  const missingFields = missingRequiredFields(payload.deal, targetStage)
-  const needsLostReason = targetStage.semantics === 'lost'
-  if (missingFields.length > 0 || needsLostReason) {
-    pendingTransition.value = {
-      deal: payload.deal,
-      targetStage,
-      missingFields,
-      needsLostReason,
+  if (targetStage.pipeline_id !== payload.deal.pipeline_id) {
+    notice.value = { type: 'warning', text: 'Выберите стадию воронки этой сделки.' }
+    return
+  }
+  if (amountHidden.value && targetStage.required_fields?.includes('amount_minor')) {
+    notice.value = { type: 'warning', text: 'Для перехода нужна сумма, скрытая политикой доступа.' }
+    return
+  }
+  if (targetStage.semantics !== 'open') {
+    const signal = scopeController.signal
+    await openDeal(payload.deal)
+    await nextTick()
+    if (!signal.aborted && selectedDealId.value === payload.deal.id) {
+      panel.value?.onStageClick(toStageSummary(targetStage))
     }
-    transitionLostReasonId.value = lostReasonOptions.value[0]?.value ?? null
-    transitionLostReasonManual.value = ''
+    return
+  }
+  const missingFields = missingRequiredFields(payload.deal, targetStage)
+  if (missingFields.some(field => !['title', 'amount_minor'].includes(field)) ||
+      (missingFields.length && dealsCapabilities.value.can_edit_deal === false)) {
+    notice.value = { type: 'warning', text: 'Обязательные поля стадии недоступны для изменения.' }
+    return
+  }
+  if (missingFields.length > 0) {
+    pendingTransition.value = { deal: payload.deal, targetStage, missingFields }
     transitionAmountInput.value =
       payload.deal.amount_minor !== undefined && payload.deal.amount_minor !== null
         ? String(payload.deal.amount_minor)
@@ -745,15 +806,32 @@ function requestDealStageMove(payload: {
   void executeDealStageMove(payload.deal, targetStage)
 }
 
+function updateDealRows(id: string, patch: Partial<SalesDealRow>) {
+  deals.value = deals.value.map(row => row.id === id ? { ...row, ...patch } : row)
+  if (savedViewRows.value) {
+    savedViewRows.value = savedViewRows.value.map(row => row.id === id ? { ...row, ...patch } : row)
+  }
+  if (selectedDeal.value?.id === id) {
+    selectedDeal.value = toDealRecord({ ...selectedDeal.value, ...patch })
+  }
+}
+
 async function executeDealStageMove(
   deal: SalesDealRow,
   targetStage: SalesDealStageSummary,
   extra?: { lostReasonId?: string; patchFields?: Record<string, unknown>; idempotencyKey?: string },
 ): Promise<boolean> {
-  if (movingDealId.value) return false
+  if (movingDealId.value || !canMoveDealStages.value) return false
+  if (amountHidden.value && (targetStage.required_fields?.includes('amount_minor') || extra?.patchFields?.amount_minor !== undefined)) return false
+  if (targetStage.semantics !== 'open') {
+    const preview = dealClosePreview.value
+    if (!preview?.canClose || preview.partial || preview.blockers.length || preview.dealId !== deal.id ||
+        preview.currentVersion !== deal.version || preview.targetStageId !== targetStage.id) return false
+    if (targetStage.semantics === 'lost' && !lostReasons.value.some(reason =>
+      reason.id === extra?.lostReasonId && reason.is_active !== false && ['all', 'deal'].includes(reason.entity_scope))) return false
+  }
   const signal = scopeController.signal
-  const snapshot = deals.value.map((d) => ({ ...d }))
-  const prevSelected = selectedDeal.value ? { ...selectedDeal.value } : null
+  const snapshot = { ...deal }
   const previousStageId = deal.stage_id
   let activeVersion = deal.version
 
@@ -763,23 +841,11 @@ async function executeDealStageMove(
   transitionError.value = null
 
   // Optimistic update so both source and target stage sums/counts react immediately.
-  deals.value = deals.value.map((d) =>
-    d.id === deal.id
-      ? {
-          ...d,
-          ...(extra?.patchFields ?? {}),
-          stage_id: targetStage.id,
-          status: targetStage.semantics,
-        }
-      : d,
-  )
-  if (selectedDeal.value?.id === deal.id) {
-    selectedDeal.value = {
-      ...selectedDeal.value,
-      stage_id: targetStage.id,
-      status: targetStage.semantics,
-    }
-  }
+  updateDealRows(deal.id, {
+    ...extra?.patchFields,
+    stage_id: targetStage.id,
+    status: targetStage.semantics,
+  })
 
   try {
     if (extra?.patchFields && Object.keys(extra.patchFields).length > 0) {
@@ -808,21 +874,13 @@ async function executeDealStageMove(
     )
     if (signal.aborted) return false
 
-    deals.value = deals.value.map((d) =>
-      d.id === deal.id
-        ? {
-            ...d,
-            ...moved,
-            stage_id: moved?.stage_id ?? targetStage.id,
-            status: (moved?.status as SalesDealRow['status']) ?? targetStage.semantics,
-            version: typeof moved?.version === 'number' ? moved.version : activeVersion + 1,
-          }
-        : d,
-    )
-    if (selectedDeal.value?.id === deal.id) {
-      const refreshed = deals.value.find((d) => d.id === deal.id)
-      if (refreshed) selectedDeal.value = toDealRecord(refreshed)
-    }
+    if (tabForbidden.value || activeTab.value !== 'deals') return false
+    updateDealRows(deal.id, {
+      ...moved,
+      stage_id: moved?.stage_id ?? targetStage.id,
+      status: moved?.status ?? targetStage.semantics,
+      version: moved?.version ?? activeVersion + 1,
+    })
     notice.value = {
       type: 'success',
       text: `Сделка «${deal.title}» переведена на стадию «${targetStage.name}».`,
@@ -831,9 +889,8 @@ async function executeDealStageMove(
   } catch (err) {
     if (signal.aborted || isSalesAbortError(err)) return false
     // Roll back deal to its original stage/version/position so column sums & counts recover.
-    deals.value = snapshot
-    selectedDeal.value = prevSelected
-    const originalDeal = snapshot.find((d) => d.id === deal.id) ?? deal
+    if (tabForbidden.value || activeTab.value !== 'deals') return false
+    updateDealRows(deal.id, snapshot)
     const rollbackMsg = isSalesForbidden(err)
       ? 'Недостаточно прав для смены стадии сделки (403). Позиция восстановлена.'
       : isSalesConflict(err)
@@ -847,7 +904,7 @@ async function executeDealStageMove(
       retry: isSalesConflict(err)
         ? () => { void loadTabData() }
         : !isSalesForbidden(err) && previousStageId !== targetStage.id
-          ? () => { void executeDealStageMove(originalDeal, targetStage, extra) }
+          ? () => { void executeDealStageMove(snapshot, targetStage, extra) }
           : undefined,
     }
     if (selectedDeal.value?.id === deal.id) {
@@ -863,7 +920,8 @@ async function executeDealStageMove(
 
 async function submitPendingTransition(): Promise<void> {
   const pending = pendingTransition.value
-  if (!pending || transitionBusy.value) return
+  if (!pending || transitionBusy.value || !canMoveDealStages.value) return
+  if (amountHidden.value && pending.missingFields.includes('amount_minor')) return
   transitionError.value = null
 
   const patchFields: Record<string, unknown> = {}
@@ -883,19 +941,9 @@ async function submitPendingTransition(): Promise<void> {
     patchFields.title = transitionTitleInput.value.trim()
   }
 
-  let lostReasonId: string | undefined
-  if (pending.needsLostReason) {
-    lostReasonId = transitionLostReasonId.value || transitionLostReasonManual.value.trim() || undefined
-    if (!lostReasonId) {
-      transitionError.value = 'Укажите причину проигрыша сделки.'
-      return
-    }
-  }
-
   transitionBusy.value = true
   try {
     const ok = await executeDealStageMove(pending.deal, pending.targetStage, {
-      lostReasonId,
       patchFields: Object.keys(patchFields).length > 0 ? patchFields : undefined,
     })
     if (ok) pendingTransition.value = null
@@ -929,7 +977,7 @@ async function submitCreateDeal(): Promise<void> {
     return
   }
   let amountMinor: string | undefined
-  if (createDealAmount.value.trim()) {
+  if (!amountHidden.value && createDealAmount.value.trim()) {
     const parsed = parseMajorToMinorString(createDealAmount.value)
     if (!parsed) {
       createDealError.value = 'Сумма должна быть числом без лишних знаков (до 2 знаков после запятой).'
@@ -972,6 +1020,7 @@ async function submitCreateDeal(): Promise<void> {
 }
 
 async function openDeal(deal: SalesDealRow): Promise<void> {
+  if (tabForbidden.value || activeTab.value !== 'deals') return
   if (selectedDealId.value !== deal.id) clearDealSubState()
   selectedDealId.value = deal.id
   selectedDeal.value = toDealRecord(deal)
@@ -984,7 +1033,7 @@ async function openDeal(deal: SalesDealRow): Promise<void> {
     dealId: deal.id,
     omitTabWhenDeals: !route.query.tab,
   })
-  void loadDealTimeline(deal.id)
+  if (selectedDealId.value === deal.id) void loadDealTimeline(deal.id)
 }
 
 async function closeDealPanel(): Promise<void> {
@@ -1008,13 +1057,10 @@ async function refreshDealDetail(dealId: string): Promise<void> {
   try {
     const fresh = await api.value.getDeal(dealId, signal)
     if (seq !== dealDetailSeq || signal.aborted) return
-    if (fresh) {
+    if (fresh?.id === dealId) {
       dealPanelForbidden.value = false
-      const exists = deals.value.some((d) => d.id === dealId)
-      deals.value = exists
-        ? deals.value.map((d) => (d.id === dealId ? { ...d, ...fresh } : d))
-        : [fresh, ...deals.value]
-      if (selectedDealId.value === dealId) selectedDeal.value = toDealRecord(fresh)
+      updateDealRows(dealId, fresh)
+      if (selectedDealId.value === dealId && !selectedDeal.value) selectedDeal.value = toDealRecord(fresh)
     }
   } catch (err) {
     if (seq !== dealDetailSeq || signal.aborted || isSalesAbortError(err)) return
@@ -1079,6 +1125,7 @@ async function onPanelPreviewClose(payload: {
   targetStageId: string
   expectedVersion: number
 }): Promise<void> {
+  dealClosePreview.value = null
   const seq = ++closePreviewSeq
   const signal = scopeController.signal
   dealPanelBusy.value = true
@@ -1092,6 +1139,31 @@ async function onPanelPreviewClose(payload: {
       signal,
     )
     if (seq !== closePreviewSeq || signal.aborted || selectedDealId.value !== payload.dealId) return
+    if (preview?.dealId !== payload.dealId || preview.targetStageId !== payload.targetStageId ||
+        preview.currentVersion !== selectedDeal.value?.version) {
+      dealClosePreviewError.value = 'Предпросмотр устарел. Обновите сделку.'
+      return
+    }
+    // EntityDirectory links do not set tasks.subject_ref, which is what close-preview reads.
+    const linked = await api.value.listDealRelations(payload.dealId, signal).catch(() => {
+      preview.partial = true
+      return []
+    })
+    if (seq !== closePreviewSeq || signal.aborted) return
+    const tasks = linked.filter(r => r.target.type === 'tasks.task' && !preview.openTasks.some(t => t.id === r.target.id))
+    for (const relation of tasks) {
+      const task = await api.value.readLinkedTask(relation.target.id, signal).catch(() => null)
+      if (seq !== closePreviewSeq || signal.aborted) return
+      if (!task) {
+        preview.partial = true
+        break
+      }
+      if (['done', 'completed', 'cancelled', 'canceled', 'archived'].includes(task.status)) continue
+      preview.openTasks.push(task)
+      preview.blockers.push({ kind: 'open_task', taskId: task.id })
+    }
+    if (preview.openTasks.length || preview.openActivities.length || preview.activeQuotes.length ||
+        preview.blockers.length || preview.partial) preview.canClose = false
     dealClosePreview.value = preview
   } catch (err) {
     if (seq !== closePreviewSeq || signal.aborted || isSalesAbortError(err)) return
@@ -1119,21 +1191,127 @@ async function onPanelMoveStage(payload: {
   lostReasonId?: string
   idempotencyKey: string
 }): Promise<void> {
-  const deal = deals.value.find((d) => d.id === payload.dealId)
+  if (selectedDeal.value?.id !== payload.dealId || selectedDeal.value.version !== payload.version) return
+  const deal: SalesDealRow = { ...selectedDeal.value }
+  const epoch = panelEpoch
   const targetStage = dealStages.value.find((s) => s.id === payload.stageId)
-  if (!deal || !targetStage) return
+  if (!targetStage) return
   const ok = await executeDealStageMove(deal, targetStage, {
     lostReasonId: payload.lostReasonId,
     idempotencyKey: payload.idempotencyKey,
   })
-  if (ok) {
+  if (ok && epoch === panelEpoch) {
     dealClosePreview.value = null
-    if (targetStage.semantics === 'open') {
-      showNextActivityPrompt.value = true
-    } else {
-      showNextActivityPrompt.value = false
-    }
+    showNextActivityPrompt.value = targetStage.semantics === 'open'
     void loadDealTimeline(payload.dealId)
+  }
+}
+
+let activitySeq = 0
+async function refreshNextActivity(dealId: string) {
+  const signal = scopeController.signal
+  const seq = ++activitySeq
+  const epoch = panelEpoch
+  try {
+    const items = await api.value.listActivities({ target_type: 'deal', target_id: dealId, status: 'planned' }, signal)
+    if (seq !== activitySeq || epoch !== panelEpoch || signal.aborted) return
+    const time = (a: typeof items[number]) => a.starts_at ?? a.scheduled_at ?? a.ends_at ?? a.due_at
+    const next = items.filter(a => a.status === 'planned').sort((a, b) =>
+      (Date.parse(time(a) ?? '') || Infinity) - (Date.parse(time(b) ?? '') || Infinity))[0]
+    updateDealRows(dealId, { next_activity_title: next?.subject ?? null, next_activity_at: next ? time(next) : null })
+  } catch (err) {
+    if (seq === activitySeq && epoch === panelEpoch && !signal.aborted && isSalesForbidden(err)) {
+      updateDealRows(dealId, { next_activity_title: null, next_activity_at: null })
+    }
+  }
+}
+
+function taskEntry(link: DealRelation): DealTimelineEntry {
+  return {
+    id: link.relation_id, source_ref_type: 'task', source_ref_id: link.target.id, source_module: 'tasks',
+    title: 'Связанная задача', entry_type: 'task', occurred_at: link.created_at, visibility_scope: 'public_to_record',
+    actionable: true,
+  }
+}
+
+let relationsSeq = 0
+async function loadDealRelations(dealId: string) {
+  const epoch = panelEpoch
+  const seq = ++relationsSeq
+  const signal = scopeController.signal
+  const current = () => epoch === panelEpoch && seq === relationsSeq && !signal.aborted && selectedDeal.value?.id === dealId
+  const links = await api.value.listDealRelations(dealId, signal).catch(() => [])
+  if (!current()) return
+  linkedTasks.value = links.filter(link => link.target.type === 'tasks.task').map(taskEntry)
+  const clients = links.filter(link => link.relation_kind === 'client')
+  const source = convertedClients.get(dealId)
+  const contactId = selectedDeal.value?.contact_id ?? clients.find(link => link.target.type === 'sales.contact')?.target.id ?? source?.contactId
+  const companyId = selectedDeal.value?.crm_company_id ?? clients.find(link => link.target.type === 'sales.company')?.target.id ?? source?.companyId
+  if (contactId && !selectedDeal.value?.client_name) {
+    const record = await api.value.getContact(contactId, signal).catch(() => null)
+    if (current() && record?.id === contactId) updateDealRows(dealId, { contact_id: record.id, client_name: record.full_name })
+  }
+  if (companyId && current() && !selectedDeal.value?.company_name) {
+    const record = await api.value.getCompany(companyId, signal).catch(() => null)
+    if (current() && record?.id === companyId) updateDealRows(dealId, { crm_company_id: record.id, company_name: record.name })
+  }
+}
+
+async function linkClient(client: ClientRef) {
+  const id = selectedDealId.value
+  if (!id || dealPanelBusy.value || dealsCapabilities.value.can_edit_deal === false) return
+  const signal = scopeController.signal
+  const epoch = panelEpoch
+  dealPanelBusy.value = true
+  try {
+    const contact = client.entityType === 'contact'
+    const name = contact ? (await api.value.getContact(client.id, signal)).full_name
+      : (await api.value.getCompany(client.id, signal)).name
+    if (epoch !== panelEpoch || signal.aborted) return
+    await api.value.linkDealEntity(id, contact ? 'sales.contact' : 'sales.company', client.id, newSalesIdempotencyKey(), signal)
+    if (epoch !== panelEpoch || signal.aborted) return
+    relationsSeq++
+    updateDealRows(id, contact ? { contact_id: client.id, client_name: name } : { crm_company_id: client.id, company_name: name })
+    notice.value = { type: 'success', text: 'Клиент связан со сделкой.' }
+  } catch (err) {
+    if (epoch === panelEpoch && !signal.aborted) dealPanelError.value = getSalesErrorMessage(err, 'Не удалось связать клиента.')
+  } finally {
+    if (epoch === panelEpoch) dealPanelBusy.value = false
+  }
+}
+
+function openTimelineEntry(entry: DealTimelineEntry) {
+  if (entry.source_ref_id && (entry.source_ref_type === 'task' || entry.source_module === 'tasks')) {
+    openTaskId.value = entry.source_ref_id
+  } else {
+    openEntry.value = entry
+  }
+}
+
+function closeTask() {
+  openTaskId.value = null
+  const preview = dealClosePreview.value
+  if (preview && selectedDeal.value) {
+    void onPanelPreviewClose({ dealId: preview.dealId, targetStageId: preview.targetStageId, expectedVersion: selectedDeal.value.version })
+  }
+}
+
+async function taskCreated(id: string) {
+  const dealId = selectedDealId.value
+  if (!dealId || !creatingTask.value) return
+  creatingTask.value = false
+  openTaskId.value = id
+  dealClosePreview.value = null
+  const signal = scopeController.signal
+  const epoch = panelEpoch
+  try {
+    const link = await api.value.linkDealEntity(dealId, 'tasks.task', id, newSalesIdempotencyKey('task-link'), signal)
+    if (epoch !== panelEpoch || signal.aborted) return
+    relationsSeq++
+    linkedTasks.value = [taskEntry(link), ...linkedTasks.value]
+    if (epoch === panelEpoch && !signal.aborted) void loadDealTimeline(dealId)
+  } catch {
+    if (epoch === panelEpoch && !signal.aborted) notice.value = { type: 'warning', text: 'Задача создана, но сохранить ссылку в истории не удалось.' }
   }
 }
 
@@ -1146,6 +1324,7 @@ async function onPanelCreateNextActivity(payload: {
   idempotencyKey: string
 }): Promise<void> {
   const signal = scopeController.signal
+  const epoch = panelEpoch
   nextActivityBusy.value = true
   nextActivityError.value = null
   nextActivityValidationDetails.value = []
@@ -1163,14 +1342,20 @@ async function onPanelCreateNextActivity(payload: {
       payload.idempotencyKey,
       signal,
     )
-    if (signal.aborted) return
+    if (epoch !== panelEpoch || signal.aborted) return
     nextActivityForbidden.value = false
+    activitySeq++
     nextActivitySuccessSeq.value++
+    const previous = selectedDeal.value?.next_activity_at
+    if (!previous || Date.parse(previous) >= Date.parse(payload.startsAt)) {
+      updateDealRows(payload.dealId, { next_activity_title: payload.subject, next_activity_at: payload.startsAt })
+    }
+    dealClosePreview.value = null
     showNextActivityPrompt.value = false
     notice.value = { type: 'success', text: `Дело «${payload.subject}» создано.` }
     void loadDealTimeline(payload.dealId)
   } catch (err) {
-    if (signal.aborted || isSalesAbortError(err)) return
+    if (epoch !== panelEpoch || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
       nextActivityForbidden.value = true
       return
@@ -1180,7 +1365,7 @@ async function onPanelCreateNextActivity(payload: {
     }
     nextActivityError.value = getSalesErrorMessage(err, 'Не удалось создать следующее дело.')
   } finally {
-    if (!signal.aborted) nextActivityBusy.value = false
+    if (epoch === panelEpoch && !signal.aborted) nextActivityBusy.value = false
   }
 }
 
@@ -1199,6 +1384,7 @@ async function onPanelCompleteActivity(payload: {
   if (!selectedDealId.value) return
   const dealId = selectedDealId.value
   const signal = scopeController.signal
+  const epoch = panelEpoch
   completingActivityId.value = payload.activityId
   dealTimelineError.value = null
   try {
@@ -1209,10 +1395,11 @@ async function onPanelCompleteActivity(payload: {
       null,
       signal,
     )
-    if (signal.aborted) return
+    if (epoch !== panelEpoch || signal.aborted) return
     notice.value = { type: 'success', text: 'Дело отмечено выполненным.' }
+    void refreshNextActivity(dealId)
     await loadDealTimeline(dealId)
-    if (dealClosePreview.value && dealClosePreview.value.dealId === dealId && selectedDeal.value) {
+    if (epoch === panelEpoch && dealClosePreview.value && dealClosePreview.value.dealId === dealId && selectedDeal.value) {
       void onPanelPreviewClose({
         dealId,
         targetStageId: dealClosePreview.value.targetStageId,
@@ -1220,7 +1407,7 @@ async function onPanelCompleteActivity(payload: {
       })
     }
   } catch (err) {
-    if (signal.aborted || isSalesAbortError(err)) return
+    if (epoch !== panelEpoch || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
       dealTimelineForbidden.value = true
       dealTimeline.value = []
@@ -1229,7 +1416,7 @@ async function onPanelCompleteActivity(payload: {
     }
     dealTimelineError.value = getSalesErrorMessage(err, 'Не удалось завершить дело.')
   } finally {
-    if (!signal.aborted) completingActivityId.value = null
+    if (epoch === panelEpoch && !signal.aborted) completingActivityId.value = null
   }
 }
 
@@ -1237,6 +1424,7 @@ async function onPanelCreateNote(payload: { body: string; idempotencyKey: string
   if (!selectedDealId.value) return
   const dealId = selectedDealId.value
   const signal = scopeController.signal
+  const epoch = panelEpoch
   noteBusy.value = true
   noteError.value = null
   try {
@@ -1249,12 +1437,12 @@ async function onPanelCreateNote(payload: { body: string; idempotencyKey: string
       payload.idempotencyKey,
       signal,
     )
-    if (signal.aborted) return
+    if (epoch !== panelEpoch || signal.aborted) return
     noteSuccessSeq.value++
     notice.value = { type: 'success', text: 'Заметка сохранена в хронологии.' }
     void loadDealTimeline(dealId)
   } catch (err) {
-    if (signal.aborted || isSalesAbortError(err)) return
+    if (epoch !== panelEpoch || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
       dealTimelineForbidden.value = true
       dealTimeline.value = []
@@ -1263,7 +1451,7 @@ async function onPanelCreateNote(payload: { body: string; idempotencyKey: string
     }
     noteError.value = getSalesErrorMessage(err, 'Не удалось сохранить заметку.')
   } finally {
-    if (!signal.aborted) noteBusy.value = false
+    if (epoch === panelEpoch && !signal.aborted) noteBusy.value = false
   }
 }
 
@@ -1284,6 +1472,8 @@ async function onPanelSaveFields(payload: {
   idempotencyKey: string
 }): Promise<void> {
   const signal = scopeController.signal
+  const epoch = panelEpoch
+  if (amountHidden.value && 'amount_minor' in payload.fields) return
   dealPanelBusy.value = true
   dealPanelError.value = null
   dealPanelErrorStatus.value = null
@@ -1298,15 +1488,12 @@ async function onPanelSaveFields(payload: {
       payload.idempotencyKey,
       signal,
     )
-    if (signal.aborted) return
-    deals.value = deals.value.map((d) => (d.id === payload.dealId ? { ...d, ...updated } : d))
-    if (selectedDeal.value?.id === payload.dealId) {
-      const merged = deals.value.find((d) => d.id === payload.dealId)
-      if (merged) selectedDeal.value = toDealRecord(merged)
-    }
+    if (epoch !== panelEpoch || signal.aborted) return
+    updateDealRows(payload.dealId, { ...payload.fields, ...updated })
+    dealClosePreview.value = null
     notice.value = { type: 'success', text: 'Поля сделки сохранены.' }
   } catch (err) {
-    if (signal.aborted || isSalesAbortError(err)) return
+    if (epoch !== panelEpoch || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
       dealPanelForbidden.value = true
       dealsCapabilities.value = { ...dealsCapabilities.value, can_edit_deal: false }
@@ -1328,11 +1515,12 @@ async function onPanelSaveFields(payload: {
     }
     dealPanelError.value = getSalesErrorMessage(err, 'Не удалось сохранить поля сделки.')
   } finally {
-    if (!signal.aborted) dealPanelBusy.value = false
+    if (epoch === panelEpoch && !signal.aborted) dealPanelBusy.value = false
   }
 }
 
 async function loadSavedViews(): Promise<void> {
+  if (activeTab.value === 'conversations') return
   const seq = ++savedViewsSeq
   const signal = scopeController.signal
   const entityType = currentTabMeta.value.entityType
@@ -1350,17 +1538,39 @@ async function loadSavedViews(): Promise<void> {
 }
 
 async function executeView(viewId: string): Promise<void> {
+  if (tabForbidden.value || loadError.value || viewId !== activeViewId.value || activeTab.value === 'conversations') return
   const seq = ++viewRequestSeq
   const signal = scopeController.signal
   savedViewFlsError.value = null
   savedViewError.value = null
   savedViewMaskedFields.value = []
-  tabForbidden.value = null
   loading.value = true
   try {
     const result = await api.value.executeSavedView(viewId, signal)
     if (seq !== viewRequestSeq || signal.aborted) return
-    savedViewRows.value = result.rows
+    if (result.entityType !== currentTabMeta.value.entityType || result.viewId !== viewId) {
+      throw new Error('Представление не соответствует текущей вкладке.')
+    }
+    // SavedViews projects user-selected columns only. Recover version and stage from
+    // authorized Sales reads without adding off-page records to the base collection.
+    const base = activeTab.value === 'deals' ? deals.value : activeTab.value === 'leads' ? leads.value : requests.value
+    const byId = new Map(base.map(item => [item.id, item]))
+    const tab = activeTab.value
+    const rows = await Promise.all(result.rows.map(async row => {
+      if (typeof row.id !== 'string') return null
+      let record = byId.get(row.id)
+      if (!record && (!row.version || (tab === 'deals' && !row.pipeline_id))) {
+        record = tab === 'deals' ? await api.value.getDeal(row.id, signal)
+          : tab === 'leads' ? await api.value.getLead(row.id, signal) : await api.value.getRequest(row.id, signal)
+        if (record.id !== row.id) return null
+      }
+      const merged: Record<string, unknown> = { ...record, ...row }
+      for (const key of result._fls_masked_fields ?? []) delete merged[key]
+      return merged
+    }))
+    if (seq !== viewRequestSeq || signal.aborted) return
+    savedViewRows.value = rows.filter((row): row is Record<string, unknown> => row !== null)
+    projectedFields.value = Object.keys(result.rows[0] ?? {})
     savedViewMaskedFields.value = Array.isArray(result._fls_masked_fields)
       ? result._fls_masked_fields
       : []
@@ -1387,42 +1597,11 @@ async function executeView(viewId: string): Promise<void> {
 }
 
 async function selectTab(tab: SalesTab): Promise<void> {
-  if (activeTab.value === tab) return
-  activeTab.value = tab
-  activeViewId.value = null
-  savedViewRows.value = null
-  savedViewMaskedFields.value = []
-  savedViewFlsError.value = null
-  savedViewError.value = null
-  tabForbidden.value = null
-  loadError.value = null
-  notice.value = null
-  sheetOpen.value = false
-  sheetSource.value = null
-  if (tab !== 'deals') {
-    selectedDeal.value = null
-    pendingTransition.value = null
-    createDealOpen.value = false
-    pipelineSettingsOpen.value = false
-  }
-  await syncQuery(tab, null, tab === 'deals' ? { dealView: activeDealView.value } : undefined)
-  const jobs: Promise<unknown>[] = [loadTabData(), loadSavedViews()]
-  if (tab === 'deals') jobs.push(loadDealsMeta())
-  await Promise.all(jobs)
+  if (activeTab.value !== tab) await syncQuery(tab, null)
 }
 
 async function onSelectSavedView(viewId: string | null): Promise<void> {
-  activeViewId.value = viewId
-  savedViewFlsError.value = null
-  savedViewError.value = null
-  savedViewMaskedFields.value = []
-  await syncQuery(activeTab.value, viewId)
-  if (!viewId) {
-    savedViewRows.value = null
-    await loadTabData()
-    return
-  }
-  await executeView(viewId)
+  await syncQuery(activeTab.value, viewId, { omitTabWhenDeals: !route.query.tab })
 }
 
 async function clearSavedView(): Promise<void> {
@@ -1440,26 +1619,22 @@ async function handleSaveView(title: string): Promise<void> {
         entityType: currentTabMeta.value.entityType,
         viewType: 'list',
         visibility: 'private',
-        filterAstJson: JSON.stringify({ op: 'and', conditions: [] }),
-        sortSpecJson: JSON.stringify([]),
-        displayFields:
-          activeTab.value === 'deals'
-            ? ['id', 'title', 'stage_id', 'amount_minor', 'currency', 'status', 'version']
-            : activeTab.value === 'requests'
-              ? ['id', 'subject', 'status', 'version']
-              : activeTab.value === 'conversations'
-                ? ['id', 'channel_type', 'status', 'version']
-                : ['id', 'title', 'status', 'version'],
+        ...(activeTab.value === 'deals' ? viewQuery.value : {
+          filterAstJson: JSON.stringify({ combinator: 'and', items: [] }),
+          sortSpecJson: '[]',
+        }),
+        displayFields: activeTab.value === 'deals'
+          ? ['title', 'stage_id', 'status', 'owner_id', 'updated_at', ...(amountHidden.value ? [] : ['amount_minor', 'currency'])]
+          : activeTab.value === 'requests' ? ['subject', 'status'] : ['title', 'status'],
         creatorTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       },
       newSalesIdempotencyKey(),
       signal,
     )
-    if (signal.aborted) return
+    if (signal.aborted || created.entityType !== currentTabMeta.value.entityType) return
     savedViews.value = [created, ...savedViews.value.filter((v) => v.id !== created.id)]
-    activeViewId.value = created.id
     saveViewModalOpen.value = false
-    await syncQuery(activeTab.value, created.id)
+    await onSelectSavedView(created.id)
     notice.value = { type: 'success', text: `Представление «${created.title}» сохранено.` }
   } catch (err) {
     if (signal.aborted || isSalesAbortError(err)) return
@@ -1621,8 +1796,8 @@ function openLeadQualification(row: SalesLeadRow, event: Event): void {
     version: row.version,
     status: row.status,
     pipelineId: row.pipeline_id ?? null,
-    contactId: row.contact_id ?? null,
-    companyId: row.crm_company_id ?? null,
+    contactId: row.contact_id ?? convertedClients.get(row.id)?.contactId ?? null,
+    companyId: row.crm_company_id ?? convertedClients.get(row.id)?.companyId ?? null,
     estimatedAmountMinor: row.estimated_amount_minor ?? null,
     currency: row.currency ?? null,
     ownerId: row.owner_id ?? null,
@@ -1634,26 +1809,27 @@ function openLeadQualification(row: SalesLeadRow, event: Event): void {
 
 async function navigateToResult(entityType: 'deal' | 'lead', entityId: string): Promise<void> {
   sheetOpen.value = false
+  sheetSource.value = null
   if (entityType === 'lead') {
-    activeTab.value = 'leads'
-    activeViewId.value = null
-    savedViewRows.value = null
-    savedViewMaskedFields.value = []
-    savedViewFlsError.value = null
-    await router.replace({
-      query: { ...route.query, tab: 'leads', viewId: undefined },
-      hash: route.hash,
-    })
-    await Promise.all([loadTabData(), loadSavedViews()])
+    const signal = scopeController.signal
+    await syncQuery('leads', null, { dealId: null })
+    try {
+      const lead = await api.value.getLead(entityId, signal)
+      if (!signal.aborted && activeTab.value === 'leads' && !tabForbidden.value && lead.id === entityId) {
+        openLeadQualification(lead, new Event('open'))
+      }
+    } catch (err) {
+      if (!signal.aborted) notice.value = { type: 'error', text: getSalesErrorMessage(err, 'Не удалось открыть лид.') }
+    }
     return
   }
-  await router.replace({
-    query: { ...route.query, deal: entityId },
-    hash: route.hash,
-  })
+  await syncQuery('deals', null, { dealId: entityId })
 }
 
 async function onConverted(outcome: QualificationOutcome): Promise<void> {
+  if (outcome.contactId || outcome.companyId) {
+    convertedClients.set(outcome.entity_id, { contactId: outcome.contactId, companyId: outcome.companyId })
+  }
   notice.value = {
     type: 'success',
     text:
@@ -1670,78 +1846,101 @@ async function onOpenExisting(outcome: QualificationOutcome): Promise<void> {
 
 async function onSheetAfterLeave(): Promise<void> {
   await nextTick()
-  if (sheetTriggerEl?.isConnected) {
+  if (sheetTriggerEl?.isConnected && !sheetOpen.value && !selectedDealId.value) {
     sheetTriggerEl.focus({ preventScroll: true })
   }
   sheetTriggerEl = null
 }
 
+async function reloadSales(): Promise<void> {
+  const jobs = [loadTabData(), loadSavedViews()]
+  if (activeTab.value === 'deals') jobs.push(loadDealsMeta())
+  await Promise.all(jobs)
+}
+
+watch(
+  () => [selectedDeal.value?.id, tabRequestSeq] as const,
+  ([id, seq], previous) => {
+    if (previous?.[0] === id && previous[1] === seq) return
+    if (!id) return
+    void loadDealRelations(id)
+    if (!selectedDeal.value?.next_activity_title) void refreshNextActivity(id)
+  },
+)
+
 watch(
   () => JSON.stringify(session.queryScope),
   async () => {
     resetScopeState()
-    const jobs: Promise<unknown>[] = [loadTabData(), loadSavedViews()]
-    if (activeTab.value === 'deals') jobs.push(loadDealsMeta())
-    await Promise.all(jobs)
-    if (activeViewId.value) {
-      await executeView(activeViewId.value)
-    }
+    await router.replace({
+      query: { ...route.query, viewId: undefined, deal: undefined, pipeline: undefined, status: undefined, q: undefined, sort: undefined, dir: undefined },
+      hash: route.hash,
+    })
+    await reloadSales()
   },
 )
 
 watch(
-  () => [route.query.tab, route.query.view, route.query.viewId, route.query.deal] as const,
-  async ([nextTabRaw, nextDealViewRaw, nextViewRaw, nextDealRaw]) => {
-    const nextTab = parseTab(nextTabRaw, nextDealViewRaw)
-    const nextDealView = parseDealView(nextDealViewRaw)
-    const nextView = typeof nextViewRaw === 'string' && nextViewRaw ? nextViewRaw : null
-    const nextDealId = typeof nextDealRaw === 'string' && nextDealRaw ? nextDealRaw : null
-    selectedDealId.value = nextDealId
-    if (!nextDealId) selectedDeal.value = null
-    const dealViewChanged = nextDealView !== activeDealView.value
-    activeDealView.value = nextDealView
-    if (nextTab === activeTab.value && nextView === activeViewId.value) {
-      if (nextDealId && nextTab === 'deals' && !selectedDeal.value) {
-        const match = deals.value.find((d) => d.id === nextDealId)
-        if (match) selectedDeal.value = toDealRecord(match)
-        else void refreshDealDetail(nextDealId)
-        void loadDealTimeline(nextDealId)
+  () => route.query,
+  (query) => {
+    const tab = parseTab(query.tab, query.view)
+    const tabChanged = tab !== activeTab.value
+    const viewId = typeof query.viewId === 'string' && query.viewId ? query.viewId : null
+    const dealId = typeof query.deal === 'string' && query.deal ? query.deal : null
+    const dealChanged = dealId !== selectedDealId.value
+    const pipeline = typeof query.pipeline === 'string' && query.pipeline ? query.pipeline : null
+    const search = typeof query.q === 'string' ? query.q : ''
+    const status = parseDealStatus(query.status)
+    const sort = parseDealSort(query.sort)
+    const dir = parseSortDir(query.dir)
+    const filtersChanged = tab === 'deals' && (pipeline !== selectedPipelineId.value ||
+      search !== dealSearch.value || status !== dealStatusFilter.value || sort !== dealSort.value || dir !== dealDir.value)
+    if (filtersChanged) {
+      selectedPipelineId.value = pipeline
+      dealSearchInput.value = dealSearch.value = search
+      dealStatusFilter.value = status
+      dealSort.value = sort
+      dealDir.value = dir
+    }
+    activeDealView.value = parseDealView(query.view)
+    if (dealChanged || tabChanged) {
+      clearDealSubState()
+      selectedDealId.value = dealId
+      selectedDeal.value = null
+    }
+    if (tabChanged || viewId !== activeViewId.value || filtersChanged) {
+      activeTab.value = tab
+      activeViewId.value = viewId
+      savedViewRows.value = null
+      savedViewMaskedFields.value = []
+      savedViewFlsError.value = null
+      savedViewError.value = null
+      pendingTransition.value = null
+      if (tabChanged) {
+        savedViewsSeq++
+        savedViews.value = []
+        savedViewsLoading.value = false
+        tabForbidden.value = null
+        notice.value = null
+        sheetOpen.value = false
+        sheetSource.value = null
+        createDealOpen.value = false
+        pipelineSettingsOpen.value = false
+        saveViewModalOpen.value = false
       }
-      if (!dealViewChanged) return
-      return
+      void reloadSales()
+    } else if (dealChanged && dealId && tab === 'deals' && !tabForbidden.value && !loading.value) {
+      const match = visibleDeals.value.find(d => d.id === dealId)
+      if (match) selectedDeal.value = toDealRecord(match)
+      else void refreshDealDetail(dealId)
+      void loadDealTimeline(dealId)
     }
-    const tabChanged = nextTab !== activeTab.value
-    activeTab.value = nextTab
-    activeViewId.value = nextView
-    savedViewRows.value = null
-    savedViewMaskedFields.value = []
-    savedViewFlsError.value = null
-    savedViewError.value = null
-    if (tabChanged) {
-      tabForbidden.value = null
-      loadError.value = null
-      notice.value = null
-      sheetOpen.value = false
-      sheetSource.value = null
-      await loadSavedViews()
-      if (nextTab === 'deals') await loadDealsMeta()
-    }
-    if (nextView) await executeView(nextView)
-    else await loadTabData()
   },
 )
 
 onMounted(async () => {
-  await syncQuery(activeTab.value, activeViewId.value, {
-    dealView: activeTab.value === 'deals' ? activeDealView.value : undefined,
-    omitTabWhenDeals: !route.query.tab,
-  })
-  const jobs: Promise<unknown>[] = [loadTabData(), loadSavedViews()]
-  if (activeTab.value === 'deals') jobs.push(loadDealsMeta())
-  await Promise.all(jobs)
-  if (activeViewId.value) {
-    await executeView(activeViewId.value)
-  }
+  await syncQuery(activeTab.value, activeViewId.value, { omitTabWhenDeals: !route.query.tab })
+  await reloadSales()
 })
 
 onBeforeUnmount(() => {
@@ -1916,6 +2115,7 @@ onBeforeUnmount(() => {
     <section
       class="fx-sales-views"
       aria-label="Сохранённые представления"
+      v-if="activeTab !== 'conversations' && !tabForbidden"
       data-saved-views-bar
     >
       <div class="fx-sales-views__picker">
@@ -2012,7 +2212,7 @@ onBeforeUnmount(() => {
       </template>
 
       <div v-if="!tabForbidden && !savedViewFlsError && activeTab === 'deals'" class="fx-deals-view-container">
-        <FxAlert v-if="dealsAmountRedacted" type="info" data-deals-amount-redacted>
+        <FxAlert v-if="amountHidden" type="info" data-deals-amount-redacted>
           Суммы сделок скрыты политикой доступа (FLS).
         </FxAlert>
 
@@ -2020,7 +2220,7 @@ onBeforeUnmount(() => {
           v-if="activeDealView === 'pipeline'"
           :deals="visibleDeals"
           :stages="dealStages"
-          :amount-redacted="dealsAmountRedacted"
+          :amount-redacted="amountHidden"
           :can-move-stage="canMoveDealStages"
           :moving-deal-id="movingDealId"
           :selected-deal-id="selectedDealId"
@@ -2032,65 +2232,16 @@ onBeforeUnmount(() => {
           v-else
           :deals="visibleDeals"
           :stages="dealStages"
+          :columns="viewColumns"
           :sort="dealSort"
           :dir="dealDir"
-          :amount-redacted="dealsAmountRedacted"
+          :amount-redacted="amountHidden"
           :can-move-stage="canMoveDealStages"
           :moving-deal-id="movingDealId"
           :selected-deal-id="selectedDealId"
           @sort="onDealSort"
           @move-deal="requestDealStageMove"
           @select-deal="openDeal"
-        />
-
-        <DealPanel
-          v-if="selectedDeal || dealPanelForbidden"
-          :deal="selectedDeal"
-          :stages="dealPanelStages"
-          :lost-reasons="lostReasons"
-          :can-move-stage="canMoveDealStages"
-          :can-edit-deal="dealsCapabilities.can_edit_deal !== false"
-          :amount-redacted="dealsAmountRedacted"
-          :forbidden="dealPanelForbidden"
-          :timeline="dealTimeline"
-          :timeline-has-more="Boolean(dealTimelineCursor)"
-          :timeline-loading="dealTimelineLoading"
-          :timeline-error="dealTimelineError"
-          :timeline-forbidden="dealTimelineForbidden"
-          :can-complete-activity="dealsCapabilities.can_edit_deal !== false"
-          :completing-activity-id="completingActivityId"
-          :can-add-timeline-note="dealsCapabilities.can_edit_deal !== false"
-          :note-busy="noteBusy"
-          :note-error="noteError"
-          :note-success-seq="noteSuccessSeq"
-          :close-preview="dealClosePreview"
-          :close-preview-error="dealClosePreviewError"
-          :close-preview-forbidden="dealClosePreviewForbidden"
-          :show-next-activity-prompt="showNextActivityPrompt"
-          :next-activity-busy="nextActivityBusy"
-          :next-activity-error="nextActivityError"
-          :next-activity-forbidden="nextActivityForbidden"
-          :next-activity-validation-details="nextActivityValidationDetails"
-          :next-activity-initial-type="nextActivityInitialType"
-          :next-activity-success-seq="nextActivitySuccessSeq"
-          :busy="dealPanelBusy || (selectedDeal ? movingDealId === selectedDeal.id : false)"
-          :error="dealPanelError"
-          :error-status="dealPanelErrorStatus"
-          :validation-details="dealPanelValidationDetails"
-          @close="closeDealPanel"
-          @move-stage="onPanelMoveStage"
-          @preview-close="onPanelPreviewClose"
-          @dismiss-close-preview="dealClosePreview = null"
-          @create-next-activity="onPanelCreateNextActivity"
-          @dismiss-next-activity="showNextActivityPrompt = false"
-          @request-next-activity="onPanelRequestNextActivity"
-          @timeline-filter-change="onPanelTimelineFilterChange"
-          @timeline-load-more="onPanelTimelineLoadMore"
-          @timeline-retry="selectedDealId && loadDealTimeline(selectedDealId)"
-          @complete-activity="onPanelCompleteActivity"
-          @create-note="onPanelCreateNote"
-          @save-fields="onPanelSaveFields"
-          @refresh="refreshDealDetail"
         />
       </div>
 
@@ -2300,6 +2451,85 @@ onBeforeUnmount(() => {
       </div>
     </FxSurface>
 
+    <DealPanel
+      v-if="activeTab === 'deals' && !tabForbidden && !savedViewFlsError && (selectedDeal || dealPanelForbidden)"
+      ref="panel"
+      :key="JSON.stringify([session.queryScope, selectedDealId])"
+      :api="api"
+      :overlay-open="Boolean(activeClient || creatingTask || openTaskId || openEntry)"
+      @open-client="activeClient = $event"
+      @link-client="linkClient"
+      @create-task="creatingTask = true"
+      @open-timeline-entry="openTimelineEntry"
+      @open-task="openTaskId = $event"
+      :deal="selectedDeal"
+      :stages="dealPanelStages"
+      :lost-reasons="lostReasons"
+      :can-move-stage="canMoveDealStages"
+      :can-edit-deal="dealsCapabilities.can_edit_deal !== false"
+      :amount-redacted="amountHidden"
+      :forbidden="dealPanelForbidden"
+      :timeline="timelineEntries"
+      :timeline-has-more="Boolean(dealTimelineCursor)"
+      :timeline-loading="dealTimelineLoading"
+      :timeline-error="dealTimelineError"
+      :timeline-forbidden="dealTimelineForbidden"
+      :can-complete-activity="dealsCapabilities.can_edit_deal !== false"
+      :completing-activity-id="completingActivityId"
+      :can-add-timeline-note="dealsCapabilities.can_edit_deal !== false"
+      :note-busy="noteBusy"
+      :note-error="noteError"
+      :note-success-seq="noteSuccessSeq"
+      :close-preview="dealClosePreview"
+      :close-preview-error="dealClosePreviewError"
+      :close-preview-forbidden="dealClosePreviewForbidden"
+      :show-next-activity-prompt="showNextActivityPrompt"
+      :next-activity-busy="nextActivityBusy"
+      :next-activity-error="nextActivityError"
+      :next-activity-forbidden="nextActivityForbidden"
+      :next-activity-validation-details="nextActivityValidationDetails"
+      :next-activity-initial-type="nextActivityInitialType"
+      :next-activity-success-seq="nextActivitySuccessSeq"
+      :busy="dealPanelBusy || (selectedDeal ? movingDealId === selectedDeal.id : false)"
+      :error="dealPanelError"
+      :error-status="dealPanelErrorStatus"
+      :validation-details="dealPanelValidationDetails"
+      @close="closeDealPanel"
+      @move-stage="onPanelMoveStage"
+      @preview-close="onPanelPreviewClose"
+      @dismiss-close-preview="dealClosePreview = null"
+      @create-next-activity="onPanelCreateNextActivity"
+      @dismiss-next-activity="showNextActivityPrompt = false"
+      @request-next-activity="onPanelRequestNextActivity"
+      @timeline-filter-change="onPanelTimelineFilterChange"
+      @timeline-load-more="onPanelTimelineLoadMore"
+      @timeline-retry="selectedDealId && loadDealTimeline(selectedDealId)"
+      @complete-activity="onPanelCompleteActivity"
+      @create-note="onPanelCreateNote"
+      @save-fields="onPanelSaveFields"
+      @refresh="refreshDealDetail"
+    />
+
+    <SalesClientSheet
+      v-if="activeClient"
+      :key="activeClient.entityType + activeClient.id"
+      :api="api"
+      :client="activeClient"
+      @close="activeClient = null"
+      @open-client="activeClient = $event"
+      @merged="loadTabData"
+    />
+    <FxSheet :show="creatingTask" title="Новая задача" @close="creatingTask = false">
+      <template v-if="creatingTask">
+        <FxText>Ссылка на задачу появится в истории сделки.</FxText>
+        <TaskForm project-id="" @created="taskCreated" @close="creatingTask = false" />
+      </template>
+    </FxSheet>
+    <TaskPanel v-if="openTaskId" :id="openTaskId" show @close="closeTask" />
+    <FxSheet :show="Boolean(openEntry)" :title="openEntry?.title || 'Запись истории'" @close="openEntry = null">
+      <p v-if="openEntry">{{ openEntry.occurred_at }} · {{ openEntry.status }} {{ openEntry.body }}</p>
+    </FxSheet>
+
     <QualificationSheet
       :show="sheetOpen"
       :source="sheetSource"
@@ -2307,6 +2537,7 @@ onBeforeUnmount(() => {
       :api="api"
       @close="sheetOpen = false"
       @after-leave="onSheetAfterLeave"
+      @open-client="activeClient = $event"
       @converted="onConverted"
       @open-existing="onOpenExisting"
       @refresh="loadTabData"
@@ -2333,30 +2564,12 @@ onBeforeUnmount(() => {
           <FxInput v-model:value="transitionTitleInput" data-transition-title />
         </label>
 
-        <label v-if="pendingTransition.missingFields.includes('amount_minor')" class="fx-sales-field">
+        <label v-if="!amountHidden && pendingTransition.missingFields.includes('amount_minor')" class="fx-sales-field">
           <span>Сумма ({{ pendingTransition.deal.currency || 'RUB' }})</span>
           <FxInput
             v-model:value="transitionAmountInput"
             placeholder="Например: 15000.00"
             data-transition-amount
-          />
-        </label>
-
-        <label v-if="pendingTransition.needsLostReason" class="fx-sales-field">
-          <span>Причина проигрыша</span>
-          <FxSelect
-            v-if="lostReasonOptions.length > 0"
-            :value="transitionLostReasonId"
-            :options="lostReasonOptions"
-            placeholder="Выберите причину проигрыша"
-            data-transition-lost-reason
-            @update:value="(val: string | null) => { transitionLostReasonId = val }"
-          />
-          <FxInput
-            v-else
-            v-model:value="transitionLostReasonManual"
-            placeholder="UUID причины проигрыша"
-            data-transition-lost-reason-input
           />
         </label>
 
@@ -2411,7 +2624,7 @@ onBeforeUnmount(() => {
           />
         </label>
 
-        <label class="fx-sales-field">
+        <label v-if="!amountHidden" class="fx-sales-field">
           <span>Сумма</span>
           <FxInput
             v-model:value="createDealAmount"
@@ -2476,6 +2689,7 @@ onBeforeUnmount(() => {
         :saved-views="savedViews"
         :pipeline-id="selectedPipelineId ?? undefined"
         :entity-type="currentTabMeta.entityType"
+        :view-query="viewQuery"
         :active-view-id="activeViewId"
         :can-manage-pipeline="dealsCapabilities.can_manage_pipeline === true"
         :can-manage-shared-views="dealsCapabilities.can_manage_pipeline === true"

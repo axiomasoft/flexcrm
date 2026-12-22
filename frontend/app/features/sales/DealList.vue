@@ -14,6 +14,7 @@ import {
 
 const props = withDefaults(
   defineProps<{
+    columns?: readonly string[]
     deals: readonly SalesDealRow[]
     stages: readonly SalesDealStageSummary[]
     sort: SalesDealSort
@@ -54,6 +55,10 @@ const stageNameById = computed(() => {
 const overallTotalsText = computed(() =>
   formatCurrencyTotals(aggregateMinorByCurrency(props.deals, props.amountRedacted), props.amountRedacted),
 )
+
+function visible(key: string) {
+  return !props.columns || props.columns.includes(key)
+}
 
 function dealClientLabel(deal: SalesDealRow): string {
   const label = deal.client_name || deal.company_name || deal.requester_company_name
@@ -116,7 +121,7 @@ function confirmMenuMove(deal: SalesDealRow): void {
       <FxTable :bordered="false" :single-line="false" data-deals-table>
         <thead>
           <tr>
-            <th :aria-sort="ariaSortFor('title')">
+            <th v-if="visible('title')" :aria-sort="ariaSortFor('title')">
               <button
                 type="button"
                 class="fx-deal-sort-btn"
@@ -126,9 +131,9 @@ function confirmMenuMove(deal: SalesDealRow): void {
                 Сделка{{ sortArrow('title') }}
               </button>
             </th>
-            <th>Стадия</th>
-            <th>Клиент</th>
-            <th :aria-sort="ariaSortFor('amount_minor')">
+            <th v-if="visible('stage_id')">Стадия</th>
+            <th v-if="visible('client_name')">Клиент</th>
+            <th v-if="visible('amount_minor')" :aria-sort="ariaSortFor('amount_minor')">
               <button
                 type="button"
                 class="fx-deal-sort-btn"
@@ -138,10 +143,10 @@ function confirmMenuMove(deal: SalesDealRow): void {
                 Сумма{{ sortArrow('amount_minor') }}
               </button>
             </th>
-            <th>Владелец</th>
-            <th>Следующее дело</th>
-            <th>Статус</th>
-            <th :aria-sort="ariaSortFor('updated_at')">
+            <th v-if="visible('owner_id')">Владелец</th>
+            <th v-if="visible('next_activity_title')">Следующее дело</th>
+            <th v-if="visible('status')">Статус</th>
+            <th v-if="visible('updated_at')" :aria-sort="ariaSortFor('updated_at')">
               <button
                 type="button"
                 class="fx-deal-sort-btn"
@@ -151,6 +156,7 @@ function confirmMenuMove(deal: SalesDealRow): void {
                 Обновлено{{ sortArrow('updated_at') }}
               </button>
             </th>
+            <th v-if="columns && visible('currency')">Валюта</th>
             <th>Действия</th>
           </tr>
         </thead>
@@ -163,7 +169,7 @@ function confirmMenuMove(deal: SalesDealRow): void {
             :data-deal-stage="deal.stage_id"
             :data-deal-version="deal.version"
           >
-            <td>
+            <td v-if="visible('title')">
               <button
                 type="button"
                 class="fx-deal-list__title"
@@ -174,17 +180,18 @@ function confirmMenuMove(deal: SalesDealRow): void {
               </button>
               <div class="fx-deal-list__sub">v{{ deal.version }}</div>
             </td>
-            <td>{{ stageNameById.get(deal.stage_id) ?? deal.stage_id }}</td>
-            <td>{{ dealClientLabel(deal) }}</td>
-            <td :data-deal-amount="deal.id">{{ dealAmountLabel(deal) }}</td>
-            <td>{{ deal.owner_id ? deal.owner_id.slice(0, 8) : 'Не назначен' }}</td>
-            <td>{{ deal.next_activity_title || deal.next_activity_at || '—' }}</td>
-            <td>
+            <td v-if="visible('stage_id')">{{ stageNameById.get(deal.stage_id) ?? deal.stage_id }}</td>
+            <td v-if="visible('client_name')">{{ dealClientLabel(deal) }}</td>
+            <td v-if="visible('amount_minor')" :data-deal-amount="deal.id">{{ dealAmountLabel(deal) }}</td>
+            <td v-if="visible('owner_id')">{{ deal.owner_id ? deal.owner_id.slice(0, 8) : 'Не назначен' }}</td>
+            <td v-if="visible('next_activity_title')">{{ deal.next_activity_title || deal.next_activity_at || '—' }}</td>
+            <td v-if="visible('status')">
               <FxTag size="small" :type="statusTagType(deal.status)">
                 {{ deal.status }}
               </FxTag>
             </td>
-            <td>{{ deal.updated_at ? deal.updated_at.slice(0, 10) : '—' }}</td>
+            <td v-if="visible('updated_at')">{{ deal.updated_at ? deal.updated_at.slice(0, 10) : '—' }}</td>
+            <td v-if="columns && visible('currency')">{{ deal.currency || '—' }}</td>
             <td>
               <FxFlex :size="6" align="center" wrap>
                 <FxButton
@@ -256,8 +263,8 @@ function confirmMenuMove(deal: SalesDealRow): void {
 
     <footer class="fx-deal-list__summary" data-list-summary>
       <span>Всего сделок: <strong>{{ deals.length }}</strong></span>
-      <span data-list-overall-total>Итого: <strong>{{ overallTotalsText }}</strong></span>
-      <FxText depth="3">Разные валюты выводятся раздельно без прямого сложения</FxText>
+      <span v-if="visible('amount_minor')" data-list-overall-total>Итого: <strong>{{ overallTotalsText }}</strong></span>
+      <FxText v-if="visible('amount_minor')" depth="3">Разные валюты выводятся раздельно без прямого сложения</FxText>
     </footer>
   </section>
 </template>

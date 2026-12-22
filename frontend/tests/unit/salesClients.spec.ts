@@ -735,6 +735,23 @@ describe('UI-43 MergePreview', () => {
     ])
   })
 
+  it('C17-04 clears the old pair even if the next preview fails', async () => {
+    const { pinia } = setupSession()
+    const api = makeMockApi()
+    const wrapper = mount(MergePreview, {
+      props: { entityType: 'contact', survivorId: CONTACT_1, victimId: CONTACT_2, api },
+      global: { plugins: [pinia, vaporInteropPlugin] },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-merge-confirm]').exists()).toBe(true)
+    vi.mocked(api.mergePreview).mockRejectedValueOnce(makeNetworkError())
+    await wrapper.setProps({ victimId: COMPANY_1 })
+    await flushPromises()
+    expect(wrapper.find('[data-merge-confirm]').exists()).toBe(false)
+    expect(api.mergeEntities).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('preserves both records when cancelled or Escape is pressed', async () => {
     const { pinia } = setupSession()
     const api = makeMockApi()
@@ -784,7 +801,10 @@ describe('UI-43 MergePreview', () => {
     await wrapper.get('[data-merge-radio="primary_phone:victim"]').setValue(true)
     await wrapper.get('[data-merge-confirm]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-merge-refresh]').exists()).toBe(true)
+    expect(wrapper.get('[data-merge-confirm]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-merge-refresh]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-merge-radio="primary_phone:victim"]').setValue(true)
 
     await wrapper.get('[data-merge-confirm]').trigger('click')
     await flushPromises()
