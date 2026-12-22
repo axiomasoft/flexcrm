@@ -22,7 +22,9 @@ import {
   getBoardsScopeKey,
   getTemplateMeta,
   loadBoardRecords,
+  loadBoardViewport,
   saveBoardRecords,
+  saveBoardViewport,
   upsertBoardRecord,
   type BoardListView,
   type BoardRecord,
@@ -30,7 +32,18 @@ import {
   type CanvasTemplateId,
   type CanvasTemplateMeta,
 } from './boardGallery'
-import { cloneCanvasScene, emptyCanvasScene, type CanvasScene } from './scene'
+import {
+  buildLinkTargetRoute,
+  cloneCanvasScene,
+  emptyCanvasScene,
+  getLinkKindLabel,
+  getLinkTargetId,
+  loadCanvasSnapshot,
+  type CanvasAccessError,
+  type CanvasObjectLink,
+  type CanvasScene,
+  type CanvasViewport,
+} from './scene'
 
 useHead({ title: 'Доски' })
 
@@ -63,33 +76,124 @@ watch(
 const activeNodeId = computed(() => (
   typeof route.query.node === 'string' && route.query.node.trim() ? route.query.node : null
 ))
+const activeRevisionId = computed(() => (
+  typeof route.query.revision === 'string' && route.query.revision.trim() ? route.query.revision : ''
+))
+const activeFocusObjectId = computed(() => (
+  typeof route.query.focusObject === 'string' && route.query.focusObject.trim() ? route.query.focusObject : null
+))
 
 const activeRecord = computed<BoardRecord | null>(() => {
   if (!activeNodeId.value) return null
   return records.value.find((item) => item.id === activeNodeId.value) ?? null
 })
 
+const editorRef = ref<InstanceType<typeof CanvasEditor> | null>(null)
 const activeScene = ref<CanvasScene>(emptyCanvasScene())
+const activeLinks = ref<Record<string, CanvasObjectLink>>({})
+const activeViewport = ref<CanvasViewport>({ x: 0, y: 0, scale: 1 })
 const activeTitle = ref('Новая доска')
 const activeEtag = ref('')
 const activeSyncStatus = ref<'local-draft' | 'saved'>('local-draft')
+const activeReadOnly = ref(false)
+const activeAccessError = ref<CanvasAccessError | null>(null)
+const activeLoadError = ref('')
+const activeLoading = ref(false)
+const activeLinkPanel = ref<{ objectId: string; link: CanvasObjectLink } | null>(null)
+
+let activeLoadSeq = 0
+
+async function fetchRemoteBoard(nodeId: string, revisionId?: string, rebase = false) {
+  const seq = ++activeLoadSeq
+  activeLoading.value = true
+  activeLoadError.value = ''
+  if (!rebase) {
+    activeAccessError.value = null
+  }
+  try {
+    const result = await loadCanvasSnapshot(nodeId, revisionId || null)
+    if (seq !== activeLoadSeq) return
+    if (result.status === 'loaded') {
+      const snap = result.snapshot
+      activeAccessError.value = null
+      activeLoadError.value = ''
+      activeTitle.value = snap.name
+      activeReadOnly.value = !snap.abilities.edit || snap.mode === 'pin'
+      if (rebase && editorRef.value) {
+        activeEtag.value = snap.etag
+        activeSyncStatus.value = snap.etag ? 'saved' : 'local-draft'
+        editorRef.value.applyRebasedBase(snap.content, snap.etag)
+        return
+      }
+      activeScene.value = cloneCanvasScene(snap.content)
+      activeEtag.value = snap.etag
+      activeSyncStatus.value = snap.etag ? 'saved' : 'local-draft'
+      if (!revisionId && activeRecord.value) {
+        const updated: BoardRecord = {
+          ...activeRecord.value,
+          title: snap.name,
+          etag: snap.etag,
+          syncStatus: snap.etag ? 'saved' : 'local-draft',
+          scene: cloneCanvasScene(snap.content),
+        }
+        persistRecords(upsertBoardRecord(records.value, updated))
+      }
+    } else if (result.status === 'forbidden' || result.status === 'not_found') {
+      // Fail-closed: hide cached content immediately on 403/404
+      activeAccessError.value = { statusCode: result.statusCode, message: result.message }
+      activeScene.value = emptyCanvasScene()
+      activeLinks.value = {}
+      activeLinkPanel.value = null
+      activeReadOnly.value = true
+    } else {
+      activeLoadError.value = result.message
+    }
+  } finally {
+    if (seq === activeLoadSeq) {
+      activeLoading.value = false
+    }
+  }
+}
 
 watch(
-  [activeNodeId, scopeKey],
-  ([nodeId]) => {
+  [activeNodeId, activeRevisionId, scopeKey],
+  ([nodeId, revisionId, key]) => {
+    activeLinkPanel.value = null
+    activeAccessError.value = null
+    activeLoadError.value = ''
     if (!nodeId) return
+    activeViewport.value = loadBoardViewport(key, nodeId)
     const existing = records.value.find((item) => item.id === nodeId)
+    if (revisionId) {
+      // Always verify access when a specific version/revision is requested
+      activeScene.value = emptyCanvasScene()
+      activeLinks.value = {}
+      activeTitle.value = existing?.title ?? 'Версия доски'
+      activeEtag.value = ''
+      activeReadOnly.value = true
+      void fetchRemoteBoard(nodeId, revisionId)
+      return
+    }
     if (existing) {
       const cloned = cloneBoardRecord(existing)
       activeScene.value = cloned.scene
+      activeLinks.value = cloned.links ? { ...cloned.links } : {}
       activeTitle.value = cloned.title
       activeEtag.value = cloned.etag
       activeSyncStatus.value = cloned.syncStatus
+      activeReadOnly.value = false
+      // Only check server automatically for already-persisted server boards, never local drafts
+      if (cloned.syncStatus === 'saved' && cloned.etag) {
+        void fetchRemoteBoard(nodeId)
+      }
     } else {
       activeScene.value = emptyCanvasScene()
+      activeLinks.value = {}
       activeTitle.value = 'Новая доска'
       activeEtag.value = ''
       activeSyncStatus.value = 'local-draft'
+      activeReadOnly.value = false
+      void fetchRemoteBoard(nodeId)
     }
   },
   { immediate: true },
@@ -193,28 +297,120 @@ function confirmCreateBoard() {
 
 function openBoard(nodeId: string) {
   const existing = records.value.find((item) => item.id === nodeId)
+  activeViewport.value = loadBoardViewport(scopeKey.value, nodeId)
   if (existing) {
     const cloned = cloneBoardRecord(existing)
     activeScene.value = cloned.scene
+    activeLinks.value = cloned.links ? { ...cloned.links } : {}
     activeTitle.value = cloned.title
     activeEtag.value = cloned.etag
     activeSyncStatus.value = cloned.syncStatus
+    activeReadOnly.value = false
+    activeAccessError.value = null
   }
   void router.push({
     path: '/drive/boards',
-    query: buildBoardsRouteQuery(route.query, { node: nodeId }),
+    query: buildBoardsRouteQuery(route.query, { node: nodeId, revision: null, focusObject: null }),
   })
 }
 
 function closeBoard() {
+  activeLinkPanel.value = null
   void router.push({
     path: '/drive/boards',
-    query: buildBoardsRouteQuery(route.query, { node: null }),
+    query: buildBoardsRouteQuery(route.query, { node: null, revision: null, focusObject: null }),
   })
 }
 
-function handleSceneChange(nextScene: CanvasScene) {
+function handleViewportChange(nextViewport: CanvasViewport) {
   if (!activeNodeId.value) return
+  activeViewport.value = { ...nextViewport }
+  saveBoardViewport(scopeKey.value, activeNodeId.value, nextViewport)
+}
+
+function handleLinksChange(nextLinks: Record<string, CanvasObjectLink>) {
+  if (!activeNodeId.value || activeAccessError.value) return
+  activeLinks.value = { ...nextLinks }
+  if (!activeRecord.value) return
+  const updated: BoardRecord = {
+    ...activeRecord.value,
+    updatedAt: new Date().toISOString(),
+    links: Object.keys(nextLinks).length > 0 ? { ...nextLinks } : undefined,
+  }
+  persistRecords(upsertBoardRecord(records.value, updated))
+}
+
+function handleOpenLink(payload: { objectId: string; link: CanvasObjectLink }) {
+  activeLinkPanel.value = {
+    objectId: payload.objectId,
+    link: { ...payload.link },
+  }
+}
+
+function closeLinkPanelAndReturn() {
+  const returnObjectId = activeLinkPanel.value?.objectId ?? null
+  activeLinkPanel.value = null
+  if (returnObjectId) {
+    void editorRef.value?.focusObject(returnObjectId)
+  }
+}
+
+const activeLinkTargetRoute = computed(() => {
+  if (!activeLinkPanel.value || !activeNodeId.value) return null
+  return buildLinkTargetRoute(activeLinkPanel.value.link, {
+    workspace: workspaceParam.value,
+    company: companyParam.value,
+    returnNodeId: activeNodeId.value,
+    returnObjectId: activeLinkPanel.value.objectId,
+    returnRevisionId: activeRevisionId.value || null,
+  })
+})
+
+const activeLinkHref = computed(() => {
+  const target = activeLinkTargetRoute.value
+  if (!target) return '#'
+  return router.resolve(target).href
+})
+
+function openFullLinkTarget() {
+  const target = activeLinkTargetRoute.value
+  if (!target) return
+  void router.push(target)
+}
+
+function handleReloadBase() {
+  if (!activeNodeId.value) return
+  void fetchRemoteBoard(activeNodeId.value, undefined, true)
+}
+
+function handleRetryLoad() {
+  if (!activeNodeId.value) return
+  void fetchRemoteBoard(activeNodeId.value, activeRevisionId.value || undefined)
+}
+
+function handleAccessDenied(err: CanvasAccessError) {
+  activeAccessError.value = err
+  activeLinkPanel.value = null
+  activeReadOnly.value = true
+}
+
+function handleRebased(nextEtag: string, rebasedScene: CanvasScene) {
+  if (!activeNodeId.value) return
+  activeEtag.value = nextEtag
+  activeScene.value = cloneCanvasScene(rebasedScene)
+  if (activeRecord.value) {
+    const updated: BoardRecord = {
+      ...activeRecord.value,
+      etag: nextEtag,
+      updatedAt: new Date().toISOString(),
+      scene: cloneCanvasScene(rebasedScene),
+    }
+    persistRecords(upsertBoardRecord(records.value, updated))
+  }
+}
+
+function handleSceneChange(nextScene: CanvasScene) {
+  if (!activeNodeId.value || activeAccessError.value) return
   const base = activeRecord.value ?? {
     id: activeNodeId.value,
     title: activeTitle.value,
@@ -262,6 +458,14 @@ function handleBoardSaved(nextEtag: string, savedScene: CanvasScene) {
   persistRecords(upsertBoardRecord(records.value, updated))
 }
 
+function handleEditorCloseRequest() {
+  if (activeLinkPanel.value) {
+    closeLinkPanelAndReturn()
+    return
+  }
+  closeBoard()
+}
+
 function deleteBoard(nodeId: string) {
   persistRecords(records.value.filter((item) => item.id !== nodeId))
 }
@@ -295,21 +499,81 @@ function onDialogKeydown(event: KeyboardEvent) {
       </div>
 
       <FxAlert
-        v-if="activeSyncStatus !== 'saved' || !activeEtag"
+        v-if="!activeAccessError && (activeSyncStatus !== 'saved' || !activeEtag)"
         type="warning"
         data-testid="boards-local-draft-alert"
         title="Локальный черновик: изменения хранятся только в этом браузере до сохранения на сервере."
       />
 
-      <CanvasEditor
-        :node-id="activeNodeId"
-        :title="activeTitle"
-        :initial-scene="activeScene"
-        :initial-etag="activeEtag"
-        @close="closeBoard"
-        @saved="handleBoardSaved"
-        @scene-change="handleSceneChange"
-      />
+      <div class="boards-editor-layout">
+        <CanvasEditor
+          ref="editorRef"
+          :node-id="activeNodeId"
+          :title="activeTitle"
+          :initial-scene="activeScene"
+          :initial-etag="activeEtag"
+          :initial-viewport="activeViewport"
+          :initial-links="activeLinks"
+          :initial-selected-id="activeFocusObjectId"
+          :revision-id="activeRevisionId"
+          :read-only="activeReadOnly"
+          :access-error="activeAccessError"
+          :load-error="activeLoadError"
+          :loading="activeLoading"
+          :is-process-diagram="activeRecord?.templateId === 'bpmn-flow'"
+          @close="handleEditorCloseRequest"
+          @saved="handleBoardSaved"
+          @scene-change="handleSceneChange"
+          @viewport-change="handleViewportChange"
+          @links-change="handleLinksChange"
+          @open-link="handleOpenLink"
+          @reload-base="handleReloadBase"
+          @retry-load="handleRetryLoad"
+          @access-denied="handleAccessDenied"
+          @rebased="handleRebased"
+        />
+
+        <aside
+          v-if="activeLinkPanel && !activeAccessError"
+          class="boards-link-panel"
+          role="complementary"
+          aria-label="Связанный объект"
+          data-testid="boards-link-panel"
+        >
+          <header class="boards-link-panel__head">
+            <div>
+              <h2>{{ getLinkKindLabel(activeLinkPanel.link.kind) }}</h2>
+              <p>{{ activeLinkPanel.link.label || getLinkTargetId(activeLinkPanel.link) }}</p>
+            </div>
+            <FxButton size="small" data-testid="boards-link-return-btn" @click="closeLinkPanelAndReturn">
+              Вернуться к узлу
+            </FxButton>
+          </header>
+          <div class="boards-link-panel__body">
+            <dl class="boards-link-meta">
+              <div><dt>Тип связи</dt><dd>{{ getLinkKindLabel(activeLinkPanel.link.kind) }}</dd></div>
+              <div><dt>Идентификатор</dt><dd>{{ getLinkTargetId(activeLinkPanel.link) }}</dd></div>
+              <div><dt>Узел холста</dt><dd>{{ activeLinkPanel.objectId }}</dd></div>
+            </dl>
+            <p class="boards-link-hint">
+              Позиция и масштаб холста сохранены. Нажмите «Вернуться к узлу» или Escape, чтобы продолжить работу со схемой.
+            </p>
+            <div class="boards-link-actions">
+              <FxButton type="primary" size="small" data-testid="boards-link-open-full" @click="openFullLinkTarget">
+                Открыть карточку
+              </FxButton>
+              <a
+                class="boards-link-anchor"
+                :href="activeLinkHref"
+                data-testid="boards-link-href"
+                @click.prevent="openFullLinkTarget"
+              >
+                Перейти по прямой ссылке
+              </a>
+            </div>
+          </div>
+        </aside>
+      </div>
     </section>
 
     <section v-else class="boards-gallery" aria-label="Галерея досок">
@@ -649,6 +913,89 @@ function onDialogKeydown(event: KeyboardEvent) {
   gap: 8px;
 }
 
+.boards-editor-layout {
+  flex: 1;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.boards-editor-layout > .canvas-editor {
+  flex: 1;
+  min-width: 0;
+}
+
+.boards-link-panel {
+  width: 300px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: 8px;
+  background: var(--color-bg-elevated, #fff);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.boards-link-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.boards-link-panel__head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.boards-link-panel__head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--color-text-muted, #64748b);
+  overflow-wrap: anywhere;
+}
+
+.boards-link-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.boards-link-meta dt {
+  font-size: 11px;
+  color: var(--color-text-muted, #64748b);
+}
+
+.boards-link-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.boards-link-hint {
+  font-size: 12px;
+  color: var(--color-text-muted, #64748b);
+  margin: 0;
+}
+
+.boards-link-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.boards-link-anchor {
+  font-size: 12px;
+  color: #2563eb;
+  text-decoration: underline;
+}
+
 .boards-gallery {
   padding: 20px;
   display: flex;
@@ -984,6 +1331,15 @@ function onDialogKeydown(event: KeyboardEvent) {
 
   .boards-editor-shell {
     padding: 8px;
+  }
+
+  .boards-editor-layout {
+    flex-direction: column;
+  }
+
+  .boards-link-panel {
+    width: 100%;
+    max-height: 50vh;
   }
 
   .boards-templates-grid {

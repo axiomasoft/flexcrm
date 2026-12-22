@@ -2,8 +2,12 @@ import {
   CANVAS_SCHEMA_VERSION,
   cloneCanvasScene,
   cloneTemplateWithFreshIds,
+  normalizeCanvasViewport,
+  type CanvasLinkTargetKind,
+  type CanvasObjectLink,
   type CanvasScene,
   type CanvasTemplateId,
+  type CanvasViewport,
 } from './scene'
 
 export type BoardSyncStatus = 'local-draft' | 'saved'
@@ -28,6 +32,7 @@ export interface BoardRecord {
   syncStatus: BoardSyncStatus
   etag: string
   scene: CanvasScene
+  links?: Record<string, CanvasObjectLink>
 }
 
 export const DEFAULT_BOARD_FOLDERS: readonly string[] = [
@@ -89,10 +94,41 @@ export function getBoardsScopeKey(workspace?: string | null, company?: string | 
   return `flexcrm:canvas-boards:${encodeURIComponent(ws)}:${encodeURIComponent(co)}`
 }
 
+export function getBoardViewportStorageKey(scopeKey: string, nodeId: string): string {
+  return `${scopeKey}:viewport:${encodeURIComponent(nodeId)}`
+}
+
+export function loadBoardViewport(scopeKey: string, nodeId: string): CanvasViewport {
+  if (typeof window === 'undefined' || !nodeId.trim()) {
+    return { x: 0, y: 0, scale: 1 }
+  }
+  try {
+    const raw = window.localStorage.getItem(getBoardViewportStorageKey(scopeKey, nodeId))
+    if (!raw) return { x: 0, y: 0, scale: 1 }
+    return normalizeCanvasViewport(JSON.parse(raw))
+  } catch {
+    return { x: 0, y: 0, scale: 1 }
+  }
+}
+
+export function saveBoardViewport(scopeKey: string, nodeId: string, viewport: CanvasViewport): void {
+  if (typeof window === 'undefined' || !nodeId.trim()) return
+  try {
+    window.localStorage.setItem(
+      getBoardViewportStorageKey(scopeKey, nodeId),
+      JSON.stringify(normalizeCanvasViewport(viewport)),
+    )
+  } catch {
+    // Ignore storage quota or private-mode access errors.
+  }
+}
+
 export function buildBoardsRouteQuery(
   currentQuery: Record<string, unknown>,
   patch: {
     node?: string | null
+    revision?: string | null
+    focusObject?: string | null
     view?: BoardListView | null
     sort?: BoardSortMode | null
     workspace?: string | null
@@ -123,6 +159,16 @@ export function buildBoardsRouteQuery(
     else delete next.node
   }
 
+  if (patch.revision !== undefined) {
+    if (patch.revision) next.revision = patch.revision
+    else delete next.revision
+  }
+
+  if (patch.focusObject !== undefined) {
+    if (patch.focusObject) next.focusObject = patch.focusObject
+    else delete next.focusObject
+  }
+
   if (patch.view !== undefined) {
     if (patch.view && patch.view !== 'grid') next.view = patch.view
     else delete next.view
@@ -136,10 +182,32 @@ export function buildBoardsRouteQuery(
   return next
 }
 
+const VALID_LINK_KINDS = new Set<CanvasLinkTargetKind>(['task', 'deal', 'project', 'document'])
+
+function cloneLinksMap(links?: Record<string, CanvasObjectLink>): Record<string, CanvasObjectLink> | undefined {
+  if (!links) return undefined
+  const out: Record<string, CanvasObjectLink> = {}
+  for (const [key, value] of Object.entries(links)) {
+    if (!key || !value || typeof value !== 'object') continue
+    if (!VALID_LINK_KINDS.has(value.kind)) continue
+    const targetId = (value.targetId ?? value.taskId ?? '').trim()
+    if (!targetId) continue
+    out[key] = {
+      kind: value.kind,
+      targetId,
+      ...(value.kind === 'task' ? { taskId: targetId } : {}),
+      ...(typeof value.label === 'string' && value.label.trim() ? { label: value.label.trim() } : {}),
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 export function cloneBoardRecord(record: BoardRecord): BoardRecord {
+  const clonedLinks = cloneLinksMap(record.links)
   return {
     ...record,
     scene: cloneCanvasScene(record.scene),
+    ...(clonedLinks ? { links: clonedLinks } : {}),
   }
 }
 
@@ -196,6 +264,10 @@ function normalizeBoardRecord(raw: unknown): BoardRecord | null {
     ? 'saved'
     : 'local-draft'
 
+  const clonedLinks = cloneLinksMap(
+    r.links && typeof r.links === 'object' ? (r.links as Record<string, CanvasObjectLink>) : undefined,
+  )
+
   return {
     id: r.id,
     title: r.title,
@@ -206,6 +278,7 @@ function normalizeBoardRecord(raw: unknown): BoardRecord | null {
     syncStatus,
     etag,
     scene: cloneCanvasScene(r.scene),
+    ...(clonedLinks ? { links: clonedLinks } : {}),
   }
 }
 

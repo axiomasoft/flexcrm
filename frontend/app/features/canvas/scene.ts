@@ -1,9 +1,12 @@
 export type CanvasObjectKind = 'frame' | 'sticky' | 'rect' | 'ellipse' | 'text' | 'line' | 'connector'
 export type CanvasTemplateId = 'blank' | 'kanban-sketch' | 'bpmn-flow' | 'retro-board'
+export type CanvasLinkTargetKind = 'task' | 'deal' | 'project' | 'document'
 
 export interface CanvasObjectLink {
-  kind: 'task'
-  taskId: string
+  kind: CanvasLinkTargetKind
+  taskId?: string
+  targetId?: string
+  label?: string
 }
 
 export interface CanvasObject {
@@ -37,11 +40,159 @@ export interface CanvasViewport {
 
 export interface CanvasConflictState {
   staleEtag: string
+  statusCode: 409 | 412
   localDraft: CanvasScene
+  serverEtag?: string
+}
+
+export interface CanvasAccessError {
+  statusCode: 403 | 404
+  message: string
+}
+
+export interface CanvasRevisionSnapshot {
+  id: string
+  nodeId: string
+  name: string
+  type: string
+  schemaVersion: number
+  mode: 'head' | 'pin'
+  revisionId: string
+  stateVersion: number
+  etag: string
+  content: CanvasScene
+  abilities: {
+    view: boolean
+    edit: boolean
+  }
 }
 
 export const CANVAS_DOCUMENT_TYPE = 'flexcrm/canvas'
 export const CANVAS_SCHEMA_VERSION = 1
+export const CANVAS_MIN_SCALE = 0.25
+export const CANVAS_MAX_SCALE = 3
+
+const LINK_LABELS: Readonly<Record<CanvasLinkTargetKind, string>> = Object.freeze({
+  task: 'Задача',
+  deal: 'Сделка',
+  project: 'Проект',
+  document: 'Документ',
+})
+
+export function getLinkKindLabel(kind: CanvasLinkTargetKind): string {
+  return LINK_LABELS[kind] ?? 'Объект'
+}
+
+export function getLinkTargetId(link: CanvasObjectLink): string {
+  return (link.targetId ?? link.taskId ?? '').trim()
+}
+
+export function buildLinkTargetRoute(
+  link: CanvasObjectLink,
+  context: {
+    workspace?: string | null
+    company?: string | null
+    returnNodeId?: string | null
+    returnObjectId?: string | null
+    returnRevisionId?: string | null
+  } = {},
+): { path: string; query: Record<string, string> } {
+  const targetId = getLinkTargetId(link)
+  const query: Record<string, string> = {}
+  if (context.workspace) query.workspace = context.workspace
+  if (context.company) query.company = context.company
+  if (context.returnNodeId) query.fromBoard = context.returnNodeId
+  if (context.returnObjectId) query.fromObject = context.returnObjectId
+  if (context.returnRevisionId) query.fromRevision = context.returnRevisionId
+
+  switch (link.kind) {
+    case 'task':
+      if (targetId) query.task = targetId
+      return { path: '/work/tasks', query }
+    case 'deal':
+      if (targetId) query.deal = targetId
+      return { path: '/sales', query }
+    case 'project':
+      if (targetId) query.project = targetId
+      return { path: '/work/projects', query }
+    case 'document':
+      return { path: targetId ? `/doc/${encodeURIComponent(targetId)}` : '/drive/documents', query }
+  }
+}
+
+export function clampCanvasScale(scale: number): number {
+  if (!Number.isFinite(scale)) return 1
+  return Math.min(CANVAS_MAX_SCALE, Math.max(CANVAS_MIN_SCALE, Number(scale.toFixed(2))))
+}
+
+export function normalizeCanvasViewport(value: unknown): CanvasViewport {
+  if (!value || typeof value !== 'object') {
+    return { x: 0, y: 0, scale: 1 }
+  }
+  const candidate = value as Record<string, unknown>
+  const x = typeof candidate.x === 'number' && Number.isFinite(candidate.x) ? Math.round(candidate.x) : 0
+  const y = typeof candidate.y === 'number' && Number.isFinite(candidate.y) ? Math.round(candidate.y) : 0
+  const scale = typeof candidate.scale === 'number' ? clampCanvasScale(candidate.scale) : 1
+  return { x, y, scale }
+}
+
+export function fitViewportToScene(
+  scene: CanvasScene,
+  stageWidth: number,
+  stageHeight: number,
+  padding = 48,
+): CanvasViewport {
+  if (!scene.objects.length || stageWidth <= 0 || stageHeight <= 0) {
+    return { x: 0, y: 0, scale: 1 }
+  }
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+
+  for (const obj of scene.objects) {
+    if ((obj.kind === 'line' || obj.kind === 'connector') && obj.points && obj.points.length >= 4) {
+      for (let i = 0; i < obj.points.length - 1; i += 2) {
+        const px = obj.points[i]!
+        const py = obj.points[i + 1]!
+        minX = Math.min(minX, px)
+        minY = Math.min(minY, py)
+        maxX = Math.max(maxX, px)
+        maxY = Math.max(maxY, py)
+      }
+    } else {
+      const w = obj.width ?? 140
+      const h = obj.height ?? 72
+      minX = Math.min(minX, obj.x)
+      minY = Math.min(minY, obj.y)
+      maxX = Math.max(maxX, obj.x + w)
+      maxY = Math.max(maxY, obj.y + h)
+    }
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+    return { x: 0, y: 0, scale: 1 }
+  }
+
+  const contentW = Math.max(120, maxX - minX)
+  const contentH = Math.max(80, maxY - minY)
+  const availW = Math.max(120, stageWidth - padding * 2)
+  const availH = Math.max(80, stageHeight - padding * 2)
+  const scale = clampCanvasScale(Math.min(availW / contentW, availH / contentH, 1.5))
+
+  const x = Math.round((stageWidth - contentW * scale) / 2 - minX * scale)
+  const y = Math.round((stageHeight - contentH * scale) / 2 - minY * scale)
+  return { x, y, scale }
+}
+
+export function isProcessDiagramScene(scene: CanvasScene, templateId?: CanvasTemplateId): boolean {
+  if (templateId === 'bpmn-flow') return true
+  const hasConnector = scene.objects.some((obj) => obj.kind === 'connector' && (obj.fromId || obj.toId))
+  const hasProcessNode = scene.objects.some((obj) => (
+    obj.kind === 'ellipse' && /старт|финиш|start|end/i.test(obj.text ?? '')
+  ))
+  return hasConnector && hasProcessNode
+}
 
 const TEMPLATES: Readonly<Record<CanvasTemplateId, readonly CanvasObject[]>> = Object.freeze({
   blank: [],
@@ -126,7 +277,119 @@ export function validateCanvasScene(scene: CanvasScene): { ok: boolean; error?: 
 export type SaveSceneResult =
   | { status: 'saved'; etag: string; scene: CanvasScene }
   | { status: 'conflict'; conflict: CanvasConflictState }
-  | { status: 'error'; message: string }
+  | { status: 'forbidden' | 'not_found'; statusCode: 403 | 404; message: string }
+  | { status: 'error'; statusCode?: number; retryable: boolean; message: string }
+
+export type LoadSceneResult =
+  | { status: 'loaded'; snapshot: CanvasRevisionSnapshot }
+  | { status: 'forbidden' | 'not_found'; statusCode: 403 | 404; message: string }
+  | { status: 'error'; statusCode?: number; retryable: boolean; message: string }
+
+export async function loadCanvasSnapshot(
+  nodeId: string,
+  revisionId?: string | null,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LoadSceneResult> {
+  if (!nodeId.trim()) {
+    return { status: 'not_found', statusCode: 404, message: 'Идентификатор доски не указан.' }
+  }
+  const qs = revisionId && revisionId.trim()
+    ? `?revisionId=${encodeURIComponent(revisionId.trim())}`
+    : ''
+  let response: Response
+  try {
+    response = await fetchImpl(`/api/v1/docs/scenes/${encodeURIComponent(nodeId)}${qs}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    })
+  } catch {
+    return {
+      status: 'error',
+      retryable: true,
+      message: 'Не удалось связаться с сервером при загрузке версии холста.',
+    }
+  }
+
+  if (response.status === 403) {
+    return {
+      status: 'forbidden',
+      statusCode: 403,
+      message: 'Нет доступа к этой доске или указанной версии (403). Права могли быть отозваны.',
+    }
+  }
+  if (response.status === 404) {
+    return {
+      status: 'not_found',
+      statusCode: 404,
+      message: 'Доска или указанная версия не найдена (404).',
+    }
+  }
+  if (!response.ok) {
+    const retryable = response.status >= 500 || response.status === 408 || response.status === 429
+    return {
+      status: 'error',
+      statusCode: response.status,
+      retryable,
+      message: `Ошибка загрузки версии холста (${response.status}).`,
+    }
+  }
+
+  let payload: unknown
+  try {
+    payload = await response.json()
+  } catch {
+    return {
+      status: 'error',
+      retryable: true,
+      message: 'Получен некорректный ответ сервера при загрузке холста.',
+    }
+  }
+
+  if (!payload || typeof payload !== 'object') {
+    return { status: 'error', retryable: false, message: 'Некорректная структура ответа версии холста.' }
+  }
+  const raw = payload as Record<string, unknown>
+  const content = raw.content as CanvasScene | undefined
+  if (!content || !validateCanvasScene(content).ok) {
+    return { status: 'error', retryable: false, message: 'Некорректная схема сцены в ответе сервера.' }
+  }
+  const abilitiesRaw = raw.abilities && typeof raw.abilities === 'object'
+    ? (raw.abilities as Record<string, unknown>)
+    : {}
+  if (abilitiesRaw.view === false) {
+    return {
+      status: 'forbidden',
+      statusCode: 403,
+      message: 'Просмотр этой версии холста запрещён (403).',
+    }
+  }
+
+  const mode = raw.mode === 'pin' ? 'pin' : 'head'
+  const headerEtag = response.headers.get('ETag')
+  const etag = typeof raw.etag === 'string' && raw.etag
+    ? raw.etag
+    : (headerEtag ?? '')
+
+  return {
+    status: 'loaded',
+    snapshot: {
+      id: typeof raw.id === 'string' ? raw.id : nodeId,
+      nodeId: typeof raw.nodeId === 'string' ? raw.nodeId : nodeId,
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'Свободный холст',
+      type: typeof raw.type === 'string' ? raw.type : CANVAS_DOCUMENT_TYPE,
+      schemaVersion: typeof raw.schemaVersion === 'number' ? raw.schemaVersion : CANVAS_SCHEMA_VERSION,
+      mode,
+      revisionId: typeof raw.revisionId === 'string' ? raw.revisionId : (revisionId ?? ''),
+      stateVersion: typeof raw.stateVersion === 'number' ? raw.stateVersion : 1,
+      etag,
+      content: cloneCanvasScene(content),
+      abilities: {
+        view: abilitiesRaw.view !== false,
+        edit: mode === 'head' && abilitiesRaw.edit === true,
+      },
+    },
+  }
+}
 
 export async function saveCanvasSnapshot(
   nodeId: string,
@@ -136,27 +399,58 @@ export async function saveCanvasSnapshot(
 ): Promise<SaveSceneResult> {
   const check = validateCanvasScene(scene)
   if (!check.ok) {
-    return { status: 'error', message: check.error ?? 'Некорректная сцена' }
+    return { status: 'error', retryable: false, message: check.error ?? 'Некорректная сцена' }
   }
-  const response = await fetchImpl(`/api/vaulter/v1/documents/${encodeURIComponent(nodeId)}/content`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      'If-Match': etag,
-    },
-    body: JSON.stringify({ content: scene }),
-  })
-  if (response.status === 412) {
+  let response: Response
+  try {
+    response = await fetchImpl(`/api/vaulter/v1/documents/${encodeURIComponent(nodeId)}/content`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'If-Match': etag,
+      },
+      body: JSON.stringify({ content: scene }),
+    })
+  } catch {
+    return {
+      status: 'error',
+      retryable: true,
+      message: 'Нет связи с сервером. Локальные правки сохранены — повторите отправку.',
+    }
+  }
+  if (response.status === 412 || response.status === 409) {
     return {
       status: 'conflict',
       conflict: {
         staleEtag: etag,
+        statusCode: response.status,
         localDraft: cloneCanvasScene(scene),
+        serverEtag: response.headers.get('ETag') ?? undefined,
       },
     }
   }
+  if (response.status === 403) {
+    return {
+      status: 'forbidden',
+      statusCode: 403,
+      message: 'Нет прав на сохранение этого холста (403). Доступ мог быть отозван.',
+    }
+  }
+  if (response.status === 404) {
+    return {
+      status: 'not_found',
+      statusCode: 404,
+      message: 'Холст не найден или был удалён (404).',
+    }
+  }
   if (!response.ok) {
-    return { status: 'error', message: `Ошибка сохранения (${response.status})` }
+    const retryable = response.status >= 500 || response.status === 408 || response.status === 429
+    return {
+      status: 'error',
+      statusCode: response.status,
+      retryable,
+      message: `Ошибка сохранения (${response.status})`,
+    }
   }
   const nextEtag = response.headers.get('ETag') ?? etag
   return { status: 'saved', etag: nextEtag, scene }
