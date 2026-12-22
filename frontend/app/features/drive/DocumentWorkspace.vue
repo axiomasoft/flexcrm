@@ -80,7 +80,13 @@ const spreadsheet = computed(() => revision.value?.type === 'vaulter/spreadsheet
 const text = computed(() => revision.value?.type === 'vaulter/rich-text')
 const folder = computed(() => info.value?.parent_id)
 const fromRecent = computed(() => route.path === '/drive/documents' || route.query.from === 'recent')
-const back = computed(() => fromRecent.value ? { path: '/drive/documents', query: driveLink().query } : driveLink(folder.value))
+const recentListQuery = computed(() => ({
+  ...driveLink().query,
+  view: route.query.view === 'grid' ? 'grid' : undefined,
+  sort: route.query.sort === 'name' || route.query.sort === 'modified' ? route.query.sort : undefined,
+  type: route.query.type === 'vaulter/rich-text' || route.query.type === 'vaulter/spreadsheet' ? route.query.type : undefined,
+}))
+const back = computed(() => fromRecent.value ? { path: '/drive/documents', query: recentListQuery.value } : driveLink(folder.value))
 const contextQuery = computed(() => ({
   ...driveLink().query,
   from: fromRecent.value ? 'recent' : undefined,
