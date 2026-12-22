@@ -13,6 +13,7 @@ import { FxFlex, FxInput, FxSelect, FxTable, FxTag, FxText } from '~/components/
 import { useSessionStore } from '~/stores/session.store'
 import {
   createSalesApi,
+  extractSalesValidationDetails,
   formatMinorAmount,
   formatWaitTime,
   getSalesErrorMessage,
@@ -30,6 +31,7 @@ import {
   type SalesApi,
   type SalesConversationRow,
   type SalesDealCapabilities,
+  type SalesDealClosePreview,
   type SalesDealRow,
   type SalesDealSort,
   type SalesDealStageSummary,
@@ -41,10 +43,12 @@ import {
   type SalesRequestRow,
   type SalesSortDir,
   type SalesTab,
+  type SalesTimelineEntryRow,
   type SavedViewItem,
 } from './ClientPicker.vue'
+import type { DealTimelineEntry } from './ActivityTimeline.vue'
 import DealList from './DealList.vue'
-import DealPanel, { type DealRecord, type DealStageSummary } from './DealPanel.vue'
+import DealPanel, { type DealClosePreview, type DealRecord, type DealStageSummary } from './DealPanel.vue'
 import DealPipeline from './DealPipeline.vue'
 import QualificationSheet from './QualificationSheet.vue'
 
@@ -158,6 +162,8 @@ let scopeController = new AbortController()
 let tabRequestSeq = 0
 let dealsMetaSeq = 0
 let dealDetailSeq = 0
+let dealTimelineSeq = 0
+let closePreviewSeq = 0
 let savedViewsSeq = 0
 let viewRequestSeq = 0
 const api = shallowRef<SalesApi>(createSalesApi({ signal: scopeController.signal }))
@@ -212,6 +218,30 @@ const movingDealId = ref<string | null>(null)
 const selectedDeal = ref<DealRecord | null>(null)
 const dealPanelBusy = ref(false)
 const dealPanelError = ref<string | null>(null)
+const dealPanelErrorStatus = ref<number | null>(null)
+const dealPanelValidationDetails = ref<string[]>([])
+const dealPanelForbidden = ref(false)
+const dealClosePreview = ref<DealClosePreview | null>(null)
+const dealClosePreviewError = ref<string | null>(null)
+const dealClosePreviewForbidden = ref(false)
+const dealTimeline = ref<DealTimelineEntry[]>([])
+const dealTimelineCursor = ref<{ id: string; occurred_at: string } | null>(null)
+const dealTimelineLoading = ref(false)
+const dealTimelineError = ref<string | null>(null)
+const dealTimelineForbidden = ref(false)
+const dealTimelineActionable = ref<boolean | null>(null)
+const dealTimelineSource = ref<string | null>(null)
+const showNextActivityPrompt = ref(false)
+const nextActivityBusy = ref(false)
+const nextActivityError = ref<string | null>(null)
+const nextActivityForbidden = ref(false)
+const nextActivityValidationDetails = ref<string[]>([])
+const nextActivityInitialType = ref<'call' | 'meeting' | 'email'>('call')
+const nextActivitySuccessSeq = ref(0)
+const completingActivityId = ref<string | null>(null)
+const noteBusy = ref(false)
+const noteError = ref<string | null>(null)
+const noteSuccessSeq = ref(0)
 
 const pendingTransition = ref<PendingDealTransition | null>(null)
 const transitionLostReasonId = ref<string | null>(null)
@@ -377,12 +407,42 @@ function clearRowsForTab(tab: SalesTab): void {
   else leads.value = []
 }
 
+function clearDealSubState(): void {
+  dealTimelineSeq++
+  closePreviewSeq++
+  dealPanelError.value = null
+  dealPanelErrorStatus.value = null
+  dealPanelValidationDetails.value = []
+  dealPanelForbidden.value = false
+  dealClosePreview.value = null
+  dealClosePreviewError.value = null
+  dealClosePreviewForbidden.value = false
+  dealTimeline.value = []
+  dealTimelineCursor.value = null
+  dealTimelineLoading.value = false
+  dealTimelineError.value = null
+  dealTimelineForbidden.value = false
+  dealTimelineActionable.value = null
+  dealTimelineSource.value = null
+  showNextActivityPrompt.value = false
+  nextActivityBusy.value = false
+  nextActivityError.value = null
+  nextActivityForbidden.value = false
+  nextActivityValidationDetails.value = []
+  nextActivityInitialType.value = 'call'
+  completingActivityId.value = null
+  noteBusy.value = false
+  noteError.value = null
+}
+
 function resetScopeState(): void {
   scopeController.abort()
   scopeController = new AbortController()
   tabRequestSeq++
   dealsMetaSeq++
   dealDetailSeq++
+  dealTimelineSeq++
+  closePreviewSeq++
   savedViewsSeq++
   viewRequestSeq++
   api.value = createSalesApi({ signal: scopeController.signal })
@@ -412,7 +472,7 @@ function resetScopeState(): void {
   selectedDeal.value = null
   selectedDealId.value = null
   dealPanelBusy.value = false
-  dealPanelError.value = null
+  clearDealSubState()
   pendingTransition.value = null
   transitionLostReasonId.value = null
   transitionLostReasonManual.value = ''
@@ -549,7 +609,12 @@ async function loadTabData(): Promise<void> {
       }
       if (selectedDealId.value) {
         const match = deals.value.find((d) => d.id === selectedDealId.value)
-        if (match) selectedDeal.value = toDealRecord(match)
+        if (match) {
+          selectedDeal.value = toDealRecord(match)
+        } else {
+          void refreshDealDetail(selectedDealId.value)
+        }
+        void loadDealTimeline(selectedDealId.value)
       }
     } else if (tab === 'requests') {
       const res = await api.value.listRequests(signal)
@@ -679,7 +744,7 @@ function requestDealStageMove(payload: {
 async function executeDealStageMove(
   deal: SalesDealRow,
   targetStage: SalesDealStageSummary,
-  extra?: { lostReasonId?: string; patchFields?: Record<string, unknown> },
+  extra?: { lostReasonId?: string; patchFields?: Record<string, unknown>; idempotencyKey?: string },
 ): Promise<boolean> {
   if (movingDealId.value) return false
   const signal = scopeController.signal
@@ -734,7 +799,7 @@ async function executeDealStageMove(
         version: activeVersion,
         ...(extra?.lostReasonId ? { lost_reason_id: extra.lostReasonId } : {}),
       },
-      newSalesIdempotencyKey(),
+      extra?.idempotencyKey ?? newSalesIdempotencyKey('deal-stage'),
       signal,
     )
     if (signal.aborted) return false
@@ -783,6 +848,7 @@ async function executeDealStageMove(
     }
     if (selectedDeal.value?.id === deal.id) {
       dealPanelError.value = rollbackMsg
+      dealPanelErrorStatus.value = isSalesConflict(err) ? 409 : isSalesUnprocessable(err) ? 422 : null
     }
     transitionError.value = rollbackMsg
     return false
@@ -902,20 +968,25 @@ async function submitCreateDeal(): Promise<void> {
 }
 
 async function openDeal(deal: SalesDealRow): Promise<void> {
+  if (selectedDealId.value !== deal.id) clearDealSubState()
   selectedDealId.value = deal.id
   selectedDeal.value = toDealRecord(deal)
   dealPanelError.value = null
+  dealPanelErrorStatus.value = null
+  dealPanelValidationDetails.value = []
+  dealPanelForbidden.value = false
   await syncQuery(activeTab.value, activeViewId.value, {
     dealView: activeDealView.value,
     dealId: deal.id,
     omitTabWhenDeals: !route.query.tab,
   })
+  void loadDealTimeline(deal.id)
 }
 
 async function closeDealPanel(): Promise<void> {
   selectedDealId.value = null
   selectedDeal.value = null
-  dealPanelError.value = null
+  clearDealSubState()
   await syncQuery(activeTab.value, activeViewId.value, {
     dealView: activeDealView.value,
     dealId: null,
@@ -928,18 +999,27 @@ async function refreshDealDetail(dealId: string): Promise<void> {
   const signal = scopeController.signal
   dealPanelBusy.value = true
   dealPanelError.value = null
+  dealPanelErrorStatus.value = null
+  dealPanelValidationDetails.value = []
   try {
     const fresh = await api.value.getDeal(dealId, signal)
     if (seq !== dealDetailSeq || signal.aborted) return
     if (fresh) {
-      deals.value = deals.value.map((d) => (d.id === dealId ? { ...d, ...fresh } : d))
+      dealPanelForbidden.value = false
+      const exists = deals.value.some((d) => d.id === dealId)
+      deals.value = exists
+        ? deals.value.map((d) => (d.id === dealId ? { ...d, ...fresh } : d))
+        : [fresh, ...deals.value]
       if (selectedDealId.value === dealId) selectedDeal.value = toDealRecord(fresh)
     }
   } catch (err) {
     if (seq !== dealDetailSeq || signal.aborted || isSalesAbortError(err)) return
     if (isSalesForbidden(err)) {
+      dealPanelForbidden.value = true
       selectedDeal.value = null
-      selectedDealId.value = null
+      dealClosePreview.value = null
+      dealTimeline.value = []
+      dealTimelineCursor.value = null
       notice.value = { type: 'error', text: 'Доступ к карточке сделки запрещён (403).' }
       return
     }
@@ -949,16 +1029,248 @@ async function refreshDealDetail(dealId: string): Promise<void> {
   }
 }
 
+async function loadDealTimeline(dealId: string, options?: { append?: boolean }): Promise<void> {
+  const seq = ++dealTimelineSeq
+  const signal = scopeController.signal
+  const append = options?.append === true
+  if (append && !dealTimelineCursor.value) return
+  dealTimelineLoading.value = true
+  dealTimelineError.value = null
+  try {
+    const res = await api.value.listTimeline(
+      {
+        entity_type: 'deal',
+        entity_id: dealId,
+        actionable: dealTimelineActionable.value,
+        source: dealTimelineSource.value,
+        after_id: append ? dealTimelineCursor.value?.id : null,
+        after_at: append ? dealTimelineCursor.value?.occurred_at : null,
+        limit: 20,
+      },
+      signal,
+    )
+    if (seq !== dealTimelineSeq || signal.aborted || selectedDealId.value !== dealId) return
+    dealTimelineForbidden.value = false
+    const rows = res.data as SalesTimelineEntryRow[]
+    dealTimeline.value = append ? [...dealTimeline.value, ...rows] : rows
+    dealTimelineCursor.value = res.next_cursor
+  } catch (err) {
+    if (seq !== dealTimelineSeq || signal.aborted || selectedDealId.value !== dealId || isSalesAbortError(err)) {
+      return
+    }
+    if (isSalesForbidden(err)) {
+      dealTimelineForbidden.value = true
+      dealTimeline.value = []
+      dealTimelineCursor.value = null
+      return
+    }
+    dealTimelineError.value = getSalesErrorMessage(err, 'Не удалось загрузить хронологию сделки.')
+  } finally {
+    if (seq === dealTimelineSeq) dealTimelineLoading.value = false
+  }
+}
+
+async function onPanelPreviewClose(payload: {
+  dealId: string
+  targetStageId: string
+  expectedVersion: number
+}): Promise<void> {
+  const seq = ++closePreviewSeq
+  const signal = scopeController.signal
+  dealPanelBusy.value = true
+  dealClosePreviewError.value = null
+  dealClosePreviewForbidden.value = false
+  try {
+    const preview = await api.value.previewDealClose(
+      payload.dealId,
+      payload.targetStageId,
+      payload.expectedVersion,
+      signal,
+    )
+    if (seq !== closePreviewSeq || signal.aborted || selectedDealId.value !== payload.dealId) return
+    dealClosePreview.value = preview
+  } catch (err) {
+    if (seq !== closePreviewSeq || signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      dealClosePreview.value = null
+      dealClosePreviewForbidden.value = true
+      return
+    }
+    dealClosePreview.value = null
+    if (isSalesConflict(err)) {
+      dealPanelErrorStatus.value = 409
+      dealPanelError.value = 'Версия сделки устарела (409). Обновите сделку перед закрытием.'
+      return
+    }
+    dealClosePreviewError.value = getSalesErrorMessage(err, 'Не удалось выполнить предпросмотр закрытия сделки.')
+  } finally {
+    if (seq === closePreviewSeq) dealPanelBusy.value = false
+  }
+}
+
 async function onPanelMoveStage(payload: {
   dealId: string
   stageId: string
   version: number
   lostReasonId?: string
+  idempotencyKey: string
 }): Promise<void> {
   const deal = deals.value.find((d) => d.id === payload.dealId)
   const targetStage = dealStages.value.find((s) => s.id === payload.stageId)
   if (!deal || !targetStage) return
-  await executeDealStageMove(deal, targetStage, { lostReasonId: payload.lostReasonId })
+  const ok = await executeDealStageMove(deal, targetStage, {
+    lostReasonId: payload.lostReasonId,
+    idempotencyKey: payload.idempotencyKey,
+  })
+  if (ok) {
+    dealClosePreview.value = null
+    if (targetStage.semantics === 'open') {
+      showNextActivityPrompt.value = true
+    } else {
+      showNextActivityPrompt.value = false
+    }
+    void loadDealTimeline(payload.dealId)
+  }
+}
+
+async function onPanelCreateNextActivity(payload: {
+  dealId: string
+  activityType: 'call' | 'meeting' | 'email'
+  subject: string
+  startsAt: string
+  endsAt: string
+  idempotencyKey: string
+}): Promise<void> {
+  const signal = scopeController.signal
+  nextActivityBusy.value = true
+  nextActivityError.value = null
+  nextActivityValidationDetails.value = []
+  try {
+    await api.value.createActivity(
+      {
+        activity_type: payload.activityType,
+        status: 'planned',
+        direction: 'out',
+        subject: payload.subject,
+        scheduled_at: payload.startsAt || null,
+        due_at: payload.endsAt || null,
+        targets: [{ entity_type: 'deal', entity_id: payload.dealId, is_primary: true }],
+      },
+      payload.idempotencyKey,
+      signal,
+    )
+    if (signal.aborted) return
+    nextActivityForbidden.value = false
+    nextActivitySuccessSeq.value++
+    showNextActivityPrompt.value = false
+    notice.value = { type: 'success', text: `Дело «${payload.subject}» создано.` }
+    void loadDealTimeline(payload.dealId)
+  } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      nextActivityForbidden.value = true
+      return
+    }
+    if (isSalesUnprocessable(err)) {
+      nextActivityValidationDetails.value = extractSalesValidationDetails(err)
+    }
+    nextActivityError.value = getSalesErrorMessage(err, 'Не удалось создать следующее дело.')
+  } finally {
+    if (!signal.aborted) nextActivityBusy.value = false
+  }
+}
+
+function onPanelRequestNextActivity(kind: 'call' | 'meeting' | 'email'): void {
+  nextActivityInitialType.value = kind
+  nextActivityError.value = null
+  nextActivityForbidden.value = false
+  nextActivityValidationDetails.value = []
+  showNextActivityPrompt.value = true
+}
+
+async function onPanelCompleteActivity(payload: {
+  activityId: string
+  idempotencyKey: string
+}): Promise<void> {
+  if (!selectedDealId.value) return
+  const dealId = selectedDealId.value
+  const signal = scopeController.signal
+  completingActivityId.value = payload.activityId
+  dealTimelineError.value = null
+  try {
+    await api.value.updateActivity(
+      payload.activityId,
+      { status: 'done' },
+      payload.idempotencyKey,
+      null,
+      signal,
+    )
+    if (signal.aborted) return
+    notice.value = { type: 'success', text: 'Дело отмечено выполненным.' }
+    await loadDealTimeline(dealId)
+    if (dealClosePreview.value && dealClosePreview.value.dealId === dealId && selectedDeal.value) {
+      void onPanelPreviewClose({
+        dealId,
+        targetStageId: dealClosePreview.value.targetStageId,
+        expectedVersion: selectedDeal.value.version,
+      })
+    }
+  } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      dealTimelineForbidden.value = true
+      dealTimeline.value = []
+      dealTimelineCursor.value = null
+      return
+    }
+    dealTimelineError.value = getSalesErrorMessage(err, 'Не удалось завершить дело.')
+  } finally {
+    if (!signal.aborted) completingActivityId.value = null
+  }
+}
+
+async function onPanelCreateNote(payload: { body: string; idempotencyKey: string }): Promise<void> {
+  if (!selectedDealId.value) return
+  const dealId = selectedDealId.value
+  const signal = scopeController.signal
+  noteBusy.value = true
+  noteError.value = null
+  try {
+    await api.value.addTimelineNote(
+      {
+        entity_type: 'deal',
+        entity_id: dealId,
+        body: payload.body,
+      },
+      payload.idempotencyKey,
+      signal,
+    )
+    if (signal.aborted) return
+    noteSuccessSeq.value++
+    notice.value = { type: 'success', text: 'Заметка сохранена в хронологии.' }
+    void loadDealTimeline(dealId)
+  } catch (err) {
+    if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      dealTimelineForbidden.value = true
+      dealTimeline.value = []
+      dealTimelineCursor.value = null
+      return
+    }
+    noteError.value = getSalesErrorMessage(err, 'Не удалось сохранить заметку.')
+  } finally {
+    if (!signal.aborted) noteBusy.value = false
+  }
+}
+
+function onPanelTimelineFilterChange(payload: { actionable: boolean | null; source: string | null }): void {
+  dealTimelineActionable.value = payload.actionable
+  dealTimelineSource.value = payload.source
+  if (selectedDealId.value) void loadDealTimeline(selectedDealId.value)
+}
+
+function onPanelTimelineLoadMore(): void {
+  if (selectedDealId.value) void loadDealTimeline(selectedDealId.value, { append: true })
 }
 
 async function onPanelSaveFields(payload: {
@@ -970,6 +1282,8 @@ async function onPanelSaveFields(payload: {
   const signal = scopeController.signal
   dealPanelBusy.value = true
   dealPanelError.value = null
+  dealPanelErrorStatus.value = null
+  dealPanelValidationDetails.value = []
   try {
     const updated = await api.value.updateDeal(
       payload.dealId,
@@ -986,8 +1300,28 @@ async function onPanelSaveFields(payload: {
       const merged = deals.value.find((d) => d.id === payload.dealId)
       if (merged) selectedDeal.value = toDealRecord(merged)
     }
+    notice.value = { type: 'success', text: 'Поля сделки сохранены.' }
   } catch (err) {
     if (signal.aborted || isSalesAbortError(err)) return
+    if (isSalesForbidden(err)) {
+      dealPanelForbidden.value = true
+      dealsCapabilities.value = { ...dealsCapabilities.value, can_edit_deal: false }
+      selectedDeal.value = null
+      dealClosePreview.value = null
+      dealTimeline.value = []
+      dealTimelineCursor.value = null
+      notice.value = { type: 'error', text: 'Недостаточно прав для редактирования сделки (403).' }
+      return
+    }
+    if (isSalesConflict(err)) {
+      dealPanelErrorStatus.value = 409
+      dealPanelError.value = 'Конфликт версии (409). Обновите сделку — введённые поля сохранены.'
+      return
+    }
+    if (isSalesUnprocessable(err)) {
+      dealPanelErrorStatus.value = 422
+      dealPanelValidationDetails.value = extractSalesValidationDetails(err)
+    }
     dealPanelError.value = getSalesErrorMessage(err, 'Не удалось сохранить поля сделки.')
   } finally {
     if (!signal.aborted) dealPanelBusy.value = false
@@ -1365,6 +1699,8 @@ watch(
       if (nextDealId && nextTab === 'deals' && !selectedDeal.value) {
         const match = deals.value.find((d) => d.id === nextDealId)
         if (match) selectedDeal.value = toDealRecord(match)
+        else void refreshDealDetail(nextDealId)
+        void loadDealTimeline(nextDealId)
       }
       if (!dealViewChanged) return
       return
@@ -1695,16 +2031,51 @@ onBeforeUnmount(() => {
         />
 
         <DealPanel
-          v-if="selectedDeal"
+          v-if="selectedDeal || dealPanelForbidden"
           :deal="selectedDeal"
           :stages="dealPanelStages"
           :lost-reasons="lostReasons"
           :can-move-stage="canMoveDealStages"
           :can-edit-deal="dealsCapabilities.can_edit_deal !== false"
-          :busy="dealPanelBusy || movingDealId === selectedDeal.id"
+          :amount-redacted="dealsAmountRedacted"
+          :forbidden="dealPanelForbidden"
+          :timeline="dealTimeline"
+          :timeline-has-more="Boolean(dealTimelineCursor)"
+          :timeline-loading="dealTimelineLoading"
+          :timeline-error="dealTimelineError"
+          :timeline-forbidden="dealTimelineForbidden"
+          :can-complete-activity="dealsCapabilities.can_edit_deal !== false"
+          :completing-activity-id="completingActivityId"
+          :can-add-timeline-note="dealsCapabilities.can_edit_deal !== false"
+          :note-busy="noteBusy"
+          :note-error="noteError"
+          :note-success-seq="noteSuccessSeq"
+          :close-preview="dealClosePreview"
+          :close-preview-error="dealClosePreviewError"
+          :close-preview-forbidden="dealClosePreviewForbidden"
+          :show-next-activity-prompt="showNextActivityPrompt"
+          :next-activity-busy="nextActivityBusy"
+          :next-activity-error="nextActivityError"
+          :next-activity-forbidden="nextActivityForbidden"
+          :next-activity-validation-details="nextActivityValidationDetails"
+          :next-activity-initial-type="nextActivityInitialType"
+          :next-activity-success-seq="nextActivitySuccessSeq"
+          :busy="dealPanelBusy || (selectedDeal ? movingDealId === selectedDeal.id : false)"
           :error="dealPanelError"
+          :error-status="dealPanelErrorStatus"
+          :validation-details="dealPanelValidationDetails"
           @close="closeDealPanel"
           @move-stage="onPanelMoveStage"
+          @preview-close="onPanelPreviewClose"
+          @dismiss-close-preview="dealClosePreview = null"
+          @create-next-activity="onPanelCreateNextActivity"
+          @dismiss-next-activity="showNextActivityPrompt = false"
+          @request-next-activity="onPanelRequestNextActivity"
+          @timeline-filter-change="onPanelTimelineFilterChange"
+          @timeline-load-more="onPanelTimelineLoadMore"
+          @timeline-retry="selectedDealId && loadDealTimeline(selectedDealId)"
+          @complete-activity="onPanelCompleteActivity"
+          @create-note="onPanelCreateNote"
           @save-fields="onPanelSaveFields"
           @refresh="refreshDealDetail"
         />

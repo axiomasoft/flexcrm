@@ -359,20 +359,86 @@ export interface SalesApiError extends Error {
   problem: Record<string, unknown> | null
 }
 
+export interface SalesDealClosePreview {
+  dealId: string
+  targetStageId: string
+  currentVersion: number
+  canClose: boolean
+  partial: boolean
+  blockers: Array<{ kind: string; [key: string]: unknown }>
+  openTasks: Array<{ id: string; title: string; status: string; version: number }>
+  activeQuotes: Array<{ id: string; quote_id: string; kind: string; status: string; number?: string | null; version?: number }>
+  openActivities: Array<{ id: string; subject: string; status: string; activity_type?: string; starts_at?: string | null; ends_at?: string | null }>
+}
+
+export interface SalesTimelineEntryRow {
+  id: string
+  occurred_at: string
+  entry_type: string
+  visibility_scope: string
+  source_module: string
+  source_ref_type?: string | null
+  source_ref_id?: string | null
+  title?: string | null
+  body?: string | null
+  actionable?: boolean
+  status?: string | null
+}
+
+export interface SalesTimelineListResult {
+  data: SalesTimelineEntryRow[]
+  next_cursor: { id: string; occurred_at: string } | null
+}
+
+export interface SalesActivityRow {
+  id: string
+  activity_type: 'call' | 'meeting' | 'email'
+  status: 'planned' | 'done' | 'canceled' | 'missed'
+  direction: 'in' | 'out'
+  subject: string
+  description?: string | null
+  scheduled_at?: string | null
+  due_at?: string | null
+  completed_at?: string | null
+  etag?: string | null
+  [key: string]: unknown
+}
+
+export interface SalesCreateActivityPayload {
+  activity_type: 'call' | 'meeting' | 'email'
+  status: 'planned' | 'done' | 'canceled' | 'missed'
+  direction: 'in' | 'out'
+  subject: string
+  description?: string | null
+  scheduled_at?: string | null
+  due_at?: string | null
+  targets: Array<{ entity_type: 'company' | 'contact' | 'request' | 'lead' | 'deal'; entity_id: string; is_primary?: boolean }>
+}
+
+export interface SalesUpdateActivityPayload {
+  status?: 'planned' | 'done' | 'canceled' | 'missed'
+  subject?: string
+  body?: string | null
+  starts_at?: string | null
+  ends_at?: string | null
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const IDEMPOTENCY_KEY_RE = /^[!-~]{1,128}$/
 const SALES_PATH_RE =
-  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|deals(?:\/[0-9a-f-]{36}(?:\/stage)?)?|pipelines|lost-reasons|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/execute)?)?)$/i
+  /^\/api\/v1\/(?:crm\/(?:requests(?:\/[0-9a-f-]{36}(?:\/convert)?)?|leads(?:\/[0-9a-f-]{36}(?:\/convert)?)?|deals(?:\/[0-9a-f-]{36}(?:\/(?:stage|close-preview))?)?|timeline|activities(?:\/[0-9a-f-]{36})?|pipelines|lost-reasons|conversations(?:\/claim-next|\/[0-9a-f-]{36}\/claim)?|settings\/lead-mode|contacts(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/companies)?)?|companies(?:\/duplicates|\/merge-preview|\/merge|\/[0-9a-f-]{36}(?:\/requisites)?)?)|views\/saved-views(?:\/[0-9a-f-]{36}(?:\/execute)?)?)$/i
 
 export function isValidUuid(value: string | null | undefined): value is string {
   return typeof value === 'string' && UUID_RE.test(value)
 }
 
-export function newSalesIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `fx-sales-${Date.now()}-${Math.random().toString(16).slice(2)}`
+export function newSalesIdempotencyKey(prefix?: string): string {
+  const base =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `fx-sales-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const cleanPrefix = prefix ? prefix.replace(/[^A-Za-z0-9_-]/g, '') : ''
+  return cleanPrefix ? `${cleanPrefix}-${base}`.slice(0, 128) : base
 }
 
 export function isSalesConflict(error: unknown): error is SalesApiError {
@@ -613,10 +679,11 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
     opts?: {
       body?: unknown
       idempotencyKey?: string
+      ifMatch?: string
       signal?: AbortSignal
       expectNoContent?: boolean
     },
-  ): Promise<{ status: number; data: T }> {
+  ): Promise<{ status: number; data: T; etag: string | null }> {
     assertCurrent()
     const target = new URL(`${base}${path}`, window.location.origin)
     if (target.origin !== origin || !SALES_PATH_RE.test(target.pathname)) {
@@ -638,6 +705,9 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
     if (method !== 'GET') {
       const xsrf = readCookie('XSRF-TOKEN')
       if (xsrf) headers.set('X-XSRF-TOKEN', xsrf)
+    }
+    if (opts?.ifMatch) {
+      headers.set('If-Match', opts.ifMatch)
     }
     if (opts?.idempotencyKey) {
       if (!IDEMPOTENCY_KEY_RE.test(opts.idempotencyKey)) {
@@ -709,13 +779,14 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
       throw err
     }
 
+    const etag = response.headers?.get('ETag') ?? null
     if (response.status === 204 || opts?.expectNoContent) {
-      return { status: response.status, data: undefined as T }
+      return { status: response.status, data: undefined as T, etag }
     }
     const text = await response.text()
     assertCurrent()
     const parsed = text ? (JSON.parse(text) as T) : (undefined as T)
-    return { status: response.status, data: parsed }
+    return { status: response.status, data: parsed, etag }
   }
 
   function unwrapList<T>(payload: unknown): SalesListResult<T> {
@@ -1069,6 +1140,112 @@ export function createSalesApi(options?: { signal?: AbortSignal }) {
         },
       )
       return unwrapData<SalesDealRow>(res.data)
+    },
+    async previewDealClose(
+      id: string,
+      targetStageId: string,
+      expectedVersion: number,
+      signal?: AbortSignal,
+    ): Promise<SalesDealClosePreview> {
+      const res = await sendRequest<unknown>(
+        'POST',
+        `/api/v1/crm/deals/${encodeURIComponent(id)}/close-preview`,
+        {
+          body: { target_stage_id: targetStageId, expected_version: expectedVersion },
+          signal,
+        },
+      )
+      return unwrapData<SalesDealClosePreview>(res.data)
+    },
+    async listTimeline(
+      params: {
+        entity_type: 'company' | 'contact' | 'request' | 'lead' | 'deal'
+        entity_id: string
+        actionable?: boolean | null
+        source?: string | null
+        after_id?: string | null
+        after_at?: string | null
+        limit?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<SalesTimelineListResult> {
+      const query = new URLSearchParams({
+        entity_type: params.entity_type,
+        entity_id: params.entity_id,
+      })
+      if (params.actionable === true) query.set('actionable', 'true')
+      else if (params.actionable === false) query.set('actionable', 'false')
+      if (params.source) query.set('source', params.source)
+      if (params.after_id && params.after_at) {
+        query.set('after_id', params.after_id)
+        query.set('after_at', params.after_at)
+      }
+      if (params.limit) query.set('limit', String(params.limit))
+      const res = await sendRequest<unknown>('GET', `/api/v1/crm/timeline?${query.toString()}`, { signal })
+      const obj = (res.data && typeof res.data === 'object' ? res.data : {}) as Record<string, unknown>
+      const items = Array.isArray(obj.data) ? (obj.data as SalesTimelineEntryRow[]) : []
+      const nextCursor =
+        obj.next_cursor && typeof obj.next_cursor === 'object'
+          ? (obj.next_cursor as { id: string; occurred_at: string })
+          : null
+      return { data: items, next_cursor: nextCursor }
+    },
+    async addTimelineNote(
+      payload: {
+        entity_type: 'company' | 'contact' | 'request' | 'lead' | 'deal'
+        entity_id: string
+        body: string
+        visibility_scope?: 'public_to_record' | 'internal_team' | 'finance_restricted' | 'private_author'
+      },
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<SalesTimelineEntryRow> {
+      const res = await sendRequest<unknown>('POST', '/api/v1/crm/timeline', {
+        body: payload,
+        idempotencyKey,
+        signal,
+      })
+      return unwrapData<SalesTimelineEntryRow>(res.data)
+    },
+    async listActivities(
+      params: { target_type?: string; target_id?: string; status?: string },
+      signal?: AbortSignal,
+    ): Promise<SalesActivityRow[]> {
+      const query = new URLSearchParams()
+      if (params.target_type) query.set('target_type', params.target_type)
+      if (params.target_id) query.set('target_id', params.target_id)
+      if (params.status) query.set('status', params.status)
+      const qs = query.toString() ? `?${query.toString()}` : ''
+      const res = await sendRequest<unknown>('GET', `/api/v1/crm/activities${qs}`, { signal })
+      return unwrapList<SalesActivityRow>(res.data).data
+    },
+    async createActivity(
+      payload: SalesCreateActivityPayload,
+      idempotencyKey: string,
+      signal?: AbortSignal,
+    ): Promise<{ id: string; created: boolean }> {
+      const res = await sendRequest<unknown>('POST', '/api/v1/crm/activities', {
+        body: payload,
+        idempotencyKey,
+        signal,
+      })
+      return unwrapData<{ id: string; created: boolean }>(res.data)
+    },
+    async updateActivity(
+      id: string,
+      payload: SalesUpdateActivityPayload,
+      idempotencyKey: string,
+      ifMatch?: string | null,
+      signal?: AbortSignal,
+    ): Promise<SalesActivityRow> {
+      const res = await sendRequest<unknown>('PATCH', `/api/v1/crm/activities/${encodeURIComponent(id)}`, {
+        body: payload,
+        idempotencyKey,
+        ifMatch: ifMatch ?? undefined,
+        signal,
+      })
+      const data = unwrapData<SalesActivityRow>(res.data)
+      return res.etag ? { ...data, etag: res.etag } : data
     },
     async listSavedViews(entityType: string, signal?: AbortSignal): Promise<SavedViewItem[]> {
       const qs = new URLSearchParams({ entityType }).toString()
