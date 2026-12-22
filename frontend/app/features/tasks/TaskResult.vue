@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, useId, watch } from 'vue'
 import { FxTag, FxTextField } from '~/components/ui/controls'
 import { FxAlert } from '~/components/ui'
 import FxButton from '~/components/ui/FxButton.vue'
 import { type CellResult, isTaskResultUrl } from '~/core/api/cellTransport'
 import type { Task } from '~/core/contracts/workspace'
+import { localDate } from '~/composables/useWorkspace'
 import { describeTaskError } from './taskList'
 
 import { useWorkspaceExtensions } from '~/composables/useWorkspaceExtensions'
@@ -42,6 +43,8 @@ type Attempt = {
   attemptNo: number
   reviewState: 'pending' | 'accepted' | 'returned' | 'cancelled'
   version: number
+  submittedAt?: string
+  decidedAt?: string | null
   result?: { text?: string; url?: string; files?: (Pin & { revisionKind?: string })[] }
   reason?: string | null
 }
@@ -68,6 +71,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ refresh: []; busy: [boolean]; dirty: [boolean] }>()
 const labels = { pending: 'На проверке', accepted: 'Принято', returned: 'На доработке', cancelled: 'Отменено' }
+const stateTones = { pending: 'warning', accepted: 'success', returned: 'error', cancelled: 'default' } as const
+const reasonId = useId()
 const attempts = ref<Attempt[]>([])
 const next = ref<string | null>(null)
 const formats = computed(() => props.actions.includes('submit')
@@ -92,6 +97,19 @@ const canSubmit = computed(() => kind.value && formats.value.includes(kind.value
   : isTaskResultUrl(result.value)))
 const canReject = computed(() => !!reason.value.trim() && !reason.value.includes('\0') &&
   reason.value.length <= 2000 && size(reason.value) <= 4096)
+const submitHint = computed(() => {
+  if (kind.value === 'files' || !result.value.length || canSubmit.value) return ''
+  if (kind.value === 'url') return 'Укажите корректную ссылку, начинающуюся с https://'
+  if (result.value.includes('\0')) return 'Текст не должен содержать недопустимые символы.'
+  if (size(result.value) > 16384) return 'Текст результата превышает 16 384 байта.'
+  return 'Заполните текст результата.'
+})
+const rejectHint = computed(() => {
+  if (!reason.value.length || canReject.value) return ''
+  if (reason.value.includes('\0')) return 'Причина не должна содержать недопустимые символы.'
+  if (reason.value.length > 2000 || size(reason.value) > 4096) return 'Причина возврата превышает допустимый размер (до 2000 символов / 4096 байт).'
+  return 'Укажите причину возврата на доработку.'
+})
 let generation = 0
 
 async function load(cursor?: string) {
@@ -103,7 +121,9 @@ async function load(cursor?: string) {
   try {
     const page = await props.history(props.task.id, cursor)
     if (current !== generation) return
-    attempts.value = cursor ? [...attempts.value, ...page.items] : page.items
+    attempts.value = cursor
+      ? [...attempts.value, ...page.items.filter((item) => !attempts.value.some((row) => row.attemptNo === item.attemptNo))]
+      : page.items
     next.value = page.nextCursor
   } catch (error) {
     if (current !== generation) return
@@ -158,7 +178,11 @@ async function send(command: Command) {
     retry.value = null
     conflictPendingRefresh.value = false
     reason.value = result.value = ''
+    files.value = []
+    picking.value = false
     stale.value = true
+    sending.value = false
+    emit('busy', false)
     emit('refresh')
   } catch (error) {
     if (current !== generation) return
@@ -219,7 +243,7 @@ onScopeDispose(() => { generation++ })
 </script>
 
 <template>
-  <section v-if="accessScope" class="stack" aria-label="Результат задачи" data-testid="task-result">
+  <section v-if="accessScope" class="stack task-result" aria-label="Результат задачи" data-testid="task-result" :data-task-id="task.id">
     <strong>Результат задачи</strong>
     <FxAlert v-if="message" :type="messageType" :role="messageType === 'error' ? 'alert' : 'status'">
       {{ message }}
@@ -233,24 +257,26 @@ onScopeDispose(() => { generation++ })
         Обновить карточку
       </FxButton>
     </div>
-    <article v-for="row in attempts" :key="row.attemptNo" :data-attempt="row.attemptNo">
-      <div class="row">
+    <article v-for="row in attempts" :key="row.attemptNo" :data-attempt="row.attemptNo" :data-review-state="row.reviewState">
+      <div class="row attempt-head">
         <strong>Попытка №{{ row.attemptNo }}</strong>
-        <FxTag>{{ labels[row.reviewState] }}</FxTag>
+        <FxTag size="small" round :bordered="false" :type="stateTones[row.reviewState]">{{ labels[row.reviewState] }}</FxTag>
+        <small v-if="row.submittedAt" class="muted">{{ localDate(row.submittedAt, true) }}</small>
       </div>
       <p v-if="row.result?.text">{{ row.result.text }}</p>
       <a v-else-if="row.result?.url && isTaskResultUrl(row.result.url)" :href="row.result.url" target="_blank" rel="noopener noreferrer">
         {{ row.result?.url }}
       </a>
       <div v-if="row.result?.files?.length" class="row">
-        <FxButton v-for="(file, index) in row.result.files" :key="file.revisionId" @click="openResult(file)">
+        <FxButton v-for="(file, index) in row.result.files" :key="file.nodeId + '/' + file.revisionId" :disabled="sending" @click="openResult(file)">
           Редакция {{ index + 1 }}
         </FxButton>
       </div>
       <p v-if="row.reason">Причина возврата — {{ row.reason }}</p>
+      <small v-if="row.decidedAt" class="muted">Решение: {{ localDate(row.decidedAt, true) }}</small>
     </article>
     <FxButton v-if="next" :disabled="locked" @click="load(next)">Предыдущие попытки</FxButton>
-    <template v-if="formats.length">
+    <div v-if="formats.length" class="stack task-result__submit" aria-label="Сдача результата">
       <div class="row">
         <FxButton v-for="option in formats" :key="option" :disabled="locked"
           :aria-pressed="kind === option" @click="kind = option">
@@ -265,7 +291,7 @@ onScopeDispose(() => { generation++ })
         <div v-if="files.length" class="row">
           <FxButton
             v-for="(file, index) in files"
-            :key="file.revisionId"
+            :key="file.nodeId + '/' + file.revisionId"
             :disabled="locked"
             :aria-label="'Убрать редакцию ' + file.revisionId"
             @click="files.splice(index, 1)"
@@ -275,15 +301,29 @@ onScopeDispose(() => { generation++ })
         </div>
         <DrivePicker v-if="picking" purpose="task_result" @close="picking = false" @select="selectFile" />
       </template>
-      <FxTextField v-else v-model:value="result" :disabled="locked" :type="kind === 'text' ? 'textarea' : 'text'"
-        :placeholder="kind === 'text' ? 'Что выполнено?' : 'https://'" :maxlength="kind === 'text' ? 16384 : 2048" />
-      <FxButton type="primary" :disabled="locked || !canSubmit" @click="start('submit')">Сдать результат</FxButton>
-    </template>
-    <FxTextField v-if="actions.includes('reject')" v-model:value="reason" type="textarea"
-      :disabled="locked" placeholder="Что доработать?" :maxlength="2000" />
-    <div class="row">
-      <FxButton v-if="actions.includes('accept')" type="primary" :disabled="locked" @click="start('accept')">Принять</FxButton>
-      <FxButton v-if="actions.includes('reject')" :disabled="locked || !canReject" @click="start('reject')">Вернуть на доработку</FxButton>
+      <template v-else>
+        <FxTextField v-model:value="result" :disabled="locked" :type="kind === 'text' ? 'textarea' : 'text'"
+          :placeholder="kind === 'text' ? 'Что выполнено?' : 'https://'" :maxlength="kind === 'text' ? 16384 : 2048" />
+        <small v-if="submitHint" class="field-hint" role="status">{{ submitHint }}</small>
+      </template>
+      <div class="row primary-actions">
+        <FxButton type="primary" :disabled="locked || !canSubmit" @click="start('submit')">Сдать результат</FxButton>
+      </div>
+    </div>
+    <div v-if="actions.includes('accept') || actions.includes('reject')" class="stack task-result__review" aria-label="Приёмка результата">
+      <template v-if="actions.includes('reject')">
+        <label :for="reasonId" class="field-label">Причина возврата (обязательно для возврата)</label>
+        <FxTextField v-model:value="reason" type="textarea"
+          :disabled="locked" placeholder="Что доработать?"
+          :input-props="{ id: reasonId, 'aria-label': 'Причина возврата на доработку' }" :maxlength="2000" />
+        <small v-if="rejectHint" class="field-hint" role="status">{{ rejectHint }}</small>
+      </template>
+      <div class="row primary-actions">
+        <FxButton v-if="actions.includes('accept')" type="primary" :disabled="locked" @click="start('accept')">Принять</FxButton>
+        <FxButton v-if="actions.includes('reject')" :disabled="locked || !canReject" @click="start('reject')">Вернуть на доработку</FxButton>
+      </div>
+    </div>
+    <div v-if="(actions.includes('complete') && !task.requires_acceptance) || actions.includes('cancel')" class="row">
       <FxButton v-if="actions.includes('complete') && !task.requires_acceptance" :disabled="locked" @click="start('complete')">Завершить</FxButton>
       <FxButton v-if="actions.includes('cancel')" :disabled="locked" @click="start('cancel')">Отменить задачу</FxButton>
     </div>
@@ -291,7 +331,31 @@ onScopeDispose(() => { generation++ })
 </template>
 
 <style scoped>
-article { padding-block: 0.5rem; border-block-start: 1px solid currentColor; overflow-wrap: anywhere; }
+article { padding-block: 0.5rem; border-block-start: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.attempt-head { align-items: center; }
+.task-result__submit,
+.task-result__review {
+  padding-top: 0.5rem;
+  border-block-start: 1px solid var(--color-border);
+}
+.field-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.field-hint {
+  font-size: var(--text-xs);
+  color: var(--color-status-warning, var(--color-text-muted));
+}
 p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .muted { color: var(--color-text-muted); }
+@media (max-width: 767px) {
+  .primary-actions {
+    position: sticky;
+    bottom: 0;
+    padding-block: 0.5rem;
+    background: var(--color-surface);
+    z-index: 2;
+  }
+}
 </style>

@@ -182,6 +182,7 @@ async function reload() {
 function refreshReview() {
   detail.value = undefined
   resultDirty.value = false
+  resultBusy.value = false
   commandError.value = null
   retryCommand.value = null
   void run(reload)
@@ -261,13 +262,15 @@ function handleCommandAction() {
     @close="emit('close')"
     @after-leave="emit('afterLeave')"
   >
-    <div v-if="selected" class="details">
+    <div v-if="selected" class="details" :data-task-id="selected.id">
       <div class="stack parameters" aria-label="Параметры задачи">
         <div class="row">
           <FxTag round :bordered="false" :type="statusTone(selected.status)">{{
             statuses[selected.status] ?? selected.status
-          }}</FxTag
-          ><small>{{ ['', 'Низкий', 'Обычный', 'Высокий'][selected.priority] }} приоритет</small>
+          }}</FxTag>
+          <FxTag v-if="selected.requires_acceptance" round :bordered="false" size="small" type="warning">Требуется приёмка</FxTag>
+          <FxTag v-if="timer" round :bordered="false" size="small" type="info" data-active-timer>Таймер: с {{ localDate(timer.started_at, true) }}</FxTag>
+          <small>{{ ['', 'Низкий', 'Обычный', 'Высокий'][selected.priority] }} приоритет</small>
         </div>
         <h2>{{ selected.title }}</h2>
         <div class="origin-row">
