@@ -211,6 +211,60 @@ const submittedResult = v.union([
   v.strictObject({ url: resultUrl }),
 ])
 const resultCursor = v.pipe(v.string(), v.nonEmpty(), v.maxLength(2048))
+const scheduleDependencyType = v.picklist(['FS', 'SS', 'FF', 'SF'])
+const scheduleTaskRow = v.object({
+  id: messageId,
+  title: v.string(),
+  status: v.string(),
+  planned_start_at: v.nullable(v.string()),
+  estimated_seconds: v.nullable(natural),
+  due_at: v.nullable(v.string()),
+  version: epoch,
+  has_hidden_predecessor: v.optional(v.boolean(), false),
+  recurrence_rule_id: v.optional(v.nullable(v.string())),
+  occurrence_key: v.optional(v.nullable(v.string())),
+  recurrence_detached: v.optional(v.boolean()),
+})
+const scheduleDependency = v.object({
+  id: messageId,
+  project_id: v.optional(v.nullable(v.string())),
+  predecessor_task_id: messageId,
+  successor_task_id: messageId,
+  dependency_type: scheduleDependencyType,
+  lag_minutes: v.pipe(v.number(), v.safeInteger()),
+})
+const scheduleImpact = v.object({
+  task_id: messageId,
+  previous_planned_start_at: v.optional(v.nullable(v.string())),
+  planned_start_at: v.string(),
+  planned_end_at: v.string(),
+  previous_estimated_seconds: v.optional(v.nullable(natural)),
+  estimated_seconds: natural,
+  due_at: v.nullable(v.string()),
+  version: epoch,
+})
+const scheduleWindowInput = v.strictObject({
+  projectId: v.optional(v.nullable(messageId)),
+  from: v.pipe(v.string(), v.nonEmpty()),
+  until: v.pipe(v.string(), v.nonEmpty()),
+  q: v.optional(search),
+  status: v.optional(v.string()),
+  cursor: v.optional(v.string()),
+  limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(50))),
+})
+const schedulePreviewInput = v.strictObject({
+  taskId: messageId,
+  change: v.strictObject({
+    plannedStartAt: v.pipe(v.string(), v.nonEmpty()),
+    estimatedSeconds: natural,
+  }),
+  zone: v.pipe(v.string(), v.nonEmpty(), v.maxLength(64)),
+})
+const scheduleApplyInput = v.strictObject({
+  id: messageId,
+  planToken: v.pipe(v.string(), v.nonEmpty()),
+  expectedVersions: v.record(v.string(), epoch),
+})
 const historyPage = v.strictObject({
   items: v.array(v.strictObject({
     attemptNo, reviewState, version: epoch, submittedAt: v.optional(v.string()),
@@ -276,6 +330,42 @@ const operations = {
     (body) => ({ path: '/api/v1/tasks/tasks/from-source', body })),
   'tasks.task.read_source': operation('GET', v.strictObject({ id: messageId }), taskSource,
     ({ id }) => ({ path: `/api/v1/tasks/tasks/${id}/source` })),
+  'tasks.schedule.read_window': operation('GET', scheduleWindowInput,
+    v.strictObject({
+      data: v.strictObject({
+        items: v.array(scheduleTaskRow),
+        dependencies: v.array(scheduleDependency),
+        next_cursor: v.nullable(v.string()),
+      }),
+    }),
+    (params) => ({
+      path: query('/api/v1/tasks/schedule-window', {
+        projectId: params.projectId ?? undefined,
+        from: params.from,
+        until: params.until,
+        q: params.q,
+        status: params.status,
+        cursor: params.cursor,
+        limit: params.limit,
+      }),
+    })),
+  'tasks.schedule.preview': operation('POST', schedulePreviewInput,
+    v.strictObject({
+      data: v.strictObject({
+        impacts: v.array(scheduleImpact),
+        planToken: v.string(),
+        versions: v.record(v.string(), epoch),
+        zone: v.optional(v.string()),
+      }),
+    }),
+    (body) => ({ path: '/api/v1/tasks/schedule/preview', body })),
+  'tasks.schedule.apply': operation('POST', scheduleApplyInput,
+    v.strictObject({
+      data: v.strictObject({
+        updated: v.array(scheduleImpact),
+      }),
+    }),
+    ({ id, ...body }) => ({ path: `/api/v1/tasks/${id}/schedule/apply`, body })),
   'projects.project.list': operation('GET', v.strictObject({ after: v.optional(uuid) }),
     v.strictObject({ data: v.array(ProjectSchema) }), (params) => ({ path: query(projectsPath, params) })),
   'projects.project.get': operation('GET', v.strictObject({ id: uuid }), v.strictObject({ data: ProjectSchema }),

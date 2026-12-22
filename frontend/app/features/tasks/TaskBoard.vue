@@ -28,7 +28,9 @@ import { getApiClient } from '~/core/api/clientSingleton'
 import { unavailable } from '~/core/api/cellTransport'
 import { localDate, useWorkspace } from '~/composables/useWorkspace'
 import { useSessionStore } from '~/stores/session.store'
+import TaskGantt from './TaskGantt.vue'
 import TaskKanbanBoard from './TaskKanbanBoard.vue'
+import { taskToGanttRow } from './taskGantt'
 import {
   TASK_VIEW_OPTIONS,
   type StageColumnId,
@@ -267,6 +269,8 @@ async function handleReschedule(payload: TaskReschedulePayload): Promise<void> {
 async function reloadBoard(): Promise<void> {
   await refresh('task')
 }
+
+const ganttRows = computed(() => rows.value.map(taskToGanttRow))
 </script>
 
 <template>
@@ -522,6 +526,15 @@ async function reloadBoard(): Promise<void> {
           </tbody>
         </FxTable>
       </div>
+      <TaskGantt
+        v-else-if="view === 'gantt'"
+        :project-id="projectId"
+        :items="ganttRows"
+        :auto-load="true"
+        :bulk-shift-enabled="can('tasks.task.edit') && !isForbidden"
+        @open-task="show"
+        @applied="reloadBoard"
+      />
       <TaskKanbanBoard
         v-else
         :mode="view === 'deadlines' ? 'deadlines' : 'kanban'"

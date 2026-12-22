@@ -13,7 +13,7 @@ export function useTaskList() {
   const panels = usePanelStackStore()
   const role = field('role', 'all', ['all', 'self', 'author'])
   const filter = field('status', 'open', ['open', 'late', 'done', 'all'])
-  const view = field('view', 'list', ['list', 'deadlines', 'kanban'])
+  const view = field('view', 'list', ['list', 'deadlines', 'kanban', 'gantt'])
   const order = field('sort', '', ['due'])
   const sort = computed({
     get: () => order.value === 'due',

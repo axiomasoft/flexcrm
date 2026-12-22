@@ -1,7 +1,7 @@
 import type { Task } from '~/core/contracts/workspace'
 import { closed, overdue, statusTone } from './taskList'
 
-export type TaskBoardView = 'list' | 'deadlines' | 'kanban'
+export type TaskBoardView = 'list' | 'deadlines' | 'kanban' | 'gantt'
 
 export type DeadlineBucketId =
   | 'overdue'
@@ -41,10 +41,11 @@ export const TASK_VIEW_OPTIONS: readonly TaskViewOption[] = [
   { id: 'list', label: 'Список', icon: 'list' },
   { id: 'deadlines', label: 'Сроки', icon: 'calendar' },
   { id: 'kanban', label: 'Канбан', icon: 'kanban' },
+  { id: 'gantt', label: 'Гант', icon: 'bar-chart-3' },
 ] as const
 
 export function isTaskBoardView(value: unknown): value is TaskBoardView {
-  return value === 'list' || value === 'deadlines' || value === 'kanban'
+  return value === 'list' || value === 'deadlines' || value === 'kanban' || value === 'gantt'
 }
 
 export interface TaskColumnDef<Id extends string = string> {
