@@ -19,11 +19,14 @@ export default defineConfig({
       resolveId(id) {
         if (id === '#app') return '\0#app'
         if (id === '#imports') return '\0#imports'
+        if (id === '#components') return '\0#components'
       },
       load(id) {
         if (id === '\0#app') return 'export function clearError() {}'
         if (id === '\0#imports')
-          return "import { ref } from 'vue'\nexport function useState(_key, init) { return ref(init()) }"
+          return "import { ref } from 'vue'\nexport function useState(_key, init) { return ref(init()) }\nexport function useHead() {}"
+        if (id === '\0#components')
+          return "export { RouterLink as NuxtLink } from 'vue-router'"
       },
     },
   ],

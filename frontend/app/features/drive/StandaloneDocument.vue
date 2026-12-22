@@ -1,27 +1,36 @@
 <script setup lang="ts">
+import { computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
+import { FxEmpty } from '~/components/ui/controls'
 import { useSessionStore } from '~/stores/session.store'
 import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
-import { defineAsyncComponent } from 'vue'
 
 const DocumentWorkspace = defineAsyncComponent(() => import('./DocumentWorkspace.vue'))
 
 provideWorkspaceChanges()
 const session = useSessionStore()
-const route = useRoute('doc-id')
+const route = useRoute()
+const available = computed(() => !!session.activeCompanyId && !!session.activeRoleId)
+const documentId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const workspaceKey = computed(() =>
+  JSON.stringify([session.queryScope, documentId.value, route.query.revisionId, route.query.revision]),
+)
 </script>
 <template>
   <main class="standalone">
     <DocumentWorkspace
-      :key="JSON.stringify([session.queryScope, route.params.id, route.query.revisionId, route.query.revision])"
-      :id="String(route.params.id)"
+      v-if="available"
+      :key="workspaceKey"
+      :id="documentId"
       standalone
     />
+    <FxEmpty v-else description="Выберите компанию и роль" />
   </main>
 </template>
 <style scoped>
 .standalone {
   height: 100dvh;
+  min-width: 0;
   background: var(--color-bg-page);
 }
 </style>

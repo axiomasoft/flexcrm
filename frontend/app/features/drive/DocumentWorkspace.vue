@@ -13,7 +13,7 @@ import { useDriveLink } from '~/composables/useDriveLink'
 import { useWorkspace } from '~/composables/useWorkspace'
 import DriveDocument from './DriveDocument.vue'
 import DriveDocumentTitle from './DriveDocumentTitle.vue'
-import { createDriveAdapter } from './driveAdapter'
+import { createDriveAdapter, isDriveDenied } from './driveAdapter'
 import { documentContext, type RevisionState } from './useDocumentSession'
 
 const props = defineProps<{ id: string; standalone?: boolean }>()
@@ -32,8 +32,9 @@ const stop = new AbortController()
 const adapter = createDriveAdapter({ signal: stop.signal, onDenied: deny })
 const uuid = v.pipe(v.string(), v.uuid())
 const pin = computed(() => route.query.revisionId)
+const validPin = computed(() => typeof pin.value === 'string' && v.is(uuid, pin.value) ? pin.value : undefined)
 const valid = computed(() => v.is(uuid, props.id) && route.query.revision === undefined &&
-  (pin.value === undefined || v.is(uuid, pin.value)))
+  (pin.value === undefined || validPin.value !== undefined))
 const docs = '/api/v1/docs/' + encodeURIComponent(props.id)
 const sheets = '/api/v1/sheets/' + encodeURIComponent(props.id)
 const queryKey = computed(() => [...scope.value, 'drive', 'revision-state', props.id, pin.value])
@@ -55,11 +56,12 @@ async function readRevision(revisionId?: string, signal?: AbortSignal): Promise<
   }
   return data
 }
+const deniedError = computed(() => revoked.value || isDriveDenied(query.error.value))
 const query = useQuery({
   queryKey,
   enabled: computed(() => valid.value && !revoked.value),
   queryFn: async ({ signal }) => {
-    const revision = await readRevision(typeof pin.value === 'string' ? pin.value : undefined, signal)
+    const revision = await readRevision(validPin.value, signal)
     const node = await adapter.client.nodes.get(props.id)
     adapter.assertCurrent()
     signal.throwIfAborted()
@@ -72,13 +74,25 @@ const query = useQuery({
   retry: false, gcTime: 0, staleTime: 0,
   refetchOnWindowFocus: true, refetchOnReconnect: true, refetchInterval: 15000,
 })
-const current = computed(() => !revoked.value && valid.value ? query.data.value : undefined)
+const current = computed(() => !deniedError.value && valid.value ? query.data.value : undefined)
 const info = computed(() => current.value?.node)
 const revision = computed(() => current.value?.revision)
 const can = (capability: string) => revision.value?.mode === 'head' && revision.value.capabilities.includes(capability)
 const spreadsheet = computed(() => revision.value?.type === 'vaulter/spreadsheet')
 const text = computed(() => revision.value?.type === 'vaulter/rich-text')
-const folder = computed(() => info.value?.parent_id)
+const routeFolder = computed(() => typeof route.query.folder === 'string' && v.is(uuid, route.query.folder) ? route.query.folder : undefined)
+const routeDrive = computed(() => typeof route.query.drive === 'string' && v.is(uuid, route.query.drive) ? route.query.drive : undefined)
+const driveId = computed(() => info.value?.drive_id ?? routeDrive.value)
+const folder = computed(() => info.value?.parent_id ?? routeFolder.value)
+const rootLabel = computed(() => state.value?.projects.find(p => p.drive_id === driveId.value)?.title ?? 'Общий диск')
+const folderLabel = computed(() => state.value?.projects.find(p => p.drive_id === folder.value)?.title ?? 'Папка документа')
+function fileLink(targetFolder?: string | null) {
+  const link = driveLink(targetFolder)
+  return {
+    ...link,
+    query: { ...link.query, drive: driveId.value || undefined },
+  }
+}
 const fromRecent = computed(() => route.path === '/drive/documents' || route.query.from === 'recent')
 const recentListQuery = computed(() => ({
   ...driveLink().query,
@@ -86,18 +100,36 @@ const recentListQuery = computed(() => ({
   sort: route.query.sort === 'name' || route.query.sort === 'modified' ? route.query.sort : undefined,
   type: route.query.type === 'vaulter/rich-text' || route.query.type === 'vaulter/spreadsheet' ? route.query.type : undefined,
 }))
-const back = computed(() => fromRecent.value ? { path: '/drive/documents', query: recentListQuery.value } : driveLink(folder.value))
+const back = computed(() => fromRecent.value ? { path: '/drive/documents', query: recentListQuery.value } : fileLink(folder.value))
 const contextQuery = computed(() => ({
   ...driveLink().query,
   from: fromRecent.value ? 'recent' : undefined,
-  revisionId: typeof pin.value === 'string' ? pin.value : undefined,
+  view: fromRecent.value ? recentListQuery.value.view : undefined,
+  sort: fromRecent.value ? recentListQuery.value.sort : undefined,
+  type: fromRecent.value ? recentListQuery.value.type : undefined,
+  revisionId: validPin.value,
   sheet: typeof route.query.sheet === 'string' ? route.query.sheet : undefined,
 }))
 const direct = computed(() => ({ path: '/doc/' + encodeURIComponent(props.id), query: contextQuery.value }))
-const embedded = computed(() => ({
-  path: fromRecent.value ? '/drive/documents' : '/drive/files',
-  query: { ...contextQuery.value, folder: folder.value, document: props.id },
-}))
+const embedded = computed(() => fromRecent.value
+  ? {
+      path: '/drive/documents',
+      query: {
+        ...recentListQuery.value,
+        revisionId: validPin.value,
+        sheet: typeof route.query.sheet === 'string' ? route.query.sheet : undefined,
+        document: props.id,
+      },
+    }
+  : {
+      path: '/drive/files',
+      query: {
+        ...contextQuery.value,
+        drive: driveId.value || undefined,
+        folder: folder.value || undefined,
+        document: props.id,
+      },
+    })
 useHead(() => ({ title: info.value?.name ?? 'Документ' }))
 function clear() {
   manualLink.value = ''
@@ -105,6 +137,7 @@ function clear() {
   projection.value = undefined
   pending.value = undefined
   cell.value = ''
+  receipt.value = ''
   task.value = ''
 }
 function deny() {
@@ -117,7 +150,7 @@ function deny() {
 }
 onScopeDispose(() => stop.abort())
 async function refresh() {
-  if (!adapter.signal.aborted) await query.refetch()
+  if (!deniedError.value && valid.value && !adapter.signal.aborted) await query.refetch()
 }
 provide(documentContext, { adapter, current: () => current.value, refresh, denied: deny })
 async function share() {
@@ -279,10 +312,10 @@ watch(spreadsheet, ready => {
       </FxButton>
       <nav aria-label="Путь на диске">
         <div class="folders">
-          <NuxtLink :to="driveLink()">Общий диск</NuxtLink>
-          <template v-if="folder">
+          <NuxtLink :to="fileLink(null)">{{ rootLabel }}</NuxtLink>
+          <template v-if="folder && folder !== driveId">
             <ChevronRight :size="14" />
-            <NuxtLink :to="driveLink(folder)">{{ state?.projects.find(p => p.drive_id === folder)?.title ?? 'Папка документа' }}</NuxtLink>
+            <NuxtLink :to="fileLink(folder)">{{ folderLabel }}</NuxtLink>
           </template>
         </div>
         <ChevronRight class="separator" :size="14" />
@@ -320,14 +353,23 @@ watch(spreadsheet, ready => {
       />
       <FxButton size="small" @click="manualLink = ''">Закрыть</FxButton>
     </div>
-    <FxAlert v-if="revoked || !valid" type="error" role="alert">Документ или редакция недоступны.</FxAlert>
-    <FxAlert v-else-if="query.error.value" type="error" role="alert">
+    <FxAlert v-if="deniedError || !valid" type="error" role="alert">Документ или редакция недоступны.</FxAlert>
+    <FxAlert
+      v-else-if="query.error.value"
+      type="error"
+      role="alert"
+      retry-label="Повторить"
+      :retrying="query.isFetching.value"
+      @retry="refresh"
+    >
       Не удалось обновить сведения о документе.
-      <FxButton size="small" @click="refresh">Повторить</FxButton>
     </FxAlert>
     <div v-if="revision" class="revision-bar">
       <span>Текущая версия {{ revision.head.version }}</span>
       <span v-if="revision.mode === 'head'">Контрольная точка {{ revision.head.checkpointVersion }}</span>
+      <span v-if="revision.mode === 'pin'">Только просмотр · закреплённая редакция</span>
+      <span v-else-if="!can('redact')">Только просмотр</span>
+      <span v-else>Редактирование</span>
       <FxButton v-if="can('review')" size="small" :disabled="!!task" @click="perform('Закрепление', review)">На проверку</FxButton>
       <details v-if="text && (can('redact') || can('export'))">
         <summary>Обмен DOCX</summary>
@@ -377,8 +419,11 @@ watch(spreadsheet, ready => {
       @share="share"
       @rename="title?.focus()"
     />
-    <p v-else-if="info" class="pinned">Для этого формата редактор недоступен. Шаблон можно открыть после подключения поддерживаемого редактора.</p>
-    <FxSpin v-else-if="!query.error.value && !revoked && valid" />
+    <article v-else-if="info" class="pinned">
+      <p>Для этого формата редактор недоступен. Шаблон можно открыть после подключения поддерживаемого редактора.</p>
+      <FxButton @click="router.push(back)">{{ fromRecent ? 'Вернуться к недавним документам' : 'Вернуться к файлу в папке' }}</FxButton>
+    </article>
+    <FxSpin v-else-if="!query.error.value && !deniedError && valid" />
   </section>
 </template>
 <style scoped lang="scss">
