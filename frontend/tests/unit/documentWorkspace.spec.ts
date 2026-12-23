@@ -10,6 +10,7 @@ import DocumentWorkspace from '~/features/drive/DocumentWorkspace.vue'
 import StandaloneDocument from '~/features/drive/StandaloneDocument.vue'
 import RecentDocuments from '~/features/drive/RecentDocuments.vue'
 import { documentContext, type RevisionState } from '~/features/drive/useDocumentSession'
+import { createOfficeHost } from '~/features/drive/officeHost'
 import { useSessionStore } from '~/stores/session.store'
 
 const mockJson = vi.fn()
@@ -700,5 +701,107 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('Документ или редакция недоступны.')
 
     wrapper.unmount()
+  })
+})
+
+describe('createOfficeHost', () => {
+  it('issues a validated yjs/2 room ticket when origin, room, expiry and role match', async () => {
+    const onDenied = vi.fn()
+    const abort = new AbortController()
+    const exp = Math.floor(Date.now() / 1000) + 300
+    const adapter = {
+      signal: abort.signal,
+      assertCurrent: vi.fn(),
+      json: vi.fn().mockResolvedValue({
+        token: 'tok-123',
+        scope: 'write',
+        exp,
+        room: `ws.${DRIVE_ID}.${DOC_ID}.7`,
+        url: `${window.location.origin}/collaboration`,
+      }),
+    }
+    const host = createOfficeHost({
+      adapter: adapter as never,
+      current: () => ({ node: makeNode(), revision: makeRevision({ capabilities: ['read', 'redact'] }) }),
+      onDenied,
+    })
+
+    const ticket = await host.rooms.open(DOC_ID)
+    expect(ticket.protocol).toBe('yjs')
+    expect(ticket.version).toBe('yjs/2')
+    expect(ticket.generation).toBe(7)
+    expect(ticket.mode).toBe('write')
+    expect(ticket.options.room).toBe(`ws.${DRIVE_ID}.${DOC_ID}.7`)
+    expect(ticket.options.drive_id).toBe(DRIVE_ID)
+    expect(onDenied).not.toHaveBeenCalled()
+    host.dispose()
+  })
+
+  it('denies room open on foreign origin, missing write capability, or incompatible schema', async () => {
+    const onDenied = vi.fn()
+    const abort = new AbortController()
+    const exp = Math.floor(Date.now() / 1000) + 300
+
+    const foreignHost = createOfficeHost({
+      adapter: {
+        signal: abort.signal,
+        assertCurrent: vi.fn(),
+        json: vi.fn().mockResolvedValue({
+          token: 'tok-1',
+          scope: 'read',
+          exp,
+          room: `ws.${DRIVE_ID}.${DOC_ID}.1`,
+          url: 'https://evil.example/collaboration',
+        }),
+      } as never,
+      current: () => ({ node: makeNode(), revision: makeRevision({ capabilities: ['read'] }) }),
+      onDenied,
+    })
+    await expect(foreignHost.rooms.open(DOC_ID)).rejects.toThrow('Рабочая область изменилась')
+    expect(onDenied).toHaveBeenCalledTimes(1)
+
+    const schemaHost = createOfficeHost({
+      adapter: {
+        signal: abort.signal,
+        assertCurrent: vi.fn(),
+        json: vi.fn(),
+      } as never,
+      current: () => ({
+        node: makeNode({ document: { ...makeNode().document!, schema_version: 99 } }),
+        revision: makeRevision({ capabilities: ['read', 'redact'] }),
+      }),
+      onDenied,
+    })
+    await expect(schemaHost.rooms.open(DOC_ID)).rejects.toMatchObject({
+      name: 'CollaborationCompatibilityError',
+    })
+    expect(onDenied).toHaveBeenCalledTimes(2)
+  })
+
+  it('aborts in-flight room open when disposed on company switch', async () => {
+    const onDenied = vi.fn()
+    const abort = new AbortController()
+    let capturedSignal: AbortSignal | undefined
+    const host = createOfficeHost({
+      adapter: {
+        signal: abort.signal,
+        assertCurrent: vi.fn(),
+        json: vi.fn((_path: string, init?: RequestInit) => {
+          capturedSignal = init?.signal ?? undefined
+          return new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new Error('Aborted')), { once: true })
+          })
+        }),
+      } as never,
+      current: () => ({ node: makeNode(), revision: makeRevision({ capabilities: ['read', 'redact'] }) }),
+      onDenied,
+    })
+
+    const promise = host.rooms.open(DOC_ID)
+    host.dispose()
+    expect(capturedSignal?.aborted).toBe(true)
+    abort.abort()
+    await promise.catch(() => {})
+    host.dispose()
   })
 })
