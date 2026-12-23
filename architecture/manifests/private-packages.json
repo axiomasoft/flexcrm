@@ -604,7 +604,7 @@
       "local_path": "~/projects/packages/vaulter",
       "url": "https://github.com/axiomasoft/vaulter.git",
       "base_sha": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
-      "commit": "90a68d2af7bc67a230858fa43b96167e4830afc6",
+      "commit": "ea998de6fdc3702ca3bfe3358866e33068857843",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -662,8 +662,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "bc179a2f632d414d767707bd21be20ab68922146",
-      "branch": "feat/document-history-layout",
+      "tree_sha256": "5d4cff79e1504877da4856a5be204ae747aff0f6",
+      "branch": "main",
       "worktree_clean": true
     },
     {
@@ -673,7 +673,7 @@
       "local_path": "~/projects/packages/vaulter-collaboration",
       "url": "https://github.com/axiomasoft/vaulter-collaboration.git",
       "base_sha": "ce204323f88f05aa39ff644d01fa29bdd0d44688",
-      "commit": "b7a6c6a2063fadd8085b4dc3d285d1ef0d3d2b8e",
+      "commit": "386c76efd9df114ca09d63376dd358667e1d90b6",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -695,8 +695,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "f0d5969d7e52166976e39998743270b4dada1edc",
-      "branch": "feat/verified-edit-ranges",
+      "tree_sha256": "84a289d63c02e820afc30a05fb72eb66e7747c03",
+      "branch": "main",
       "worktree_clean": true
     },
     {
@@ -739,7 +739,7 @@
       "local_path": "~/projects/packages/vaulter-editor-pro",
       "url": "https://github.com/axiomasoft/vaulter-editor-pro.git",
       "base_sha": "ab58b5ab6a222ae2c7c08057581d96133ac2c84d",
-      "commit": "e13aeeff908f7481dd4d38eec3f39472a9c3fcc8",
+      "commit": "f21b7fc6132bb995a8b7a40b4ae961d994e1aee4",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -770,8 +770,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "b7b99d12038bf38c86ef8a77be5d3ed6c5432211",
-      "branch": "feat/semantic-history-compare",
+      "tree_sha256": "33fd002db58165a942db79e3bdbcebe0efe251a4",
+      "branch": "main",
       "worktree_clean": true
     },
     {
@@ -781,7 +781,7 @@
       "local_path": "~/projects/packages/vaulter-ai",
       "url": "https://github.com/axiomasoft/vaulter-ai.git",
       "base_sha": "b1d90d2799b8e75ca94776724f5c20d3a07a98fe",
-      "commit": "9825f11270ebeb97babbf36a7070c4e84315548c",
+      "commit": "dcb1f6751bd5b9ce563073985b334ddaf056bfa1",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files",
@@ -849,8 +849,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "c8a28d6f2f43f77d7aea1e4ebe463f34880954ee",
-      "branch": "feat/document-chat-memory",
+      "tree_sha256": "3a50fb216cb74820c2b2d795d9e0a593a215b3cd",
+      "branch": "main",
       "worktree_clean": true
     },
     {
