@@ -454,6 +454,7 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toContain('Документ или редакция недоступны.')
     expect(wrapper.get('[role="alert"]').text()).not.toContain('Повторить')
+    expect(wrapper.find('[aria-label="Разрешение конфликтов"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(false)
     expect(wrapper.find('.revision-bar').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Поделиться"]').exists()).toBe(false)

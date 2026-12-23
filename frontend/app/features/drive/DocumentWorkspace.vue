@@ -27,6 +27,11 @@ const message = useMessage()
 const title = ref<InstanceType<typeof DriveDocumentTitle>>()
 const manualLink = ref('')
 const revoked = ref(false)
+const conflictPlan = shallowRef<{
+  planId: string
+  expectedRemote: string
+  conflicts: { id: string; location: string; choices: ('local' | 'remote' | 'manual')[] }[]
+} | null>(null)
 const task = ref('')
 const job = shallowRef<{ id: string; state: string; kind: string }>()
 const stop = new AbortController()
@@ -144,6 +149,7 @@ function clear() {
   job.value = undefined
   projection.value = undefined
   pending.value = undefined
+  conflictPlan.value = null
   cell.value = ''
   receipt.value = ''
   task.value = ''
@@ -366,6 +372,9 @@ watch(spreadsheet, ready => {
       <FxButton size="small" @click="manualLink = ''">Закрыть</FxButton>
     </div>
     <FxAlert v-if="deniedError || !valid" type="error" role="alert">Документ или редакция недоступны.</FxAlert>
+    <FxAlert v-else-if="conflictPlan" type="warning" role="region" aria-label="Разрешение конфликтов">
+      Обнаружены конфликты ({{ conflictPlan.conflicts.length }}). Выберите решение по каждому фрагменту перед применением.
+    </FxAlert>
     <FxAlert
       v-else-if="query.error.value"
       type="error"
