@@ -296,5 +296,79 @@ export function createDriveAdapter(options?: {
         `/api/v1/docs/${encodeURIComponent(nodeId)}/revision-pins?limit=50`,
       )
     },
+    aiChat(nodeId: string) {
+      const base = `/api/v1/docs/${encodeURIComponent(nodeId)}/ai`
+      const unwrap = async <T>(path: string, init?: RequestInit): Promise<T> => {
+        const res = await json<{ data: T }>(base + path, init)
+        return res.data
+      }
+      const idem = () => ({ 'Idempotency-Key': crypto.randomUUID() })
+      const postJson = (body: unknown): RequestInit => ({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...idem() },
+        body: JSON.stringify(body),
+      })
+      const patchJson = (body: unknown): RequestInit => ({
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...idem() },
+        body: JSON.stringify(body),
+      })
+      return {
+        createChatSession: (input?: Record<string, unknown>) => unwrap('/sessions', postJson({
+          retention_seconds: input?.retentionSeconds,
+          title: input?.title,
+          client_request_id: input?.clientRequestId,
+          provider: input?.provider,
+          model: input?.model,
+          consented_recipient: input?.consentedRecipient,
+        })),
+        getChatSession: (sessionId: string, opts?: { before?: string | null }) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}${opts?.before ? `?before=${encodeURIComponent(opts.before)}` : ''}`),
+        listChatSessions: (opts?: { cursor?: string | null; limit?: number; state?: 'active' | 'archived' | null }) =>
+          unwrap(`/sessions?${parameters({ state: opts?.state ?? undefined, cursor: opts?.cursor ?? undefined, limit: opts?.limit })}`),
+        updateChatSession: (sessionId: string, input: Record<string, unknown>) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}`, patchJson({
+            ...(input.title !== undefined ? { title: input.title } : {}),
+            ...(input.provider !== undefined ? { provider: input.provider } : {}),
+            ...(input.model !== undefined ? { model: input.model } : {}),
+            ...(input.recipient !== undefined ? { recipient: input.recipient } : {}),
+            ...(input.consentedRecipient !== undefined ? { consented_recipient: input.consentedRecipient } : {}),
+          })),
+        archiveChatSession: (sessionId: string) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}/archive`, { method: 'POST', headers: idem() }),
+        unarchiveChatSession: (sessionId: string) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}/unarchive`, { method: 'POST', headers: idem() }),
+        deleteChatSession: (sessionId: string) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE', headers: idem() }),
+        listChatRules: (sessionId: string) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}/rules`),
+        addChatRule: (sessionId: string, body: string, pinned = true) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}/rules`, postJson({ body, pinned })),
+        updateChatRule: (sessionId: string, ruleId: string, input: { body?: string; pinned?: boolean }) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}/rules/${encodeURIComponent(ruleId)}`, patchJson(input)),
+        deleteChatRule: async (sessionId: string, ruleId: string) => {
+          await unwrap(`/sessions/${encodeURIComponent(sessionId)}/rules/${encodeURIComponent(ruleId)}`, { method: 'DELETE', headers: idem() })
+        },
+        confirmChatProposal: (sessionId: string, proposalId: string, input: { applied_revision_id: string; applied_block_id?: string | null; command_id?: string | null }) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}/proposals/${encodeURIComponent(proposalId)}/confirm`, postJson(input)),
+        rejectChatProposal: (sessionId: string, proposalId: string) =>
+          unwrap(`/sessions/${encodeURIComponent(sessionId)}/proposals/${encodeURIComponent(proposalId)}/reject`, { method: 'POST', headers: idem() }),
+        listChatProviders: () => unwrap('/providers'),
+        postChatMessage: (sessionId: string, input: {
+          messageId: string
+          content: string
+          selection?: { excerpt?: string; block_id?: string } | null
+          document_text?: string
+          outline?: string[]
+        }) => unwrap(`/sessions/${encodeURIComponent(sessionId)}/messages`, postJson({
+          message_id: input.messageId,
+          content: input.content,
+          selection: input.selection ?? null,
+          document_text: input.document_text ?? '',
+          outline: input.outline ?? [],
+        })),
+        connectChatEvents: () => ({ close: () => {}, closed: true, lastSeq: 0 }),
+      }
+    },
   }
 }

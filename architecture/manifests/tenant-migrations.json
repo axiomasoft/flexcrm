@@ -2916,6 +2916,25 @@
       "depends_on": [
         "files:2026_12_23_001102_expand_document_edits"
       ]
+    },
+    {
+      "seq": 147,
+      "wave": 6,
+      "migration_id": "files:2026_12_23_001104_expand_vaulter_ai_document_chats",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_23_001104_expand_vaulter_ai_document_chats.php",
+      "checksum_sha256": "f28a3fa62ece761db9830270e51335f35e27050fb4cf83b146105b7f43cb0880",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_12_23_001103_expand_document_history_seen_and_ai_edits"
+      ]
     }
   ]
 }

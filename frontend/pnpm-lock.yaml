@@ -1554,7 +1554,7 @@ packages:
         optional: true
 
   '@vaulter/ai-vue@file:local-packages/vaulter/vaulter-ai-vue-1.0.0.tgz':
-    resolution: {integrity: sha512-Kug5mH2cEcXupFEg195t+MiWh8Fz+iUCFQrK3ZMLpgu1cKGzUuHmjv/plc3TTyOk6V7/cKsgM+VuVo7X8g6ZNA==, tarball: file:local-packages/vaulter/vaulter-ai-vue-1.0.0.tgz}
+    resolution: {integrity: sha512-GAs9Y40LIwxJ3xUdUgwjkPf0+zeRRtgkYiBDy7PxpvsVWth8kig9XCN/nXKkhwr54v9Kb4F7Dj8IMXMkcQ630w==, tarball: file:local-packages/vaulter/vaulter-ai-vue-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=26.13.1'}
     peerDependencies:

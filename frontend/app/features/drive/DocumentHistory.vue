@@ -151,7 +151,9 @@ function itemSummary(item: SemanticChangeItem): string {
     return `Удалён фрагмент «${snippet}${item.beforeText.length > 72 ? '…' : ''}»`
   }
   if (item.kind === 'move') {
-    return `Перенесено (${item.movedFrom ?? '?'} → ${item.movedTo ?? '?'})`
+    if (item.movedFrom && item.movedTo) return `Перенесено (${item.movedFrom} → ${item.movedTo})`
+    const snippet = (item.afterText || item.beforeText).slice(0, 72)
+    return snippet ? `Перемещён фрагмент «${snippet}${(item.afterText || item.beforeText).length > 72 ? '…' : ''}»` : 'Перемещён блок'
   }
   if (item.kind === 'table_change') {
     return 'Изменена таблица'

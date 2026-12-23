@@ -504,7 +504,7 @@ final readonly class FilesDriveAdmission
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
-        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|history-edits|revision-pins|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
+        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|history-edits|revision-pins|comments|docx/jobs/$uuid(?:/artifact)?|ai/(?:providers|sessions(?:/$uuid(?:/rules)?)?))|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
             || self::isDocumentToken($method, $path)
             || ($method === 'POST' && preg_match("#\\A/api/v1/docs/$uuid/docx/export\\z#D", $path) === 1);
     }
@@ -512,8 +512,11 @@ final readonly class FilesDriveAdmission
     private static function editorWrite(string $method, string $path): bool
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+        $msgId = '[A-Za-z0-9._:-]{1,128}';
 
-        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:comments|docx/import)|api/v1/sheets/$uuid/(?:commands|collab-token)|api/vaulter/v1/drives/$uuid/documents)\\z#D", $path) === 1)
+        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:comments|docx/import|ai/sessions(?:/$uuid/(?:archive|unarchive|rules|messages|proposals/$msgId/(?:confirm|reject)))?)|api/v1/sheets/$uuid/(?:commands|collab-token)|api/vaulter/v1/drives/$uuid/documents)\\z#D", $path) === 1)
+            || ($method === 'PATCH' && preg_match("#\\A/api/v1/docs/$uuid/ai/sessions/$uuid(?:/rules/$uuid)?\\z#D", $path) === 1)
+            || ($method === 'DELETE' && preg_match("#\\A/api/v1/docs/$uuid/ai/sessions/$uuid(?:/rules/$uuid)?\\z#D", $path) === 1)
             || ($method === 'PUT' && preg_match("#\\A/api/v1/docs/$uuid/(?:comments/$uuid/resolution|revision-pins/$uuid)\\z#D", $path) === 1);
     }
 
@@ -669,6 +672,8 @@ final readonly class FilesDriveAdmission
             str_ends_with($path, '/revision-state') => ['revisionId'],
             str_ends_with($path, '/history-edits') => ['toRevisionId', 'fromRevisionId'],
             str_ends_with($path, '/revision-pins') => ['limit', 'cursor'],
+            str_ends_with($path, '/ai/sessions') => ['state', 'cursor', 'resource_id', 'limit'],
+            preg_match('#/ai/sessions/[0-9a-f-]{36}\z#D', $path) === 1 => ['before'],
             str_ends_with($path, '/comments') => ['limit', 'cursor'],
             str_ends_with($path, '/revisions') => ['per_page', 'cursor'],
             str_ends_with($path, '/projection') => ['sheet_id', 'range', 'limit'],
@@ -737,6 +742,11 @@ final readonly class FilesDriveAdmission
             str_ends_with($path, '/comments') => ['body', 'anchor', 'idempotencyKey'],
             str_ends_with($path, '/resolution') => ['version', 'value'],
             str_ends_with($path, '/docx/export') => ['idempotencyKey'],
+            str_ends_with($path, '/ai/sessions') => ['retention_seconds', 'title', 'client_request_id', 'provider', 'model', 'consented_recipient'],
+            preg_match('#/ai/sessions/[0-9a-f-]{36}\z#D', $path) === 1 => ['title', 'provider', 'model', 'recipient', 'consented_recipient'],
+            str_ends_with($path, '/rules') || preg_match('#/ai/sessions/[0-9a-f-]{36}/rules/[0-9a-f-]{36}\z#D', $path) === 1 => ['body', 'pinned'],
+            str_ends_with($path, '/messages') => ['message_id', 'content', 'selection', 'document_text', 'outline'],
+            str_ends_with($path, '/confirm') => ['applied_revision_id', 'applied_block_id', 'command_id'],
             default => [],
         };
         if (array_diff(array_keys($body), $allowed)) {
