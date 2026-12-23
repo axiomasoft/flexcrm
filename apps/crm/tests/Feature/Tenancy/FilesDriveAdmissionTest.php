@@ -380,7 +380,9 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
 
             return $this->challenge($fields);
         };
-        foreach ([[$state, 'GET', 'revisionId='.$pin], [$token, 'POST', ''], [$sheet, 'GET', 'sheet_id=main&range=A1']] as [$path, $method, $query]) {
+        $history = '/api/vaulter/v1/documents/'.$node.'/revisions';
+        $snapshot = $history.'/'.$pin;
+        foreach ([[$history, 'GET', ''], [$snapshot, 'GET', ''], [$state, 'GET', 'revisionId='.$pin], [$token, 'POST', ''], [$sheet, 'GET', 'sheet_id=main&range=A1']] as [$path, $method, $query]) {
             $response = $this->sendChallenge($challenge($path, $method, $query));
             self::assertSame(200, $response->getStatusCode());
             $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -390,9 +392,16 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
                 self::assertArrayNotHasKey($hint, $proof);
             }
         }
-        foreach ([[$state, 'POST', ''], [$state.'/other', 'GET', ''], [$token, 'GET', ''], [$token, 'POST', 'mode=write'],
+        foreach ([[$snapshot, 'GET', 'cursor=abc'], [$snapshot, 'POST', ''], [$state, 'POST', ''], [$state.'/other', 'GET', ''], [$token, 'GET', ''], [$token, 'POST', 'mode=write'],
             ['/api/v1/sheets/workbooks/'.$node.'/commands', 'POST', '']] as [$path, $method, $query]) {
             self::assertSame(403, $this->sendChallenge($challenge($path, $method, $query))->getStatusCode());
+        }
+        foreach (['document.content', 'document.revisions.created_by'] as $hidden) {
+            $limited = $policy;
+            unset($limited['fields'][$hidden]);
+            $read->update(['field_policy_json' => json_encode($limited, JSON_THROW_ON_ERROR)]);
+            $this->refreshFixtureRole();
+            self::assertSame(403, $this->sendChallenge($challenge($snapshot))->getStatusCode());
         }
         $sheetOnly = ['default_mode' => 'hidden', 'fields' => array_filter($policy['fields'],
             static fn (string $field): bool => $field === 'sheet' || str_starts_with($field, 'sheet.'), ARRAY_FILTER_USE_KEY)];

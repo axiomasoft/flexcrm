@@ -86,7 +86,7 @@ function handleEnter(event: KeyboardEvent) {
       type="textarea"
       :maxlength="AI_MAX_PROMPT_LENGTH"
       :input-props="{ 'aria-label': 'Запрос Vaulter AI' }"
-      :autosize="{ minRows: 2, maxRows: 6 }"
+      :autosize="{ maxRows: 6 }"
       placeholder="Какие изменения внести?"
       @keydown.enter.exact="handleEnter"
     />
@@ -158,6 +158,10 @@ p {
   overflow-wrap: anywhere;
   max-height: 160px;
   overflow-y: auto;
+}
+/* Reserve both lines before Naive UI measures the incoming prompt. */
+form :deep(.n-input__textarea-mirror) {
+  min-height: calc(2lh + 2 * var(--n-padding-vertical));
 }
 form {
   display: flex;

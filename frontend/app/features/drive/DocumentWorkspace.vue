@@ -2,13 +2,13 @@
 import { computed, onScopeDispose, provide, ref, shallowRef, watch } from 'vue'
 import { useHead } from '#imports'
 import { NuxtLink } from '#components'
-import { ArrowLeft, ChevronRight, FileText, Maximize2, Minimize2, Share2 } from 'lucide-vue-next'
+import { ArrowLeft, ChevronRight, ClipboardCheck, Download, FileText, History, Upload, Maximize2, Minimize2, Share2 } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import * as v from 'valibot'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
-import { FxIconBox, FxSpin, useMessage } from '~/components/ui/controls'
+import { FxIconBox, FxPopover, FxSpin, useMessage } from '~/components/ui/controls'
 import { useDriveLink } from '~/composables/useDriveLink'
 import { useWorkspace } from '~/composables/useWorkspace'
 import DriveDocument from './DriveDocument.vue'
@@ -32,6 +32,17 @@ const conflictPlan = shallowRef<{
   expectedRemote: string
   conflicts: { id: string; location: string; choices: ('local' | 'remote' | 'manual')[] }[]
 } | null>(null)
+const editorView = ref<InstanceType<typeof DriveDocument>>()
+const reviewOpen = ref(false)
+const filePicker = ref<HTMLInputElement>()
+const importFile = shallowRef<File>()
+const jobLabels: Record<string, string> = {
+  queued: 'В очереди', running: 'Выполняется', completed: 'Готово', failed: 'Ошибка', cancelled: 'Отменено',
+}
+function closeReview() {
+  reviewOpen.value = false
+  importFile.value = undefined
+}
 const task = ref('')
 const job = shallowRef<{ id: string; state: string; kind: string }>()
 const stop = new AbortController()
@@ -145,6 +156,7 @@ const embedded = computed(() => fromRecent.value
     })
 useHead(() => ({ title: info.value?.name ?? 'Документ' }))
 function clear() {
+  closeReview()
   manualLink.value = ''
   job.value = undefined
   projection.value = undefined
@@ -222,8 +234,11 @@ function importDocx(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (file && window.confirm('Импортировать DOCX? Оформление и часть элементов могут измениться.'))
-    void perform('Импорт', () => exchange(file))
+  if (file && !/\.docx$/i.test(file.name)) {
+    message.error('Выберите файл DOCX')
+    return
+  }
+  importFile.value = file
 }
 async function checkJob() {
   const id = job.value?.id
@@ -347,6 +362,70 @@ watch(spreadsheet, ready => {
         />
         <h1 v-else-if="info">{{ info.name }}</h1>
       </nav>
+      <template v-if="revision">
+        <span class="mode">{{ revision.pin ? 'Только просмотр · закреплённая редакция' : can('redact') ? 'Редактирование' : 'Только просмотр' }}</span>
+        <FxPopover
+          trigger="click" placement="bottom-end" :show="reviewOpen"
+          :theme-overrides="{ padding: '0', borderRadius: 'var(--radius-lg)', color: 'var(--color-bg-elevated)' }"
+          @update:show="$event ? reviewOpen = true : closeReview()"
+        >
+          <template #trigger>
+            <FxButton
+              class="review-trigger" secondary aria-label="Проверка" :aria-expanded="reviewOpen"
+              :title="'Текущая версия ' + revision.head.version" @keydown.esc="closeReview"
+            >
+              <template #icon><FxIconBox :component="ClipboardCheck" /></template>
+              <span class="review-label">Проверка</span>
+            </FxButton>
+          </template>
+          <div class="review-menu" role="dialog" aria-label="Проверка документа" @keydown.esc.stop="closeReview">
+            <section>
+              <strong>Текущая версия {{ revision.head.version }}</strong>
+              <span>Контрольная точка {{ revision.head.checkpointVersion }}</span>
+              <small>{{ revision.pin ? 'Закреплена редакция ' + revision.pin.version : can('redact') ? 'Редактирование' : 'Только просмотр' }}</small>
+              <FxButton v-if="text && !revision.pin" size="small" secondary block
+                @click="closeReview(); editorView?.openHistory()">
+                <template #icon><FxIconBox :component="History" /></template>История изменений
+              </FxButton>
+              <FxButton v-if="can('review')" size="small" block type="primary"
+                :disabled="!!task || !revision.head.revisionId || revision.head.version !== revision.head.checkpointVersion"
+                @click="perform('Закрепление', review)">На проверку</FxButton>
+              <small v-if="text && can('redact') && revision.head.version !== revision.head.checkpointVersion">
+                Отправить на проверку можно после сохранения контрольной точки.
+              </small>
+            </section>
+            <section v-if="text && (can('redact') || can('export'))">
+              <strong>Обмен DOCX</strong>
+              <input ref="filePicker" hidden type="file" accept=".docx" @change="importDocx">
+              <template v-if="importFile && can('redact')">
+                <span>{{ importFile.name }}</span>
+                <small>При импорте оформление и часть элементов могут измениться.</small>
+                <div class="review-actions">
+                  <FxButton size="small" :disabled="!!task" @click="importFile = undefined">Отмена</FxButton>
+                  <FxButton size="small" type="primary" :disabled="!!task"
+                    @click="perform('Импорт', async () => { await exchange(importFile); importFile = undefined })">Импортировать</FxButton>
+                </div>
+              </template>
+              <template v-else>
+                <FxButton v-if="can('redact')" size="small" block secondary :disabled="!!task" @click="filePicker?.click()">
+                  <template #icon><FxIconBox :component="Upload" /></template>Выбрать DOCX для импорта
+                </FxButton>
+                <FxButton v-if="can('export')" size="small" block secondary :disabled="!!task" @click="perform('Экспорт', () => exchange())">
+                  <template #icon><FxIconBox :component="Download" /></template>Подготовить DOCX
+                </FxButton>
+              </template>
+              <template v-if="job">
+                <span role="status">{{ job.kind === 'export' ? 'Экспорт' : 'Импорт' }} · {{ jobLabels[job.state] ?? job.state }}</span>
+                <FxButton v-if="job.state === 'completed' && job.kind === 'export' && can('export')" size="small" type="primary"
+                  :disabled="!!task" @click="perform('Скачивание', download)">Скачать DOCX</FxButton>
+                <FxButton v-else-if="job.state !== 'completed'" size="small" :disabled="!!task"
+                  @click="perform('Проверка', checkJob)">Проверить состояние</FxButton>
+              </template>
+            </section>
+            <section v-if="task" role="status">{{ task }}…</section>
+          </div>
+        </FxPopover>
+      </template>
       <template v-if="info">
         <FxButton
           quaternary
@@ -385,34 +464,6 @@ watch(spreadsheet, ready => {
     >
       Не удалось обновить сведения о документе.
     </FxAlert>
-    <div v-if="revision" class="revision-bar">
-      <span>Текущая версия {{ revision.head.version }}</span>
-      <span v-if="revision.mode === 'head'">Контрольная точка {{ revision.head.checkpointVersion }}</span>
-      <span v-if="revision.mode === 'pin'">Только просмотр · закреплённая редакция</span>
-      <span v-else-if="!can('redact')">Только просмотр</span>
-      <span v-else>Редактирование</span>
-      <FxButton
-        v-if="can('review')"
-        size="small"
-        :disabled="!!task || !revision.head.revisionId || revision.head.version !== revision.head.checkpointVersion"
-        :title="revision.head.version !== revision.head.checkpointVersion ? 'Дождитесь контрольной точки для отправки на проверку' : undefined"
-        @click="perform('Закрепление', review)"
-      >На проверку</FxButton>
-      <details v-if="text && (can('redact') || can('export'))">
-        <summary>Обмен DOCX</summary>
-        <p>Оформление и часть элементов могут измениться.</p>
-        <label v-if="can('redact')">Импорт DOCX
-          <input type="file" accept=".docx" :disabled="!!task" @change="importDocx">
-        </label>
-        <FxButton v-if="can('export')" size="small" :disabled="!!task" @click="perform('Экспорт', () => exchange())">Подготовить DOCX</FxButton>
-        <template v-if="job">
-          <span role="status">{{ job.state }}</span>
-          <FxButton size="small" :disabled="!!task" @click="perform('Проверка', checkJob)">Проверить состояние</FxButton>
-          <FxButton v-if="job.state === 'completed' && job.kind === 'export' && can('export')" size="small" :disabled="!!task" @click="perform('Скачивание', download)">Скачать DOCX</FxButton>
-        </template>
-      </details>
-      <span v-if="task" role="status">{{ task }}…</span>
-    </div>
     <article v-if="revision?.pin" class="pinned">
       <h2>Закреплённая редакция {{ revision.pin.version }}</h2>
       <p>На проверку передана редакция {{ revision.pin.revisionId }}. Изменения текущей версии её не меняют.</p>
@@ -438,6 +489,7 @@ watch(spreadsheet, ready => {
       <p v-else-if="receipt" role="status">Изменение принято. Квитанция {{ receipt }}</p>
     </article>
     <DriveDocument
+      ref="editorView"
       v-else-if="info && text && revision?.mode === 'head'"
       :key="id"
       :id="id"
@@ -454,10 +506,23 @@ watch(spreadsheet, ready => {
   </section>
 </template>
 <style scoped lang="scss">
-.revision-bar, .sheet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 14px; }
-.revision-bar { border-bottom: 1px solid var(--color-border); }
-.revision-bar details { max-width: 100%; }
-.revision-bar summary { cursor: pointer; }
+.sheet-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 14px; }
+.mode { color: var(--color-text-muted); font-size: 13px; margin-inline: 8px; }
+.review-menu {
+  width: min(312px, calc(100vw - 32px));
+  max-height: min(70dvh, 560px);
+  overflow: auto;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+  section { display: grid; gap: 9px; padding: 16px; }
+  section + section { border-top: 1px solid var(--color-border); }
+  small { font-size: 12px; color: var(--color-text-muted); }
+}
+.review-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.office-head { container-type: inline-size; }
+@container (max-width: 860px) {
+  .mode, .review-label, .share { display: none; }
+}
 .workbook, .pinned { padding: 16px; overflow: auto; overflow-wrap: anywhere; }
 .sheet-row input { max-width: 100%; border: 1px solid var(--color-border); border-radius: 6px; padding: 6px; }
 .office {

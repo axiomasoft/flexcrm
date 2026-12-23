@@ -101,6 +101,16 @@ final readonly class HubCollaborationDispatch
                 }
                 $response = $this->container->make($controller)($request);
                 $data = $response->getData(true);
+                if ($response->isSuccessful() && $operation === 'append' && $request->has('edit_ranges')) {
+                    DocumentEditHistory::append(
+                        $this->container->make(DatabaseManager::class)->connection('pgsql'),
+                        $room->scope->scopeId, $room->call->ref->nodeId, $room->call->ref->epoch,
+                        $room->scope->actorId, $request, $data,
+                    );
+                }
+                if ($response->isSuccessful() && $operation === 'checkpoint') {
+                    DocumentEditHistory::checkpoint($this->container->make(DatabaseManager::class)->connection('pgsql'), $room->scope->scopeId, $request, $data);
+                }
                 if ($operation === 'authenticate' && ($data['allowed'] ?? false) && ($data['profile'] ?? null) !== 'strict') {
                     throw new AccessDeniedHttpException('A strict collaboration room is required.');
                 }
@@ -369,7 +379,14 @@ final readonly class HubCollaborationDispatch
             fn (Connection $scoped): JsonResponse => $sqlGuard->runGuarded(
                 'vaulter.document.checkpoint',
                 ['v_collaboration_commands'],
-                fn (): JsonResponse => $this->container->make(HubCheckpointController::class)($request),
+                function () use ($request, $scoped, $company): JsonResponse {
+                    $result = $this->container->make(HubCheckpointController::class)($request);
+                    if ($result->isSuccessful()) {
+                        DocumentEditHistory::checkpoint($scoped, $company, $request, $result->getData(true));
+                    }
+
+                    return $result;
+                },
                 $scoped,
             ),
         );

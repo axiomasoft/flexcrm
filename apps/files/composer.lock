@@ -961,14 +961,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/collaboration",
-                "reference": "b1af25fdd41aa80a9e2b7a24d76f576e1b875ac6"
+                "reference": "7ad359e2cca53875305f8534e60a09b41051533f"
             },
             "require": {
-                "axiomasoft/vaulter-ai-core": "self.version",
-                "axiomasoft/vaulter-ai-documents": "self.version",
-                "axiomasoft/vaulter-collaboration": "self.version",
-                "axiomasoft/vaulter-core": "self.version",
-                "php": ">=8.4 <8.7"
+                "axiomasoft/vaulter-ai-core": "^1.0",
+                "axiomasoft/vaulter-ai-documents": "^1.0",
+                "axiomasoft/vaulter-collaboration": "^1.0",
+                "axiomasoft/vaulter-core": "^1.0",
+                "php": ">=8.5 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1013,7 +1013,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/core",
-                "reference": "a07216ed72e4e8cd63964a4ed1016e45da2ea93a"
+                "reference": "07db78c6e17d36abdaa5719826128cb7c7fd15ad"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1027,7 +1027,7 @@
                 "illuminate/support": "^13.0",
                 "illuminate/validation": "^13.0",
                 "opis/json-schema": "^2.4",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1072,14 +1072,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/documents",
-                "reference": "009ccbfa8c0295b75f2afb1cd7e39a6071ba2966"
+                "reference": "0f8291f677945fe4d34f1af0c63f8c68bf734a7a"
             },
             "require": {
-                "axiomasoft/vaulter-ai-core": "self.version",
-                "axiomasoft/vaulter-core": "self.version",
-                "axiomasoft/vaulter-documents": "self.version",
-                "axiomasoft/vaulter-drive": "self.version",
-                "php": ">=8.4 <8.7"
+                "axiomasoft/vaulter-ai-core": "^1.0",
+                "axiomasoft/vaulter-core": "^1.0",
+                "axiomasoft/vaulter-documents": "^1.0",
+                "axiomasoft/vaulter-drive": "^1.0",
+                "php": ">=8.5 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1124,16 +1124,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/sheets",
-                "reference": "724596dee299c7fea569dd55fd2fdd6a42502ead"
+                "reference": "d56b65f56e0e974d54ff1e5f9fd454699e80b334"
             },
             "require": {
                 "axiomasoft/packman-plugins": "^0.1",
-                "axiomasoft/vaulter-ai-core": "self.version",
-                "axiomasoft/vaulter-core": "self.version",
-                "axiomasoft/vaulter-documents": "self.version",
-                "axiomasoft/vaulter-drive": "self.version",
-                "axiomasoft/vaulter-sheets": "self.version",
-                "php": ">=8.4 <8.7"
+                "axiomasoft/vaulter-ai-core": "^1.0",
+                "axiomasoft/vaulter-core": "^1.0",
+                "axiomasoft/vaulter-documents": "^1.0",
+                "axiomasoft/vaulter-drive": "^1.0",
+                "axiomasoft/vaulter-sheets": "^1.0",
+                "php": ">=8.5 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1810,16 +1810,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-editor-pro/packages/exchange",
-                "reference": "f95e977c19f2eddf0eee05701660f59f264dbc70"
+                "reference": "1d5a59383de22bf770ad01fdbd5d3d1ca585d40b"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
                 "axiomasoft/packman-plugins": "^0.1",
                 "axiomasoft/packman-schema": "^0.1",
-                "axiomasoft/vaulter-core": "self.version",
-                "axiomasoft/vaulter-documents": "self.version",
-                "axiomasoft/vaulter-drive": "self.version",
-                "axiomasoft/vaulter-media": "self.version",
+                "axiomasoft/vaulter-core": "^1.0",
+                "axiomasoft/vaulter-documents": "^1.0",
+                "axiomasoft/vaulter-drive": "^1.0",
+                "axiomasoft/vaulter-media": "^1.0",
                 "ext-libxml": "*",
                 "ext-mbstring": "*",
                 "ext-xmlreader": "*",
@@ -1827,12 +1827,12 @@
                 "illuminate/bus": "^13.0",
                 "illuminate/queue": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": ">=8.5 <8.7",
                 "symfony/process": "^7.0 || ^8.0"
             },
             "require-dev": {
                 "axiomasoft/packman-testkit": "^0.1",
-                "axiomasoft/vaulter-collaboration": "self.version",
+                "axiomasoft/vaulter-collaboration": "^1.0",
                 "larastan/larastan": "^3.15",
                 "orchestra/testbench": "^11.3",
                 "pestphp/pest": "^5.2",
@@ -1892,23 +1892,23 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-editor-pro/packages/review",
-                "reference": "48530e93f9885d6cd8715db79ae3f078f7e1ef4e"
+                "reference": "f7b0e93f6cf0f44ecfd3c9c557a72a8929af369e"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
                 "axiomasoft/packman-plugins": "^0.1",
                 "axiomasoft/packman-schema": "^0.1",
-                "axiomasoft/vaulter-core": "self.version",
-                "axiomasoft/vaulter-documents": "self.version",
-                "axiomasoft/vaulter-drive": "self.version",
+                "axiomasoft/vaulter-core": "^1.0",
+                "axiomasoft/vaulter-documents": "^1.0",
+                "axiomasoft/vaulter-drive": "^1.0",
                 "ext-mbstring": "*",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "require-dev": {
                 "axiomasoft/packman-testkit": "^0.1",
-                "axiomasoft/vaulter-collaboration": "self.version",
-                "axiomasoft/vaulter-media": "self.version",
+                "axiomasoft/vaulter-collaboration": "^1.0",
+                "axiomasoft/vaulter-media": "^1.0",
                 "larastan/larastan": "^3.15",
                 "orchestra/testbench": "^11.3",
                 "pestphp/pest": "^5.2",

@@ -504,7 +504,7 @@ final readonly class FilesDriveAdmission
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
-        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions)\\z#D", $path) === 1)
+        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
             || self::isDocumentToken($method, $path)
             || ($method === 'POST' && preg_match("#\\A/api/v1/docs/$uuid/docx/export\\z#D", $path) === 1);
     }

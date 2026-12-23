@@ -742,7 +742,18 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
       currentState.value.revision.capabilities = ['read']
       currentState.value.node.abilities.edit = false
     }
+    const history = ['В пятницу', 'В понедельник'].map((text, index) => ({
+      type: 'vaulter/rich-text', id: String(index), number: index + 1, content_hash: String(index),
+      created_by: 'actor-1', created_at: '2026-12-22T10:00:00Z', is_head: !!index,
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
+      edits: { items: [{ actor: 'actor-2', at: '2026-12-22T10:00:00Z',
+        ranges: [{ path: [0, 0], unit: 'text', offset: 2, insert: 11, remove: 0, format: 0 }] }] },
+    }))
     const adapter = {
+      client: { documents: {
+        revisions: async () => ({ data: [...history].reverse(), meta: { next_cursor: null } }),
+        revision: async (_id: string, revision: string) => history[Number(revision)],
+      } },
       signal: stop.signal,
       assertCurrent: vi.fn(),
       json: vi.fn(async () => ({ data: rows, next_cursor: null })),
@@ -784,6 +795,21 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     const toolbar = wrapper.getComponent({ name: 'DocumentToolbar' })
     return { wrapper, toolbar, editor: editorRefHolder.current!, frame }
   }
+
+  it('shows checkpoint creators separately from verified edit ranges and switches panels', async () => {
+    const { wrapper } = await mountDocument()
+    await wrapper.get('[aria-label="Изменения"]').trigger('click')
+    await flushPromises()
+    const panel = wrapper.get('aside[aria-label="Изменения"]')
+    expect(panel.text()).toContain('Автор редакции · Анна')
+    expect(panel.text()).toContain('Борис')
+    expect(panel.text()).toContain('с позиции 3')
+    expect(panel.get('del').text()).toContain('В пятницу')
+    expect(panel.get('ins').text()).toContain('В понедельник')
+    await wrapper.get('button[aria-label="Vaulter AI"]').trigger('click')
+    expect(wrapper.find('.history').exists()).toBe(false)
+    expect(wrapper.get('aside').attributes('aria-label')).toBe('Vaulter AI')
+  })
 
   it('C10-05 transfers the original selection and draft to the sidebar after focus collapses it', async () => {
     const { wrapper, editor } = await mountDocument()

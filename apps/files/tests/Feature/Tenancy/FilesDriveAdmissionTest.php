@@ -140,6 +140,9 @@ final class FilesDriveAdmissionTest extends TestCase
             ['POST', $sheets.'/collab-token', FilesDrivePrincipal::WRITE],
             ['POST', '/api/vaulter/v1/drives/'.$node.'/documents', FilesDrivePrincipal::WRITE],
             ['GET', '/api/vaulter/v1/documents/'.$node.'/revisions', FilesDrivePrincipal::READ],
+            ['GET', '/api/vaulter/v1/documents/'.$node.'/revisions/'.$pin, FilesDrivePrincipal::READ],
+            ['GET', '/api/vaulter/v1/documents/'.$node.'/revisions/'.$pin.'/restore', null],
+            ['POST', '/api/vaulter/v1/documents/'.$node.'/revisions/'.$pin, null],
             ['POST', $docs.'/revision-state', null],
             ['DELETE', $docs.'/revision-pins/'.$pin, null],
             ['GET', $docs.'/other', null],
@@ -152,7 +155,7 @@ final class FilesDriveAdmissionTest extends TestCase
             $request = Request::create($uri);
             self::assertNull(FilesDriveAdmission::validateNewQuery($request, 'GET', $request->getPathInfo()));
         }
-        foreach ([$docs.'/revision-state?revisionId=bad', $docs.'/revision-state?revisionId='.$pin.'&revisionId='.$node,
+        foreach (['/api/vaulter/v1/documents/'.$node.'/revisions/'.$pin.'?cursor=abc', $docs.'/revision-state?revisionId=bad', $docs.'/revision-state?revisionId='.$pin.'&revisionId='.$node,
             $docs.'/revision-state?pin='.$pin, $sheets.'/projection?sheet_id=main&range=A1&other=1'] as $uri) {
             $request = Request::create($uri);
             try {

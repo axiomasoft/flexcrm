@@ -433,7 +433,7 @@ final readonly class FilesDriveAdmission
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
-        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions)\\z#D", $path) === 1)
+        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
             || self::isDocumentToken($method, $path)
             || ($method === 'POST' && preg_match("#\\A/api/v1/docs/$uuid/docx/export\\z#D", $path) === 1);
     }
@@ -740,6 +740,7 @@ final readonly class FilesDriveAdmission
                 str_contains($path, '/revision-pins/') => self::EDITOR_FIELDS['pin'],
                 str_contains($path, '/docx/') => array_merge(self::EDITOR_FIELDS['docx'], self::EDITOR_FIELDS['content']),
                 str_ends_with($path, '/revisions') => self::EDITOR_FIELDS['revisions'],
+                str_contains($path, '/revisions/') => array_values(array_unique(array_merge(self::EDITOR_FIELDS['revisions'], self::EDITOR_FIELDS['content']))),
                 default => self::EDITOR_FIELDS['content'],
             };
         }

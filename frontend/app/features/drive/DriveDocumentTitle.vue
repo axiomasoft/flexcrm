@@ -31,6 +31,13 @@ function cancel() {
   input.value?.blur()
 }
 
+function onKeydown(event: KeyboardEvent) {
+  if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+  event.preventDefault()
+  if (event.key === 'Escape') cancel()
+  else input.value?.blur()
+}
+
 async function save() {
   if (draft.value === undefined || saving.value) return
   const name = draft.value.trim()
@@ -66,8 +73,7 @@ async function save() {
       size="medium"
       @focus="edit"
       @update:value="draft = $event"
-      @keydown.enter.prevent="input?.blur()"
-      @keydown.esc.prevent="cancel"
+      @keydown="onKeydown"
       @blur="save"
     >
       <template #suffix><FxIconBox v-if="!saving" :component="Pencil" :size="16" /></template>

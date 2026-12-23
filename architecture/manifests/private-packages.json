@@ -604,7 +604,7 @@
       "local_path": "~/projects/packages/vaulter",
       "url": "https://github.com/axiomasoft/vaulter.git",
       "base_sha": "6fe0edfa303c7b3d690b5e86df111dac2b815752",
-      "commit": "20fa931b2ac87186233e34a5867f6b67c40ddcd0",
+      "commit": "c0420b1e8e086dab6b3c8858a3da88629dd00825",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -662,8 +662,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "85508ba16826ff4bf8c48bc9722cac2b70611d6a",
-      "branch": "feat/c03-05-vue-drive-i18n",
+      "tree_sha256": "1c32410597709eb09f85a49cc8455a62c2528e0d",
+      "branch": "feat/document-history-layout",
       "worktree_clean": true
     },
     {
@@ -673,7 +673,7 @@
       "local_path": "~/projects/packages/vaulter-collaboration",
       "url": "https://github.com/axiomasoft/vaulter-collaboration.git",
       "base_sha": "ce204323f88f05aa39ff644d01fa29bdd0d44688",
-      "commit": "9e6a8f13c6ab0531421671b00c4010f94348740a",
+      "commit": "e91e2777ecf6061645bba959cb7bfe88af3f0dd7",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -695,8 +695,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "29c0598f017df5ca1d6bc1f7f8b822a07b7deb8a",
-      "branch": "crm-func/F1.8",
+      "tree_sha256": "fc64c3a5b4481474455828c5eff183ed8c91013b",
+      "branch": "feat/verified-edit-ranges",
       "worktree_clean": true
     },
     {
@@ -706,7 +706,7 @@
       "local_path": "~/projects/packages/vaulter-sheets",
       "url": "https://github.com/axiomasoft/vaulter-sheets.git",
       "base_sha": "f343cc168548bfe28ddc023dc7e32ab71b6dda91",
-      "commit": "2b840a3aff0cf947f492edb22a69717a910d3464",
+      "commit": "6968418b918b2f3b7eb42dca26571ba8e8b3b364",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -728,7 +728,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "84c19db2d1379c7b21b0ad26607161563493fcc8",
+      "tree_sha256": "0073897d3b37ffd48a52780deb80108591e29d04",
       "branch": "main",
       "worktree_clean": true
     },
@@ -739,7 +739,7 @@
       "local_path": "~/projects/packages/vaulter-editor-pro",
       "url": "https://github.com/axiomasoft/vaulter-editor-pro.git",
       "base_sha": "ab58b5ab6a222ae2c7c08057581d96133ac2c84d",
-      "commit": "48c6b9ebd85a18ee1085237f028315c9a838cb66",
+      "commit": "b4057aedb97f5d028217cc97edf089cc9bf338b6",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files"
@@ -770,8 +770,8 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "e1914d67459921208eb01811d66e9dc5f9f70b6e",
-      "branch": "feat/ui-70-comment-layout",
+      "tree_sha256": "76b30c91a0d7a21e599af005e91387941b797238",
+      "branch": "main",
       "worktree_clean": true
     },
     {
@@ -781,7 +781,7 @@
       "local_path": "~/projects/packages/vaulter-ai",
       "url": "https://github.com/axiomasoft/vaulter-ai.git",
       "base_sha": "b1d90d2799b8e75ca94776724f5c20d3a07a98fe",
-      "commit": "1b679159428f6e5cda6d62213d41aa08aecb9eb8",
+      "commit": "dfe47f0c403155c646fc198de622f75fa138631d",
       "token_env": "VAULTER_TOKEN",
       "consumers": [
         "files",
@@ -849,7 +849,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "95f921ec1b690d4105b6c1de428b88d690f68e73",
+      "tree_sha256": "a2e986dfd9c9258d6cf7ed4113c5e8dd4d92bb47",
       "branch": "main",
       "worktree_clean": true
     },

@@ -2878,6 +2878,25 @@
       "depends_on": [
         "crm:2026_12_18_001091_expand_signing_envelopes"
       ]
+    },
+    {
+      "seq": 145,
+      "wave": 6,
+      "migration_id": "files:2026_12_23_001102_expand_document_edits",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_23_001102_expand_document_edits.php",
+      "checksum_sha256": "e3e3414936bc2f12180b44bfb84b6ded2aada167e4ff1ab508c7607d65e87046",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_12_18_001101_expand_sheets_recovery"
+      ]
     }
   ]
 }
