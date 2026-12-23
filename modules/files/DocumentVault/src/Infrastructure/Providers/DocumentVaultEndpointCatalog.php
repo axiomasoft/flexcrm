@@ -38,6 +38,7 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\CreateFilesDriveController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\FilesDriveIndexController;
+use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\OfficeMergeController;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnforceAppSeat;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
 use FlexCrm\Modules\DocumentVault\Presentation\Streaming\FilesStreamingRoutes;
@@ -109,6 +110,16 @@ final class DocumentVaultEndpointCatalog
                     self::responder(),
                 );
             });
+
+        if ((bool) $app->make('config')->get('files-vaulter.merge.enabled', false)) {
+            $router->prefix('api/v1/files/merge')
+                ->middleware([FilesHttpBoundary::class, RequireFilesScope::class])
+                ->group(static function (Router $group): void {
+                    $group->post('/preview', [OfficeMergeController::class, 'preview'])->name('files.merge.preview');
+                    $group->post('/plans/{planId}/commit', [OfficeMergeController::class, 'commit'])->name('files.merge.commit');
+                    $group->get('/plans/{planId}', [OfficeMergeController::class, 'status'])->name('files.merge.status');
+                });
+        }
     }
 
     public static function registerApiUploadRoutes(Router $router, Application $app): void

@@ -448,8 +448,13 @@ final readonly class FilesDriveAdmission
             return FilesDrivePrincipal::READ;
         }
         if ($method === 'GET' && ($path === '/api/v1/files/signing/safe'
-            || preg_match("#\\A/api/v1/files/signing/safe/$uuid\\z#D", $path))) {
+            || preg_match("#\\A/api/v1/files/signing/safe/$uuid\\z#D", $path)
+            || preg_match('#\A/api/v1/files/merge/plans/[A-Za-z0-9._-]{1,128}\z#D', $path))) {
             return FilesDrivePrincipal::READ;
+        }
+        if ($method === 'POST' && ($path === '/api/v1/files/merge/preview'
+            || preg_match('#\A/api/v1/files/merge/plans/[A-Za-z0-9._-]{1,128}/commit\z#D', $path))) {
+            return FilesDrivePrincipal::WRITE;
         }
         if ($method === 'POST' && preg_match("#\\A/api/v1/templates/jobs/$uuid/seal\\z#D", $path)) {
             return FilesDrivePrincipal::WRITE;
