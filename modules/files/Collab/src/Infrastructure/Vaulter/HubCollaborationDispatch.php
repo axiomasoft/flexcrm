@@ -68,7 +68,7 @@ final readonly class HubCollaborationDispatch
         if ($operation === 'checkpoint' && !$hasBearer) {
             return $this->publishHubCheckpoint($request);
         }
-        if (!$hasBearer && in_array($operation, ['ownership.acquire', 'ownership.renew', 'commands.next', 'commands.settle'], true)) {
+        if (!$hasBearer && in_array($operation, ['ownership.acquire', 'ownership.renew', 'commands.next', 'commands.settle', 'branches.recover'], true)) {
             return $this->runHubOwnerCall($request, $operation);
         }
 
@@ -79,7 +79,7 @@ final readonly class HubCollaborationDispatch
             'renew' => HubRenewController::class,
             'append' => HubAppendController::class,
             'checkpoint' => HubCheckpointController::class,
-            'ownership.acquire', 'ownership.renew', 'commands.next', 'commands.settle' => HubCommandController::class,
+            'ownership.acquire', 'ownership.renew', 'commands.next', 'commands.settle', 'branches.recover' => HubCommandController::class,
             default => abort(403),
         };
         $command = $controller === HubCommandController::class || $controller === HubCheckpointController::class;
