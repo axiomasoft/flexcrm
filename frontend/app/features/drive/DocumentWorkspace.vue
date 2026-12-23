@@ -46,7 +46,11 @@ function closeReview() {
 const task = ref('')
 const job = shallowRef<{ id: string; state: string; kind: string }>()
 const stop = new AbortController()
-const adapter = createDriveAdapter({ signal: stop.signal, onDenied: deny })
+const adapter = createDriveAdapter({
+  signal: stop.signal,
+  onDenied: deny,
+  onHistoryDenied: recheckDocument,
+})
 const uuid = v.pipe(v.string(), v.uuid())
 const pin = computed(() => route.query.revisionId)
 const validPin = computed(() => typeof pin.value === 'string' && v.is(uuid, pin.value) ? pin.value : undefined)
@@ -176,6 +180,12 @@ function deny() {
   emit('denied', props.id)
 }
 onScopeDispose(() => stop.abort())
+async function recheckDocument(): Promise<void> {
+  if (stop.signal.aborted) return
+  // Both snapshots in a comparison can fail together. Share one permission check.
+  const result = await query.refetch({ cancelRefetch: false })
+  if (!result.isSuccess || !result.data.node.abilities.view) deny()
+}
 async function refresh() {
   if (!deniedError.value && valid.value && !adapter.signal.aborted) await query.refetch()
 }

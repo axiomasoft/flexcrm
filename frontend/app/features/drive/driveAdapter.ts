@@ -46,7 +46,11 @@ function waitForDrivePage(signal: AbortSignal) {
   })
 }
 
-export function createDriveAdapter(options?: { signal: AbortSignal; onDenied: () => void }) {
+export function createDriveAdapter(options?: {
+  signal: AbortSignal
+  onDenied: () => void
+  onHistoryDenied?: () => Promise<void>
+}) {
   const session = useSessionStore()
   const owner = session.contextEpoch
   const scope = session.contextHeaders
@@ -102,8 +106,16 @@ export function createDriveAdapter(options?: { signal: AbortSignal; onDenied: ()
         throw Object.assign(new Error('Загрузка ещё завершается'), { status: 409, code: 'upload_completion_in_progress' })
       }
     }
-    // Child panels handle their own errors. Retire the entire inspector on lost access.
-    if (isDriveDenied(response)) options?.onDenied()
+    if (options && isDriveDenied(response)) {
+      // A revision can be restricted or pruned while the head is still readable.
+      if (options.onHistoryDenied && method === 'GET' && response.status !== 401 &&
+          /^\/api\/vaulter\/v1\/documents\/[0-9a-f-]{36}\/revisions(?:\/[0-9a-f-]{36})?$/.test(target.pathname)) {
+        await options.onHistoryDenied()
+        assertCurrent()
+      } else {
+        options.onDenied()
+      }
+    }
     return response
   }
   const vaulter = { baseUrl: apiUrl('/api/vaulter/v1'), fetch: authenticatedFetch }

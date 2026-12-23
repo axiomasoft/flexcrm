@@ -22,6 +22,7 @@ const mockNotify = vi.fn()
 const mockHeadTitle = vi.fn()
 const mockProvideWorkspaceChanges = vi.fn()
 
+let recheckHistoryAccess: (() => Promise<void>) | undefined
 let lastOnDenied: (() => void) | undefined
 let lastDriveContext: ReturnType<typeof inject<typeof documentContext extends import('vue').InjectionKey<infer T> ? T : never>> | undefined
 
@@ -82,7 +83,8 @@ vi.mock('~/features/drive/driveAdapter', () => ({
   isDriveDenied: (error: unknown) =>
     typeof error === 'object' && error !== null && 'status' in error
     && typeof error.status === 'number' && [401, 403, 404, 410].includes(error.status),
-  createDriveAdapter: (options?: { signal?: AbortSignal; onDenied?: () => void }) => {
+  createDriveAdapter: (options?: { signal?: AbortSignal; onDenied?: () => void; onHistoryDenied?: () => Promise<void> }) => {
+    recheckHistoryAccess = options?.onHistoryDenied
     lastOnDenied = options?.onDenied
     const denied = (error: unknown) => {
       if (typeof error === 'object' && error !== null && 'status' in error
@@ -234,6 +236,7 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     mockHeadTitle.mockReset()
     mockProvideWorkspaceChanges.mockReset()
     lastOnDenied = undefined
+    recheckHistoryAccess = undefined
     lastDriveContext = undefined
     mockProjects.value = [{ drive_id: PROJECT_DRIVE_ID, title: 'Проект Альфа' }]
 
@@ -438,6 +441,24 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
       folder: FOLDER_ID,
     })
 
+    wrapper.unmount()
+  })
+
+  it('keeps the editor after a revision denial only while the current document is accessible', async () => {
+    mockJson.mockResolvedValue(makeRevision())
+    mockNodeGet.mockResolvedValue(makeNode())
+    const { wrapper } = await mountWorkspace({ props: { id: DOC_ID } })
+    const editor = wrapper.get('[data-testid="drive-document"]').element
+    const reads = mockNodeGet.mock.calls.length
+    await Promise.all([recheckHistoryAccess!(), recheckHistoryAccess!()])
+    await flushPromises()
+    expect(mockNodeGet).toHaveBeenCalledTimes(reads + 1)
+    expect(wrapper.get('[data-testid="drive-document"]').element).toBe(editor)
+    mockNodeGet.mockRejectedValueOnce(httpError(403))
+    await recheckHistoryAccess!()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(false)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Документ или редакция недоступны.')
     wrapper.unmount()
   })
 

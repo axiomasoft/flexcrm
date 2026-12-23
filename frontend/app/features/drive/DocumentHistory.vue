@@ -63,7 +63,7 @@ function describe(r: Range) {
     <template v-else>
       <p v-if="error" role="alert">Не удалось загрузить историю. <FxButton size="tiny" @click="refresh">Повторить</FxButton></p>
       <p v-else-if="!revisions.length">Сохранённых редакций пока нет.</p>
-      <article v-for="row in revisions" :key="row.id">
+      <article v-for="row in error ? [] : revisions" :key="row.id">
         <button type="button" class="revision" :aria-expanded="selected === row.id"
           @click="selected === row.id ? selected = '' : inspect(row)">
           <FxIconBox :component="selected === row.id ? ChevronDown : ChevronRight" />
@@ -106,7 +106,7 @@ function describe(r: Range) {
           </div>
         </Transition>
       </article>
-      <FxButton v-if="cursor?.next_cursor" block secondary :disabled="busy" @click="loadMore().catch(() => {})">Ещё редакции</FxButton>
+      <FxButton v-if="!error && cursor?.next_cursor" block secondary :disabled="busy" @click="loadMore().catch(() => {})">Ещё редакции</FxButton>
     </template>
   </div>
 </template>
