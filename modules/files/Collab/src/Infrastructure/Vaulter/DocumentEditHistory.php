@@ -11,6 +11,8 @@ use Illuminate\Http\Request;
 /** Enrich existing RLS-scoped receipts inside the append/checkpoint transaction. */
 final class DocumentEditHistory
 {
+    private const string BLOCK_ID_PATTERN = '/\A[A-Za-z0-9._:-]{1,128}\z/';
+
     // A tenant may still be on the previous schema during an expand rollout.
     private static function available(Connection $db): bool
     {
@@ -19,6 +21,15 @@ final class DocumentEditHistory
             WHERE attrelid = pg_catalog.to_regclass('files.v_collaboration_receipts')
               AND attname IN ('edit_actor', 'edit_ranges', 'edit_revision_id') AND NOT attisdropped
             SQL) === 3;
+    }
+
+    private static function hasAiAssistedColumn(Connection $db): bool
+    {
+        return (int) $db->scalar(<<<'SQL'
+            SELECT count(*) FROM pg_catalog.pg_attribute
+            WHERE attrelid = pg_catalog.to_regclass('files.v_collaboration_receipts')
+              AND attname = 'ai_assisted' AND NOT attisdropped
+            SQL) === 1;
     }
 
     private static function receipts(Connection $db, string $tenant, string $node, int $generation): Builder
@@ -30,7 +41,7 @@ final class DocumentEditHistory
     }
 
     public static function append(
-        Connection $db, string $tenant, string $node, int $generation, string $actor, Request $request, array $ack,
+        Connection $db, string $tenant, string $node, int $generation, string $actor, Request $request, array $ack, bool $aiAssisted = false,
     ): void
     {
         $ranges = $request->json('edit_ranges');
@@ -40,10 +51,14 @@ final class DocumentEditHistory
             || !self::valid($ranges) || !self::available($db)) {
             return;
         }
+        $update = ['edit_actor' => $actor, 'edit_ranges' => json_encode($ranges, JSON_THROW_ON_ERROR)];
+        if ($aiAssisted && self::hasAiAssistedColumn($db)) {
+            $update['ai_assisted'] = true;
+        }
         self::receipts($db, $tenant, $node, $generation)
             ->where('seq', $ack['seq'])->where('update_id', $ack['update_id'])->where('sha256', $ack['sha256'])
             ->whereNull('edit_actor')->whereNull('edit_revision_id')
-            ->update(['edit_actor' => $actor, 'edit_ranges' => json_encode($ranges, JSON_THROW_ON_ERROR)]);
+            ->update($update);
     }
 
     public static function valid(mixed $edits): bool
@@ -54,10 +69,18 @@ final class DocumentEditHistory
             return false;
         }
         foreach ($edits['ranges'] as $range) {
-            if (!is_array($range) || count($range) !== 6 || !in_array($range['unit'] ?? null, ['text', 'node'], true)
+            if (!is_array($range)) {
+                return false;
+            }
+            $hasBlockId = array_key_exists('block_id', $range);
+            if (count($range) !== ($hasBlockId ? 7 : 6)
+                || !in_array($range['unit'] ?? null, ['text', 'node'], true)
                 || !is_array($range['path'] ?? null) || !array_is_list($range['path']) || count($range['path']) > 12
                 || !array_all($range['path'], $uint) || !$uint($range['offset'] ?? null) || !$uint($range['insert'] ?? null)
                 || !$uint($range['remove'] ?? null) || !$uint($range['format'] ?? null)) {
+                return false;
+            }
+            if ($hasBlockId && (!is_string($range['block_id']) || preg_match(self::BLOCK_ID_PATTERN, $range['block_id']) !== 1)) {
                 return false;
             }
         }
@@ -79,31 +102,103 @@ final class DocumentEditHistory
         if (!self::available($db)) {
             return ['items' => [], 'truncated' => false];
         }
-        $rows = self::receipts($db, $tenant, $node, $snapshot['collab_epoch'])
+        $withAi = self::hasAiAssistedColumn($db);
+        $cols = ['seq', 'edit_actor', 'edit_ranges', 'committed_at', 'edit_revision_id'];
+        if ($withAi) {
+            $cols[] = 'ai_assisted';
+        }
+        $rows = self::receipts($db, $tenant, $node, (int) $snapshot['collab_epoch'])
             ->whereNotNull('edit_actor')->where('edit_revision_id', $snapshot['id'])
-            ->orderByDesc('seq')->limit(501)->get(['seq', 'edit_actor', 'edit_ranges', 'committed_at']);
+            ->orderByDesc('seq')->limit(501)->get($cols);
+
+        return self::formatRows($rows, $withAi);
+    }
+
+    /**
+     * Read bounded verified edit receipts across revisions (from.number, to.number].
+     * Never infers authorship across an epoch/generation change.
+     *
+     * @param  array{id:string, number:int, collab_epoch:int}|null  $from
+     * @param  array{id:string, number:int, collab_epoch:int}  $to
+     * @return array{items:list<array<string,mixed>>, truncated:bool, epochChanged:bool, missingRevisions:bool}
+     */
+    public static function readRange(Connection $db, string $tenant, string $node, ?array $from, array $to): array
+    {
+        if (!self::available($db)) {
+            return ['items' => [], 'truncated' => false, 'epochChanged' => false, 'missingRevisions' => false];
+        }
+        if ($from !== null && (int) $from['collab_epoch'] !== (int) $to['collab_epoch']) {
+            return ['items' => [], 'truncated' => false, 'epochChanged' => true, 'missingRevisions' => false];
+        }
+        $revQuery = $db->table('files.v_document_revisions as r')
+            ->join('files.v_documents as d', static fn ($join) => $join
+                ->on('d.tenant_id', 'r.tenant_id')->on('d.id', 'r.document_id'))
+            ->where('d.tenant_id', $tenant)->where('d.node_id', $node)
+            ->where('d.type', 'vaulter/rich-text')
+            ->where('r.collab_epoch', (int) $to['collab_epoch'])
+            ->where('r.number', '<=', (int) $to['number']);
+        if ($from !== null) {
+            $revQuery->where('r.number', '>', (int) $from['number']);
+        }
+        $revIds = $revQuery->orderByDesc('r.number')->limit(201)->pluck('r.id')->all();
+        $missingRevisions = count($revIds) > 200;
+        $revIds = array_slice($revIds, 0, 200);
+        if ($revIds === []) {
+            return ['items' => [], 'truncated' => false, 'epochChanged' => false, 'missingRevisions' => $missingRevisions];
+        }
+        $withAi = self::hasAiAssistedColumn($db);
+        $cols = ['seq', 'edit_actor', 'edit_ranges', 'committed_at', 'edit_revision_id'];
+        if ($withAi) {
+            $cols[] = 'ai_assisted';
+        }
+        $rows = self::receipts($db, $tenant, $node, (int) $to['collab_epoch'])
+            ->whereNotNull('edit_actor')->whereIn('edit_revision_id', $revIds)
+            ->orderByDesc('seq')->limit(501)->get($cols);
+
+        $formatted = self::formatRows($rows, $withAi);
+
+        return $formatted + ['epochChanged' => false, 'missingRevisions' => $missingRevisions];
+    }
+
+    /** @return array{items:list<array<string,mixed>>, truncated:bool} */
+    private static function formatRows(iterable $rows, bool $withAi): array
+    {
         $items = [];
         $newerSeq = null;
-        foreach ($rows->take(500) as $row) {
-            $edits = json_decode($row->edit_ranges, true, flags: JSON_THROW_ON_ERROR);
-            if (self::valid($edits)) {
-                $item = ['actor' => $row->edit_actor, 'at' => $row->committed_at, ...$edits];
-                $last = array_key_last($items);
-                if ($last === null || $newerSeq !== $row->seq + 1 || !self::combineTyping($items[$last], $item)) {
-                    $items[] = $item;
-                }
-                $newerSeq = $row->seq;
+        $count = 0;
+        foreach ($rows as $row) {
+            if ($count >= 500) {
+                return ['items' => $items, 'truncated' => true];
             }
+            $count++;
+            $edits = json_decode($row->edit_ranges, true, flags: JSON_THROW_ON_ERROR);
+            if (!self::valid($edits)) {
+                continue;
+            }
+            $item = [
+                'actor' => $row->edit_actor,
+                'at' => $row->committed_at,
+                'revision_id' => $row->edit_revision_id,
+                ...$edits,
+                'ai_assisted' => $withAi && (bool) ($row->ai_assisted ?? false),
+            ];
+            $last = array_key_last($items);
+            if ($last === null || $newerSeq !== $row->seq + 1 || !self::combineTyping($items[$last], $item)) {
+                $items[] = $item;
+            }
+            $newerSeq = $row->seq;
         }
 
-        return ['items' => $items, 'truncated' => count($rows) > 500];
+        return ['items' => $items, 'truncated' => false];
     }
 
     // Receipts are newest first. Only combine consecutive typing in the same
-    // text node, never across authors, missing updates or a selection change.
+    // text node and block_id, never across authors, AI flags, missing updates or selection changes.
     private static function combineTyping(array &$newer, array $older): bool
     {
-        if ($newer['actor'] !== $older['actor'] || !$newer['at'] || !$older['at']
+        if ($newer['actor'] !== $older['actor'] || ($newer['ai_assisted'] ?? false) !== ($older['ai_assisted'] ?? false)
+            || ($newer['revision_id'] ?? null) !== ($older['revision_id'] ?? null)
+            || !$newer['at'] || !$older['at']
             || substr($newer['at'], 0, 16) !== substr($older['at'], 0, 16)
             || $newer['truncated'] || $older['truncated']
             || count($newer['ranges']) !== 1 || count($older['ranges']) !== 1) {
@@ -112,6 +207,7 @@ final class DocumentEditHistory
         $a = $older['ranges'][0];
         $b = $newer['ranges'][0];
         if ($a['unit'] !== 'text' || $b['unit'] !== 'text' || $a['path'] !== $b['path']
+            || ($a['block_id'] ?? null) !== ($b['block_id'] ?? null)
             || !$a['insert'] || !$b['insert'] || $a['remove'] || $b['remove'] || $a['format'] || $b['format']
             || $a['offset'] + $a['insert'] !== $b['offset']) {
             return false;

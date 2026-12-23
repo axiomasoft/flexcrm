@@ -127,6 +127,9 @@ final class FilesDriveAdmissionTest extends TestCase
         $sheets = '/api/v1/sheets/'.$node;
         foreach ([
             ['GET', $docs.'/revision-state', FilesDrivePrincipal::READ],
+            ['GET', $docs.'/history-edits', FilesDrivePrincipal::READ],
+            ['GET', $docs.'/revision-pins', FilesDrivePrincipal::READ],
+            ['POST', $docs.'/history-edits', null],
             ['POST', $docs.'/collab-token', FilesDrivePrincipal::READ],
             ['GET', $docs.'/comments', FilesDrivePrincipal::READ],
             ['POST', $docs.'/comments', FilesDrivePrincipal::WRITE],

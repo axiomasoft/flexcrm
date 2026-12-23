@@ -2897,6 +2897,25 @@
       "depends_on": [
         "files:2026_12_18_001101_expand_sheets_recovery"
       ]
+    },
+    {
+      "seq": 146,
+      "wave": 6,
+      "migration_id": "files:2026_12_23_001103_expand_document_history_seen_and_ai_edits",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_23_001103_expand_document_history_seen_and_ai_edits.php",
+      "checksum_sha256": "891ada5b5fc3babab06b9a18f3047826eefd115c53abe00e1391ee9f389dac32",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_12_23_001102_expand_document_edits"
+      ]
     }
   ]
 }

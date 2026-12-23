@@ -15,6 +15,7 @@ use FlexCrm\Modules\Collab\Application\Actions\ProposeDocumentEditAction;
 use FlexCrm\Modules\Collab\Application\Actions\QueueDocxExchangeAction;
 use FlexCrm\Modules\Collab\Application\Actions\ResolveDocumentCommentAction;
 use FlexCrm\Modules\Collab\Application\Actions\ReadRevisionStateAction;
+use FlexCrm\Modules\Collab\Application\Dtos\ReadDocumentHistoryEditsInput;
 use FlexCrm\Modules\Collab\Application\Dtos\ReadRevisionStateInput;
 use FlexCrm\Modules\Collab\Application\Actions\UnpinDocumentRevisionAction;
 use FlexCrm\Modules\Collab\Application\Dtos\AddDocumentCommentInput;
@@ -36,6 +37,7 @@ use FlexCrm\Modules\Collab\Application\Queries\GetDocxJobQuery;
 use FlexCrm\Modules\Collab\Application\Queries\ListDocumentCommentsQuery;
 use FlexCrm\Modules\Collab\Application\Queries\ListDocumentSuggestionsQuery;
 use FlexCrm\Modules\Collab\Application\Queries\ListRevisionPinsQuery;
+use FlexCrm\Modules\Collab\Application\Queries\ReadDocumentHistoryEditsQuery;
 use FlexCrm\Modules\Collab\Presentation\Streaming\DocxStreamingRoutes;
 use FlexCrm\Modules\Collab\Presentation\Streaming\DownloadSceneExportController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
@@ -55,6 +57,7 @@ final class EditorProEndpointCatalog
 
         $specs = [
             ['method' => 'GET', 'path' => 'revision-state', 'handler' => ReadRevisionStateAction::class, 'input' => ReadRevisionStateInput::class, 'operation_id' => 'files.docs.revision_state', 'route_name' => 'revision-state'],
+            ['method' => 'GET', 'path' => 'history-edits', 'handler' => ReadDocumentHistoryEditsQuery::class, 'input' => ReadDocumentHistoryEditsInput::class, 'operation_id' => 'files.docs.history_edits', 'route_name' => 'history-edits'],
             ['method' => 'POST', 'path' => 'docx/export', 'handler' => QueueDocxExchangeAction::class, 'input' => QueueDocxExchangeInput::class, 'operation_id' => 'collab.docx.export', 'success_status' => 202, 'route_name' => 'docx.export'],
             ['method' => 'GET', 'path' => 'docx/jobs/{job}', 'handler' => GetDocxJobQuery::class, 'input' => GetDocxJobInput::class, 'operation_id' => 'collab.docx.status', 'where_uuid' => ['job'], 'route_name' => 'docx.status'],
             ['method' => 'GET', 'path' => 'comments', 'handler' => ListDocumentCommentsQuery::class, 'input' => ListDocumentCommentsInput::class, 'operation_id' => 'collab.comments.index', 'route_name' => 'comments.index'],

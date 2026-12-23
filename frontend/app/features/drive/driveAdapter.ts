@@ -109,7 +109,8 @@ export function createDriveAdapter(options?: {
     if (options && isDriveDenied(response)) {
       // A revision can be restricted or pruned while the head is still readable.
       if (options.onHistoryDenied && method === 'GET' && response.status !== 401 &&
-          /^\/api\/vaulter\/v1\/documents\/[0-9a-f-]{36}\/revisions(?:\/[0-9a-f-]{36})?$/.test(target.pathname)) {
+          (/^\/api\/vaulter\/v1\/documents\/[0-9a-f-]{36}\/revisions(?:\/[0-9a-f-]{36})?$/.test(target.pathname)
+            || /^\/api\/v1\/docs\/[0-9a-f-]{36}\/(?:history-edits|revision-pins)$/.test(target.pathname))) {
         await options.onHistoryDenied()
         assertCurrent()
       } else {
@@ -267,6 +268,33 @@ export function createDriveAdapter(options?: {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ revisionId: node.file?.revision_id ?? undefined }),
       })
+    },
+    async markRevisionSeen(nodeId: string, revisionId: string) {
+      await request(`/api/v1/files/nodes/${encodeURIComponent(nodeId)}/record-view`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ revisionId, markSeen: true }),
+      })
+    },
+    async historyEdits(nodeId: string, toRevisionId: string, fromRevisionId?: string | null) {
+      const qs = parameters({ toRevisionId, fromRevisionId: fromRevisionId || undefined })
+      return json<{
+        items: {
+          actor: string
+          at: string
+          revision_id?: string
+          ranges: { unit: 'text' | 'node'; path: number[]; offset: number; insert: number; remove: number; format: number; block_id?: string }[]
+          truncated: boolean
+          ai_assisted?: boolean
+        }[]
+        truncated: boolean
+        epochChanged?: boolean
+        missingRevisions?: boolean
+      }>(`/api/v1/docs/${encodeURIComponent(nodeId)}/history-edits?${qs}`)
+    },
+    async revisionPins(nodeId: string) {
+      return json<{ data: { revision_id: string; pin_reason: string; pinned_at: string; pinned_by_subject: string | null }[] }>(
+        `/api/v1/docs/${encodeURIComponent(nodeId)}/revision-pins?limit=50`,
+      )
     },
   }
 }

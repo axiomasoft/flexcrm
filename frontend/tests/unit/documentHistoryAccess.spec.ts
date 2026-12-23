@@ -22,18 +22,19 @@ function setup(status: number) {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({}, { status })))
   const onDenied = vi.fn()
   const onHistoryDenied = vi.fn(async () => {})
-  const { client } = createDriveAdapter({ signal: new AbortController().signal, onDenied, onHistoryDenied })
-  return { client, onDenied, onHistoryDenied }
+  const { client, historyEdits } = createDriveAdapter({ signal: new AbortController().signal, onDenied, onHistoryDenied })
+  return { client, historyEdits, onDenied, onHistoryDenied }
 }
 
 describe('Document history access', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it.each([403, 404, 410])('revalidates document access for a %i on history only', async status => {
-    const { client, onDenied, onHistoryDenied } = setup(status)
+    const { client, historyEdits, onDenied, onHistoryDenied } = setup(status)
     await expect(client.documents.revision(node, revision)).rejects.toBeDefined()
     await expect(client.documents.revisions(node)).rejects.toBeDefined()
-    expect(onHistoryDenied).toHaveBeenCalledTimes(2)
+    await expect(historyEdits(node, revision)).rejects.toBeDefined()
+    expect(onHistoryDenied).toHaveBeenCalledTimes(3)
     expect(onDenied).not.toHaveBeenCalled()
     await expect(client.nodes.get(node)).rejects.toBeDefined()
     expect(onDenied).toHaveBeenCalledOnce()

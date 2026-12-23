@@ -162,7 +162,7 @@ final readonly class FilesDriveAdmission
                 || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['query_sha256'] ?? '')
                 || (self::isAbilities($method, $path) && $challenge['query_sha256'] !== hash('sha256', ''))
                 || ((self::editorRead($method, $path) || self::editorWrite($method, $path))
-                    && !($method === 'GET' && preg_match('#/(?:revision-state|comments|revisions|projection)\z#D', $path))
+                    && !($method === 'GET' && preg_match('#/(?:revision-state|history-edits|revision-pins|comments|revisions|projection)\z#D', $path))
                     && $challenge['query_sha256'] !== hash('sha256', ''))
                 || ($method !== 'GET' && !preg_match('/\A[0-9a-f]{64}\z/', $challenge['content_sha256'] ?? ''))
                 || ($method !== 'GET' && !preg_match('/\A[0-9a-f]{64}\z/', $challenge['headers_sha256'] ?? ''))
@@ -433,7 +433,7 @@ final readonly class FilesDriveAdmission
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
-        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
+        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|history-edits|revision-pins|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
             || self::isDocumentToken($method, $path)
             || ($method === 'POST' && preg_match("#\\A/api/v1/docs/$uuid/docx/export\\z#D", $path) === 1);
     }
@@ -736,6 +736,8 @@ final readonly class FilesDriveAdmission
             return match (true) {
                 str_contains($path, '/api/v1/sheets/') => self::EDITOR_FIELDS['sheets'],
                 str_ends_with($path, '/revision-state') => self::EDITOR_FIELDS['state'],
+                str_ends_with($path, '/history-edits') => self::EDITOR_FIELDS['revisions'],
+                str_ends_with($path, '/revision-pins') => self::EDITOR_FIELDS['pin'],
                 str_contains($path, '/comments') => self::EDITOR_FIELDS['comments'],
                 str_contains($path, '/revision-pins/') => self::EDITOR_FIELDS['pin'],
                 str_contains($path, '/docx/') => array_merge(self::EDITOR_FIELDS['docx'], self::EDITOR_FIELDS['content']),

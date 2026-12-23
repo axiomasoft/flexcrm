@@ -64,6 +64,18 @@ const revisionSchema = v.object({
   mode: v.picklist(['head', 'pin']),
   head: v.object({ revisionId: v.nullable(uuid), version: v.number(), checkpointVersion: v.number() }),
   pin: v.nullable(v.object({ revisionId: uuid, version: v.number() })),
+  latestReviewPin: v.optional(v.nullable(v.object({
+    revisionId: uuid,
+    number: v.number(),
+    pinnedAt: v.string(),
+    pinnedBy: v.nullable(v.string()),
+    reason: v.string(),
+  }))),
+  lastSeen: v.optional(v.nullable(v.object({
+    revisionId: uuid,
+    number: v.nullable(v.number()),
+    seenAt: v.nullable(v.string()),
+  }))),
   capabilities: v.array(v.string()),
 })
 async function readRevision(revisionId?: string, signal?: AbortSignal): Promise<RevisionState> {
@@ -192,6 +204,12 @@ async function refresh() {
 provide(documentContext, {
   adapter, current: () => current.value, refresh, denied: deny,
   get revisionFailed() { return query.isError.value },
+  openHistoryTarget: async (target) => {
+    if (!editorView.value?.openHistoryTarget) {
+      return { status: 'unavailable', reason: 'editor_not_ready' }
+    }
+    return editorView.value.openHistoryTarget(target)
+  },
 })
 async function share() {
   const url = new URL(router.resolve(direct.value).href, window.location.origin).href

@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
-import { useDocumentDock, useDocumentPanels } from '@vaulter/vue'
+import { BlockId, useDocumentDock, useDocumentPanels } from '@vaulter/vue'
 import '@vaulter/vue/theme.css'
-import DocumentHistory from './DocumentHistory.vue'
+import '@vaulter/editor-pro-vue/style.css'
+import DocumentHistory, { type HistoryComparePayload } from './DocumentHistory.vue'
 import { Editor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
 import { TableKit } from '@tiptap/extension-table'
-import { RangeAnchorHighlight } from '@vaulter/editor-pro-vue'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
+import {
+  buildYjsRelativePayload,
+  RangeAnchorHighlight,
+  resolveHistoryNavigationTarget,
+  resolveYjsRangeAnchor,
+  VaulterHistoryCompare,
+  type YjsRelativePayload,
+} from '@vaulter/editor-pro-vue'
 import {
   ArrowUp,
   Check,
@@ -28,7 +37,7 @@ import { FxFlex, FxIconBox, FxSpin, FxTag, FxTextField, useMessage } from '~/com
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import { localDate, useWorkspace } from '~/composables/useWorkspace'
-import { useDocumentSession } from './useDocumentSession'
+import { useDocumentSession, type HistoryTargetOutcome, type HistoryTargetRequest } from './useDocumentSession'
 import { useDocumentComments } from './useDocumentComments'
 import { AI_MAX_PROMPT_LENGTH, useDocumentAi } from './useDocumentAi'
 import { documentImage, validUrl } from './documentFiles'
@@ -57,11 +66,152 @@ const canvasWidth = ref(1280)
 const deskWidth = ref(1280)
 const { panel, outlineOpen, narrow: isNarrow, marginCards: canFitMarginCards, togglePanel, closePanel } =
   useDocumentPanels(deskWidth, canvasWidth)
+const historyPanelRef = ref<InstanceType<typeof DocumentHistory>>()
+const compareViewRef = ref<InstanceType<typeof VaulterHistoryCompare>>()
+const comparePayload = shallowRef<HistoryComparePayload | null>(null)
+const activeChangeKey = ref<string | null>(null)
+const compareLayout = ref<'inline' | 'side-by-side' | 'before-only' | 'after-only'>('inline')
+const savedEditorState = shallowRef<{
+  scrollTop: number
+  zoom: number
+  anchor: YjsRelativePayload | null
+  fallbackPos: number
+} | null>(null)
+const isWideCompare = computed(() => deskWidth.value >= 1024)
+const compareChangeCount = computed(() => comparePayload.value?.semantic.items.length ?? 0)
+const compareChangeIndex = computed(() => {
+  const key = activeChangeKey.value
+  const items = comparePayload.value?.semantic.items ?? []
+  if (!key || !items.length) return -1
+  return items.findIndex((i) => i.key === key)
+})
+
+function saveLiveCursorState() {
+  const e = editor.value
+  const scrollTop = canvas.value?.scrollTop ?? 0
+  let anchor: YjsRelativePayload | null = null
+  let fallbackPos = 1
+  if (e && !e.isDestroyed) {
+    fallbackPos = e.state.selection.from
+    const sync = ySyncPluginKey.getState(e.state)
+    if (sync?.binding && e.state.selection.from < e.state.selection.to) {
+      try {
+        anchor = buildYjsRelativePayload(sync.doc, sync.type, e.state.selection.from, e.state.selection.to, 'default', sync.binding.mapping)
+      } catch {
+        anchor = null
+      }
+    }
+  }
+  savedEditorState.value = { scrollTop, zoom: zoom.value, anchor, fallbackPos }
+}
+
+function restoreLiveCursorState() {
+  const saved = savedEditorState.value
+  savedEditorState.value = null
+  if (!saved) return
+  zoom.value = saved.zoom
+  void nextTick(() => {
+    if (canvas.value) canvas.value.scrollTop = saved.scrollTop
+    const e = editor.value
+    if (!e || e.isDestroyed) return
+    if (saved.anchor) {
+      const sync = ySyncPluginKey.getState(e.state)
+      if (sync?.binding) {
+        try {
+          const resolved = resolveYjsRangeAnchor(sync.doc, sync.type, saved.anchor, sync.binding.mapping)
+          if (resolved.state === 'attached' && resolved.from !== null && resolved.to !== null) {
+            e.commands.setTextSelection({ from: resolved.from, to: resolved.to })
+            return
+          }
+        } catch {
+          // Fall through to clamped live document position.
+        }
+      }
+    }
+    const safePos = Math.max(1, Math.min(e.state.doc.content.size, saved.fallbackPos))
+    try {
+      e.commands.setTextSelection(safePos)
+    } catch {
+      // Ignore if editor document is empty.
+    }
+  })
+}
+
+function openCompareOverlay(payload: HistoryComparePayload) {
+  if (!comparePayload.value) saveLiveCursorState()
+  closePicker()
+  comparePayload.value = payload
+  compareLayout.value = isWideCompare.value ? (compareLayout.value === 'side-by-side' ? 'side-by-side' : 'inline') : 'inline'
+  const firstKey = payload.semantic.items[0]?.key ?? null
+  activeChangeKey.value = firstKey
+  void nextTick(() => {
+    if (firstKey) compareViewRef.value?.jumpToChangeKey(firstKey)
+  })
+}
+
+function closeCompareOverlay() {
+  if (!comparePayload.value) return
+  comparePayload.value = null
+  activeChangeKey.value = null
+  restoreLiveCursorState()
+}
+
+function selectCompareChange(key: string) {
+  activeChangeKey.value = key
+  void nextTick(() => {
+    compareViewRef.value?.jumpToChangeKey(key)
+  })
+}
+
+function stepCompareChange(delta: number) {
+  const items = comparePayload.value?.semantic.items ?? []
+  if (!items.length) return
+  const current = compareChangeIndex.value >= 0 ? compareChangeIndex.value : 0
+  const next = (current + delta + items.length) % items.length
+  selectCompareChange(items[next]!.key)
+}
+
+function setCompareLayout(next: 'inline' | 'side-by-side' | 'before-only' | 'after-only') {
+  compareLayout.value = next
+  const key = activeChangeKey.value
+  if (key && next !== 'before-only' && next !== 'after-only') {
+    void nextTick(() => compareViewRef.value?.jumpToChangeKey(key))
+  }
+}
+
+async function openHistoryTarget(target: HistoryTargetRequest): Promise<HistoryTargetOutcome> {
+  if (!target.revisionId) {
+    return { status: 'pending_checkpoint', reason: 'no_revision_id' }
+  }
+  closePicker()
+  panel.value = 'history'
+  await nextTick()
+  const payload = await historyPanelRef.value?.openForRevision(target.revisionId)
+  if (!payload) {
+    return { status: 'unavailable', reason: 'revision_unavailable' }
+  }
+  const match = resolveHistoryNavigationTarget(payload.semantic, {
+    blockId: target.blockId,
+    changeKey: target.changeKey,
+    fallbackQuote: target.fallbackQuote,
+  })
+  if (match.found && match.changeKey) {
+    selectCompareChange(match.changeKey)
+    return { status: 'opened', changeKey: match.changeKey, blockId: match.blockId }
+  }
+  if (target.blockId) {
+    await nextTick()
+    compareViewRef.value?.jumpToBlockId(target.blockId)
+    return { status: 'opened', changeKey: null, blockId: target.blockId }
+  }
+  return { status: 'opened', changeKey: null, blockId: null, reason: match.reason }
+}
+
 function openHistory() {
   closePicker()
   panel.value = 'history'
 }
-defineExpose({ openHistory })
+defineExpose({ openHistory, openHistoryTarget, closeCompareOverlay })
 const panelTitle = computed(() => panel.value === 'history' ? 'Изменения' : panel.value === 'ai' ? 'Vaulter AI' : 'Все обсуждения')
 const headings = shallowRef<HTMLElement[]>([])
 const draftCard = ref<HTMLElement>()
@@ -359,6 +509,7 @@ function handleAiInlineKeydown(event: KeyboardEvent) {
 function handleGlobalKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     if (picker.value || expandedGroupKey.value) closePicker()
+    else if (comparePayload.value) closeCompareOverlay()
     else if (panel.value === 'thread') returnToText()
     else if (panel.value) closePanel()
     else outlineOpen.value = false
@@ -408,6 +559,7 @@ watch([connected, writable, doc], ([ready, canWrite, shared]) => {
           },
         }),
         TableKit,
+        BlockId,
         documentImage(api),
         Collaboration.configure({ document: shared, field: 'default' }),
         RangeAnchorHighlight.configure({
@@ -574,8 +726,57 @@ onBeforeUnmount(() => {
         </nav>
       </Transition>
       <div ref="canvas" class="canvas vaulter-document-canvas"
+        :class="{ 'canvas--compare': !!comparePayload }"
         :data-start="outlineOpen ? '' : undefined" :data-end="panel ? '' : undefined">
-        <div class="vaulter-document-lane" :style="{
+        <div v-if="comparePayload" class="compare-overlay" role="region" aria-label="Сравнение редакций документа" data-testid="history-compare-overlay">
+          <div class="compare-bar">
+            <div class="compare-bar__dates">
+              <strong v-if="comparePayload.fromMeta && comparePayload.mode === 'compare'">
+                Сравниваем с {{ localDate(comparePayload.fromMeta.created_at, true) }} (№{{ comparePayload.fromMeta.number }})
+                → Версия от {{ localDate(comparePayload.toMeta.created_at, true) }} (№{{ comparePayload.toMeta.number }})
+              </strong>
+              <strong v-else>
+                Только просмотр · Версия от {{ localDate(comparePayload.toMeta.created_at, true) }} (№{{ comparePayload.toMeta.number }})
+              </strong>
+              <span v-if="dirty" class="compare-bar__dirty">Несохранённые правки не входят в снимок</span>
+            </div>
+            <div class="compare-bar__actions">
+              <template v-if="comparePayload.mode === 'compare' && compareChangeCount > 0">
+                <FxButton size="tiny" quaternary aria-label="Предыдущее изменение" @click="stepCompareChange(-1)">Назад</FxButton>
+                <span class="compare-counter" aria-live="polite">
+                  {{ compareChangeIndex >= 0 ? compareChangeIndex + 1 : 0 }} из {{ compareChangeCount }}
+                </span>
+                <FxButton size="tiny" quaternary aria-label="Следующее изменение" @click="stepCompareChange(1)">Далее</FxButton>
+              </template>
+              <template v-if="comparePayload.mode === 'compare' && isWideCompare">
+                <FxButton size="tiny" :type="compareLayout === 'inline' ? 'primary' : 'default'" secondary @click="setCompareLayout('inline')">На одном листе</FxButton>
+                <FxButton size="tiny" :type="compareLayout === 'side-by-side' ? 'primary' : 'default'" secondary @click="setCompareLayout('side-by-side')">Две колонки</FxButton>
+              </template>
+              <template v-else-if="comparePayload.mode === 'compare'">
+                <FxButton size="tiny" :type="compareLayout === 'before-only' ? 'primary' : 'default'" secondary @click="setCompareLayout('before-only')">Раньше</FxButton>
+                <FxButton size="tiny" :type="compareLayout === 'inline' ? 'primary' : 'default'" secondary @click="setCompareLayout('inline')">Сейчас</FxButton>
+              </template>
+              <FxButton size="tiny" type="primary" data-action="exit-compare" @click="closeCompareOverlay">
+                Вернуться к редактированию
+              </FxButton>
+            </div>
+          </div>
+          <div class="compare-sheet">
+            <VaulterHistoryCompare
+              ref="compareViewRef"
+              :from-content="comparePayload.fromContent"
+              :to-content="comparePayload.toContent"
+              :mode="comparePayload.mode === 'compare' ? 'compare' : 'preview'"
+              :layout="compareLayout"
+              :edit-evidence="comparePayload.evidence"
+              :active-change-key="activeChangeKey"
+              hide-toolbar
+              collapse-unchanged
+              @update:active-change-key="activeChangeKey = $event"
+            />
+          </div>
+        </div>
+        <div v-show="!comparePayload" class="vaulter-document-lane" :style="{
           '--vaulter-margin-space': showMargin ? '344px' : '0px',
           '--vaulter-paper-width': 818 * zoom / 100 + 'px',
         }">
@@ -845,7 +1046,7 @@ onBeforeUnmount(() => {
 
           <Transition name="vaulter-fade" appear>
             <div
-              v-if="writable && panel !== 'ai' && !hideAiDockForMobileComment"
+              v-if="writable && panel !== 'ai' && !comparePayload && !hideAiDockForMobileComment"
               class="ai-dock vaulter-document-dock"
               :data-expanded="aiDockExpanded ? '' : undefined"
               :class="{ expanded: aiDockExpanded }"
@@ -973,7 +1174,16 @@ onBeforeUnmount(() => {
             </FxButton>
           </header>
           <AiPanel v-if="panel === 'ai'" :chat="chat" />
-          <DocumentHistory v-else-if="panel === 'history'" :id="id" />
+          <DocumentHistory
+            v-else-if="panel === 'history'"
+            ref="historyPanelRef"
+            :id="id"
+            :active-change-key="activeChangeKey"
+            :compare-open="!!comparePayload"
+            @open-compare="openCompareOverlay"
+            @select-change="selectCompareChange"
+            @close-compare="closeCompareOverlay"
+          />
           <CommentPanel v-else :comments="comments" @selected="isNarrow && (panel = 'thread')" />
         </aside>
       </Transition>
@@ -1040,6 +1250,64 @@ onBeforeUnmount(() => {
   scrollbar-width: thin;
   position: relative;
   background: color-mix(in srgb, var(--color-text-muted) 9%, var(--color-bg-page));
+}
+@container vaulter-desk (min-width: 960px) {
+  .canvas--compare[data-end] {
+    margin-inline-end: var(--vaulter-end-width, 360px);
+  }
+}
+.compare-overlay {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1480px;
+  margin: 0 auto;
+}
+.compare-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  font-size: 13px;
+}
+.compare-bar__dates {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.compare-bar__dirty {
+  font-size: 12px;
+  color: var(--color-warning, #d97706);
+}
+.compare-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.compare-counter {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  min-width: 48px;
+  text-align: center;
+}
+.compare-sheet {
+  padding: clamp(20px, 4vw, 40px);
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 .page-stage { flex: 1; }
 .paper {

@@ -504,7 +504,7 @@ final readonly class FilesDriveAdmission
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
-        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
+        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|history-edits|revision-pins|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
             || self::isDocumentToken($method, $path)
             || ($method === 'POST' && preg_match("#\\A/api/v1/docs/$uuid/docx/export\\z#D", $path) === 1);
     }
@@ -667,6 +667,8 @@ final readonly class FilesDriveAdmission
         $keys = match (true) {
             $method !== 'GET' => [],
             str_ends_with($path, '/revision-state') => ['revisionId'],
+            str_ends_with($path, '/history-edits') => ['toRevisionId', 'fromRevisionId'],
+            str_ends_with($path, '/revision-pins') => ['limit', 'cursor'],
             str_ends_with($path, '/comments') => ['limit', 'cursor'],
             str_ends_with($path, '/revisions') => ['per_page', 'cursor'],
             str_ends_with($path, '/projection') => ['sheet_id', 'range', 'limit'],
@@ -684,6 +686,11 @@ final readonly class FilesDriveAdmission
             throw new ContextDenied();
         }
         if (isset($query['revisionId']) && !UuidV7::isValid($query['revisionId'])) {
+            throw new ContextDenied();
+        }
+        if (str_ends_with($path, '/history-edits')
+            && (!isset($query['toRevisionId']) || !UuidV7::isValid($query['toRevisionId'])
+                || (isset($query['fromRevisionId']) && !UuidV7::isValid($query['fromRevisionId'])))) {
             throw new ContextDenied();
         }
         if (isset($query['cursor']) && !preg_match('/\A[A-Za-z0-9_+\/=-]{1,2048}\z/', $query['cursor'])) {

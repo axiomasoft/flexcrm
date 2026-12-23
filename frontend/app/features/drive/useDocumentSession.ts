@@ -16,7 +16,31 @@ export type RevisionState = {
   version: number
   head: { revisionId: string | null; version: number; checkpointVersion: number }
   pin: { revisionId: string; version: number } | null
+  latestReviewPin?: {
+    revisionId: string
+    number: number
+    pinnedAt: string
+    pinnedBy: string | null
+    reason: string
+  } | null
+  lastSeen?: {
+    revisionId: string
+    number: number | null
+    seenAt: string | null
+  } | null
   capabilities: string[]
+}
+export type HistoryTargetRequest = {
+  revisionId?: string | null
+  blockId?: string | null
+  changeKey?: string | null
+  fallbackQuote?: string | null
+}
+export type HistoryTargetOutcome = {
+  status: 'opened' | 'pending_checkpoint' | 'unavailable'
+  changeKey?: string | null
+  blockId?: string | null
+  reason?: string
 }
 export const documentContext: InjectionKey<{
   adapter: ReturnType<typeof createDriveAdapter>
@@ -24,6 +48,7 @@ export const documentContext: InjectionKey<{
   readonly revisionFailed: boolean
   refresh: () => Promise<void>
   denied: () => void
+  openHistoryTarget?: (target: HistoryTargetRequest) => Promise<HistoryTargetOutcome>
 }> = Symbol('document-context')
 
 export function useDocumentSession(id: string) {
