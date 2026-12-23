@@ -2,7 +2,7 @@ import { computed, inject, onBeforeUnmount, onMounted, onScopeDispose, ref, watc
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { isDriveDenied, type createDriveAdapter } from './driveAdapter'
 import { createOfficeHost } from './officeHost'
-import { createVaulterClient, type Node } from '@vaulter/vue'
+import { createVaulterClient, type HistoryTargetRef, type HistoryTargetResolution, type Node } from '@vaulter/vue'
 import { useCollaboration } from '@vaulter/vue-collaboration'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { useMessage } from '~/components/ui/controls'
@@ -30,18 +30,8 @@ export type RevisionState = {
   } | null
   capabilities: string[]
 }
-export type HistoryTargetRequest = {
-  revisionId?: string | null
-  blockId?: string | null
-  changeKey?: string | null
-  fallbackQuote?: string | null
-}
-export type HistoryTargetOutcome = {
-  status: 'opened' | 'pending_checkpoint' | 'unavailable'
-  changeKey?: string | null
-  blockId?: string | null
-  reason?: string
-}
+export type HistoryTargetRequest = HistoryTargetRef
+export type HistoryTargetOutcome = HistoryTargetResolution
 export const documentContext: InjectionKey<{
   adapter: ReturnType<typeof createDriveAdapter>
   current: () => { node: Node; revision: RevisionState } | undefined

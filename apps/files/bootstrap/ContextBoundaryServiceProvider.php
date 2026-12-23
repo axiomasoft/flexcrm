@@ -17,6 +17,24 @@ final class ContextBoundaryServiceProvider extends ServiceProvider
     public function register(): void
     {
         FilesHttpTenantResolver::register($this->app);
+
+        // These bindings belong to this kernel. Static skipWhen callbacks would leak into other apps.
+        $this->app->bind(TrimStrings::class, static fn () => new class extends TrimStrings
+        {
+            public function handle($request, \Closure $next)
+            {
+                return ContextBoundaryServiceProvider::preserveSignedPayload($request)
+                    ? $next($request) : parent::handle($request, $next);
+            }
+        });
+        $this->app->bind(ConvertEmptyStringsToNull::class, static fn () => new class extends ConvertEmptyStringsToNull
+        {
+            public function handle($request, \Closure $next)
+            {
+                return ContextBoundaryServiceProvider::preserveSignedPayload($request)
+                    ? $next($request) : parent::handle($request, $next);
+            }
+        });
     }
 
     public function boot(Kernel $kernel): void
@@ -25,14 +43,14 @@ final class ContextBoundaryServiceProvider extends ServiceProvider
         if ($kernel instanceof LaravelKernel) {
             $kernel->prependMiddleware(FilesDriveAdmission::class);
         }
+    }
 
-        // Preserve signed raw JSON bytes for Vaulter AI endpoints so FilesDrivePrincipal::can()
-        // still matches the admitted request digest after Laravel's global middleware runs.
-        $skipAiPayloadMutation = static fn (Request $request): bool => preg_match(
-            '#\A/api/v1/docs/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/ai/(?:sessions|providers)(?:/|\z)#D',
-            $request->getPathInfo(),
-        ) === 1;
-        TrimStrings::skipWhen($skipAiPayloadMutation);
-        ConvertEmptyStringsToNull::skipWhen($skipAiPayloadMutation);
+    public static function preserveSignedPayload(Request $request): bool
+    {
+        $path = $request->getPathInfo();
+
+        return $request->isJson() && in_array($request->method(), ['POST', 'PATCH'], true)
+            && str_contains($path, '/ai/sessions')
+            && FilesDriveAdmission::capability($request->method(), $path) === FilesDrivePrincipal::WRITE;
     }
 }

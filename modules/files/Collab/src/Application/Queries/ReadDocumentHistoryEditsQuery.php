@@ -56,6 +56,7 @@ final readonly class ReadDocumentHistoryEditsQuery
                     ->on('d.tenant_id', 'r.tenant_id')->on('d.id', 'r.document_id'))
                 ->where('d.tenant_id', $actor->scope->scopeId)
                 ->where('d.node_id', $input->id)
+                ->where('d.type', 'vaulter/rich-text')
                 ->where('r.id', $revId)
                 ->where('r.status', 'committed')
                 ->first(['r.id', 'r.number', 'r.collab_epoch']);
@@ -63,7 +64,7 @@ final readonly class ReadDocumentHistoryEditsQuery
             $toRow = $lookup($input->toRevisionId) ?? throw new NotFoundHttpException();
             $to = ['id' => (string) $toRow->id, 'number' => (int) $toRow->number, 'collab_epoch' => (int) $toRow->collab_epoch];
             $from = null;
-            if ($input->fromRevisionId !== null && $input->fromRevisionId !== $input->toRevisionId) {
+            if ($input->fromRevisionId !== null) {
                 $fromRow = $lookup($input->fromRevisionId) ?? throw new NotFoundHttpException();
                 $from = ['id' => (string) $fromRow->id, 'number' => (int) $fromRow->number, 'collab_epoch' => (int) $fromRow->collab_epoch];
             }

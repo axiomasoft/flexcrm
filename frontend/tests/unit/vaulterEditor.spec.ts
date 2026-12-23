@@ -42,7 +42,8 @@ vi.mock('~/composables/useWorkspace', () => ({
   },
 }))
 
-vi.mock('@tiptap/y-tiptap', () => ({
+vi.mock('@tiptap/y-tiptap', async importOriginal => ({
+  ...await importOriginal<typeof import('@tiptap/y-tiptap')>(),
   ySyncPluginKey: {
     getState: (...args: unknown[]) => mockYSyncGetState(...args),
   },
@@ -843,6 +844,31 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     await wrapper.get('button[aria-label="Vaulter AI"]').trigger('click')
     expect(wrapper.find('.history').exists()).toBe(false)
     expect(wrapper.get('aside').attributes('aria-label')).toBe('Vaulter AI')
+  })
+
+  it.each([1440, 1024, 390])('opens a read-only comparison and restores the editor at %i px', async width => {
+    const { wrapper, editor, frame } = await mountDocument()
+    const canvas = wrapper.get('.canvas').element
+    Object.defineProperty(canvas, 'clientWidth', { value: width })
+    observed.get(canvas)!()
+    await frame()
+    await wrapper.get('[aria-label="Изменения"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-action="show-on-sheet"]').trigger('click')
+    await flushPromises()
+    const overlay = wrapper.get('[data-testid="history-compare-overlay"]')
+    const sheet = overlay.get('.compare-sheet').element.cloneNode(true) as HTMLElement
+    expect(sheet.querySelector('[data-diff-kind="delete"]')?.textContent).toBe('ятницу')
+    sheet.querySelectorAll('[data-diff-kind="delete"]').forEach(node => node.remove())
+    expect(sheet.textContent).toContain('В понедельник')
+    expect(overlay.text().includes('Две колонки')).toBe(width === 1440)
+    expect(wrapper.find('.history').exists()).toBe(width !== 390)
+    expect(editor.isEditable).toBe(false)
+    await wrapper.get('[data-action="exit-compare"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="history-compare-overlay"]').exists()).toBe(false)
+    expect(editor.isEditable).toBe(true)
+    expect(editor.commands.setTextSelection).toHaveBeenCalled()
   })
 
   it('C10-05 transfers the original selection and draft to the sidebar after focus collapses it', async () => {

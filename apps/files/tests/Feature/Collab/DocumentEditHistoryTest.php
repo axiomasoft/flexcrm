@@ -97,9 +97,11 @@ final class DocumentEditHistoryTest extends TestCase
 
             // V-HISTORY: block_id, ai_assisted, readRange across revisions, and epochChanged.
             $db->unprepared('CREATE TABLE files.recent_nodes (node_id uuid)');
-            $mig1103 = require __DIR__.'/../../../database/migrations/2026_12_23_001103_expand_document_history_seen_and_ai_edits.php';
+            $mig1103 = require __DIR__.'/../../../database/migrations/revisions/v2/2026_12_23_001103_expand_document_history_seen_and_ai_edits.php';
             (new ReflectionMethod($mig1103, 'upTenant'))->invoke($mig1103, $db, new RlsPolicyBuilder($db, 'files'));
-            $db->unprepared('CREATE TABLE files.v_document_revisions (tenant_id uuid, document_id uuid, id uuid, number integer, collab_epoch integer)');
+            (new ReflectionMethod($mig1103, 'downTenant'))->invoke($mig1103, $db);
+            (new ReflectionMethod($mig1103, 'upTenant'))->invoke($mig1103, $db, new RlsPolicyBuilder($db, 'files'));
+            $db->unprepared('CREATE TABLE files.v_document_revisions (tenant_id uuid, document_id uuid, id uuid, number integer, collab_epoch integer, status text DEFAULT \'committed\')');
             $db->table('files.v_document_revisions')->insert([
                 ['tenant_id' => $company, 'document_id' => $document, 'id' => $first['id'], 'number' => 1, 'collab_epoch' => 1],
                 ['tenant_id' => $company, 'document_id' => $document, 'id' => $second['id'], 'number' => 2, 'collab_epoch' => 1],

@@ -39,6 +39,8 @@ final readonly class LocalDocumentChatLlm
     {
         $assembler = new ContextAssembler();
         $assembled = $assembler->assemble([
+            'max_bytes' => ContextAssembler::DEFAULT_MAX_BYTES - strlen($input['prompt']),
+            'max_tokens' => ContextAssembler::DEFAULT_MAX_TOKENS - ContextAssembler::estimateTokens($input['prompt']),
             'host_policy' => 'Отвечай кратко, по делу, на русском языке. Никогда не выдумывай суммы и даты.',
             'pinned_rules' => $input['pinned_rules'],
             'confirmed_summary' => $input['confirmed_summary'],
@@ -47,19 +49,29 @@ final readonly class LocalDocumentChatLlm
             'recent_turns' => $input['recent_turns'],
         ]);
 
+        $input['pinned_rules'] = $assembled['sections']['pinned_rules'];
+        $input['confirmed_summary'] = $assembled['sections']['confirmed_summary'];
+        $input['selection_text'] = $assembled['sections']['selection_text'];
+        $input['document_text'] = $assembled['sections']['document_context'] ?? '';
+        $input['outline'] = array_values(array_filter($input['outline'],
+            static fn (string $title): bool => str_contains($input['document_text'], $title)));
         $prompt = trim($input['prompt']);
         $lower = mb_strtolower($prompt, 'UTF-8');
         $rulesLower = mb_strtolower(implode(' ', $input['pinned_rules']), 'UTF-8');
         $keepAmounts = str_contains($rulesLower, 'сумм') || str_contains($rulesLower, 'цифр') || str_contains($rulesLower, 'цен');
         $formal = str_contains($rulesLower, 'делов') || str_contains($rulesLower, 'офиц');
-        $selection = trim((string) ($input['selection_text'] ?? ''));
+        $selection = (string) ($input['selection_text'] ?? '');
         $blockId = $input['selection_block_id'];
 
         $proposal = null;
         $reply = '';
 
         // 1. Ambiguous reference with multiple sections and no selection -> ask clarifying question.
-        if (
+        if ($keepAmounts && preg_match('/округл|измени.{0,12}сумм/u', $lower)) {
+            $reply = 'Закреплённое правило требует сохранять суммы. Уточните исключение или измените правило.';
+        } elseif (in_array('selection_text', $assembled['coverage']['dropped_sections'], true)) {
+            $reply = 'Выделение не помещается в доступный контекст. Выберите меньший фрагмент.';
+        } elseif (
             $selection === ''
             && count($input['outline']) >= 2
             && preg_match('/\b(этот пункт|эту фразу|это место|здесь|его|её|их)\b/u', $lower) === 1
@@ -183,7 +195,6 @@ final readonly class LocalDocumentChatLlm
         }
 
         $inputTokens = $assembled['coverage']['estimated_tokens'] + ContextAssembler::estimateTokens($prompt);
-        $cachedTokens = $input['confirmed_summary'] !== null ? ContextAssembler::estimateTokens($input['confirmed_summary']) : 0;
         $outputTokens = ContextAssembler::estimateTokens($reply.($proposal ? json_encode($proposal, JSON_UNESCAPED_UNICODE) : ''));
 
         return [
@@ -191,7 +202,7 @@ final readonly class LocalDocumentChatLlm
             'proposal' => $proposal,
             'usage' => [
                 'input_tokens' => $inputTokens,
-                'cached_tokens' => min($inputTokens, $cachedTokens),
+                'cached_tokens' => 0,
                 'output_tokens' => $outputTokens,
                 'unknown_cost' => false,
             ],
@@ -219,11 +230,11 @@ final readonly class LocalDocumentChatLlm
     {
         $clean = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
         if ($formal) {
-            $clean = str_replace(
-                ['пожалуйста', 'надо', 'нужно', 'быстро', 'ок'],
+            $clean = preg_replace(
+                ['/\bпожалуйста\b/iu', '/\bнадо\b/iu', '/\bнужно\b/iu', '/\bбыстро\b/iu', '/\bок\b/iu'],
                 ['просим', 'необходимо', 'следует', 'в кратчайший срок', 'согласовано'],
                 $clean,
-            );
+            ) ?? $clean;
             $clean = rtrim($clean, '.!').'.';
             if (! str_starts_with($clean, 'Настоящим') && mb_strlen($clean, 'UTF-8') < 180) {
                 $clean = 'Согласно согласованным условиям: '.$clean;

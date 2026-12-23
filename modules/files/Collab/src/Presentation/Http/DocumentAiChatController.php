@@ -56,6 +56,7 @@ final readonly class DocumentAiChatController
                 $id,
                 is_string($state) ? $state : null,
                 is_string($cursor) ? $cursor : null,
+                (int) $request->query('limit', FlexCrmDocumentChatService::PAGE_SIZE),
             );
         });
 
@@ -216,18 +217,21 @@ final readonly class DocumentAiChatController
         $body = $request->json()->all();
 
         // TX 1 (S05): Persist user turn intent and snapshot context before calling LLM.
-        $prepared = $this->pages->runForDrive($actor, $drive, function (Connection $db) use ($actor, $drive, $id, $request, $session, $body): array {
+        [$connection, $prepared] = $this->pages->runForDrive($actor, $drive, function (Connection $db) use ($actor, $drive, $id, $request, $session, $body): array {
             $this->assertDocumentVisible($db, $actor, $drive, $id, $request);
 
-            return $this->chat->persistUserTurn($db, (string) $actor->scope->scopeId, (string) $actor->scope->actorId, $id, $session, $body);
+            return [$db, $this->chat->persistUserTurn($db, (string) $actor->scope->scopeId, (string) $actor->scope->actorId, $id, $session, $body)];
         });
 
         if (($prepared['duplicate'] ?? false) === true) {
-            return $this->json(['duplicate' => true, 'message_id' => $prepared['message_id'], 'session_id' => $session]);
+            return $this->json($prepared);
         }
 
         // S04: Invoke LLM strictly outside any database transaction.
-        $reply = $this->chat->generateReply($prepared);
+        $reply = $this->chat->generateReply($connection, $prepared);
+        if (!$actor->can(FilesDrivePrincipal::WRITE)) {
+            throw new AccessDeniedHttpException();
+        }
 
         // TX 2: Persist assistant message, proposal, usage, and summary compaction.
         $assistant = $this->pages->runForDrive($actor, $drive, function (Connection $db) use ($actor, $drive, $id, $request, $session, $reply): array {
@@ -257,9 +261,7 @@ final readonly class DocumentAiChatController
                 $id,
                 $session,
                 $proposal,
-                (string) ($body['applied_revision_id'] ?? ''),
-                isset($body['applied_block_id']) && is_string($body['applied_block_id']) ? $body['applied_block_id'] : null,
-                isset($body['command_id']) && is_string($body['command_id']) ? $body['command_id'] : null,
+                $body['update_sha256'],
             );
         });
 
@@ -294,7 +296,9 @@ final readonly class DocumentAiChatController
     private function assertDocumentVisible(Connection $db, FilesDrivePrincipal $actor, string $drive, string $id, Request $request): void
     {
         [$node] = $this->inspector->visible($db, $actor, $drive, [$id], $request);
-        if (($node['kind'] ?? null) !== 'document') {
+        if (($node['kind'] ?? null) !== 'document' || !($node['abilities']['edit'] ?? false)
+            || !$db->table('files.v_documents')->where('tenant_id', $actor->scope->scopeId)
+                ->where('node_id', $id)->where('type', 'vaulter/rich-text')->exists()) {
             throw new NotFoundHttpException();
         }
     }

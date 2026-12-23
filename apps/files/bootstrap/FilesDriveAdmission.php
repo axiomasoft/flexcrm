@@ -672,7 +672,7 @@ final readonly class FilesDriveAdmission
             str_ends_with($path, '/revision-state') => ['revisionId'],
             str_ends_with($path, '/history-edits') => ['toRevisionId', 'fromRevisionId'],
             str_ends_with($path, '/revision-pins') => ['limit', 'cursor'],
-            str_ends_with($path, '/ai/sessions') => ['state', 'cursor', 'resource_id', 'limit'],
+            str_ends_with($path, '/ai/sessions') => ['state', 'cursor', 'limit'],
             preg_match('#/ai/sessions/[0-9a-f-]{36}\z#D', $path) === 1 => ['before'],
             str_ends_with($path, '/comments') => ['limit', 'cursor'],
             str_ends_with($path, '/revisions') => ['per_page', 'cursor'],
@@ -688,6 +688,13 @@ final readonly class FilesDriveAdmission
             $seen[$key] = true;
         }
         if (array_diff(array_keys($query), $keys) || !array_all($query, static fn ($value) => is_string($value))) {
+            throw new ContextDenied();
+        }
+        if (str_contains($path, '/ai/') && (
+            (isset($query['state']) && !in_array($query['state'], ['active', 'archived'], true))
+            || (isset($query['cursor']) && !UuidV7::isValid($query['cursor']))
+            || (isset($query['before']) && !preg_match('/\A[A-Za-z0-9._:-]{1,128}\z/', $query['before']))
+        )) {
             throw new ContextDenied();
         }
         if (isset($query['revisionId']) && !UuidV7::isValid($query['revisionId'])) {
@@ -746,11 +753,14 @@ final readonly class FilesDriveAdmission
             preg_match('#/ai/sessions/[0-9a-f-]{36}\z#D', $path) === 1 => ['title', 'provider', 'model', 'recipient', 'consented_recipient'],
             str_ends_with($path, '/rules') || preg_match('#/ai/sessions/[0-9a-f-]{36}/rules/[0-9a-f-]{36}\z#D', $path) === 1 => ['body', 'pinned'],
             str_ends_with($path, '/messages') => ['message_id', 'content', 'selection', 'document_text', 'outline'],
-            str_ends_with($path, '/confirm') => ['applied_revision_id', 'applied_block_id', 'command_id'],
+            str_ends_with($path, '/confirm') => ['update_sha256'],
             default => [],
         };
         if (array_diff(array_keys($body), $allowed)) {
             throw new ContextDenied();
+        }
+        if (str_contains($path, '/ai/')) {
+            self::validateAiPayload($request, $path, $body);
         }
         if (str_ends_with($path, '/commands')) {
             $pv = $body['pv'] ?? null;
@@ -760,6 +770,46 @@ final readonly class FilesDriveAdmission
                 || !is_array($body['commands'] ?? null) || !array_is_list($body['commands']) || $body['commands'] === []
                 || (!isset($body['expected_generation']) && !$request->headers->has('If-Match'))
                 || !preg_match('/\A[A-Za-z0-9._:-]{1,200}\z/', (string) $request->header('Idempotency-Key'))) {
+                throw new ContextDenied();
+            }
+        }
+    }
+
+    private static function validateAiPayload(Request $request, string $path, array $body): void
+    {
+        $identifier = static fn ($value): bool => is_string($value) && preg_match('/\A[A-Za-z0-9._:-]{1,128}\z/', $value) === 1;
+        $text = static fn ($value, int $max): bool => is_string($value)
+            && !str_contains($value, "\0") && mb_strlen($value) <= $max;
+        $key = $request->header('Idempotency-Key');
+        $bound = match (true) {
+            str_ends_with($path, '/ai/sessions') => 'client_request_id',
+            str_ends_with($path, '/messages') => 'message_id',
+            str_ends_with($path, '/confirm') => 'update_sha256',
+            default => null,
+        };
+        if (!$identifier($key) || ($bound !== null && ($body[$bound] ?? null) !== $key)
+            || ($bound === 'update_sha256' && !preg_match('/\A[0-9a-f]{64}\z/', $key))
+            || ($bound === 'message_id' && (!$text($body['content'] ?? null, 2000) || trim($body['content']) === ''))
+            || (str_ends_with($path, '/rules') && !isset($body['body']))) {
+            throw new ContextDenied();
+        }
+        foreach ($body as $field => $value) {
+            $valid = match ($field) {
+                'title' => $text($value, 160),
+                'body' => $text($value, 500),
+                'pinned' => is_bool($value),
+                'retention_seconds' => is_int($value) && $value >= 60 && $value <= 604800,
+                'provider', 'model', 'recipient', 'consented_recipient' => $value === null || $identifier($value),
+                'document_text' => $text($value, 12000),
+                'outline' => is_array($value) && array_is_list($value) && count($value) <= 20
+                    && array_all($value, static fn ($item) => $text($item, 80)),
+                'selection' => $value === null || (is_array($value)
+                    && !array_diff(array_keys($value), ['excerpt', 'block_id'])
+                    && $text($value['excerpt'] ?? null, 8000)
+                    && (!array_key_exists('block_id', $value) || $identifier($value['block_id']))),
+                default => true,
+            };
+            if (!$valid) {
                 throw new ContextDenied();
             }
         }

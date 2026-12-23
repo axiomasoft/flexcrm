@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Ai;
 
+use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCrm\Modules\Collab\Infrastructure\Vaulter\DocumentEditHistory;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -56,7 +60,9 @@ final readonly class FlexCrmDocumentChatService
         string $nodeId,
         ?string $state = null,
         ?string $cursor = null,
+        int $limit = self::PAGE_SIZE,
     ): array {
+        $limit = max(1, min(self::PAGE_SIZE, $limit));
         $owner = 'org_user:'.$actorId;
         $query = $db->table('files.v_ai_chat_sessions')
             ->where('tenant_id', $companyId)
@@ -68,11 +74,13 @@ final readonly class FlexCrmDocumentChatService
             $query->where('state', $state);
         }
         if ($cursor !== null && Str::isUuid($cursor)) {
-            $query->where('session_id', '<', $cursor);
+            $pivot = (clone $query)->where('session_id', $cursor)->first(['last_activity_at'])
+                ?? throw new BadRequestHttpException('Недействительный курсор.');
+            $query->whereRaw('(last_activity_at, session_id) < (?, ?)', [$pivot->last_activity_at, $cursor]);
         }
-        $rows = $query->orderByDesc('last_activity_at')->orderByDesc('session_id')->limit(self::PAGE_SIZE + 1)->get();
+        $rows = $query->orderByDesc('last_activity_at')->orderByDesc('session_id')->limit($limit + 1)->get();
         $out = [];
-        foreach ($rows->take(self::PAGE_SIZE) as $row) {
+        foreach ($rows->take($limit) as $row) {
             $out[] = [
                 'session_id' => (string) $row->session_id,
                 'resource_id' => (string) $row->resource_id,
@@ -89,7 +97,7 @@ final readonly class FlexCrmDocumentChatService
 
         return [
             'sessions' => $out,
-            'next_cursor' => $rows->count() > self::PAGE_SIZE ? ($out[self::PAGE_SIZE - 1]['session_id'] ?? null) : null,
+            'next_cursor' => $rows->count() > $limit ? ($out[$limit - 1]['session_id'] ?? null) : null,
         ];
     }
 
@@ -97,21 +105,10 @@ final readonly class FlexCrmDocumentChatService
     public function openSession(Connection $db, string $companyId, string $actorId, string $nodeId, array $input): array
     {
         $owner = 'org_user:'.$actorId;
-        $clientRequestId = isset($input['client_request_id']) && is_string($input['client_request_id'])
-            ? mb_substr(trim($input['client_request_id']), 0, 128)
-            : null;
-        if ($clientRequestId === '') {
-            $clientRequestId = null;
-        }
-        if ($clientRequestId !== null) {
-            $existing = $db->table('files.v_ai_chat_sessions')
-                ->where('tenant_id', $companyId)
-                ->where('owner_subject', $owner)
-                ->where('client_request_id', $clientRequestId)
-                ->first();
-            if ($existing !== null && $existing->state !== 'deleted') {
-                return $this->showSession($db, $companyId, $actorId, $nodeId, (string) $existing->session_id);
-            }
+        $this->requireLocal($input);
+        $clientRequestId = $input['client_request_id'] ?? null;
+        if (!is_string($clientRequestId) || !preg_match('/\A[A-Za-z0-9._:-]{1,128}\z/', $clientRequestId)) {
+            throw new BadRequestHttpException('Укажите ключ создания диалога.');
         }
         $title = isset($input['title']) && is_string($input['title']) ? mb_substr(trim(strip_tags($input['title'])), 0, 160) : '';
         if ($title === '') {
@@ -122,7 +119,7 @@ final readonly class FlexCrmDocumentChatService
             : self::DEFAULT_RETENTION_SECONDS;
 
         $id = UuidV7::generate();
-        $db->table('files.v_ai_chat_sessions')->insert([
+        $inserted = $db->table('files.v_ai_chat_sessions')->insertOrIgnore([
             'session_id' => $id,
             'tenant_id' => $companyId,
             'project_scope' => 'document',
@@ -131,16 +128,22 @@ final readonly class FlexCrmDocumentChatService
             'profile_revision' => 'v1',
             'title' => $title,
             'client_request_id' => $clientRequestId,
-            'selected_provider' => isset($input['provider']) && is_string($input['provider']) ? $input['provider'] : LocalDocumentChatLlm::PROVIDER_ID,
-            'selected_model' => isset($input['model']) && is_string($input['model']) ? $input['model'] : LocalDocumentChatLlm::MODEL_ID,
-            'consented_recipient' => isset($input['consented_recipient']) && is_string($input['consented_recipient']) ? $input['consented_recipient'] : null,
+            'selected_provider' => LocalDocumentChatLlm::PROVIDER_ID,
+            'selected_model' => LocalDocumentChatLlm::MODEL_ID,
             'state' => 'active',
             'last_seq' => 0,
-            'retention_until' => now()->addSeconds($retention)->toIso8601String(),
-            'last_activity_at' => now()->toIso8601String(),
-            'created_at' => now()->toIso8601String(),
-            'updated_at' => now()->toIso8601String(),
+            'retention_until' => now()->addSeconds($retention)->format('Y-m-d H:i:s.uP'),
+            'last_activity_at' => now()->format('Y-m-d H:i:s.uP'),
+            'created_at' => now()->format('Y-m-d H:i:s.uP'),
+            'updated_at' => now()->format('Y-m-d H:i:s.uP'),
         ]);
+
+        if (!$inserted) {
+            $id = $db->table('files.v_ai_chat_sessions')
+                ->where('tenant_id', $companyId)->where('owner_subject', $owner)
+                ->where('resource_id', $nodeId)->where('client_request_id', $clientRequestId)
+                ->value('session_id') ?? throw new ConflictHttpException('Ключ диалога уже занят.');
+        }
 
         return $this->showSession($db, $companyId, $actorId, $nodeId, $id);
     }
@@ -154,33 +157,30 @@ final readonly class FlexCrmDocumentChatService
         string $sessionId,
         ?string $before = null,
     ): array {
-        $session = $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
+        $session = $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId, lock: false);
         $msgQuery = $db->table('files.v_ai_chat_messages')->where('session_id', $sessionId);
         if ($before !== null && $before !== '') {
             $mark = $db->table('files.v_ai_chat_messages')
                 ->where('session_id', $sessionId)->where('message_id', $before)->first(['seq']);
-            if ($mark !== null) {
-                $msgQuery->where('seq', '<', (int) $mark->seq);
+            if ($mark === null) {
+                throw new BadRequestHttpException('Недействительный курсор.');
             }
+            $msgQuery->where('seq', '<', (int) $mark->seq);
         }
         $rows = $msgQuery->orderByDesc('seq')->limit(self::PAGE_SIZE + 1)->get();
         $hasOlder = $rows->count() > self::PAGE_SIZE;
         $slice = $rows->take(self::PAGE_SIZE)->reverse()->values();
+        // The first checkpoint covering an update may arrive after the confirmation.
+        $digests = $slice->whereNull('applied_revision_id')->pluck('applied_command_id')->filter()->all();
+        $revisions = $digests === [] ? [] : $this->edits($db, $companyId, $actorId, $nodeId)
+            ->where('ai_assisted', true)->whereIn('sha256', $digests)->whereNotNull('edit_revision_id')
+            ->pluck('edit_revision_id', 'sha256')->all();
         $messages = [];
         foreach ($slice as $row) {
-            $messages[] = [
-                'message_id' => (string) $row->message_id,
-                'role' => (string) $row->role,
-                'run_id' => $row->run_id,
-                'content' => (string) $row->body,
-                'selection' => $row->selection_json ? json_decode((string) $row->selection_json, true) : null,
-                'proposal' => $row->proposal_json ? json_decode((string) $row->proposal_json, true) : null,
-                'applied_revision_id' => $row->applied_revision_id,
-                'applied_block_id' => $row->applied_block_id,
-                'usage' => $row->usage_json ? json_decode((string) $row->usage_json, true) : null,
-                'provider' => $row->provider,
-                'model' => $row->model,
-            ];
+            if ($row->applied_command_id !== null) {
+                $row->applied_revision_id ??= $revisions[$row->applied_command_id] ?? null;
+            }
+            $messages[] = $this->visibleMessage($row);
         }
         $rules = $this->listRules($db, $companyId, $actorId, $nodeId, $sessionId);
         $summaryRow = $db->table('files.v_ai_chat_summaries')->where('session_id', $sessionId)->first();
@@ -197,7 +197,8 @@ final readonly class FlexCrmDocumentChatService
             'consented_recipient' => $session->consented_recipient,
             'last_activity_at' => (string) $session->last_activity_at,
             'provider' => [
-                'configured' => true,
+                'configured' => $session->selected_provider === LocalDocumentChatLlm::PROVIDER_ID
+                    && $session->selected_model === LocalDocumentChatLlm::MODEL_ID,
                 'connection' => (string) ($session->selected_provider ?? LocalDocumentChatLlm::PROVIDER_ID),
                 'driver' => 'local',
                 'model' => (string) ($session->selected_model ?? LocalDocumentChatLlm::MODEL_ID),
@@ -219,8 +220,9 @@ final readonly class FlexCrmDocumentChatService
     /** @param array<string, mixed> $input */
     public function updateSession(Connection $db, string $companyId, string $actorId, string $nodeId, string $sessionId, array $input): array
     {
-        $session = $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
-        $patch = ['updated_at' => now()->toIso8601String()];
+        $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
+        $this->requireLocal($input);
+        $patch = ['updated_at' => now()->format('Y-m-d H:i:s.uP')];
         if (isset($input['title']) && is_string($input['title'])) {
             $clean = mb_substr(trim(strip_tags($input['title'])), 0, 160);
             if ($clean === '') {
@@ -234,11 +236,7 @@ final readonly class FlexCrmDocumentChatService
         if (array_key_exists('model', $input) && is_string($input['model'])) {
             $patch['selected_model'] = $input['model'];
         }
-        if (array_key_exists('consented_recipient', $input)) {
-            $patch['consented_recipient'] = is_string($input['consented_recipient']) ? $input['consented_recipient'] : null;
-        } elseif (array_key_exists('recipient', $input) && $input['recipient'] !== $session->consented_recipient) {
-            $patch['consented_recipient'] = null;
-        }
+        $patch['consented_recipient'] = null;
         $db->table('files.v_ai_chat_sessions')->where('session_id', $sessionId)->update($patch);
 
         return $this->showSession($db, $companyId, $actorId, $nodeId, $sessionId);
@@ -247,10 +245,13 @@ final readonly class FlexCrmDocumentChatService
     public function setState(Connection $db, string $companyId, string $actorId, string $nodeId, string $sessionId, string $state): array
     {
         $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
+        if (!in_array($state, ['active', 'archived'], true)) {
+            throw new BadRequestHttpException('Недопустимое состояние диалога.');
+        }
         $db->table('files.v_ai_chat_sessions')->where('session_id', $sessionId)->update([
             'state' => $state,
-            'updated_at' => now()->toIso8601String(),
-            ...($state === 'active' ? ['last_activity_at' => now()->toIso8601String()] : []),
+            'updated_at' => now()->format('Y-m-d H:i:s.uP'),
+            ...($state === 'active' ? ['last_activity_at' => now()->format('Y-m-d H:i:s.uP')] : []),
         ]);
 
         return ['session_id' => $sessionId, 'state' => $state];
@@ -265,8 +266,10 @@ final readonly class FlexCrmDocumentChatService
         $cleanupState = ($session->provider_conversation_id ?? null) ? 'pending' : null;
         $db->table('files.v_ai_chat_sessions')->where('session_id', $sessionId)->update([
             'state' => 'deleted',
-            'deleted_at' => now()->toIso8601String(),
-            'updated_at' => now()->toIso8601String(),
+            'title' => '',
+            'consented_recipient' => null,
+            'deleted_at' => now()->format('Y-m-d H:i:s.uP'),
+            'updated_at' => now()->format('Y-m-d H:i:s.uP'),
             'provider_cleanup_state' => $cleanupState,
         ]);
 
@@ -276,7 +279,7 @@ final readonly class FlexCrmDocumentChatService
     /** @return list<array<string, mixed>> */
     public function listRules(Connection $db, string $companyId, string $actorId, string $nodeId, string $sessionId): array
     {
-        $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
+        $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId, lock: false);
         $rows = $db->table('files.v_ai_chat_rules')
             ->where('session_id', $sessionId)
             ->orderBy('created_at')->orderBy('rule_id')->get();
@@ -301,7 +304,7 @@ final readonly class FlexCrmDocumentChatService
             throw new BadRequestHttpException('Условие должно содержать от 1 до 500 символов.');
         }
         $id = UuidV7::generate();
-        $ts = now()->toIso8601String();
+        $ts = now()->format('Y-m-d H:i:s.uP');
         $db->table('files.v_ai_chat_rules')->insert([
             'rule_id' => $id,
             'session_id' => $sessionId,
@@ -327,7 +330,7 @@ final readonly class FlexCrmDocumentChatService
             throw new BadRequestHttpException('Условие должно содержать от 1 до 500 символов.');
         }
         $nextPinned = $pinned ?? (bool) $row->pinned;
-        $ts = now()->toIso8601String();
+        $ts = now()->format('Y-m-d H:i:s.uP');
         $db->table('files.v_ai_chat_rules')->where('rule_id', $ruleId)->update([
             'body' => $nextBody,
             'pinned' => $nextPinned,
@@ -359,29 +362,57 @@ final readonly class FlexCrmDocumentChatService
         if ($content === '' || mb_strlen($content, 'UTF-8') > 2000) {
             throw new BadRequestHttpException('Сообщение должно содержать от 1 до 2 000 символов.');
         }
-        $messageId = isset($input['message_id']) && is_string($input['message_id']) && $input['message_id'] !== ''
-            ? mb_substr($input['message_id'], 0, 128)
-            : UuidV7::generate();
-
-        $existing = $db->table('files.v_ai_chat_messages')
-            ->where('session_id', $sessionId)->where('message_id', $messageId)->first();
+        $this->requireLocal(['provider' => $session->selected_provider, 'model' => $session->selected_model]);
+        $messageId = $input['message_id'] ?? null;
+        if (!is_string($messageId) || !preg_match('/\A[A-Za-z0-9._:-]{1,128}\z/', $messageId)) {
+            throw new BadRequestHttpException('Укажите ключ сообщения.');
+        }
+        $selection = $input['selection'] ?? null;
+        $hash = hash('sha256', json_encode([
+            $content, $selection['excerpt'] ?? null, $selection['block_id'] ?? null,
+            $input['document_text'] ?? '', $input['outline'] ?? [],
+        ], JSON_THROW_ON_ERROR));
+        $messages = $db->table('files.v_ai_chat_messages')->where('session_id', $sessionId);
+        $existing = (clone $messages)->where('message_id', $messageId)->first();
         if ($existing !== null) {
-            return ['duplicate' => true, 'message_id' => $messageId, 'session_id' => $sessionId];
+            if ($existing->role !== 'user' || $existing->request_hash !== $hash) {
+                throw new ConflictHttpException('Ключ использован для другого запроса.');
+            }
+            $answer = (clone $messages)->where('run_id', $existing->run_id)->where('role', 'assistant')->first();
+            if ($answer !== null) {
+                return ['duplicate' => true, 'user_message_id' => $messageId, 'session_id' => $sessionId,
+                    'assistant' => $this->visibleMessage($answer)];
+            }
+            if ((int) $existing->seq !== (int) $session->last_seq) {
+                throw new ConflictHttpException('Запрос устарел.');
+            }
         }
 
-        $nextSeq = (int) $session->last_seq + 1;
-        $selection = isset($input['selection']) && is_array($input['selection']) ? $input['selection'] : null;
-        $ts = now()->toIso8601String();
-        $db->table('files.v_ai_chat_messages')->insert([
-            'session_id' => $sessionId,
-            'message_id' => $messageId,
-            'seq' => $nextSeq,
-            'role' => 'user',
-            'author_subject' => 'org_user:'.$actorId,
-            'body' => $content,
-            'selection_json' => $selection !== null ? json_encode($selection, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : null,
-            'created_at' => $ts,
-        ]);
+        // Do not hold the lock during inference. A timed-out local attempt can be replaced,
+        // but the old worker cannot commit once its run_id or sequence has been superseded.
+        if ((clone $messages)->where('seq', $session->last_seq)->where('role', 'user')
+            ->whereRaw("created_at > clock_timestamp() - interval '60 seconds'")->exists()) {
+            throw new ConflictHttpException('Дождитесь ответа на предыдущее сообщение.');
+        }
+        $nextSeq = $existing ? (int) $existing->seq : (int) $session->last_seq + 1;
+        $run = UuidV7::generate();
+        $ts = now()->format('Y-m-d H:i:s.uP');
+        if ($existing) {
+            $messages->where('message_id', $messageId)->update(['run_id' => $run, 'created_at' => $ts]);
+        } else {
+            $messages->insert([
+                'session_id' => $sessionId,
+                'message_id' => $messageId,
+                'request_hash' => $hash,
+                'run_id' => $run,
+                'seq' => $nextSeq,
+                'role' => 'user',
+                'author_subject' => 'org_user:'.$actorId,
+                'body' => $content,
+                'selection_json' => $selection !== null ? json_encode($selection, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : null,
+                'created_at' => $ts,
+            ]);
+        }
 
         // Auto-title on the very first user turn if still default.
         $sessionPatch = ['last_seq' => $nextSeq, 'last_activity_at' => $ts, 'updated_at' => $ts];
@@ -391,7 +422,7 @@ final readonly class FlexCrmDocumentChatService
         $db->table('files.v_ai_chat_sessions')->where('session_id', $sessionId)->update($sessionPatch);
 
         $rules = $db->table('files.v_ai_chat_rules')
-            ->where('session_id', $sessionId)->where('pinned', true)->orderBy('created_at')->pluck('body')->all();
+            ->where('session_id', $sessionId)->where('pinned', true)->orderBy('created_at')->orderBy('rule_id')->pluck('body')->all();
         $summaryRow = $db->table('files.v_ai_chat_summaries')->where('session_id', $sessionId)->first();
         $recentRows = $db->table('files.v_ai_chat_messages')
             ->where('session_id', $sessionId)->where('seq', '<', $nextSeq)
@@ -408,6 +439,7 @@ final readonly class FlexCrmDocumentChatService
 
         return [
             'duplicate' => false,
+            'run_id' => $run,
             'message_id' => $messageId,
             'seq' => $nextSeq,
             'prompt' => $content,
@@ -422,9 +454,13 @@ final readonly class FlexCrmDocumentChatService
     }
 
     /** Run deterministic LLM outside DB transaction (S04). */
-    public function generateReply(array $prepared): array
+    public function generateReply(Connection $db, array $prepared): array
     {
-        return $this->llm->respond($prepared);
+        if (TransactionState::isOpen($db)) {
+            throw new \LogicException('Chat inference requires committed intent.');
+        }
+
+        return $this->llm->respond($prepared) + ['run_id' => $prepared['run_id'], 'seq' => $prepared['seq']];
     }
 
     /** Persist assistant reply, usage, and deterministic summary compaction (TX 2). */
@@ -437,17 +473,23 @@ final readonly class FlexCrmDocumentChatService
         array $reply,
     ): array {
         $session = $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
+        if ($session->state !== 'active' || (int) $session->last_seq !== $reply['seq']
+            || !$db->table('files.v_ai_chat_messages')->where('session_id', $sessionId)
+                ->where('seq', $reply['seq'])->where('role', 'user')->where('run_id', $reply['run_id'])->exists()) {
+            throw new ConflictHttpException('Диалог изменился до получения ответа.');
+        }
         $nextSeq = (int) $session->last_seq + 1;
         $assistantMessageId = UuidV7::generate();
-        $ts = now()->toIso8601String();
+        $ts = now()->format('Y-m-d H:i:s.uP');
         $db->table('files.v_ai_chat_messages')->insert([
             'session_id' => $sessionId,
             'message_id' => $assistantMessageId,
+            'run_id' => $reply['run_id'],
             'seq' => $nextSeq,
             'role' => 'assistant',
             'body' => (string) $reply['content'],
             'proposal_json' => $reply['proposal'] !== null ? json_encode($reply['proposal'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : null,
-            'usage_json' => json_encode($reply['usage'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            'usage_json' => json_encode($reply['usage'] + ['context_coverage' => $reply['context_coverage']], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
             'provider' => (string) $reply['provider'],
             'model' => (string) $reply['model'],
             'created_at' => $ts,
@@ -459,17 +501,17 @@ final readonly class FlexCrmDocumentChatService
         ]);
 
         // Deterministic summary compaction when thread exceeds 12 messages.
-        $totalMessages = (int) $db->table('files.v_ai_chat_messages')->where('session_id', $sessionId)->count();
-        if ($totalMessages > 12) {
+        if ($nextSeq > 12) {
             $older = $db->table('files.v_ai_chat_messages')
-                ->where('session_id', $sessionId)->orderBy('seq')->limit($totalMessages - 8)->get();
+                ->where('session_id', $sessionId)->where('seq', '<=', $nextSeq - 8)
+                ->where('role', 'assistant')->where('proposal_json->status', 'applied')
+                ->whereRaw("applied_command_id ~ '^[0-9a-f]{64}$'")
+                ->orderByDesc('seq')->limit(8)->get()->reverse();
             $facts = [];
             foreach ($older as $row) {
                 $prop = $row->proposal_json ? json_decode((string) $row->proposal_json, true) : null;
                 if (is_array($prop) && ($prop['status'] ?? null) === 'applied') {
                     $facts[] = 'Применена правка: '.mb_substr((string) ($prop['text'] ?? $prop['tool'] ?? ''), 0, 80, 'UTF-8');
-                } elseif ($row->role === 'user') {
-                    $facts[] = 'Запрос: '.mb_substr((string) $row->body, 0, 60, 'UTF-8');
                 }
             }
             $summaryText = implode('; ', array_slice($facts, -8));
@@ -480,7 +522,7 @@ final readonly class FlexCrmDocumentChatService
                         'tenant_id' => $companyId,
                         'project_scope' => 'document',
                         'owner_subject' => 'org_user:'.$actorId,
-                        'covered_message_count' => $older->count(),
+                        'covered_message_count' => $nextSeq - 8,
                         'summary_text' => mb_substr($summaryText, 0, 1500, 'UTF-8'),
                         'updated_at' => $ts,
                     ]],
@@ -492,6 +534,7 @@ final readonly class FlexCrmDocumentChatService
 
         return [
             'message_id' => $assistantMessageId,
+            'run_id' => $reply['run_id'],
             'role' => 'assistant',
             'content' => (string) $reply['content'],
             'proposal' => $reply['proposal'],
@@ -502,6 +545,39 @@ final readonly class FlexCrmDocumentChatService
         ];
     }
 
+    private function visibleMessage(object $row): array
+    {
+        $usage = $row->usage_json ? json_decode($row->usage_json, true, flags: JSON_THROW_ON_ERROR) : null;
+        $coverage = $usage['context_coverage'] ?? null;
+        unset($usage['context_coverage']);
+        $proposal = $row->proposal_json ? json_decode($row->proposal_json, true, flags: JSON_THROW_ON_ERROR) : null;
+        if (($proposal['status'] ?? null) === 'applied') {
+            // Legacy confirmations carried an unverified, client-supplied head.
+            if (!preg_match('/\A[0-9a-f]{64}\z/', (string) $row->applied_command_id)) {
+                $row->applied_revision_id = null;
+                $row->applied_block_id = null;
+                $proposal['status'] = 'unverified';
+            }
+            $proposal['applied_revision_id'] = $row->applied_revision_id;
+            $proposal['applied_block_id'] = $row->applied_block_id;
+        }
+
+        return [
+            'message_id' => (string) $row->message_id,
+            'role' => (string) $row->role,
+            'run_id' => $row->run_id,
+            'content' => (string) $row->body,
+            'selection' => $row->selection_json ? json_decode((string) $row->selection_json, true) : null,
+            'proposal' => $proposal,
+            'applied_revision_id' => $row->applied_revision_id,
+            'applied_block_id' => $row->applied_block_id,
+            'usage' => $usage,
+            'context_coverage' => $coverage,
+            'provider' => $row->provider,
+            'model' => $row->model,
+        ];
+    }
+
     public function confirmProposal(
         Connection $db,
         string $companyId,
@@ -509,18 +585,47 @@ final readonly class FlexCrmDocumentChatService
         string $nodeId,
         string $sessionId,
         string $messageId,
-        string $appliedRevisionId,
-        ?string $appliedBlockId,
-        ?string $commandId,
+        string $digest,
     ): array {
-        $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
-        $row = $db->table('files.v_ai_chat_messages')
-            ->where('session_id', $sessionId)->where('message_id', $messageId)->first()
-            ?? throw new NotFoundHttpException();
-        $proposal = $row->proposal_json ? json_decode((string) $row->proposal_json, true) : [];
-        if (! is_array($proposal)) {
-            $proposal = [];
+        if (!preg_match('/\A[0-9a-f]{64}\z/', $digest)) {
+            throw new BadRequestHttpException('Недействительная квитанция.');
         }
+        $session = $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
+        $row = $db->table('files.v_ai_chat_messages')
+            ->where('session_id', $sessionId)->where('message_id', $messageId)
+            ->where('role', 'assistant')->whereNotNull('proposal_json')->first()
+            ?? throw new NotFoundHttpException();
+        $proposal = json_decode($row->proposal_json, true, flags: JSON_THROW_ON_ERROR);
+        if ($proposal['status'] === 'applied' && $row->applied_command_id === $digest) {
+            return ['message_id' => $messageId, 'status' => 'applied', 'applied_revision_id' => $row->applied_revision_id,
+                'applied_block_id' => $row->applied_block_id];
+        }
+        if ($session->state !== 'active' || $proposal['status'] !== 'pending') {
+            throw new ConflictHttpException('Предложение уже обработано.');
+        }
+
+        // Match exactly one signed room update, including the actor and current generation.
+        $receipts = $this->edits($db, $companyId, $actorId, $nodeId)
+            ->where('sha256', $digest)->where('ai_assisted', false)
+            ->whereRaw("committed_at >= date_trunc('second', ?::timestamptz)", [$row->created_at]);
+        $matches = (clone $receipts)->lockForUpdate()->limit(2)->get();
+        if ($matches->count() !== 1) {
+            throw new ConflictHttpException('Нет однозначной квитанции правки.');
+        }
+        $receipt = $matches->first();
+        $edits = json_decode($receipt->edit_ranges, true, flags: JSON_THROW_ON_ERROR);
+        if (!DocumentEditHistory::valid($edits) || $edits['truncated'] || !$edits['ranges']) {
+            throw new ConflictHttpException('Невозможно подтвердить фрагмент.');
+        }
+        $blocks = array_unique(array_map(static fn ($range) => $range['block_id'] ?? null, $edits['ranges']));
+        $appliedBlockId = count($blocks) === 1 ? reset($blocks) : null;
+        if ($proposal['tool'] === 'replace_block' && isset($proposal['block_id']) && $proposal['block_id'] !== $appliedBlockId) {
+            throw new ConflictHttpException('Фрагмент изменился.');
+        }
+        if ($receipts->where('update_id', $receipt->update_id)->update(['ai_assisted' => true]) !== 1) {
+            throw new ConflictHttpException('Редакция изменилась.');
+        }
+        $appliedRevisionId = $receipt->edit_revision_id;
         $proposal['status'] = 'applied';
         $proposal['applied_revision_id'] = $appliedRevisionId;
         $proposal['applied_block_id'] = $appliedBlockId;
@@ -530,14 +635,14 @@ final readonly class FlexCrmDocumentChatService
                 'proposal_json' => json_encode($proposal, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                 'applied_revision_id' => $appliedRevisionId,
                 'applied_block_id' => $appliedBlockId,
-                'applied_command_id' => $commandId,
+                'applied_command_id' => $digest,
             ]);
 
         return [
             'message_id' => $messageId,
             'applied_revision_id' => $appliedRevisionId,
             'applied_block_id' => $appliedBlockId,
-            'applied_command_id' => $commandId,
+            'applied_command_id' => $digest,
             'status' => 'applied',
         ];
     }
@@ -552,11 +657,12 @@ final readonly class FlexCrmDocumentChatService
     ): array {
         $this->ownedSession($db, $companyId, $actorId, $nodeId, $sessionId);
         $row = $db->table('files.v_ai_chat_messages')
-            ->where('session_id', $sessionId)->where('message_id', $messageId)->first()
+            ->where('session_id', $sessionId)->where('message_id', $messageId)
+            ->where('role', 'assistant')->whereNotNull('proposal_json')->first()
             ?? throw new NotFoundHttpException();
-        $proposal = $row->proposal_json ? json_decode((string) $row->proposal_json, true) : [];
-        if (! is_array($proposal)) {
-            $proposal = [];
+        $proposal = json_decode($row->proposal_json, true, flags: JSON_THROW_ON_ERROR);
+        if (!in_array($proposal['status'], ['pending', 'rejected'], true)) {
+            throw new ConflictHttpException('Предложение уже обработано.');
         }
         $proposal['status'] = 'rejected';
         $db->table('files.v_ai_chat_messages')
@@ -566,10 +672,32 @@ final readonly class FlexCrmDocumentChatService
         return ['message_id' => $messageId, 'status' => 'rejected'];
     }
 
-    private function ownedSession(Connection $db, string $companyId, string $actorId, string $nodeId, string $sessionId): object
+    private function edits(Connection $db, string $companyId, string $actorId, string $nodeId): Builder
+    {
+        return $db->table('files.v_collaboration_receipts')
+            ->where('tenant_id', $companyId)->where('edit_actor', $actorId)
+            ->whereExists($db->table('files.v_documents as d')
+                ->where('d.tenant_id', $companyId)->where('d.node_id', $nodeId)->where('d.type', 'vaulter/rich-text')
+                ->whereColumn('d.id', 'v_collaboration_receipts.document_id')
+                ->whereColumn('d.collab_epoch', 'v_collaboration_receipts.generation'));
+    }
+
+    private function requireLocal(array $input): void
+    {
+        if (($input['provider'] ?? LocalDocumentChatLlm::PROVIDER_ID) !== LocalDocumentChatLlm::PROVIDER_ID
+            || ($input['model'] ?? LocalDocumentChatLlm::MODEL_ID) !== LocalDocumentChatLlm::MODEL_ID
+            || isset($input['recipient']) || isset($input['consented_recipient'])) {
+            throw new BadRequestHttpException('Внешняя модель не подключена.');
+        }
+    }
+
+    private function ownedSession(Connection $db, string $companyId, string $actorId, string $nodeId, string $sessionId, bool $lock = true): object
     {
         if (! Str::isUuid($sessionId)) {
             throw new NotFoundHttpException();
+        }
+        if ($lock && !$db->transactionLevel()) {
+            throw new \LogicException('Chat mutations require a transaction.');
         }
         $row = $db->table('files.v_ai_chat_sessions')
             ->where('session_id', $sessionId)
@@ -577,6 +705,8 @@ final readonly class FlexCrmDocumentChatService
             ->where('owner_subject', 'org_user:'.$actorId)
             ->where('resource_id', $nodeId)
             ->where('state', '!=', 'deleted')
+            ->where('retention_until', '>', $db->raw('statement_timestamp()'))
+            ->when($lock, static fn (Builder $query) => $query->lockForUpdate())
             ->first();
         if ($row === null) {
             throw new NotFoundHttpException();

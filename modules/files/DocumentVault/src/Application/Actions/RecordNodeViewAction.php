@@ -69,7 +69,7 @@ final readonly class RecordNodeViewAction
             if ($revision !== null) {
                 $docRev = $db->table('files.v_document_revisions as r')->join('files.v_documents as d', static fn ($join) => $join
                     ->on('d.tenant_id', 'r.tenant_id')->on('d.id', 'r.document_id'))->where('d.tenant_id', $scope->scopeId)
-                    ->where('d.node_id', $node)->where('r.id', $revision)->first(['r.number']);
+                    ->where('d.node_id', $node)->where('r.id', $revision)->where('r.status', 'committed')->first(['r.number']);
                 if ($docRev !== null) {
                     $docRevNumber = (int) $docRev->number;
                 } elseif ($markSeen || !$db->table('files.v_file_revisions as r')->join('files.v_files as f', static fn ($join) => $join
@@ -79,7 +79,7 @@ final readonly class RecordNodeViewAction
                 }
             }
             $digest = hash('sha256', json_encode(['files.nodes.record_view', $scope->scopeId, $scope->actorId, $scope->activeRoleId, base64_encode($key)], JSON_THROW_ON_ERROR));
-            $fingerprint = hash('sha256', json_encode(['node' => $node, 'revisionId' => $revision, 'markSeen' => $markSeen], JSON_THROW_ON_ERROR));
+            $fingerprint = hash('sha256', json_encode(['node' => $node, 'revisionId' => $revision, ...($markSeen ? ['markSeen' => true] : [])], JSON_THROW_ON_ERROR));
             $receipt = $db->table('files.v_idempotency_keys')->where('tenant_id', $scope->scopeId)->where('actor_id', $scope->actorId)
                 ->where('operation', 'files.nodes.record_view')->where('scope_digest', $digest)->first();
             if ($receipt !== null) {
@@ -97,6 +97,9 @@ final readonly class RecordNodeViewAction
                 WHERE attrelid = pg_catalog.to_regclass('files.recent_nodes')
                   AND attname IN ('last_seen_revision_id', 'last_seen_revision_number', 'last_seen_at') AND NOT attisdropped
                 SQL) === 3;
+            if ($markSeen && !$hasSeenCols) {
+                throw new ConflictHttpException();
+            }
             if ($hasSeenCols) {
                 $db->statement(<<<'SQL'
                     INSERT INTO files.recent_nodes(company_id, actor_id, node_id, opened_at, last_seen_revision_id, last_seen_revision_number, last_seen_at)

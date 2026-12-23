@@ -77,9 +77,9 @@ final readonly class ReadRevisionStateRepository
                 ->where('d.tenant_id', $actor->scope->scopeId)->where('d.node_id', $input->id)
                 ->where('r.status', 'committed')
                 ->where(static fn (Builder $q) => $q->whereNull('p.expires_at')->orWhereRaw('p.expires_at > statement_timestamp()'))
-                ->orderByRaw("CASE WHEN p.pin_reason = 'review_base' THEN 0 ELSE 1 END")
+                ->where('p.pin_reason', 'review_base')
                 ->orderByDesc('p.pinned_at')
-                ->first(['p.revision_id', 'r.number', 'p.pinned_at', 'p.pinned_by_subject', 'p.pin_reason']);
+                ->first(['p.revision_id', 'r.number', 'p.pinned_at', 'p.pin_reason']);
 
             $lastSeen = null;
             $hasSeenCols = (int) $db->scalar(<<<'SQL'
@@ -115,7 +115,7 @@ final readonly class ReadRevisionStateRepository
                     'revisionId' => (string) $latestPin->revision_id,
                     'number' => (int) $latestPin->number,
                     'pinnedAt' => (string) $latestPin->pinned_at,
-                    'pinnedBy' => $latestPin->pinned_by_subject !== null ? (string) $latestPin->pinned_by_subject : null,
+                    'pinnedBy' => null,
                     'reason' => (string) $latestPin->pin_reason,
                 ] : null,
                 'lastSeen' => $lastSeen,

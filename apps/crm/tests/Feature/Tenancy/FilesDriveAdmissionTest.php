@@ -382,7 +382,10 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
         };
         $history = '/api/vaulter/v1/documents/'.$node.'/revisions';
         $snapshot = $history.'/'.$pin;
-        foreach ([[$history, 'GET', ''], [$snapshot, 'GET', ''], [$state, 'GET', 'revisionId='.$pin], [$token, 'POST', ''], [$sheet, 'GET', 'sheet_id=main&range=A1']] as [$path, $method, $query]) {
+        $sessions = '/api/v1/docs/'.$node.'/ai/sessions';
+        $edits = '/api/v1/docs/'.$node.'/history-edits';
+        foreach ([[$sessions, 'GET', 'state=active'], [$edits, 'GET', 'toRevisionId='.$pin],
+            [$history, 'GET', ''], [$snapshot, 'GET', ''], [$state, 'GET', 'revisionId='.$pin], [$token, 'POST', ''], [$sheet, 'GET', 'sheet_id=main&range=A1']] as [$path, $method, $query]) {
             $response = $this->sendChallenge($challenge($path, $method, $query));
             self::assertSame(200, $response->getStatusCode());
             $proof = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -402,6 +405,8 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
             $read->update(['field_policy_json' => json_encode($limited, JSON_THROW_ON_ERROR)]);
             $this->refreshFixtureRole();
             self::assertSame(403, $this->sendChallenge($challenge($snapshot))->getStatusCode());
+            $protected = $hidden === 'document.content' ? $sessions : $edits;
+            self::assertSame(403, $this->sendChallenge($challenge($protected))->getStatusCode());
         }
         $sheetOnly = ['default_mode' => 'hidden', 'fields' => array_filter($policy['fields'],
             static fn (string $field): bool => $field === 'sheet' || str_starts_with($field, 'sheet.'), ARRAY_FILTER_USE_KEY)];

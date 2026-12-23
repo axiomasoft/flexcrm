@@ -1,17 +1,15 @@
 <script setup lang="ts">
-import { computed, inject, ref, shallowRef, watch } from 'vue'
+import { computed, inject, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useRevisions, type DocumentRevision, type HistoryEditEvidence } from '@vaulter/vue'
 import {
   buildSemanticHistoryDiff,
+  createIsolatedSchema,
+  parseHistorySnapshot,
   groupRevisionsByWorkSession,
   pickDefaultComparisonPair,
   type SemanticChangeItem,
   type SemanticHistoryResult,
 } from '@vaulter/editor-pro-vue'
-import { getSchema } from '@tiptap/core'
-import StarterKit from '@tiptap/starter-kit'
-import { TableKit } from '@tiptap/extension-table'
-import { BlockId } from '@vaulter/vue'
 import { Check, ChevronDown, ChevronRight, GitCompare, History, RefreshCw, Sparkles } from 'lucide-vue-next'
 import FxButton from '~/components/ui/FxButton.vue'
 import { FxIconBox, FxSelect, FxSpin, FxTag } from '~/components/ui/controls'
@@ -50,17 +48,7 @@ const { revisions, loading, list, loadMore, cursor, error, comparePair, clearCac
   context.adapter.client,
 )
 
-let compareSchema: ReturnType<typeof getSchema> | null = null
-function getCompareSchema() {
-  if (!compareSchema) {
-    compareSchema = getSchema([
-      StarterKit.configure({ link: { openOnClick: false } }),
-      TableKit,
-      BlockId,
-    ])
-  }
-  return compareSchema
-}
+const compareSchema = createIsolatedSchema()
 
 const manualMode = ref(false)
 const sinceLastView = ref(false)
@@ -91,7 +79,7 @@ function resolvePerson(actorId: string | null | undefined): string {
 
 const revisionState = computed(() => context.current()?.revision)
 const reviewPin = computed(() => revisionState.value?.latestReviewPin ?? null)
-const lastSeen = computed(() => revisionState.value?.lastSeen ?? null)
+const lastSeen = revisionState.value?.lastSeen ?? null
 const pinIds = computed(() => reviewPin.value ? new Set([reviewPin.value.revisionId]) : new Set<string>())
 const groups = computed(() => groupRevisionsByWorkSession(revisions.value, { pinIds: pinIds.value }))
 
@@ -124,9 +112,9 @@ const formatItems = computed(() => activePayload.value?.semantic.formatItems ?? 
 
 const attributionBanner = computed(() => {
   const sum = activePayload.value?.semantic.attributionSummary
-  if (!sum) return ''
+  if (!sum || activePayload.value?.mode !== 'compare') return ''
   if (sum.reason === 'generation_changed') return 'Поколение документа изменилось — авторство отдельных правок недоступно.'
-  if (sum.reason === 'truncated') return 'Показаны не все записи правок (достигнут лимит 500 обновлений). Авторство может быть неполным.'
+  if (sum.reason === 'truncated') return 'Показаны не все записи правок. Авторство может быть неполным.'
   if (sum.reason === 'missing_revisions') return 'Часть промежуточных версий не вошла в выборку — авторство может быть неполным.'
   if (sum.completeness === 'unavailable') return 'Авторство отдельных правок недоступно.'
   if (sum.completeness === 'partial') return 'Для части блоков авторство отдельных правок недоступно.'
@@ -178,7 +166,7 @@ function attributionLine(item: SemanticChangeItem): string {
 }
 
 function parseDocSafe(raw: unknown) {
-  return getCompareSchema().nodeFromJSON((raw && typeof raw === 'object' ? raw : { type: 'doc', content: [] }) as Record<string, unknown>)
+  return parseHistorySnapshot(raw, compareSchema)
 }
 
 function buildSemantic(fromContent: Record<string, unknown> | null, toContent: Record<string, unknown>, evidence: HistoryEditEvidence | null) {
@@ -193,6 +181,9 @@ async function runCompare(
   basis: HistoryComparePayload['basis'],
 ): Promise<HistoryComparePayload | null> {
   const ticket = ++seq
+  activePayload.value = null
+  actorFilter.value = 'all'
+  if (props.compareOpen) emit('closeCompare')
   busy.value = true
   failed.value = false
   baseUnavailable.value = false
@@ -206,7 +197,7 @@ async function runCompare(
       const same = await comparePair(null, nextToId)
       context!.adapter.assertCurrent()
       if (ticket !== seq) return null
-      noChangesSinceReview.value = true
+      noChangesSinceReview.value = basis === 'review_pin' || basis === 'last_seen'
       const semantic = buildSemantic(same.to.content as Record<string, unknown>, same.to.content as Record<string, unknown>, null)
       const payload: HistoryComparePayload = {
         mode: 'single',
@@ -228,16 +219,20 @@ async function runCompare(
     baseUnavailable.value = result.baseUnavailable
     let evidence: HistoryEditEvidence | null = null
     if (result.fromMeta && !result.baseUnavailable) {
-      evidence = await context!.adapter.historyEdits(props.id, result.toMeta.id, result.fromMeta.id).catch((err) => {
-        if ((err as { status?: number })?.status === 401) throw err
-        return null
-      })
+      const [earlier, later] = result.fromMeta.number < result.toMeta.number
+        ? [result.fromMeta, result.toMeta] : [result.toMeta, result.fromMeta]
+      evidence = earlier.collab_epoch !== later.collab_epoch
+        ? { items: [], truncated: false, epochChanged: true }
+        : await context!.adapter.historyEdits(props.id, later.id, earlier.id).catch((err) => {
+            if ([401, 403, 404, 410].includes((err as { status?: number })?.status ?? 0)) throw err
+            return null
+          })
       context!.adapter.assertCurrent()
       if (ticket !== seq) return null
     }
     const fromContent = (result.from?.content ?? result.to.content) as Record<string, unknown>
     const toContent = result.from ? (result.to.content as Record<string, unknown>) : null
-    const semantic = buildSemantic(result.from?.content as Record<string, unknown> | null, result.to.content as Record<string, unknown>, evidence)
+    const semantic = buildSemantic(fromContent, toContent ?? fromContent, evidence)
     const payload: HistoryComparePayload = {
       mode: result.from ? 'compare' : 'single',
       fromMeta: result.fromMeta,
@@ -268,8 +263,29 @@ async function runCompare(
   }
 }
 
+function invalidateHistory() {
+  seq++
+  clearCache()
+  activePayload.value = null
+  busy.value = false
+  actorFilter.value = 'all'
+  if (props.compareOpen) emit('closeCompare')
+}
+
+onScopeDispose(() => { seq++; clearCache() })
+watch(error, (err) => {
+  if ([401, 403, 404, 410].includes((err as { status?: number })?.status ?? 0)) {
+    invalidateHistory()
+    revisions.value = []
+    cursor.value = null
+  }
+}, { flush: 'sync' })
+
 async function openDefault() {
+  invalidateHistory()
+  const ticket = seq
   const rows = await list().catch(() => [])
+  if (ticket !== seq) return
   newerAvailable.value = false
   if (!rows.length) {
     activePayload.value = null
@@ -277,13 +293,17 @@ async function openDefault() {
   }
   const head = rows[0]!
   if (sinceLastView.value) {
-    const seen = lastSeen.value
+    const seen = lastSeen
     if (!seen?.revisionId) {
-      lastSeenMissing.value = true
-      await runCompare(rows[1]?.id ?? null, head.id, rows[1] ? 'previous' : 'single')
+      const fallback = await runCompare(rows[1]?.id ?? null, head.id, rows[1] ? 'previous' : 'single')
+      if (fallback) lastSeenMissing.value = true
       return
     }
     await runCompare(seen.revisionId, head.id, 'last_seen')
+    return
+  }
+  if (reviewPin.value && !rows.some(r => r.id === reviewPin.value?.revisionId)) {
+    await runCompare(reviewPin.value.revisionId, head.id, 'review_pin')
     return
   }
   const picked = pickDefaultComparisonPair(rows, {
@@ -310,12 +330,12 @@ function showOnSheet(item?: SemanticChangeItem) {
 }
 
 async function markSeen() {
-  const targetRevId = activePayload.value?.toMeta.id ?? revisions.value[0]?.id
+  const targetRevId = activePayload.value?.toMeta.id
   if (!targetRevId || markingSeen.value) return
   markingSeen.value = true
   try {
     await context!.adapter.markRevisionSeen(props.id, targetRevId)
-    markedNotice.value = true
+    if (activePayload.value?.toMeta.id === targetRevId) markedNotice.value = true
     await context!.refresh()
   } catch {
     markedNotice.value = false
@@ -333,16 +353,20 @@ async function applyNewerHead() {
 }
 
 async function openForRevision(revisionId: string): Promise<HistoryComparePayload | null> {
+  const ticket = ++seq
   let rows = revisions.value
   if (!rows.length) rows = await list().catch(() => [])
   let idx = rows.findIndex((r) => r.id === revisionId)
-  while (idx === -1 && cursor.value?.next_cursor) {
+  const visited = new Set<string>()
+  while (ticket === seq && (idx === -1 || idx === rows.length - 1) && cursor.value?.next_cursor) {
     const before = cursor.value.next_cursor
+    if (visited.has(before)) return null
+    visited.add(before)
     rows = await loadMore().catch(() => rows)
     idx = rows.findIndex((r) => r.id === revisionId)
     if (cursor.value?.next_cursor === before) break
   }
-  if (idx === -1) return null
+  if (ticket !== seq || idx === -1) return null
   const target = rows[idx]!
   const prev = rows[idx + 1] ?? null
   const payload = await runCompare(prev?.id ?? null, target.id, prev ? 'previous' : 'single')
@@ -351,7 +375,8 @@ async function openForRevision(revisionId: string): Promise<HistoryComparePayloa
 }
 
 async function refresh() {
-  await openDefault()
+  if (failed.value && toId.value) await runCompare(fromId.value, toId.value, 'manual')
+  else await openDefault()
 }
 
 defineExpose({ openForRevision, refresh, clearCache })
@@ -379,8 +404,7 @@ watch(sinceLastView, () => {
 })
 
 watch(() => props.id, () => {
-  clearCache()
-  activePayload.value = null
+  invalidateHistory()
   newerAvailable.value = false
 })
 

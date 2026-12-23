@@ -738,7 +738,10 @@ final readonly class FilesDriveAdmission
         if (self::editorRead($method, $path) || self::editorWrite($method, $path)) {
             return match (true) {
                 str_contains($path, '/api/v1/sheets/') => self::EDITOR_FIELDS['sheets'],
-                str_ends_with($path, '/revision-state') => self::EDITOR_FIELDS['state'],
+                str_ends_with($path, '/revision-state') => array_merge(
+                    self::EDITOR_FIELDS['state'], self::EDITOR_FIELDS['pin'],
+                    ['document.revisions', 'document.revisions.id', 'document.revisions.number'],
+                ),
                 str_ends_with($path, '/history-edits') => self::EDITOR_FIELDS['revisions'],
                 str_ends_with($path, '/revision-pins') => self::EDITOR_FIELDS['pin'],
                 str_contains($path, '/comments') => self::EDITOR_FIELDS['comments'],

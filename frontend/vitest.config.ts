@@ -91,6 +91,8 @@ export default defineConfig({
           '@vueuse/core',
           '@vueuse/shared',
           '@vaulter/vue',
+          '@vaulter/ai-vue',
+          '@vaulter/editor-pro-vue',
         ],
       },
     },

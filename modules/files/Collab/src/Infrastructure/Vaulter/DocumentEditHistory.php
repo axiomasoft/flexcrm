@@ -135,13 +135,15 @@ final class DocumentEditHistory
                 ->on('d.tenant_id', 'r.tenant_id')->on('d.id', 'r.document_id'))
             ->where('d.tenant_id', $tenant)->where('d.node_id', $node)
             ->where('d.type', 'vaulter/rich-text')
+            ->where('r.status', 'committed')
             ->where('r.collab_epoch', (int) $to['collab_epoch'])
             ->where('r.number', '<=', (int) $to['number']);
         if ($from !== null) {
             $revQuery->where('r.number', '>', (int) $from['number']);
         }
         $revIds = $revQuery->orderByDesc('r.number')->limit(201)->pluck('r.id')->all();
-        $missingRevisions = count($revIds) > 200;
+        $missingRevisions = count($revIds) > 200
+            || count($revIds) !== (int) $to['number'] - (int) ($from['number'] ?? 0);
         $revIds = array_slice($revIds, 0, 200);
         if ($revIds === []) {
             return ['items' => [], 'truncated' => false, 'epochChanged' => false, 'missingRevisions' => $missingRevisions];

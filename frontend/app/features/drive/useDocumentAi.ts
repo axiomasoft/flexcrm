@@ -1,6 +1,8 @@
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
+import { sha256Hex } from '@vaulter/vue-collaboration'
 import { computed, inject, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
 import type { Editor } from '@tiptap/vue-3'
-import { useOfficeChat, VaulterAiCommands, type ChatMessage, type ChatProviderOption, type ChatRule, type ChatSessionSummary, type OfficeChatClient } from '@vaulter/ai-vue'
+import { useOfficeChat, VaulterAiCommands, type ChatMessage, type ChatProviderOption, type ChatRule, type ChatSessionSummary } from '@vaulter/ai-vue'
 import * as v from 'valibot'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { isDriveDenied } from './driveAdapter'
@@ -79,8 +81,9 @@ function readOutline(editor: Editor): string[] {
   const headings: string[] = []
   try {
     editor.state.doc.descendants((node) => {
+      if (headings.length >= 20) return false
       if (node.type?.name === 'heading' && node.textContent.trim()) {
-        headings.push(node.textContent.trim().slice(0, 80))
+        headings.push(Array.from(node.textContent.trim()).slice(0, 80).join(''))
       }
     })
   } catch {
@@ -97,14 +100,14 @@ export function useDocumentAi(
 ) {
   const { api } = useWorkspace(null)
   const docCtx = inject(documentContext, undefined)
-  const aiApi = docCtx?.adapter && typeof (docCtx.adapter as { aiChat?: unknown }).aiChat === 'function'
-    ? docCtx.adapter.aiChat(id)
-    : null
+  const aiApi = docCtx?.adapter?.aiChat?.(id)
   const persistent = Boolean(aiApi)
   const officeChat = aiApi
-    ? useOfficeChat(aiApi as unknown as OfficeChatClient, {
+    ? useOfficeChat(aiApi, {
         resourceIds: [id],
-        workspaceId: id,
+        workspaceId: aiApi.workspaceId,
+        onSessionChange: cancelThread,
+        onAccessInvalidated: () => { error.value = 'Диалог недоступен.' },
         autoLoadProposals: false,
       })
     : null
@@ -120,6 +123,10 @@ export function useDocumentAi(
   const capturedSelection = shallowRef<AiSelectionSnapshot>()
   const deletingThread = ref(false)
   let lastPrompt = ''
+  let generation = 0
+  let newDraft = false
+  let retry: { key: string; messageId: string } | undefined
+  const confirmations = new Set<AbortController>()
   let target: { doc: Editor['state']['doc']; from: number; to: number; blockId: string | null } | undefined
   let abortController: AbortController | null = null
 
@@ -159,6 +166,8 @@ export function useDocumentAi(
   const selectedProvider = computed(() => officeChat?.selectedProvider.value ?? 'local')
   const selectedModel = computed(() => officeChat?.selectedModel.value ?? 'vaulter-local-v1')
   const requiresReconsent = computed(() => officeChat?.requiresReconsent.value ?? false)
+  const hasMoreSessions = computed(() => Boolean(officeChat?.sessionsNextCursor.value))
+  const archived = computed(() => officeChat?.session.value?.state === 'archived')
   const hasOlder = computed(() => officeChat?.hasOlder.value ?? false)
   const loadingOlder = computed(() => officeChat?.loadingOlder.value ?? false)
 
@@ -229,25 +238,52 @@ export function useDocumentAi(
   })
 
   async function loadThreadList() {
-    if (!officeChat || !aiApi) return
+    if (!officeChat || !aiApi || !writeAccess.value) return
+    const ticket = generation
     try {
-      await Promise.all([
+      const [list] = await Promise.all([
         officeChat.loadSessions({ state: officeChat.showArchived.value ? 'archived' : 'active' }),
         officeChat.loadProviders(),
       ])
+      const first = list.sessions[0]
+      if (ticket === generation && first && !newDraft && !sessionId.value && !prompt.value && !pending.value && !showArchived.value)
+        await switchSession(first.session_id)
     } catch (caught) {
+      if (ticket !== generation) return
       if (isDriveDenied(caught)) reset()
+      else error.value = 'Не удалось загрузить диалоги.'
     }
   }
 
-  async function switchSession(targetSessionId: string) {
-    if (!officeChat) return
-    error.value = ''
+  function cancelThread() {
+    generation++
+    for (const controller of confirmations) controller.abort()
+    confirmations.clear()
+    abortController?.abort()
+    abortController = null
+    prompt.value = ''
+    lastPrompt = ''
+    retry = undefined
+    target = undefined
+    pending.value = false
+    replacing.value = false
     proposal.value = undefined
     activeProposalMessageId.value = null
-    const draftKey = targetSessionId || '__new__'
-    await officeChat.switchSession(targetSessionId, false)
-    prompt.value = officeChat.draftsByThread.value[draftKey] ?? ''
+    clearSelection()
+  }
+
+  async function switchSession(targetSessionId: string) {
+    if (!officeChat || sessionId.value === targetSessionId) return
+    error.value = ''
+    newDraft = false
+    const loading = officeChat.switchSession(targetSessionId, false)
+    const ticket = generation
+    try {
+      await loading
+      if (ticket === generation && !prompt.value) prompt.value = officeChat.draftsByThread.value[targetSessionId] ?? ''
+    } catch {
+      if (ticket === generation) error.value = 'Не удалось открыть диалог.'
+    }
   }
 
   function startNewThread() {
@@ -255,6 +291,8 @@ export function useDocumentAi(
       localMessages.value = []
       return
     }
+    newDraft = true
+    if (showArchived.value) showArchived.value = false
     officeChat.startNewDraftThread()
     proposal.value = undefined
     activeProposalMessageId.value = null
@@ -269,13 +307,18 @@ export function useDocumentAi(
 
   async function archiveThread() {
     if (!officeChat?.sessionId.value) return
-    await officeChat.archiveSession(officeChat.sessionId.value)
+    const sid = officeChat.sessionId.value
+    await officeChat.archiveSession(sid)
+    if (sessionId.value !== sid) return
+    startNewThread()
     await officeChat.loadSessions({ state: officeChat.showArchived.value ? 'archived' : 'active' })
   }
 
   async function unarchiveThread() {
     if (!officeChat?.sessionId.value) return
-    await officeChat.unarchiveSession(officeChat.sessionId.value)
+    const sid = officeChat.sessionId.value
+    await officeChat.unarchiveSession(sid)
+    if (sessionId.value !== sid) return
     officeChat.showArchived.value = false
     await officeChat.loadSessions({ state: 'active' })
   }
@@ -284,10 +327,9 @@ export function useDocumentAi(
     if (!officeChat?.sessionId.value || deletingThread.value) return
     deletingThread.value = true
     try {
-      await officeChat.deleteSession(officeChat.sessionId.value)
-      proposal.value = undefined
-      activeProposalMessageId.value = null
-      prompt.value = ''
+      const sid = officeChat.sessionId.value
+      await officeChat.deleteSession(sid)
+      if (sessionId.value && sessionId.value !== sid) return
       await officeChat.loadSessions({ state: officeChat.showArchived.value ? 'archived' : 'active' })
     } finally {
       deletingThread.value = false
@@ -309,6 +351,12 @@ export function useDocumentAi(
     await officeChat.deleteRule(ruleId)
   }
 
+  async function loadMoreSessions() {
+    const cursor = officeChat?.sessionsNextCursor.value
+    if (officeChat && cursor && !officeChat.loadingSessions.value)
+      await officeChat.loadSessions({ cursor, append: true, state: showArchived.value ? 'archived' : 'active' })
+  }
+
   async function loadOlder() {
     if (!officeChat) return
     await officeChat.loadOlderMessages()
@@ -328,17 +376,22 @@ export function useDocumentAi(
   }
 
   async function openHistoryForMessage(line: AiChatLine) {
-    if (!docCtx?.openHistoryTarget) return
-    await docCtx.openHistoryTarget({
+    if (!docCtx?.openHistoryTarget || !line.applied_revision_id || !writeAccess.value) return
+    const outcome = await docCtx.openHistoryTarget({
       revisionId: line.applied_revision_id ?? undefined,
       blockId: line.applied_block_id ?? undefined,
     })
+    if (outcome.status !== 'opened') error.value = 'Сохранённая правка недоступна.'
   }
 
   function ask() {
     const e = editor.value
     const text = prompt.value.trim()
-    if (!text || !e || !available.value || pending.value || proposal.value) return
+    if (!text || !e || !available.value || pending.value || proposal.value || archived.value) return
+    if (requiresReconsent.value || selectedProvider.value !== 'local' || selectedModel.value !== 'vaulter-local-v1') {
+      error.value = 'Выбранная модель недоступна.'
+      return
+    }
     if (text.length > AI_MAX_PROMPT_LENGTH) {
       error.value = 'Запрос не должен превышать 2 000 символов.'
       return
@@ -364,7 +417,7 @@ export function useDocumentAi(
     lastPrompt = text
     target = { doc: e.state.doc, from, to, blockId }
     replacing.value = from !== to
-    prompt.value = ''
+    syncDraft('')
     pending.value = true
 
     if (!officeChat || !aiApi) {
@@ -376,45 +429,34 @@ export function useDocumentAi(
     abortController?.abort()
     abortController = new AbortController()
     const signal = abortController.signal
-    const userMsgId = crypto.randomUUID()
+    const currentText = e.getText?.() ?? ''
+    const documentText = currentText.slice(0, 12000).replace(/[\uD800-\uDBFF]$/, '')
+    const input = {
+      content: text,
+      selection: selectedText ? { excerpt: selectedText, block_id: blockId ?? undefined } : null,
+      document_text: documentText,
+      outline: readOutline(e),
+    }
+    const key = JSON.stringify(input)
+    if (retry?.key !== key) retry = { key, messageId: crypto.randomUUID() }
+    const messageId = retry.messageId
     void (async () => {
       try {
-        const sid = await officeChat.ensureSession()
-        if (signal.aborted || !available.value) return
-        // Optimistically push user turn into thread transcript
-        officeChat.messages.value = [
-          ...officeChat.messages.value,
-          { message_id: userMsgId, role: 'user', run_id: null, content: text },
-        ]
-        const result = await aiApi.postChatMessage(sid, {
-          messageId: userMsgId,
-          content: text,
-          selection: selectedText ? { excerpt: selectedText, block_id: blockId ?? undefined } : null,
-          document_text: typeof e.getText === 'function' ? e.getText() : '',
-          outline: readOutline(e),
-        }) as { assistant: { message_id: string; role: 'assistant'; content: string; proposal?: Record<string, unknown> | null; usage?: Record<string, unknown> | null; provider?: string; model?: string } }
-        if (signal.aborted || !available.value) return
-        const asst = result.assistant
-        officeChat.messages.value = [
-          ...officeChat.messages.value,
-          {
-            message_id: asst.message_id,
-            role: 'assistant',
-            run_id: null,
-            content: asst.content,
-            proposal: asst.proposal ?? null,
-            usage: (asst.usage as AiChatLine['usage']) ?? null,
-            provider: asst.provider ?? null,
-            model: asst.model ?? null,
-          },
-        ]
-        if (asst.proposal && typeof asst.proposal === 'object') {
-          const parsed = v.safeParse(Proposal, { ...asst.proposal, provider: asst.provider ?? 'local' })
+        const asst = await officeChat.postDocumentTurn({ ...input, signal, messageId })
+        if (!asst || signal.aborted || !available.value) return
+        retry = undefined
+        if (currentText.length > documentText.length)
+          error.value = 'Для ответа использованы начало документа и выделение, если оно было.'
+        if (asst.proposal?.status === 'pending') {
+          const parsed = v.safeParse(Proposal, { ...asst.proposal, provider: asst.provider })
           if (parsed.success) {
             proposal.value = parsed.output
+            replacing.value = parsed.output.tool === 'replace_block'
             activeProposalMessageId.value = asst.message_id
           }
         }
+        if (!proposal.value) clearSelection()
+        void officeChat.refreshSession().catch(() => {})
         void officeChat.loadSessions({ state: 'active' }).catch(() => {})
       } catch (caught) {
         if (!signal.aborted) {
@@ -422,7 +464,7 @@ export function useDocumentAi(
             reset()
           } else {
             error.value = caught instanceof Error ? caught.message : 'Не удалось получить ответ Vaulter AI.'
-            if (!prompt.value) prompt.value = lastPrompt
+            if (!prompt.value) syncDraft(lastPrompt)
           }
         }
       } finally {
@@ -431,15 +473,18 @@ export function useDocumentAi(
     })()
   }
 
-  function discard() {
+  function discard(reject = true) {
     abortController?.abort()
     abortController = null
     const e = editor.value
     if (pending.value && !persistent) e?.commands.aiAbort()
     else if (!persistent) e?.commands.aiReject()
     const rejectId = activeProposalMessageId.value
-    if (rejectId && officeChat) {
-      void officeChat.rejectProposalLink(rejectId).catch(() => {})
+    if (reject && rejectId && officeChat) {
+      const ticket = generation
+      void officeChat.rejectProposalLink(rejectId).catch(() => {
+        if (ticket === generation) error.value = 'Не удалось сохранить отказ от правки.'
+      })
     }
     pending.value = false
     proposal.value = undefined
@@ -450,25 +495,28 @@ export function useDocumentAi(
   function apply() {
     const e = editor.value
     const result = proposal.value
-    if (!e || !available.value || !target || !result) return
-    if (target.doc !== e.state.doc) {
+    if (!e || !available.value || !target || !result || retired?.aborted || e.isDestroyed) return
+    if (target.doc !== e.state.doc || archived.value || (persistent && result.tool === 'replace_block' && (
+      target.from >= target.to || result.expected !== readSelectionText(e.state.doc, target.from, target.to)
+      || (result.block_id && result.block_id !== readBlockId(e, target.from))
+    ))) {
       const savedPrompt = lastPrompt
-      discard()
-      if (!prompt.value.trim() && savedPrompt) prompt.value = savedPrompt
+      discard(false)
+      if (!prompt.value.trim() && savedPrompt) syncDraft(savedPrompt)
       capturedSelection.value = undefined
       error.value = 'Документ изменился. Выберите место вставки и повторите запрос.'
       return
     }
-    const { from, to, blockId } = target
+    const { from, to } = target
+    const ydoc = persistent ? ySyncPluginKey.getState(e.state)?.doc : undefined
+    const updates: Uint8Array[] = []
+    const capture = (bytes: Uint8Array, _origin: unknown, _doc: unknown, transaction: { local: boolean }) => {
+      if (transaction.local) updates.push(bytes)
+    }
     let ok = false
-    if (persistent) {
-      if (result.tool === 'insert_text' || result.tool === 'replace_block') {
-        ok = e
-          .chain()
-          .focus()
-          .insertContentAt(from !== to ? { from, to } : from, result.text)
-          .run()
-      } else {
+    ydoc?.on('update', capture)
+    try {
+      if (result.tool === 'insert_table') {
         const content = Array.from({ length: result.rows }, (_, row) => ({
           type: 'tableRow',
           content: Array.from({ length: result.columns }, (_, col) => ({
@@ -476,35 +524,44 @@ export function useDocumentAi(
             content: [{ type: 'paragraph', content: row ? [] : [{ type: 'text', text: result.headers[col] || 'Столбец ' + (col + 1) }] }],
           })),
         }))
-        ok = e.chain().focus().insertContentAt({ from, to }, { type: 'table', content }).run()
+        const chain = e.chain().focus()
+        ok = (persistent ? chain : chain.aiReject()).insertContentAt(to, { type: 'table', content }).run()
+      } else if (persistent) {
+        const pos = result.tool === 'replace_block' ? { from, to } : to
+        ok = e.chain().focus().insertContentAt(pos, { type: 'text', text: result.text }).run()
+      } else {
+        ok = e.chain().focus().aiAccept().run()
       }
-    } else if (result.tool === 'insert_text' || result.tool === 'replace_block') {
-      ok = e.chain().focus().aiAccept().run()
-    } else {
-      const content = Array.from({ length: result.rows }, (_, row) => ({
-        type: 'tableRow',
-        content: Array.from({ length: result.columns }, (_, col) => ({
-          type: row ? 'tableCell' : 'tableHeader',
-          content: [{ type: 'paragraph', content: row ? [] : [{ type: 'text', text: result.headers[col] || 'Столбец ' + (col + 1) }] }],
-        })),
-      }))
-      ok = e.chain().focus().aiReject().insertContentAt({ from, to }, { type: 'table', content }).run()
+    } catch {
+      if (updates.length) {
+        discard(false)
+        error.value = 'Проверьте документ перед повторной правкой.'
+      } else error.value = 'Здесь вставка недоступна.'
+      return
+    } finally {
+      ydoc?.off('update', capture)
     }
 
-    if (!ok) {
+    if (!ok && !updates.length) {
       error.value = 'Здесь вставка недоступна.'
       return
     }
 
     const msgId = activeProposalMessageId.value
-    const resolvedBlock = blockId ?? result.block_id ?? readBlockId(e, from)
-    if (persistent && msgId && officeChat) {
-      const revId = docCtx?.current()?.revision.head.revisionId ?? 'pending'
-      void officeChat.confirmProposalLink(msgId, {
-        applied_revision_id: revId,
-        applied_block_id: resolvedBlock,
-        command_id: crypto.randomUUID(),
-      }).then(() => docCtx?.refresh()).catch(() => {})
+    if (aiApi && officeChat && msgId && sessionId.value) {
+      const sid = sessionId.value
+      const unavailable = 'Правка внесена. Связь с историей пока не подтверждена.'
+      if (updates.length === 1) {
+        const linkController = new AbortController()
+        confirmations.add(linkController)
+        const signal = linkController.signal
+        void aiApi.linkUpdate(sid, msgId, sha256Hex(updates[0]!), signal).then(async () => {
+          if (signal.aborted || sessionId.value !== sid) return
+          await Promise.all([docCtx?.refresh(), officeChat.refreshAfterMutation(sid)])
+        }).catch(() => {
+          if (!signal.aborted && sessionId.value === sid) error.value = unavailable
+        }).finally(() => confirmations.delete(linkController))
+      } else error.value = unavailable
     } else {
       localMessages.value.push({
         id: `ok-${Date.now()}`,
@@ -519,32 +576,53 @@ export function useDocumentAi(
   }
 
   function reset() {
-    abortController?.abort()
-    abortController = null
-    if (pending.value || proposal.value) discard()
-    clearSelection()
-    prompt.value = ''
+    if (!persistent && (pending.value || proposal.value)) discard(false)
+    cancelThread()
+    newDraft = false
     localMessages.value = []
-    if (officeChat) {
-      officeChat.resetAll()
-      officeChat.messages.value = []
-    }
-    lastPrompt = ''
-    target = undefined
-    replacing.value = false
+    officeChat?.resetAll()
     error.value = ''
   }
 
+  watch(() => docCtx?.current()?.revision.head.revisionId, () => {
+    if (writeAccess.value && sessionId.value && messages.value.some(m => m.proposal?.status === 'applied' && !m.applied_revision_id))
+      void officeChat?.refreshSession().catch(() => {})
+  })
+  watch(archived, value => { if (value) discard(false) })
+  watch(messages, lines => {
+    if (!activeProposalMessageId.value) return
+    const line = lines.find(m => m.id === activeProposalMessageId.value)
+    if (line?.proposal?.status !== 'pending') discard(false)
+  })
   watch(writeAccess, (allowed) => {
     if (!allowed) reset()
   }, { flush: 'sync' })
   watch(available, (canWrite) => {
     if (!canWrite && writeAccess.value && (pending.value || proposal.value)) {
-      discard()
-      if (!prompt.value) prompt.value = lastPrompt
+      discard(false)
+      if (!prompt.value) syncDraft(lastPrompt)
     }
   }, { flush: 'sync' })
-  onScopeDispose(reset)
+  const retired = docCtx?.adapter?.signal
+  retired?.addEventListener('abort', reset, { once: true })
+  onScopeDispose(() => {
+    retired?.removeEventListener('abort', reset)
+    reset()
+  })
+
+  function guarded<Args extends unknown[]>(operation: (...args: Args) => Promise<void>) {
+    return async (...args: Args) => {
+      const ticket = generation
+      error.value = ''
+      try {
+        await operation(...args)
+      } catch (problem) {
+        if (ticket !== generation) return
+        if (isDriveDenied(problem)) reset()
+        error.value = 'Действие недоступно. Обновите диалог и повторите попытку.'
+      }
+    }
+  }
 
   return {
     extension,
@@ -569,7 +647,10 @@ export function useDocumentAi(
       selectedProvider,
       selectedModel,
       requiresReconsent,
+      archived,
       hasOlder,
+      hasMoreSessions,
+      loadMoreSessions: guarded(loadMoreSessions),
       loadingOlder,
       deletingThread,
       captureSelection,
@@ -578,17 +659,17 @@ export function useDocumentAi(
       loadThreadList,
       switchSession,
       startNewThread,
-      renameThread,
-      archiveThread,
-      unarchiveThread,
-      deleteThread,
-      addRule,
-      updateRule,
-      deleteRule,
-      loadOlder,
-      selectProvider,
-      grantProviderConsent,
-      openHistoryForMessage,
+      renameThread: guarded(renameThread),
+      archiveThread: guarded(archiveThread),
+      unarchiveThread: guarded(unarchiveThread),
+      deleteThread: guarded(deleteThread),
+      addRule: guarded(addRule),
+      updateRule: guarded(updateRule),
+      deleteRule: guarded(deleteRule),
+      loadOlder: guarded(loadOlder),
+      selectProvider: guarded(selectProvider),
+      grantProviderConsent: guarded(grantProviderConsent),
+      openHistoryForMessage: guarded(openHistoryForMessage),
       reset,
       ask,
       apply,

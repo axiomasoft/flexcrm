@@ -14,6 +14,8 @@ import {
   RangeAnchorHighlight,
   resolveHistoryNavigationTarget,
   resolveYjsRangeAnchor,
+  resolveXmlTextPosition,
+  safeResolveRelativePos,
   VaulterHistoryCompare,
   type YjsRelativePayload,
 } from '@vaulter/editor-pro-vue'
@@ -75,13 +77,14 @@ const savedEditorState = shallowRef<{
   scrollTop: number
   zoom: number
   anchor: YjsRelativePayload | null
+  caret: ReturnType<typeof resolveXmlTextPosition>
   fallbackPos: number
 } | null>(null)
-const isWideCompare = computed(() => deskWidth.value >= 1024)
-const compareChangeCount = computed(() => comparePayload.value?.semantic.items.length ?? 0)
+const isWideCompare = computed(() => canvasWidth.value >= 960 && deskWidth.value >= 1100)
+const compareChangeCount = computed(() => comparePayload.value?.semantic.allItems.length ?? 0)
 const compareChangeIndex = computed(() => {
   const key = activeChangeKey.value
-  const items = comparePayload.value?.semantic.items ?? []
+  const items = comparePayload.value?.semantic.allItems ?? []
   if (!key || !items.length) return -1
   return items.findIndex((i) => i.key === key)
 })
@@ -90,19 +93,21 @@ function saveLiveCursorState() {
   const e = editor.value
   const scrollTop = canvas.value?.scrollTop ?? 0
   let anchor: YjsRelativePayload | null = null
+  let caret: ReturnType<typeof resolveXmlTextPosition> = null
   let fallbackPos = 1
   if (e && !e.isDestroyed) {
     fallbackPos = e.state.selection.from
     const sync = ySyncPluginKey.getState(e.state)
-    if (sync?.binding && e.state.selection.from < e.state.selection.to) {
+    if (sync?.binding) {
       try {
-        anchor = buildYjsRelativePayload(sync.doc, sync.type, e.state.selection.from, e.state.selection.to, 'default', sync.binding.mapping)
+        if (e.state.selection.empty) caret = resolveXmlTextPosition(sync.doc, sync.type, fallbackPos, sync.binding.mapping, 0)
+        else anchor = buildYjsRelativePayload(sync.doc, sync.type, e.state.selection.from, e.state.selection.to, 'default', sync.binding.mapping)
       } catch {
         anchor = null
       }
     }
   }
-  savedEditorState.value = { scrollTop, zoom: zoom.value, anchor, fallbackPos }
+  savedEditorState.value = { scrollTop, zoom: zoom.value, anchor, caret, fallbackPos }
 }
 
 function restoreLiveCursorState() {
@@ -111,9 +116,18 @@ function restoreLiveCursorState() {
   if (!saved) return
   zoom.value = saved.zoom
   void nextTick(() => {
+    if (comparePayload.value) return
     if (canvas.value) canvas.value.scrollTop = saved.scrollTop
     const e = editor.value
     if (!e || e.isDestroyed) return
+    if (saved.caret) {
+      const sync = ySyncPluginKey.getState(e.state)
+      const pos = sync?.binding && safeResolveRelativePos(sync.doc, sync.type, saved.caret, sync.binding.mapping)
+      if (typeof pos === 'number') {
+        e.commands.setTextSelection(pos)
+        return
+      }
+    }
     if (saved.anchor) {
       const sync = ySyncPluginKey.getState(e.state)
       if (sync?.binding) {
@@ -139,10 +153,12 @@ function restoreLiveCursorState() {
 
 function openCompareOverlay(payload: HistoryComparePayload) {
   if (!comparePayload.value) saveLiveCursorState()
+  outlineOpen.value = false
   closePicker()
   comparePayload.value = payload
+  if (deskWidth.value < 960) closePanel()
   compareLayout.value = isWideCompare.value ? (compareLayout.value === 'side-by-side' ? 'side-by-side' : 'inline') : 'inline'
-  const firstKey = payload.semantic.items[0]?.key ?? null
+  const firstKey = payload.semantic.allItems[0]?.key ?? null
   activeChangeKey.value = firstKey
   void nextTick(() => {
     if (firstKey) compareViewRef.value?.jumpToChangeKey(firstKey)
@@ -164,7 +180,7 @@ function selectCompareChange(key: string) {
 }
 
 function stepCompareChange(delta: number) {
-  const items = comparePayload.value?.semantic.items ?? []
+  const items = comparePayload.value?.semantic.allItems ?? []
   if (!items.length) return
   const current = compareChangeIndex.value >= 0 ? compareChangeIndex.value : 0
   const next = (current + delta + items.length) % items.length
@@ -201,7 +217,7 @@ async function openHistoryTarget(target: HistoryTargetRequest): Promise<HistoryT
   }
   if (target.blockId) {
     await nextTick()
-    compareViewRef.value?.jumpToBlockId(target.blockId)
+    if (!compareViewRef.value?.jumpToBlockId(target.blockId).found) return { status: 'unavailable', reason: 'block_unavailable' }
     return { status: 'opened', changeKey: null, blockId: target.blockId }
   }
   return { status: 'opened', changeKey: null, blockId: null, reason: match.reason }
@@ -319,6 +335,7 @@ function jumpToHeading(heading: HTMLElement) {
 
 function toggle(next: 'ai' | 'comments' | 'history') {
   closePicker()
+  if (next !== 'history') closeCompareOverlay()
   if (next === 'ai') {
     if (panel.value === 'ai') {
       panel.value = undefined
@@ -516,7 +533,18 @@ function handleGlobalKeydown(event: KeyboardEvent) {
   }
 }
 
+watch(deskWidth, width => {
+  if (width < 960 && comparePayload.value && panel.value === 'history') closePanel()
+})
+
+watch(isWideCompare, () => {
+  if (comparePayload.value) setCompareLayout('inline')
+})
+
 watch(doc, () => {
+  savedEditorState.value = null
+  closeCompareOverlay()
+  closePanel()
   chat.reset()
   editor.value?.destroy()
   editor.value = undefined
@@ -545,7 +573,8 @@ watch(() => comments.denied, (denied) => {
   if (denied) chat.reset()
 }, { flush: 'sync' })
 
-watch([connected, writable, doc], ([ready, canWrite, shared]) => {
+const editing = computed(() => writable.value && !comparePayload.value)
+watch([connected, editing, doc], ([ready, canWrite, shared]) => {
   if (ready && !editor.value) {
     editor.value = new Editor({
       editable: canWrite,
@@ -651,10 +680,10 @@ onBeforeUnmount(() => {
   </FxAlert>
   <template v-if="editor">
     <DocumentToolbar
-      :can-comment="comments.permitted"
+      :can-comment="comments.permitted && !comparePayload"
       :editor="editor"
       :name="name"
-      :writable="writable"
+      :writable="editing"
       :parent="parent"
       :zoom="zoom"
       :comments-mode="preferredCommentsMode"
@@ -1078,7 +1107,7 @@ onBeforeUnmount(() => {
                     <FxTag size="tiny" :bordered="false" type="info">{{ chat.scopeLabel }}</FxTag>
                     <span v-if="chat.pending" role="status" class="ai-status">Готовлю предложение…</span>
                     <span v-else-if="chat.error" role="alert" class="ai-error">{{ chat.error }}</span>
-                    <FxButton v-if="chat.pending" size="tiny" aria-label="Отменить запрос" @click="chat.discard">
+                    <FxButton v-if="chat.pending" size="tiny" aria-label="Отменить запрос" @click="chat.discard()">
                       Отмена
                     </FxButton>
                     <FxButton
@@ -1100,14 +1129,15 @@ onBeforeUnmount(() => {
                       <FxButton size="tiny" type="primary" @click="chat.apply">
                         {{ chat.replacing ? 'Заменить выделение' : 'Вставить в документ' }}
                       </FxButton>
-                      <FxButton size="tiny" quaternary @click="chat.discard">Отклонить</FxButton>
+                      <FxButton size="tiny" quaternary @click="chat.discard()">Отклонить</FxButton>
                     </div>
                   </div>
                   <form class="ai-bar-form" @submit.prevent="chat.ask">
                     <Sparkles :size="16" class="ai-bar-icon" />
                     <FxTextField
                       ref="aiInlineInput"
-                      v-model:value="chat.prompt"
+                      :value="chat.prompt"
+                      @update:value="chat.syncDraft"
                       type="textarea"
                       :bordered="false"
                       :maxlength="AI_MAX_PROMPT_LENGTH"
@@ -1122,7 +1152,7 @@ onBeforeUnmount(() => {
                       attr-type="submit"
                       type="primary"
                       aria-label="Отправить быстрый запрос"
-                      :disabled="!chat.prompt.trim() || chat.prompt.length > AI_MAX_PROMPT_LENGTH || !!chat.proposal || chat.pending"
+                      :disabled="chat.archived || !chat.prompt.trim() || chat.prompt.length > AI_MAX_PROMPT_LENGTH || !!chat.proposal || chat.pending"
                       :loading="chat.pending"
                     >
                       <template #icon><FxIconBox :component="ArrowUp" :size="15" /></template>
@@ -1173,7 +1203,7 @@ onBeforeUnmount(() => {
               <template #icon><FxIconBox :component="X" /></template>
             </FxButton>
           </header>
-          <AiPanel v-if="panel === 'ai'" :chat="chat" />
+          <AiPanel v-if="panel === 'ai' && !comparePayload" :chat="chat" />
           <DocumentHistory
             v-else-if="panel === 'history'"
             ref="historyPanelRef"
@@ -1290,6 +1320,7 @@ onBeforeUnmount(() => {
   color: var(--color-warning, #d97706);
 }
 .compare-bar__actions {
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1302,6 +1333,8 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 .compare-sheet {
+  min-width: 0;
+  overflow-x: auto;
   padding: clamp(20px, 4vw, 40px);
   border-radius: 8px;
   border: 1px solid var(--color-border);

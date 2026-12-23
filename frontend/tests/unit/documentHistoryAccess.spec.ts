@@ -29,6 +29,21 @@ function setup(status: number) {
 describe('Document history access', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('binds retries to their original request and never submits a claimed revision', async () => {
+    const send = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ data: {} }))
+    vi.stubGlobal('fetch', send)
+    const chat = createDriveAdapter().aiChat(node)
+    await chat.createChatSession({ clientRequestId: 'open' })
+    const turn = { messageId: 'message', content: ' текст ', document_text: '', outline: [] }
+    await chat.postDocumentTurn(revision, turn)
+    await chat.postDocumentTurn(revision, turn)
+    const digest = 'a'.repeat(64)
+    await chat.linkUpdate(revision, 'answer', digest, new AbortController().signal)
+    expect(send.mock.calls.map(([, options]) => new Headers(options.headers).get('Idempotency-Key')))
+      .toEqual(['open', 'message', 'message', digest])
+    expect(JSON.parse(String(send.mock.calls[3]![1].body))).toEqual({ update_sha256: digest })
+  })
+
   it.each([403, 404, 410])('revalidates document access for a %i on history only', async status => {
     const { client, historyEdits, onDenied, onHistoryDenied } = setup(status)
     await expect(client.documents.revision(node, revision)).rejects.toBeDefined()

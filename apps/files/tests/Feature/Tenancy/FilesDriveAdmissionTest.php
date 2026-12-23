@@ -119,6 +119,34 @@ final class FilesDriveAdmissionTest extends TestCase
         FilesDriveAdmission::validateNewBody($request, 'POST', $tus);
     }
 
+    public function testSignedAiTurnIsClosedRecursively(): void
+    {
+        $path = '/api/v1/docs/'.UuidV7::generate().'/ai/sessions/'.UuidV7::generate().'/messages';
+        $request = static fn (string $body) => Request::create($path, 'POST', server: [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => 'm1',
+        ], content: $body);
+        $valid = $request('{"message_id":"m1","content":" текст ","document_text":"","selection":{"excerpt":" x "}}');
+        self::assertTrue(\FlexCrm\Files\ContextBoundaryServiceProvider::preserveSignedPayload($valid));
+        self::assertFalse(\FlexCrm\Files\ContextBoundaryServiceProvider::preserveSignedPayload(Request::create(
+            $path.'/other', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+        )));
+        FilesDriveAdmission::validateNewBody($valid, 'POST', $path);
+        foreach ([
+            '{"message_id":"m2","content":"x"}',
+            '{"message_id":"m1","content":"x","selection":{"excerpt":"x","actor":"fake"}}',
+            '{"message_id":"m1","content":"x","outline":[{"role":"fake"}]}',
+            '{"message_id":"m1","content":"x","content":"y"}',
+        ] as $body) {
+            try {
+                FilesDriveAdmission::validateNewBody($request($body), 'POST', $path);
+            } catch (\Tenant\Exceptions\Context\ContextDenied|\FlexChassis\Wire\Jcs\DuplicateJsonKeyException) {
+                self::assertTrue(true);
+                continue;
+            }
+            self::fail('Accepted malformed chat turn');
+        }
+    }
+
     public function testEditorRoutesAndQueriesAreClosed(): void
     {
         $node = UuidV7::generate();

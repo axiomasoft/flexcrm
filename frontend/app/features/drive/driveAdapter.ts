@@ -1,3 +1,4 @@
+import type { DocumentChatClient } from '@vaulter/ai-vue'
 import { createVaulterClient, type Node, type ResumableUpload, type StartUploadOptions } from '@vaulter/vue'
 import { contextSignal, getApiClient, getRuntimeConfigSnapshot } from '~/core/api/clientSingleton'
 import { useSessionStore } from '~/stores/session.store'
@@ -296,16 +297,20 @@ export function createDriveAdapter(options?: {
         `/api/v1/docs/${encodeURIComponent(nodeId)}/revision-pins?limit=50`,
       )
     },
-    aiChat(nodeId: string) {
+    aiChat(nodeId: string): DocumentChatClient & {
+      workspaceId: string | null
+      linkUpdate(sessionId: string, messageId: string, digest: string, signal: AbortSignal): Promise<void>
+    } {
       const base = `/api/v1/docs/${encodeURIComponent(nodeId)}/ai`
       const unwrap = async <T>(path: string, init?: RequestInit): Promise<T> => {
         const res = await json<{ data: T }>(base + path, init)
         return res.data
       }
       const idem = () => ({ 'Idempotency-Key': crypto.randomUUID() })
-      const postJson = (body: unknown): RequestInit => ({
+      const postJson = (body: unknown, key: string = crypto.randomUUID(), signal?: AbortSignal): RequestInit => ({
+        signal,
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...idem() },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
         body: JSON.stringify(body),
       })
       const patchJson = (body: unknown): RequestInit => ({
@@ -314,19 +319,23 @@ export function createDriveAdapter(options?: {
         body: JSON.stringify(body),
       })
       return {
-        createChatSession: (input?: Record<string, unknown>) => unwrap('/sessions', postJson({
-          retention_seconds: input?.retentionSeconds,
-          title: input?.title,
-          client_request_id: input?.clientRequestId,
-          provider: input?.provider,
-          model: input?.model,
-          consented_recipient: input?.consentedRecipient,
-        })),
+        workspaceId: session.identity?.id ? [session.identity.id, scope.companyId, scope.activeRoleId].join(':') : null,
+        createChatSession: (input) => {
+          const key = input?.clientRequestId ?? crypto.randomUUID()
+          return unwrap('/sessions', postJson({
+            retention_seconds: input?.retentionSeconds,
+            title: input?.title ?? undefined,
+            client_request_id: key,
+            provider: input?.provider,
+            model: input?.model,
+            consented_recipient: input?.consentedRecipient,
+          }, key))
+        },
         getChatSession: (sessionId: string, opts?: { before?: string | null }) =>
           unwrap(`/sessions/${encodeURIComponent(sessionId)}${opts?.before ? `?before=${encodeURIComponent(opts.before)}` : ''}`),
         listChatSessions: (opts?: { cursor?: string | null; limit?: number; state?: 'active' | 'archived' | null }) =>
           unwrap(`/sessions?${parameters({ state: opts?.state ?? undefined, cursor: opts?.cursor ?? undefined, limit: opts?.limit })}`),
-        updateChatSession: (sessionId: string, input: Record<string, unknown>) =>
+        updateChatSession: (sessionId, input) =>
           unwrap(`/sessions/${encodeURIComponent(sessionId)}`, patchJson({
             ...(input.title !== undefined ? { title: input.title } : {}),
             ...(input.provider !== undefined ? { provider: input.provider } : {}),
@@ -349,25 +358,30 @@ export function createDriveAdapter(options?: {
         deleteChatRule: async (sessionId: string, ruleId: string) => {
           await unwrap(`/sessions/${encodeURIComponent(sessionId)}/rules/${encodeURIComponent(ruleId)}`, { method: 'DELETE', headers: idem() })
         },
-        confirmChatProposal: (sessionId: string, proposalId: string, input: { applied_revision_id: string; applied_block_id?: string | null; command_id?: string | null }) =>
-          unwrap(`/sessions/${encodeURIComponent(sessionId)}/proposals/${encodeURIComponent(proposalId)}/confirm`, postJson(input)),
+        async linkUpdate(sessionId, messageId, digest, signal) {
+          const path = `/sessions/${encodeURIComponent(sessionId)}/proposals/${encodeURIComponent(messageId)}/confirm`
+          for (const delay of [0, 150, 350, 750, 1500]) {
+            if (delay) await new Promise(resolve => setTimeout(resolve, delay))
+            signal.throwIfAborted()
+            try {
+              await unwrap(path, postJson({ update_sha256: digest }, digest, signal))
+              return
+            } catch (problem) {
+              if ((problem as { status?: number })?.status !== 409) throw problem
+            }
+          }
+          throw new Error('Нет подтверждения правки.')
+        },
         rejectChatProposal: (sessionId: string, proposalId: string) =>
           unwrap(`/sessions/${encodeURIComponent(sessionId)}/proposals/${encodeURIComponent(proposalId)}/reject`, { method: 'POST', headers: idem() }),
         listChatProviders: () => unwrap('/providers'),
-        postChatMessage: (sessionId: string, input: {
-          messageId: string
-          content: string
-          selection?: { excerpt?: string; block_id?: string } | null
-          document_text?: string
-          outline?: string[]
-        }) => unwrap(`/sessions/${encodeURIComponent(sessionId)}/messages`, postJson({
+        postDocumentTurn: (sessionId, input) => unwrap(`/sessions/${encodeURIComponent(sessionId)}/messages`, postJson({
           message_id: input.messageId,
           content: input.content,
           selection: input.selection ?? null,
           document_text: input.document_text ?? '',
-          outline: input.outline ?? [],
-        })),
-        connectChatEvents: () => ({ close: () => {}, closed: true, lastSeq: 0 }),
+          outline: input.outline,
+        }, input.messageId, input.signal)),
       }
     },
   }

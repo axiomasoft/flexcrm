@@ -17,7 +17,9 @@ use Vaulter\Drive\DriveHandle;
 use Vaulter\Drive\Enums\Access\Ability;
 use Vaulter\Drive\Enums\Operations\OperationKind;
 use Vaulter\Drive\Models\Node;
+use Vaulter\EditorPro\Review\Data\PinRevisionInput;
 use Vaulter\EditorPro\Review\Data\RevisionPinData;
+use Vaulter\EditorPro\Review\Enums\PinReason;
 use Vaulter\EditorPro\Review\ReviewManager;
 
 final readonly class VaulterReviewPins implements ReviewPins
@@ -38,7 +40,7 @@ final readonly class VaulterReviewPins implements ReviewPins
     public function pin(ScopeContext $scope, Authorizable $actor, string $node, string $revision): RevisionPinData
     {
         return $this->session->run($scope, $actor, $node, Ability::Edit, OperationKind::Mutation,
-            fn (Connection $db, DriveHandle $drive): RevisionPinData => $this->review->pins($drive)->pin($node, $revision));
+            fn (Connection $db, DriveHandle $drive): RevisionPinData => $this->review->pins($drive)->pin($node, $revision, new PinRevisionInput(reason: PinReason::ReviewBase)));
     }
 
     public function unpin(ScopeContext $scope, Authorizable $actor, string $node, string $revision): void

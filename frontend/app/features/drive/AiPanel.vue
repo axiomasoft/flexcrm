@@ -46,7 +46,7 @@ const providerOptions = computed(() =>
   props.chat.providers.map((p) => ({
     value: p.id,
     label: p.available ? p.label : `${p.label} (недоступен)`,
-    disabled: !p.available && p.id !== props.chat.selectedProvider,
+    disabled: !p.available,
   })),
 )
 
@@ -60,15 +60,34 @@ onMounted(() => {
   }
 })
 
-watch(
-  () => props.chat.messages.length,
-  async (nextLen, prevLen) => {
-    if (prevLen && nextLen > prevLen + 3) return
-    await nextTick()
-    if (log.value) log.value.scrollTop = log.value.scrollHeight
-  },
-  { immediate: true },
-)
+const unread = ref(false)
+
+function jumpToLatest() {
+  if (log.value) log.value.scrollTop = log.value.scrollHeight
+  unread.value = false
+}
+
+watch(() => props.chat.sessionId, () => {
+  newRuleText.value = ''
+  renameDraft.value = ''
+  renaming.value = false
+  confirmDeleteOpen.value = false
+  showRules.value = false
+  unread.value = false
+})
+
+watch(() => props.chat.messages, async (lines, previous) => {
+  const view = log.value
+  const height = view?.scrollHeight ?? 0
+  const top = view?.scrollTop ?? 0
+  const nearEnd = !view || height - top - view.clientHeight < 48
+  const prepended = previous?.length && lines.length > previous.length
+    && lines.at(-1)?.id === previous.at(-1)?.id
+  await nextTick()
+  if (view && prepended) view.scrollTop = top + view.scrollHeight - height
+  else if (!previous?.length || nearEnd) jumpToLatest()
+  else if (lines.at(-1)?.id !== previous.at(-1)?.id) unread.value = true
+}, { immediate: true })
 
 function handleEnter(event: KeyboardEvent) {
   if (event.isComposing || event.shiftKey) return
@@ -95,14 +114,14 @@ async function saveRename() {
   if (next && props.chat.sessionId) {
     await props.chat.renameThread(next)
   }
-  renaming.value = false
+  if (!props.chat.error) renaming.value = false
 }
 
 async function submitRule() {
   const body = newRuleText.value.trim()
   if (!body) return
   await props.chat.addRule(body)
-  newRuleText.value = ''
+  if (!props.chat.error) newRuleText.value = ''
 }
 
 async function confirmDelete() {
@@ -142,12 +161,13 @@ function isApplied(line: AiChatLine): boolean {
       </FxButton>
     </div>
 
+    <FxButton v-if="chat.hasMoreSessions" size="tiny" @click="chat.loadMoreSessions">Ещё диалоги</FxButton>
     <div v-if="chat.sessionId && !renaming" class="ai-thread-actions">
       <FxButton size="tiny" quaternary @click="beginRename">
         <template #icon><FxIconBox :component="Pencil" :size="12" /></template>
         Переименовать
       </FxButton>
-      <FxButton v-if="!chat.showArchived" size="tiny" quaternary @click="chat.archiveThread">
+      <FxButton v-if="!chat.archived" size="tiny" quaternary @click="chat.archiveThread">
         <template #icon><FxIconBox :component="Archive" :size="12" /></template>
         В архив
       </FxButton>
@@ -223,6 +243,7 @@ function isApplied(line: AiChatLine): boolean {
       </small>
     </div>
 
+    <small v-if="chat.persistent && chat.selectedProvider === 'local'">Локальный режим · {{ chat.selectedModel }} · без отправки вовне</small>
     <template v-if="!chat.persistent">
       <strong>Локальный режим · без ключа</strong>
       <p>
@@ -261,7 +282,7 @@ function isApplied(line: AiChatLine): boolean {
         <small v-if="line.model">{{ line.model }}</small>
         <small v-if="line.usage?.input_tokens">· {{ line.usage.input_tokens }}→{{ line.usage.output_tokens ?? 0 }} ток.</small>
         <FxButton
-          v-if="isApplied(line)"
+          v-if="line.applied_revision_id"
           size="tiny"
           quaternary
           data-action="show-ai-edit-in-history"
@@ -270,6 +291,7 @@ function isApplied(line: AiChatLine): boolean {
           <template #icon><FxIconBox :component="History" :size="12" /></template>
           Показать правку
         </FxButton>
+        <small v-else-if="isApplied(line)">Ссылка появится после сохранения редакции</small>
       </div>
     </div>
 
@@ -290,12 +312,13 @@ function isApplied(line: AiChatLine): boolean {
       block
       quaternary
       :aria-label="chat.proposal ? 'Отклонить предложение' : 'Отменить запрос'"
-      @click="chat.discard"
+      @click="chat.discard()"
     >
       Отмена
     </FxButton>
   </div>
 
+  <FxButton v-if="unread" size="tiny" @click="jumpToLatest">К новому ответу</FxButton>
   <form class="ai-composer" @submit.prevent="chat.ask">
     <FxTextField
       :value="chat.prompt"
@@ -312,7 +335,7 @@ function isApplied(line: AiChatLine): boolean {
       attr-type="submit"
       type="primary"
       aria-label="Отправить запрос"
-      :disabled="!chat.prompt.trim() || chat.prompt.length > AI_MAX_PROMPT_LENGTH || !!chat.proposal || chat.pending"
+      :disabled="chat.archived || !chat.prompt.trim() || chat.prompt.length > AI_MAX_PROMPT_LENGTH || !!chat.proposal || chat.pending"
       :loading="chat.pending"
     >
       <template #icon><FxIconBox :component="ArrowUp" /></template>
