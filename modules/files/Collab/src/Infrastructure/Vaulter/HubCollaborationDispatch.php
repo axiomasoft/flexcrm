@@ -130,7 +130,7 @@ final readonly class HubCollaborationDispatch
     {
         $deployed = FilesHttpTenantResolver::deployedBinding($this->container);
         $company = $room->scope->scopeId;
-        if ($deployed === null || $company === null) {
+        if (!self::hasCompleteDeployedBinding($deployed) || !PermissionScope::isUuid($company)) {
             return;
         }
         $cache = $this->container->make(CacheFactory::class)->store('central');
@@ -144,20 +144,20 @@ final readonly class HubCollaborationDispatch
             'document_id' => $documentId,
             'generation' => $room->call->ref->epoch,
         ];
-        $cache->put(self::journalKey($room->call->ref->nodeId), $binding, 3600);
+        $cache->put(self::journalKey($deployed, $room->call->ref->nodeId), $binding, 3600);
         if ($documentId !== null && $documentId !== '') {
-            $cache->put(self::journalKey($documentId), $binding, 3600);
+            $cache->put(self::journalKey($deployed, $documentId), $binding, 3600);
         }
     }
 
     private function runHubOwnerCall(Request $request, string $operation): JsonResponse
     {
         $deployed = FilesHttpTenantResolver::deployedBinding($this->container);
-        abort_if($deployed === null, 403);
+        abort_if(!self::hasCompleteDeployedBinding($deployed), 403);
         $target = $request->input('document_id');
         abort_if(!is_string($target) || !PermissionScope::isUuid($target), 403);
         $cache = $this->container->make(CacheFactory::class)->store('central');
-        $binding = $cache->get(self::journalKey($target));
+        $binding = $cache->get(self::journalKey($deployed, $target));
         abort_if(
             !is_array($binding)
             || ($binding['account'] ?? null) !== $deployed->accountId
@@ -194,9 +194,24 @@ final readonly class HubCollaborationDispatch
         );
     }
 
-    private static function journalKey(string $id): string
+    private static function hasCompleteDeployedBinding(?\FlexChassis\Runtime\Tenancy\CellTenantBinding $deployed): bool
     {
-        return 'files:collab:journal:'.$id;
+        return $deployed !== null
+            && $deployed->accountId !== ''
+            && $deployed->incarnation !== ''
+            && $deployed->resourceRef !== ''
+            && $deployed->recoveryGeneration !== '';
+    }
+
+    private static function journalKey(\FlexChassis\Runtime\Tenancy\CellTenantBinding $deployed, string $id): string
+    {
+        return 'files:collab:journal:'.hash('sha256', json_encode([
+            $deployed->accountId,
+            $deployed->incarnation,
+            $deployed->resourceRef,
+            $deployed->recoveryGeneration,
+            $id,
+        ], JSON_THROW_ON_ERROR));
     }
 
     private function rememberPending(FilesRoomCredential $room): void
