@@ -4,8 +4,6 @@ import FxSheet from '~/components/ui/FxSheet.vue'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
-import { loadTaskForm, messageTaskAction, taskFromMessage } from '~/features/tasks'
-import { loadEventEditor, messageCalendarAction, taskCalendarAction } from '~/features/calendar'
 import * as v from 'valibot'
 import { ProjectSchema, unavailable } from '~/core/api/cellTransport'
 import { getApiClient } from '~/core/api/clientSingleton'
@@ -16,6 +14,8 @@ const drive = () => import('~/features/drive')
 const messenger = () => import('~/features/messenger')
 const inventory = () => import('~/features/inventory')
 const commerce = () => import('~/features/commerce')
+const tasks = () => import('~/features/tasks')
+const calendar = () => import('~/features/calendar')
 const documentPanels = import.meta.env.VITE_FLEXCRM_DOCUMENT_PANELS !== 'off'
 const DocumentLocation = v.object({ id: v.string(), parent: v.string() })
 
@@ -71,8 +71,8 @@ function workspaceAccess(view: 'task'): PanelAccess {
 // Mount a form only in the conversation whose action opened it, including nested task panels.
 function taskDiscussions(): DiscussionExtension {
   const messageActions = shallowReactive<DiscussionExtension['messageActions'][number][]>([])
-  const TaskForm = defineAsyncComponent(loadTaskForm)
-  const EventEditor = defineAsyncComponent(loadEventEditor)
+  const TaskForm = defineAsyncComponent(() => tasks().then((m) => m.loadTaskForm()))
+  const EventEditor = defineAsyncComponent(() => calendar().then((m) => m.loadEventEditor()))
   const passport = defineComponent({
     props: {
       subject: { type: Object as PropType<DiscussionSubject>, required: true },
@@ -81,48 +81,54 @@ function taskDiscussions(): DiscussionExtension {
     setup(props) {
       const session = useSessionStore()
       const { can } = useWorkspace({ view: 'people' })
-      const command = shallowRef<ReturnType<typeof taskFromMessage>>()
-      const form = shallowRef<InstanceType<typeof TaskForm>>()
+      const command = shallowRef<ReturnType<typeof import('~/features/tasks').taskFromMessage>>()
+      const form = shallowRef<{ busy?: boolean }>()
       const show = ref(false)
       let trigger: HTMLElement | null = null
 
       const meetingSource = shallowRef<DiscussionMessageRef>()
       const showMeeting = ref(false)
       let meetingTrigger: HTMLElement | null = null
-
-      const action = messageTaskAction(() => can('tasks.task.create'), async (source) => {
-        if (command.value || source.channelId !== props.channelId) return
-        trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
-        command.value = taskFromMessage(source, session.contextHeaders)
-        show.value = true
-      })
-      const entry = {
-        ...action,
-        allows: (source: DiscussionMessageRef) => source.subject === props.subject &&
-          source.channelId === props.channelId && action.allows(source),
-      }
-
-      const meetingAction = messageCalendarAction(() => can('calendar.event.create'), async (source) => {
-        if (meetingSource.value || source.channelId !== props.channelId) return
-        meetingTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
-        meetingSource.value = source
-        showMeeting.value = true
-      })
-      const meetingEntry = {
-        ...meetingAction,
-        allows: (source: DiscussionMessageRef) => source.subject === props.subject &&
-          source.channelId === props.channelId && meetingAction.allows(source),
-      }
+      let active = true
+      const registered: DiscussionExtension['messageActions'][number][] = []
 
       onMounted(() => {
-        messageActions.push(entry)
-        messageActions.push(meetingEntry)
+        void Promise.all([tasks(), calendar()]).then(([tasksMod, calendarMod]) => {
+          if (!active) return
+          const action = tasksMod.messageTaskAction(() => can('tasks.task.create'), async (source) => {
+            if (command.value || source.channelId !== props.channelId) return
+            trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+            command.value = tasksMod.taskFromMessage(source, session.contextHeaders)
+            show.value = true
+          })
+          const entry = {
+            ...action,
+            allows: (source: DiscussionMessageRef) => source.subject === props.subject &&
+              source.channelId === props.channelId && action.allows(source),
+          }
+
+          const meetingAction = calendarMod.messageCalendarAction(() => can('calendar.event.create'), async (source) => {
+            if (meetingSource.value || source.channelId !== props.channelId) return
+            meetingTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+            meetingSource.value = source
+            showMeeting.value = true
+          })
+          const meetingEntry = {
+            ...meetingAction,
+            allows: (source: DiscussionMessageRef) => source.subject === props.subject &&
+              source.channelId === props.channelId && meetingAction.allows(source),
+          }
+
+          registered.push(entry, meetingEntry)
+          messageActions.push(entry, meetingEntry)
+        })
       })
       onScopeDispose(() => {
-        const index = messageActions.indexOf(entry)
-        if (index >= 0) messageActions.splice(index, 1)
-        const mIndex = messageActions.indexOf(meetingEntry)
-        if (mIndex >= 0) messageActions.splice(mIndex, 1)
+        active = false
+        for (const item of registered) {
+          const index = messageActions.indexOf(item)
+          if (index >= 0) messageActions.splice(index, 1)
+        }
       })
       const close = () => { show.value = false }
       const closeMeeting = () => { showMeeting.value = false }
@@ -226,7 +232,12 @@ export default defineNuxtPlugin({
           permission: 'files.objects.read',
           view: defineAsyncComponent(() => drive().then((m) => m.TaskProjectDocuments)),
         }] : []),
-        taskCalendarAction(),
+        {
+          id: 'calendar-create-meeting',
+          slot: 'action' as const,
+          permission: 'calendar.event.create',
+          view: defineAsyncComponent(() => calendar().then((m) => m.taskCalendarAction().view)),
+        },
       ],
       panels: {
         task: {
@@ -254,8 +265,12 @@ export default defineNuxtPlugin({
       BoardView: defineAsyncComponent(() =>
         import('~/features/boards').then((m) => m.loadBoardView()),
       ),
-      EventEditor: defineAsyncComponent(loadEventEditor),
-      TaskForm: defineAsyncComponent(loadTaskForm),
+      EventEditor: defineAsyncComponent(() =>
+        import('~/features/calendar').then((m) => m.loadEventEditor()),
+      ),
+      TaskForm: defineAsyncComponent(() =>
+        import('~/features/tasks').then((m) => m.loadTaskForm()),
+      ),
       TaskPanel: defineAsyncComponent(() =>
         import('~/features/tasks').then((m) => m.loadTaskPanel()),
       ),
