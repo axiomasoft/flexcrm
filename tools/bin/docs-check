@@ -28,6 +28,22 @@ cli(static function () use ($argv): void {
                 continue;
             }
             $target = rawurldecode(explode('#', $link, 2)[0]);
+            $resolved = dirname($path).'/'.$target;
+            $parts = [];
+            foreach (explode('/', $resolved) as $segment) {
+                if ($segment === '' || $segment === '.') {
+                    continue;
+                }
+                if ($segment === '..') {
+                    array_pop($parts);
+                } else {
+                    $parts[] = $segment;
+                }
+            }
+            $normalized = implode('/', $parts);
+            if (!is_dir(ROOT.'/Bitrix24') && str_starts_with($normalized, 'Bitrix24/')) {
+                continue;
+            }
             requireThat(file_exists(ROOT.'/'.dirname($path).'/'.$target), "Broken link in $path: $link");
         }
     }
