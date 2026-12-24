@@ -391,12 +391,12 @@
                 },
                 "source": {
                     "type": "git",
-                    "url": "https://github.com/cedric-anne/php-rrule.git",
+                    "url": "https://github.com/rlanvin/php-rrule.git",
                     "reference": "5a90f4d1b62912733969014feba8426ec8e1e5a8"
                 },
                 "dist": {
                     "type": "zip",
-                    "url": "https://api.github.com/repos/cedric-anne/php-rrule/zipball/5a90f4d1b62912733969014feba8426ec8e1e5a8",
+                    "url": "https://api.github.com/repos/rlanvin/php-rrule/zipball/5a90f4d1b62912733969014feba8426ec8e1e5a8",
                     "reference": "5a90f4d1b62912733969014feba8426ec8e1e5a8"
                 }
             }

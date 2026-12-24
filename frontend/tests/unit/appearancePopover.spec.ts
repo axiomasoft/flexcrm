@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils'
 import { NConfigProvider } from 'naive-ui'
 import { h, nextTick, ref, type VNode } from 'vue'
 import { THEME_INJECTION_KEY } from '@themeply/vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FxSelect } from '~/components/ui/controls'
 import FxNamePopover from '~/components/ui/FxNamePopover.vue'
 import FxThemeSwitch from '~/components/layout/FxThemeSwitch.vue'
@@ -81,7 +81,7 @@ describe('Appearance changes with an open editor', () => {
       expect(get('.n-base-select-menu').textContent).toBe('Архив')
 
       await click(get('[aria-label="Оформление"]'))
-      await click(get('[aria-label="Палитра"] button:last-child'))
+      await click(await vi.waitFor(() => get('[aria-label="Палитра"] button:last-child')))
       await click(get('input[value="dark"]'))
       expect(get('.n-base-selection').classList.contains('n-base-selection--active')).toBe(true)
       expect(input.value).toBe('Арх')
@@ -113,7 +113,7 @@ describe('Appearance changes with an open editor', () => {
       await click(get('[aria-label="Оформление"] svg'))
       expect(show.value).toBe(true)
       await click(get('.appearance strong'))
-      await click(get('[aria-label="Палитра"] button:last-child'))
+      await click(await vi.waitFor(() => get('[aria-label="Палитра"] button:last-child')))
       expect(palette.value).toBe('green')
       await click(get('input[value="dark"]'))
       expect(get('.name-form .n-button--primary-type').style.getPropertyValue('--n-color')).toBe('#43d5ac')

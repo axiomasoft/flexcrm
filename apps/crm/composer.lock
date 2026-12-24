@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "40bb78cf61b107da0989a998a3bbf9d1",
+    "content-hash": "7959a2177debeb4d457af18f121f8c41",
     "packages": [
         {
             "name": "axiomasoft/azguard",
@@ -5729,12 +5729,12 @@
             "version": "3.0.0.1",
             "source": {
                 "type": "git",
-                "url": "https://github.com/cedric-anne/php-rrule.git",
+                "url": "https://github.com/rlanvin/php-rrule.git",
                 "reference": "5a90f4d1b62912733969014feba8426ec8e1e5a8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/cedric-anne/php-rrule/zipball/5a90f4d1b62912733969014feba8426ec8e1e5a8",
+                "url": "https://api.github.com/repos/rlanvin/php-rrule/zipball/5a90f4d1b62912733969014feba8426ec8e1e5a8",
                 "reference": "5a90f4d1b62912733969014feba8426ec8e1e5a8"
             },
             "require": {
