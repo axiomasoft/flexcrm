@@ -1,13 +1,26 @@
 <script setup lang="ts">
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, ref } from 'vue'
 
+const showTheme = ref(false)
 const FxThemeSwitch = defineAsyncComponent(() => import('~/components/layout/FxThemeSwitch.vue'))
 </script>
 
 <template>
   <div class="fx-auth-layout">
     <div class="fx-auth-layout__topbar">
-      <FxThemeSwitch />
+      <FxThemeSwitch v-if="showTheme" />
+      <button
+        v-else
+        type="button"
+        class="fx-auth-layout__theme-btn"
+        aria-label="Оформление"
+        title="Оформление"
+        @click="showTheme = true"
+        @pointerenter="showTheme = true"
+        @focus="showTheme = true"
+      >
+        ◐
+      </button>
     </div>
 
     <main class="fx-auth-layout__main">
@@ -25,6 +38,16 @@ const FxThemeSwitch = defineAsyncComponent(() => import('~/components/layout/FxT
 
 <style scoped lang="scss">
 .fx-auth-layout {
+  &__theme-btn {
+    border: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 6px;
+    border-radius: var(--radius-sm);
+  }
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
