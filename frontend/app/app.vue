@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import { useTheme } from '@themeply/vue'
 import {
   FxConfigProvider,
@@ -16,6 +16,9 @@ const shell = useShellStore()
 const tenantVars = computed(() => shell.tenantVars)
 
 const { naiveTheme, naiveOverrides } = useAppNaiveTheme(isDark, tenantVars)
+
+// Expose single-provider marker so embedded UI adapters inherit this root instead of nesting a second provider.
+provide('flexcrm:provider-root', Object.freeze({ id: 'flexcrm-root', depth: 1 }))
 </script>
 
 <template>
