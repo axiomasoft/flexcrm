@@ -291,19 +291,18 @@ jobs:
       - run: pnpm check
       - run: pnpm benchmark:routes --smoke
 
-  # Only main runs code with access to private mirrors. Restrict the runner group
-  # to this workflow at refs/heads/main and provision a fresh workspace per job.
+  # Only main runs code with access to package repositories. When repositories become
+  # private, switch runs-on back to a dedicated runner group or add a read-only token.
   modules:
     name: Pest / ${{ matrix.cell }}
     needs: cell-locks
     if: &trusted-main github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: &private-runner
-      group: flexcrm-acceptance
-    environment: flexcrm-acceptance
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        php: *php-versions
         cell: ${{ fromJSON(needs.cell-locks.outputs.cells) }}
     env:
       CELL: ${{ matrix.cell }}
@@ -312,6 +311,9 @@ jobs:
       - uses: *checkout
         with:
           persist-credentials: false
+      - *php-with-test-extensions
+      - *composer-cache-dir
+      - *composer-cache
       - &private-tools
         name: Verify PHP and fetch pinned private sources
         run: |
@@ -323,10 +325,16 @@ jobs:
         run: |
           composer --working-dir="apps/$CELL" install --prefer-dist --no-interaction --no-progress
           composer --working-dir="apps/$CELL" check-platform-reqs
+      - name: Setup Node for DOCX converter
+        if: matrix.cell == 'files'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '26.13.1'
       - name: Build the embedded DOCX converter
         if: matrix.cell == 'files'
         working-directory: .private-vendor/vaulter-editor-pro
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libatomic1
           echo "FILES_DOCX_NODE_BINARY=$(command -v node)" >> "$GITHUB_ENV"
           npm ci --ignore-scripts --workspace @vaulter/editor-pro-docx --include-workspace-root=false
           npm run build --workspace @vaulter/editor-pro-docx
@@ -350,13 +358,16 @@ jobs:
     name: Clean database, roles and cross-service scenarios
     needs: cell-locks
     if: *trusted-main
-    runs-on: *private-runner
-    environment: flexcrm-acceptance
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy: *php-strategy
     steps:
       - uses: *checkout
         with:
           persist-credentials: false
+      - *php-with-test-extensions
+      - *composer-cache-dir
+      - *composer-cache
       - *private-tools
       - *read-cells
       - name: Install all service dependencies
