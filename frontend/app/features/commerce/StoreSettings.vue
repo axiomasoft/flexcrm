@@ -130,7 +130,7 @@ import {
   isValidUuid,
   sitesApiFetch,
   type SiteHttpError,
-} from '~/features/sites/sitesRequest'
+} from '~/composables/requests/sitesRequest'
 import { normalizeCurrencyCode } from './catalogMoney'
 
 const ALLOWED_DELIVERY_CODES = new Set<string>(

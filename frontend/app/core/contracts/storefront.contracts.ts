@@ -69,3 +69,21 @@ export interface StorefrontCart {
   billing_cycle: BillingCycle
   lines: { seats: number }[]
 }
+
+export interface StoreBindingDraft {
+  storeId: string
+  storeName?: string
+  currency?: string
+  siteId?: string
+  catalogId?: string
+  priceChannelId: string
+  fulfillmentRef: string
+  deliveryMethods: string[]
+  payerTypes: string[]
+  regions: string[]
+  showOutOfStock: boolean
+  paymentRestrictions: {
+    testPaymentEnabled: boolean
+    allowedMethods: string[]
+  }
+}

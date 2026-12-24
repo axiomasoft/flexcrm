@@ -68,6 +68,10 @@ export interface WorkspaceExtensions {
   DrivePicker: Component<{ purpose: 'message_attachment' | 'task_result'; onSelect?: (choice: DriveChoice) => void; onClose?: () => void }>
   calendarLaunch?: (payload: CalendarEventLaunch, trigger?: HTMLElement) => void
   openEventEditor?: (payload: CalendarEventLaunch, trigger?: HTMLElement) => void
+  EventEditor?: Component
+  TaskForm?: Component
+  TaskPanel?: Component
+  StoreSettings?: Component
   taskExtensions: TaskExtension[]
   EmbeddedRail: Component
   Conversation: Component<ConversationProps>

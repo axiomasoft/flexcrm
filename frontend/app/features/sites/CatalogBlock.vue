@@ -5,7 +5,7 @@ import {
   formatCatalogMinor,
   normalizeCurrencyCode,
   sanitizeCatalogImageUrl,
-} from '~/features/commerce/catalogMoney'
+} from '~/core/money/catalogMoney'
 import {
   extractHttpStatus,
   isAbortError,

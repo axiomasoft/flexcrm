@@ -5,7 +5,7 @@ import { THEME_INJECTION_KEY } from '@themeply/vue'
 import { describe, expect, it } from 'vitest'
 import { FxSelect } from '~/components/ui/controls'
 import FxNamePopover from '~/components/ui/FxNamePopover.vue'
-import FxThemeSwitch from '~/components/ui/FxThemeSwitch.vue'
+import FxThemeSwitch from '~/components/layout/FxThemeSwitch.vue'
 import { useAppNaiveTheme, usePalette } from '~/composables/useAppNaiveTheme'
 
 function mountWithTheme(editor: () => VNode) {

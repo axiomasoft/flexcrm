@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { workspaceExtensions } from '~/core/contracts/extensions'
 import { useRoute, useRouter } from 'vue-router'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
@@ -54,8 +55,9 @@ import PipelineSettings from './PipelineSettings.vue'
 import SalesClientSheet from './SalesClientSheet.vue'
 import QualificationSheet from './QualificationSheet.vue'
 
-const TaskForm = defineAsyncComponent(() => import('../tasks/TaskForm.vue').then(module => module.default))
-const TaskPanel = defineAsyncComponent(() => import('../tasks/TaskPanel.vue').then(module => module.default))
+const extensions = inject(workspaceExtensions, null)
+const TaskForm = computed(() => extensions?.TaskForm ?? null)
+const TaskPanel = computed(() => extensions?.TaskPanel ?? null)
 type ClientRef = { entityType: 'contact' | 'company'; id: string }
 
 interface SalesNotice {
@@ -2522,10 +2524,10 @@ onBeforeUnmount(() => {
     <FxSheet :show="creatingTask" title="Новая задача" @close="creatingTask = false">
       <template v-if="creatingTask">
         <FxText>Ссылка на задачу появится в истории сделки.</FxText>
-        <TaskForm project-id="" @created="taskCreated" @close="creatingTask = false" />
+        <component :is="TaskForm" v-if="TaskForm" project-id="" @created="taskCreated" @close="creatingTask = false" />
       </template>
     </FxSheet>
-    <TaskPanel v-if="openTaskId" :id="openTaskId" show @close="closeTask" />
+    <component :is="TaskPanel" v-if="openTaskId && TaskPanel" :id="openTaskId" show @close="closeTask" />
     <FxSheet :show="Boolean(openEntry)" :title="openEntry?.title || 'Запись истории'" @close="openEntry = null">
       <p v-if="openEntry">{{ openEntry.occurred_at }} · {{ openEntry.status }} {{ openEntry.body }}</p>
     </FxSheet>

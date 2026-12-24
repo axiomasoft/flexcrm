@@ -254,6 +254,14 @@ export default defineNuxtPlugin({
       BoardView: defineAsyncComponent(() =>
         import('~/features/boards').then((m) => m.loadBoardView()),
       ),
+      EventEditor: defineAsyncComponent(loadEventEditor),
+      TaskForm: defineAsyncComponent(loadTaskForm),
+      TaskPanel: defineAsyncComponent(() =>
+        import('~/features/tasks').then((m) => m.loadTaskPanel()),
+      ),
+      StoreSettings: defineAsyncComponent(() =>
+        commerce().then((m) => m.StoreSettings),
+      ),
     })
   },
 })

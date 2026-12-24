@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useSessionStore } from '~/stores/session.store'
-import { isAbortError } from '~/features/sites/sitesRequest'
+import { isAbortError } from '~/composables/requests/sitesRequest'
 import { formatCatalogMinor, normalizeCurrencyCode } from './catalogMoney'
 import {
   fetchOrdersList,

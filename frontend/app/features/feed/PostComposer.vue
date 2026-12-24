@@ -46,12 +46,11 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
-const EventEditor = defineAsyncComponent(() => import('~/features/calendar/EventEditor.vue'))
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const session = useSessionStore()
 const extensions = inject(workspaceExtensions, null)
+const EventEditor = computed(() => extensions?.EventEditor ?? null)
 const router = inject(routerKey, null)
 const instance = getCurrentInstance()
 
@@ -949,8 +948,9 @@ function onKeydown(event: KeyboardEvent) {
       </li>
     </ul>
 
-    <EventEditor
-      v-if="eventEditorMounted"
+    <component
+      :is="EventEditor"
+      v-if="eventEditorMounted && EventEditor"
       :show="eventEditorOpen"
       mode="create"
       :initial-draft="eventEditorInitialDraft"

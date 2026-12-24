@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 import { useTheme } from '@themeply/vue'
-import { NRadioButton, NRadioGroup } from 'naive-ui'
+import { FxRadioButton, FxRadioGroup } from '~/components/ui/controls'
 import { Check } from 'lucide-vue-next'
 import { palettes } from '#theme'
 import { usePalette } from '~/composables/useAppNaiveTheme'
-import FxButton from './FxButton.vue'
+import FxButton from '~/components/ui/FxButton.vue'
 
 withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
 
@@ -44,17 +44,17 @@ const radioGroupName = useId()
 
     <div class="fx-appearance__section">
       <div class="fx-appearance__label">Режим</div>
-      <NRadioGroup
+      <FxRadioGroup
         :name="radioGroupName"
         :size="compact ? 'small' : 'medium'"
         :value="preference"
         aria-label="Режим"
         @update:value="set"
       >
-        <NRadioButton value="light">Светлый</NRadioButton>
-        <NRadioButton value="dark">Тёмный</NRadioButton>
-        <NRadioButton value="system">Авто</NRadioButton>
-      </NRadioGroup>
+        <FxRadioButton value="light">Светлый</FxRadioButton>
+        <FxRadioButton value="dark">Тёмный</FxRadioButton>
+        <FxRadioButton value="system">Авто</FxRadioButton>
+      </FxRadioGroup>
     </div>
   </div>
 </template>

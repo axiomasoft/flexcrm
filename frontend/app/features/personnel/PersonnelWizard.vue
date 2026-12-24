@@ -8,7 +8,7 @@ import {
   createSigningIdempotencyKey,
   isSigningAbortError,
   isValidUuid,
-} from '~/features/signing/signingRequest'
+} from '~/composables/requests/signingRequest'
 import { useSessionStore } from '~/stores/session.store'
 
 export interface PersonnelWizardSubmittedPayload {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useSessionStore } from '~/stores/session.store'
-import { isAbortError, isValidUuid } from '~/features/sites/sitesRequest'
+import { isAbortError, isValidUuid } from '~/composables/requests/sitesRequest'
 import {
   formatCatalogMinor,
   formatCatalogMinorForInput,

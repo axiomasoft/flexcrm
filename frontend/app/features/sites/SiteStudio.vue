@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { workspaceExtensions } from '~/core/contracts/extensions'
+import type { StoreBindingDraft } from '~/core/contracts/storefront.contracts'
 import { useSessionStore } from '~/stores/session.store'
 import BlockEditor, { type SiteBlock } from './BlockEditor.vue'
 import FormMapping from './FormMapping.vue'
 import ReleasePanel from './ReleasePanel.vue'
-import StoreSettings, { type StoreBindingDraft } from '~/features/commerce/StoreSettings.vue'
 import {
   cloneBlocks,
   cloneBlocksWithNewIds,
@@ -50,6 +51,7 @@ const props = withDefaults(defineProps<{ siteId?: string; pageId?: string }>(), 
 
 const route = useRoute()
 const session = useSessionStore()
+const extensions = inject(workspaceExtensions, null)
 
 const querySiteId = () => (typeof route?.query?.siteId === 'string' ? route.query.siteId.trim() : '')
 const queryPageId = () => (typeof route?.query?.pageId === 'string' ? route.query.pageId.trim() : '')
@@ -1104,7 +1106,9 @@ onBeforeUnmount(() => {
               }"
               @forbidden="applyForbiddenFailClosed('Доступ к сайтам и редактору закрыт для текущей роли (403).')"
             />
-            <StoreSettings
+            <component
+              :is="extensions?.StoreSettings"
+              v-if="extensions?.StoreSettings"
               :site-id="activeSiteId"
               :site-version="activeSite?.version ?? expectedVersion"
               :pages="releasePages"

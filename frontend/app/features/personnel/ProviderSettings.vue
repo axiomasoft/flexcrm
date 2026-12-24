@@ -12,7 +12,7 @@ import {
   isValidUuid,
   signingApiFetch,
   type SigningHttpError,
-} from '~/features/signing/signingRequest'
+} from '~/composables/requests/signingRequest'
 import { useSessionStore } from '~/stores/session.store'
 
 export type SigningSimulatorProvider = 'simulator' | 'goskey_simulator'

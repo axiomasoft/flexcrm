@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { NPopover } from 'naive-ui'
+import { FxPopover } from '~/components/ui/controls'
 import { Palette } from 'lucide-vue-next'
 import FxAppearanceControls from './FxAppearanceControls.vue'
-import FxButton from './FxButton.vue'
+import FxButton from '~/components/ui/FxButton.vue'
 </script>
 
 <template>
-  <NPopover
+  <FxPopover
     data-fx-appearance
     trigger="click"
     placement="bottom-end"
@@ -22,7 +22,7 @@ import FxButton from './FxButton.vue'
       <strong>Оформление</strong>
       <FxAppearanceControls />
     </div>
-  </NPopover>
+  </FxPopover>
 </template>
 
 <style scoped lang="scss">

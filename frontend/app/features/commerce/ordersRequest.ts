@@ -5,7 +5,7 @@ import {
   combineSitesSignals,
   isSitesApiConfigured,
   isValidUuid,
-} from '~/features/sites/sitesRequest'
+} from '~/composables/requests/sitesRequest'
 import { normalizeCurrencyCode } from './catalogMoney'
 
 export interface OrderHttpError extends Error {

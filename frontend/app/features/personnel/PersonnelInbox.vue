@@ -9,7 +9,7 @@ import {
   isSigningAbortError,
   isValidUuid,
   resolveSafeVaultHref,
-} from '~/features/signing/signingRequest'
+} from '~/composables/requests/signingRequest'
 import { useSessionStore } from '~/stores/session.store'
 import PersonnelWizard, { type PersonnelWizardSubmittedPayload } from './PersonnelWizard.vue'
 import ProviderSettings from './ProviderSettings.vue'

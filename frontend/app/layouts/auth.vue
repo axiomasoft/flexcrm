@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import FxThemeSwitch from '~/components/ui/FxThemeSwitch.vue'
+import FxThemeSwitch from '~/components/layout/FxThemeSwitch.vue'
 </script>
 
 <template>

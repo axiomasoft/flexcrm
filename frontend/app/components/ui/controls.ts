@@ -90,6 +90,8 @@ export {
   NMessageProvider as FxMessageProvider,
   NModal as FxModal,
   NPopover as FxPopover,
+  NRadioButton as FxRadioButton,
+  NRadioGroup as FxRadioGroup,
   NResult as FxResult,
   NSpin as FxSpin,
   NSwitch as FxSwitch,
