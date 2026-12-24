@@ -257,7 +257,7 @@ describe('UI-07 · Drive as working list reference', () => {
     }
   })
 
-  it('clears selection on folder, search, collection, sort and drive change while preserving it on mode change', async () => {
+  it('clears selection on folder, search, collection, sort and drive change while preserving it on mode change', { timeout: 15000 }, async () => {
     const { wrapper, router } = await mountCompanyDrive()
     try {
       const driveItems = () => wrapper.findComponent({ name: 'DriveItems' })

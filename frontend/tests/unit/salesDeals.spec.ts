@@ -14,6 +14,9 @@ import {
   type SalesDealRow,
   type SalesDealStageSummary,
 } from '~/features/sales/ClientPicker.vue'
+import { workspaceExtensions } from '~/core/contracts/extensions'
+import TaskFormMock from '~/features/tasks/TaskForm.vue'
+import TaskPanelMock from '~/features/tasks/TaskPanel.vue'
 
 vi.mock('~/features/tasks/TaskForm.vue', () => ({
   default: defineComponent({
@@ -350,6 +353,9 @@ function setupHarness(initialPath: string, handler: FetchHandler) {
       const wrapper = mount(RouterView, {
         global: {
           plugins: [pinia, router, vaporInteropPlugin],
+          provide: {
+            [workspaceExtensions]: { TaskForm: TaskFormMock, TaskPanel: TaskPanelMock },
+          },
           stubs: { NuxtLink: NuxtLinkStub },
         },
       })
@@ -1154,6 +1160,7 @@ describe('C17 Sales regressions', () => {
     await vi.waitFor(() => expect(wrapper.find('[data-task-back]').exists()).toBe(true))
     expect(linked).toBe(true)
     await wrapper.get('[data-task-back]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-open-entry="link"]').exists()).toBe(true))
     await wrapper.get('[data-open-entry="link"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-task-back]').text()).toBe(DEAL_3)

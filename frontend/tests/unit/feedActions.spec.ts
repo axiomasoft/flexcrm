@@ -9,6 +9,7 @@ import PostCard, { type FeedPostItem } from '~/features/feed/PostCard.vue'
 import PostComposer from '~/features/feed/PostComposer.vue'
 import { clearServerQueryCache } from '~/core/api/clientSingleton'
 import { workspaceExtensions, type WorkspaceExtensions } from '~/core/contracts/extensions'
+import EventEditorMock from '~/features/calendar/EventEditor.vue'
 import { useSessionStore } from '~/stores/session.store'
 
 const savedEventStub = {
@@ -106,9 +107,8 @@ async function mountFeed(initialPath = '/work/feed', extensions?: Partial<Worksp
     routes: [{ path: '/:pathMatch(.*)*', component: defineComponent({ render: () => h('div') }) }],
   })
   await router.push(initialPath)
-  const provide: Record<PropertyKey, unknown> = {}
-  if (extensions) {
-    provide[workspaceExtensions] = extensions
+  const provide: Record<PropertyKey, unknown> = {
+    [workspaceExtensions]: { EventEditor: EventEditorMock, ...extensions },
   }
   const wrapper = mount(FeedScreen, {
     attachTo: document.body,
@@ -126,9 +126,8 @@ async function mountComposer(extensions?: Partial<WorkspaceExtensions>) {
   setActivePinia(pinia)
   const session = useSessionStore()
   setSessionScope(session)
-  const provide: Record<PropertyKey, unknown> = {}
-  if (extensions) {
-    provide[workspaceExtensions] = extensions
+  const provide: Record<PropertyKey, unknown> = {
+    [workspaceExtensions]: { EventEditor: EventEditorMock, ...extensions },
   }
   const wrapper = mount(PostComposer, {
     props: { companyId: COMPANY_A },
