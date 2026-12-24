@@ -61,9 +61,9 @@ export const useSessionStore = defineStore('session', {
   getters: {
     isAuthenticated: (state) => state.identity !== null,
     activeAccount: (state) =>
-      state.accounts.find((a) => a.account_id === state.activeAccountId) ??
-      state.accounts[0] ??
-      null,
+      state.activeAccountId
+        ? (state.accounts.find((a) => a.account_id === state.activeAccountId) ?? null)
+        : null,
     queryScope: (state) =>
       [
         'ctx',
@@ -114,7 +114,6 @@ export const useSessionStore = defineStore('session', {
             accountId !== res.account_id
           )
             return null
-          this.activeCompanyId ??= res.company_id
           this.assertion = res.assertion ?? null
           this.assertionExpiresAt = Date.now() + res.expires_in * 1000
           return this.assertion

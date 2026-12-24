@@ -878,4 +878,52 @@ describe('UI-35: workspace switch, global search and error page', () => {
       expect(shell.loading).toBe(false)
     })
   })
+
+  describe('session.store explicit activeAccount and company selection', () => {
+    it('returns null activeAccount when activeAccountId is unset or unmatched instead of falling back to accounts[0]', () => {
+      const session = useSessionStore()
+      session.accounts = [
+        {
+          account_id: 'acc-u',
+          slug: 'acc-u',
+          display_name: 'Аккаунт U',
+          status: 'active',
+          last_company_id: 'comp-a',
+        },
+        {
+          account_id: 'acc-v',
+          slug: 'acc-v',
+          display_name: 'Аккаунт V',
+          status: 'active',
+          last_company_id: 'comp-b',
+        },
+      ]
+      session.activeAccountId = null
+      expect(session.activeAccount).toBeNull()
+
+      session.activeAccountId = 'acc-unknown'
+      expect(session.activeAccount).toBeNull()
+
+      session.activeAccountId = 'acc-v'
+      expect(session.activeAccount?.account_id).toBe('acc-v')
+    })
+
+    it('does not backfill activeCompanyId when ensureAssertion refreshes an assertion with unset company', async () => {
+      const api = createMockTransport()
+      setApiRuntime({ api, config: DEFAULT_RUNTIME_CONFIG })
+      const session = useSessionStore()
+      session.activeAccountId = 'acc-u'
+      session.activeCompanyId = null
+      vi.spyOn(api, 'switchAccount').mockResolvedValueOnce({
+        account_id: 'acc-u',
+        company_id: 'comp-b',
+        assertion: 'tok-fresh',
+        expires_in: 60,
+      })
+
+      await session.ensureAssertion(true)
+      expect(session.assertion).toBe('tok-fresh')
+      expect(session.activeCompanyId).toBeNull()
+    })
+  })
 })
