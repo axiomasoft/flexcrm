@@ -68,9 +68,7 @@ final readonly class ShellBootstrapController
                     $primaryCompanyName = (string) $row->name;
                 }
             }
-            if ($activeCompanyName === '' && $companyList !== []) {
-                $activeCompanyName = $companyList[0]['name'];
-            }
+            // Never substitute another visible company name when the proof company is not matched.
 
             $roles = $db->table('access.acc_user_role_assignments as a')
                 ->join('access.acc_roles as r', 'r.id', '=', 'a.role_id')
@@ -104,7 +102,7 @@ final readonly class ShellBootstrapController
             }
 
             $accountName = (string) ($routeMeta['account_name'] ?? '');
-            if ($accountName === '') {
+            if ($accountName === '' && $activeCompanyName !== '') {
                 $accountName = $primaryCompanyName !== '' ? $primaryCompanyName : $activeCompanyName;
             }
             $accountSlug = (string) ($routeMeta['account_slug'] ?? '') ?: 'tenant';
