@@ -51,8 +51,8 @@ const props = withDefaults(defineProps<{ siteId?: string; pageId?: string }>(), 
 const route = useRoute()
 const session = useSessionStore()
 
-const querySiteId = () => (typeof route.query.siteId === 'string' ? route.query.siteId.trim() : '')
-const queryPageId = () => (typeof route.query.pageId === 'string' ? route.query.pageId.trim() : '')
+const querySiteId = () => (typeof route?.query?.siteId === 'string' ? route.query.siteId.trim() : '')
+const queryPageId = () => (typeof route?.query?.pageId === 'string' ? route.query.pageId.trim() : '')
 
 const sites = ref<SiteSummary[]>([])
 const pages = ref<SitePageSummary[]>([])
