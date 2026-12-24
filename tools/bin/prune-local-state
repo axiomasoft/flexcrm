@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Prune expired temporary run directories under ~/.local/state/flexcrm/crm-func.
+# Archives top-level JSON receipts (< 1 MiB) before removing expired run dirs.
+set -Eeuo pipefail
+
+base="${FLEXCRM_STATE_DIR:-$HOME/.local/state/flexcrm}/crm-func"
+receipts="$base/receipts"
+max_age_days=3
+dry_run=0
+
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry_run=1 ;;
+    --max-age-days=*) max_age_days="${arg#*=}" ;;
+    --help|-h)
+      echo "Usage: $(basename "$0") [--dry-run] [--max-age-days=N]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+[[ "$max_age_days" =~ ^[0-9]+$ ]] || { echo "Invalid --max-age-days: $max_age_days" >&2; exit 2; }
+[[ -d "$base" ]] || exit 0
+
+mkdir -p "$receipts"
+shopt -s nullglob
+
+removed=0
+archived=0
+while IFS= read -r -d '' dir; do
+  name="$(basename "$dir")"
+  [[ "$name" == "receipts" ]] && continue
+  for f in "$dir"/*.json; do
+    [[ -f "$f" ]] || continue
+    sz=$(stat -c%s "$f")
+    if (( sz < 1048576 )); then
+      dest="$receipts/${name}--$(basename "$f")"
+      if (( dry_run == 0 )) && [[ ! -e "$dest" ]]; then
+        cp -p "$f" "$dest"
+      fi
+      archived=$((archived + 1))
+    fi
+  done
+  if (( dry_run == 1 )); then
+    printf 'DRY-RUN remove: %s\n' "$dir"
+  else
+    rm -rf -- "$dir"
+    printf 'Removed: %s\n' "$dir"
+  fi
+  removed=$((removed + 1))
+done < <(find "$base" -mindepth 1 -maxdepth 1 -type d ! -name receipts -mtime +"$max_age_days" -print0)
+
+printf 'prune-local-state: removed=%d archived_receipts=%d dry_run=%d\n' "$removed" "$archived" "$dry_run"
