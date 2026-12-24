@@ -41,8 +41,10 @@ cli(static function () use ($argv): void {
                 }
             }
             $normalized = implode('/', $parts);
-            if (!is_dir(ROOT.'/Bitrix24') && str_starts_with($normalized, 'Bitrix24/')) {
-                continue;
+            foreach (['Bitrix24', '.private-vendor', 'tasks'] as $localOnlyDir) {
+                if (!is_dir(ROOT.'/'.$localOnlyDir) && str_starts_with($normalized, $localOnlyDir.'/')) {
+                    continue 2;
+                }
             }
             requireThat(file_exists(ROOT.'/'.dirname($path).'/'.$target), "Broken link in $path: $link");
         }
