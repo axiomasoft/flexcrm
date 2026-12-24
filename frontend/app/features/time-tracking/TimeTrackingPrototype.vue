@@ -510,14 +510,10 @@ export function detectOverlaps(entries: readonly TimeEntry[]): Map<string, Overl
       if (overlapEnd > overlapStart) {
         const diff = overlapEnd - overlapStart
         const prevA = map.get(a.entry.id) ?? { withIds: [], overlapMinutes: 0 }
-        prevA.withIds.push(b.entry.id)
-        prevA.overlapMinutes += diff
-        map.set(a.entry.id, prevA)
+        map.set(a.entry.id, { withIds: [...prevA.withIds, b.entry.id], overlapMinutes: prevA.overlapMinutes + diff })
 
         const prevB = map.get(b.entry.id) ?? { withIds: [], overlapMinutes: 0 }
-        prevB.withIds.push(a.entry.id)
-        prevB.overlapMinutes += diff
-        map.set(b.entry.id, prevB)
+        map.set(b.entry.id, { withIds: [...prevB.withIds, a.entry.id], overlapMinutes: prevB.overlapMinutes + diff })
       }
     }
   }

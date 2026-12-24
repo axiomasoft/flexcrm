@@ -50,7 +50,7 @@ P0 · Основа · Доработка · Принято
 - **Телефон.** На узкой ширине показывать название и отметку выбранной темы рядом с образцом. Не закрывать форму при смене темы.
 - **Проверка.** Переключить палитру внутри открытого списка и диалога, перезагрузить страницу. Выбор сохраняется, первый кадр и выпадающий слой согласованы. Третья тестовая палитра подключается без правки страниц.
 
-**Код**  [FxThemeSwitch](../frontend/app/components/ui/FxThemeSwitch.vue) · [ShellUserMenu](../frontend/app/components/layout/ShellUserMenu.vue) · [FxButton](../frontend/app/components/ui/FxButton.vue) · [FxInput](../frontend/app/components/ui/FxInput.vue)
+**Код**  [FxThemeSwitch](../frontend/app/components/layout/FxThemeSwitch.vue) · [ShellUserMenu](../frontend/app/components/layout/ShellUserMenu.vue) · [FxButton](../frontend/app/components/ui/FxButton.vue) · [FxInput](../frontend/app/components/ui/FxInput.vue)
 
 **Связанные работы**  [F1.1](../plan/crm-func/phases/phase-01-foundation/F1.1.md)
 

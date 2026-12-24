@@ -47,6 +47,7 @@ export type CalendarLaunchSource =
   | { kind: 'calendar'; id: string; calendarId?: string | null; instanceKey?: string | null }
   | { kind: 'task'; id: string; projectId?: string | null }
   | { kind: 'project'; id: string }
+  | { kind: 'deal'; id: string }
   | { kind: 'message'; id: string; channelId: string; space: DiscussionMessageRef['space']; subject?: DiscussionSubject }
 
 export interface CalendarEventLaunch {
