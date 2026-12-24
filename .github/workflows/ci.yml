@@ -318,7 +318,7 @@ jobs:
         name: Verify PHP and fetch pinned private sources
         run: |
           make check-php PHP_BIN=php
-          php tools/bin/fetch-private
+          php tools/bin/fetch-private --allow-remote-fallback
           composer --working-dir=tools install --prefer-dist --no-interaction --no-progress
           composer --working-dir=tools check-platform-reqs
       - name: Install the selected application
