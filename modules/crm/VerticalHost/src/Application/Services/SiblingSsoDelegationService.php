@@ -136,22 +136,27 @@ final readonly class SiblingSsoDelegationService
         $nonce = bin2hex(random_bytes(16));
         $appGrantEpoch = $this->readAppGrantEpoch($accountId, $app->id);
 
-        // A missing company proof must not be replaced with the account id.
-        if ($ctx->activeCompanyId !== null) {
-            $activeCompanyId = $ctx->activeCompanyId->value;
-        } elseif ($ctx->visibleCompanyIds !== []) {
-            $activeCompanyId = $ctx->visibleCompanyIds[0];
-        } else {
+        // Require an explicit active company inside visibleCompanyIds; never fall back to visibleCompanyIds[0] or accountId.
+        if ($ctx->activeCompanyId === null || ! in_array($ctx->activeCompanyId->value, $ctx->visibleCompanyIds, true)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'vertical_host.active_company_required',
-                detail: 'Sibling launch requires a company proof. Refusing to bind the account id as a company.',
+                detail: 'Sibling launch requires an explicit active company proof inside visibleCompanyIds.',
                 httpStatusOverride: 403,
             );
         }
-        $activeRoleId = $ctx->activeRoleId !== null
-            ? $ctx->activeRoleId->value
-            : $ctx->actorUserId->value;
+        $activeCompanyId = $ctx->activeCompanyId->value;
+
+        // Require an explicit active role distinct from actorUserId; never substitute actorUserId.
+        if ($ctx->activeRoleId === null || hash_equals($ctx->actorUserId->value, $ctx->activeRoleId->value)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'vertical_host.active_role_required',
+                detail: 'Sibling launch requires an explicit active role proof (refusing to substitute actorUserId).',
+                httpStatusOverride: 403,
+            );
+        }
+        $activeRoleId = $ctx->activeRoleId->value;
 
         $launchClaims = [
             'iss' => 'https://identity.flex1.ru',
@@ -297,6 +302,36 @@ final readonly class SiblingSsoDelegationService
             );
         }
 
+        $activeRoleId = (string) ($launchBlock['active_role_id'] ?? '');
+        if ($actorUserId === '' || $activeRoleId === '' || hash_equals($actorUserId, $activeRoleId)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'vertical_host.active_role_required',
+                detail: 'Sibling launch token is missing an explicit active_role_id distinct from sub.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        if ($installedAppId === '' || $appSlug === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_launch_claims_missing',
+                detail: 'Launch token is missing installed_app_id or app_slug claim.',
+                httpStatusOverride: 401,
+            );
+        }
+
+        $app = $this->requireReadableInstalledApp($accountId, $appSlug);
+        if (! hash_equals($app->id, $installedAppId)) {
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'vertical_host.app_binding_mismatch',
+                detail: 'Launch token installed_app_id does not match the active installation.',
+                context: ['app_slug' => $appSlug],
+                httpStatusOverride: 409,
+            );
+        }
+
         // Atomic single-use JTI consumption: second redeem MUST fail closed with 401!
         $consumedNonce = ($this->launchJtiAtomicConsumer)(self::jtiRedisKey($accountId, $jti));
         if ($consumedNonce === null || ! hash_equals($consumedNonce, $expectedNonce)) {
@@ -309,7 +344,7 @@ final readonly class SiblingSsoDelegationService
             );
         }
 
-        $currentGrantEpoch = $this->readAppGrantEpoch($accountId, $installedAppId);
+        $currentGrantEpoch = $this->readAppGrantEpoch($accountId, $app->id);
         $issuedGrantEpoch = (int) ($launchBlock['app_grant_epoch'] ?? 0);
         if ($currentGrantEpoch > $issuedGrantEpoch) {
             throw new DomainProblem(
@@ -320,8 +355,6 @@ final readonly class SiblingSsoDelegationService
                 httpStatusOverride: 401,
             );
         }
-
-        $app = $this->requireReadableInstalledApp($accountId, $appSlug);
 
         $isOverQuotaDegraded = ((bool) ($launchBlock['seat_read_only_over_quota'] ?? false))
             || $app->lifecycleState === AppLifecycleState::GraceOverQuota;
@@ -357,7 +390,7 @@ final readonly class SiblingSsoDelegationService
                 'active_company_id' => $activeCompanyId,
                 'visible_company_ids' => $visibleCompanyIds,
                 'company_mode' => (string) ($launchBlock['company_mode'] ?? 'single'),
-                'active_role_id' => (string) ($launchBlock['active_role_id'] ?? ''),
+                'active_role_id' => $activeRoleId,
                 'tariff_slot' => (string) ($launchBlock['tariff_slot'] ?? self::TARIFF_SLOT_ACCOUNTING),
                 'app_seat_allocation_id' => (string) ($launchBlock['app_seat_allocation_id'] ?? ''),
                 'seat_access_mode' => $seatAccessMode,

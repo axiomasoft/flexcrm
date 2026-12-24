@@ -200,6 +200,209 @@ final class SiblingSsoDelegationServiceTest extends TestCase
     }
 
     #[Test]
+    public function refusesLaunchWhenActiveCompanyIsMissingEvenWithVisibleCompanies(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
+        $issuer = Ed25519SiblingTokenIssuer::generateForTesting();
+        $installed = $this->makeInstalledAiFina(AppLifecycleState::Active, $now);
+        $epochs = [];
+        $jtiStore = [];
+        $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
+
+        $companyB = '01960000-0000-7000-8000-000000000202';
+        $missingActiveCtx = new OperationContext(
+            accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
+            activeCompanyId: null,
+            companyMode: 'multi',
+            visibleCompanyIds: [$companyB],
+            actorUserId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
+            activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
+            orgScopeLtree: 'root.hq',
+            licensedAppSlots: ['plan:base', 'app:accounting'],
+            policyEpoch: 17,
+            operationId: SdkUuidV7::fromString(UuidV7::generate()),
+            idempotencyKey: 'idem-'.UuidV7::generate(),
+            traceparent: self::TRACEPARENT,
+            deadlineMonotonicNs: 90_000_000_000,
+            channel: 'rest',
+        );
+
+        try {
+            $_ = $sso->issueLaunchToken(
+                ctx: $missingActiveCtx,
+                appSlug: 'aifina',
+                placementCode: 'aifina_main_nav',
+                activeCapabilities: ['aifina.ledger.read'],
+                seatAllocationId: self::SEAT_ALLOC_ID,
+            );
+            self::fail('Expected missing activeCompanyId with visible company B to fail closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('vertical_host.active_company_required', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+        self::assertSame([], $jtiStore, 'Refused launch must not store a jti when falling back to visibleCompanyIds[0] is blocked.');
+
+        $explicitCtx = new OperationContext(
+            accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
+            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
+            companyMode: 'multi',
+            visibleCompanyIds: [$companyB, self::COMPANY_ID],
+            actorUserId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
+            activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
+            orgScopeLtree: 'root.hq',
+            licensedAppSlots: ['plan:base', 'app:accounting'],
+            policyEpoch: 17,
+            operationId: SdkUuidV7::fromString(UuidV7::generate()),
+            idempotencyKey: 'idem-'.UuidV7::generate(),
+            traceparent: self::TRACEPARENT,
+            deadlineMonotonicNs: 90_000_000_000,
+            channel: 'rest',
+        );
+
+        $launched = $sso->issueLaunchToken(
+            ctx: $explicitCtx,
+            appSlug: 'aifina',
+            placementCode: 'aifina_main_nav',
+            activeCapabilities: ['aifina.ledger.read'],
+            seatAllocationId: self::SEAT_ALLOC_ID,
+        );
+        $redeemed = $sso->redeemLaunchToken(
+            launchToken: $launched['launch_token'],
+            expectedAudience: SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+            expectedNonce: $launched['nonce'],
+            expectedAccountId: self::ACCOUNT_ID,
+        );
+        self::assertSame(self::COMPANY_ID, $redeemed['claims']['flexcrm']['active_company_id']);
+        self::assertSame(self::ROLE_ID, $redeemed['claims']['flexcrm']['active_role_id']);
+        self::assertSame([], $jtiStore);
+    }
+
+    #[Test]
+    public function refusesLaunchAndRedeemWhenActiveRoleIsMissingOrEqualsActorUserId(): void
+    {
+        $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
+        $issuer = Ed25519SiblingTokenIssuer::generateForTesting();
+        $installed = $this->makeInstalledAiFina(AppLifecycleState::Active, $now);
+        $epochs = [];
+        $jtiStore = [];
+        $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
+
+        foreach ([null, SdkUuidV7::fromString(self::ACCOUNTANT_ID)] as $invalidRoleId) {
+            $ctx = new OperationContext(
+                accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
+                activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
+                companyMode: 'single',
+                visibleCompanyIds: [self::COMPANY_ID],
+                actorUserId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
+                activeRoleId: $invalidRoleId,
+                orgScopeLtree: 'root.hq',
+                licensedAppSlots: ['plan:base', 'app:accounting'],
+                policyEpoch: 17,
+                operationId: SdkUuidV7::fromString(UuidV7::generate()),
+                idempotencyKey: 'idem-'.UuidV7::generate(),
+                traceparent: self::TRACEPARENT,
+                deadlineMonotonicNs: 90_000_000_000,
+                channel: 'rest',
+            );
+
+            try {
+                $_ = $sso->issueLaunchToken(
+                    ctx: $ctx,
+                    appSlug: 'aifina',
+                    placementCode: 'aifina_main_nav',
+                    activeCapabilities: ['aifina.ledger.read'],
+                    seatAllocationId: self::SEAT_ALLOC_ID,
+                );
+                self::fail('Expected missing or actor-substituted activeRoleId to fail closed.');
+            } catch (DomainProblem $e) {
+                self::assertSame('vertical_host.active_role_required', $e->errorCode);
+                self::assertSame(403, $e->httpStatus());
+            }
+        }
+        self::assertSame([], $jtiStore, 'Role rejection must not store a launch jti.');
+
+        // Also reject forged launch tokens missing active_role_id or substituting sub BEFORE consuming jti
+        foreach (['', self::ACCOUNTANT_ID] as $idx => $badRole) {
+            $jti = sprintf('01960000-0000-7000-8000-00000000910%d', $idx);
+            $nonce = 'role-proof-nonce-'.$idx;
+            $jtiKey = SiblingSsoDelegationService::jtiRedisKey(self::ACCOUNT_ID, $jti);
+            $jtiStore[$jtiKey] = $nonce;
+
+            $forged = $issuer->issueLaunchToken([
+                'iss' => Ed25519SiblingTokenIssuer::ISSUER,
+                'sub' => self::ACCOUNTANT_ID,
+                'aud' => SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+                'jti' => $jti,
+                'nonce' => $nonce,
+                'iat' => $now->getTimestamp(),
+                'exp' => $now->getTimestamp() + 60,
+                'flexcrm_launch' => [
+                    'account_id' => self::ACCOUNT_ID,
+                    'installed_app_id' => $installed->id,
+                    'app_slug' => 'aifina',
+                    'active_company_id' => self::COMPANY_ID,
+                    'visible_company_ids' => [self::COMPANY_ID],
+                    'active_role_id' => $badRole,
+                    'app_grant_epoch' => 1,
+                    'candidate_scopes' => ['aifina.ledger.read'],
+                ],
+            ]);
+
+            try {
+                $_ = $sso->redeemLaunchToken(
+                    launchToken: $forged,
+                    expectedAudience: SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+                    expectedNonce: $nonce,
+                    expectedAccountId: self::ACCOUNT_ID,
+                );
+                self::fail('Expected forged launch token with invalid active_role_id to fail closed.');
+            } catch (DomainProblem $e) {
+                self::assertSame('vertical_host.active_role_required', $e->errorCode);
+                self::assertSame(403, $e->httpStatus());
+            }
+            self::assertArrayHasKey($jtiKey, $jtiStore, 'Invalid role proof must fail before consuming jti.');
+        }
+
+        // Also reject forged launch token with mismatched installed_app_id BEFORE consuming jti
+        $mismatchJti = '01960000-0000-7000-8000-000000009199';
+        $mismatchNonce = 'app-binding-nonce';
+        $mismatchKey = SiblingSsoDelegationService::jtiRedisKey(self::ACCOUNT_ID, $mismatchJti);
+        $jtiStore[$mismatchKey] = $mismatchNonce;
+        $mismatchedToken = $issuer->issueLaunchToken([
+            'iss' => Ed25519SiblingTokenIssuer::ISSUER,
+            'sub' => self::ACCOUNTANT_ID,
+            'aud' => SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+            'jti' => $mismatchJti,
+            'nonce' => $mismatchNonce,
+            'iat' => $now->getTimestamp(),
+            'exp' => $now->getTimestamp() + 60,
+            'flexcrm_launch' => [
+                'account_id' => self::ACCOUNT_ID,
+                'installed_app_id' => '01960000-0000-7000-8000-000000000999',
+                'app_slug' => 'aifina',
+                'active_company_id' => self::COMPANY_ID,
+                'visible_company_ids' => [self::COMPANY_ID],
+                'active_role_id' => self::ROLE_ID,
+                'app_grant_epoch' => 1,
+                'candidate_scopes' => ['aifina.ledger.read'],
+            ],
+        ]);
+        try {
+            $_ = $sso->redeemLaunchToken(
+                launchToken: $mismatchedToken,
+                expectedAudience: SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+                expectedNonce: $mismatchNonce,
+                expectedAccountId: self::ACCOUNT_ID,
+            );
+            self::fail('Expected mismatched installed_app_id to fail closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('vertical_host.app_binding_mismatch', $e->errorCode);
+            self::assertSame(409, $e->httpStatus());
+        }
+        self::assertArrayHasKey($mismatchKey, $jtiStore, 'App binding mismatch must fail before consuming jti.');
+    }
+
+    #[Test]
     public function rejectsSessionTokenPassthroughUnknownPlacementAndAudienceOrNonceMismatch(): void
     {
         $now = new DateTimeImmutable('2026-12-04T09:00:00Z', new DateTimeZone('UTC'));
