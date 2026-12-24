@@ -83,6 +83,11 @@ services:
       FLEXCRM_BASE_DOMAIN: ${FLEXCRM_BASE_DOMAIN:-flexcrm.localhost}
     volumes:
       - dev_secrets:/run/secrets
+      - ./docker/dev/wire-tls.sh:/usr/local/bin/flexcrm-dev-wire-tls:ro
+      - dev_wire_crm:/wire-tls/crm
+      - dev_wire_files:/wire-tls/files
+      - dev_wire_messenger:/wire-tls/messenger
+      - dev_wire_feed:/wire-tls/feed
       - ./docker/dev/bootstrap-dev.sh:/usr/local/bin/flexcrm-dev-bootstrap:ro
       - ./docker/dev/workspace:/opt/flexcrm/dev-workspace:ro
     command: ["/usr/local/bin/flexcrm-dev-bootstrap"]
@@ -205,12 +210,19 @@ services:
       <<: *common-php-env
       DB_DATABASE: postgres
       DB_USERNAME: crm_core_runtime
+      FLEXCRM_PROJECTS_INLINE_DELIVERY: "1"
+      FLEXCRM_FILES_WIRE_ORIGIN: https://files-http:8443
+      FLEXCRM_FEED_WIRE_ORIGIN: https://feed-http:8443
+      FLEXCRM_MESSENGER_WIRE_ORIGIN: https://messenger-http:8443
       DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
       DB_TENANT_DIRECT_USERNAME: crm_core_migrator
       DB_TENANT_DIRECT_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
       DEV_WORKSPACE_DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
       TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
     volumes:
+      - dev_wire_crm:/wire-tls:ro
+      - ./docker/dev/wire-tls.conf:/etc/nginx/conf.d/wire-tls.conf:ro
+      - ./docker/dev/wire-tls.ini:/usr/local/etc/php/conf.d/wire-tls.ini:ro
       - dev_secrets:/run/secrets:ro
       - dev_collab_key:/key:ro
       - dev_workspace_files:/var/lib/flexcrm/storage/internal_files
@@ -270,7 +282,7 @@ services:
     environment:
       <<: *common-php-env
       FLEXCRM_CELL: files
-      DB_DATABASE: ${FLEXCRM_DEV_TENANT_DB:-acc_01a2976b4e6776f6b442aa5d29b6f154}
+      DB_DATABASE: ${FLEXCRM_DEV_TENANT_DB:-}
       DB_USERNAME: office_files_runtime
       DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
       TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
@@ -285,12 +297,17 @@ services:
       VAULTER_S3_ENDPOINT: http://seaweedfs:8333
       VAULTER_S3_ACCESS_KEY_ID: flexcrm-dev-access
       VAULTER_S3_SECRET_ACCESS_KEY: flexcrm-dev-secret-key
-      CELL_ACCOUNT_ID: ${FLEXCRM_DEV_ACCOUNT_ID:-01a2976b-4e67-76f6-b442-aa5d29b6f154}
-      CELL_TENANT_INCARNATION: ${FLEXCRM_DEV_TENANT_INCARNATION:-01a2976b-4e67-76f7-8c37-f524d892a6ee}
-      CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-account:01a2976b-4e67-76f6-b442-aa5d29b6f154}
-      CELL_TENANT_RECOVERY_GENERATION: ${FLEXCRM_DEV_TENANT_RECOVERY_GENERATION:-e30bbb0b1732721263f5a6fd506fa372}
-      FLEXCRM_CRM_WIRE_ORIGIN: http://crm-http:8080
+      CELL_ACCOUNT_ID: ${FLEXCRM_DEV_ACCOUNT_ID:-}
+      CELL_TENANT_INCARNATION: ${FLEXCRM_DEV_TENANT_INCARNATION:-}
+      CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-}
+      CELL_TENANT_RECOVERY_GENERATION: ${FLEXCRM_DEV_TENANT_RECOVERY_GENERATION:-}
+      FLEXCRM_CRM_WIRE_ORIGIN: https://crm-http:8443
+      FLEXCRM_CRM_WIRE_CA: /run/secrets/shared/dev-wire-ca.pem
     volumes:
+      - ./docker/dev/workspace/load-binding.sh:/usr/local/bin/flexcrm-dev-load-binding:ro
+      - dev_wire_files:/wire-tls:ro
+      - ./docker/dev/wire-tls.conf:/etc/nginx/conf.d/wire-tls.conf:ro
+      - ./docker/dev/wire-tls.ini:/usr/local/etc/php/conf.d/wire-tls.ini:ro
       - dev_secrets:/run/secrets:ro
       - dev_collab_key:/key:ro
       - dev_workspace_files:/var/lib/flexcrm/storage/internal_files
@@ -311,6 +328,7 @@ services:
       - /bin/sh
       - -c
       - |
+        . /usr/local/bin/flexcrm-dev-load-binding || exit 1
         if [ -f /run/secrets/shared/crm-runtime.env ]; then
           . /run/secrets/shared/crm-runtime.env
         fi
@@ -344,17 +362,22 @@ services:
     environment:
       <<: *common-php-env
       FLEXCRM_CELL: messenger
-      DB_DATABASE: ${FLEXCRM_DEV_TENANT_DB:-acc_01a2976b4e6776f6b442aa5d29b6f154}
+      DB_DATABASE: ${FLEXCRM_DEV_TENANT_DB:-}
       DB_USERNAME: messenger_runtime
       DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
       TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
-      CELL_ACCOUNT_ID: ${FLEXCRM_DEV_ACCOUNT_ID:-01a2976b-4e67-76f6-b442-aa5d29b6f154}
-      CELL_TENANT_INCARNATION: ${FLEXCRM_DEV_TENANT_INCARNATION:-01a2976b-4e67-76f7-8c37-f524d892a6ee}
-      CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-account:01a2976b-4e67-76f6-b442-aa5d29b6f154}
-      CELL_TENANT_RECOVERY_GENERATION: ${FLEXCRM_DEV_TENANT_RECOVERY_GENERATION:-e30bbb0b1732721263f5a6fd506fa372}
-      FLEXCRM_CRM_WIRE_ORIGIN: http://crm-http:8080
+      CELL_ACCOUNT_ID: ${FLEXCRM_DEV_ACCOUNT_ID:-}
+      CELL_TENANT_INCARNATION: ${FLEXCRM_DEV_TENANT_INCARNATION:-}
+      CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-}
+      CELL_TENANT_RECOVERY_GENERATION: ${FLEXCRM_DEV_TENANT_RECOVERY_GENERATION:-}
+      FLEXCRM_CRM_WIRE_ORIGIN: https://crm-http:8443
+      FLEXCRM_CRM_WIRE_CA: /run/secrets/shared/dev-wire-ca.pem
       MESSENGER_ENTITLEMENT_KEY_DIR: /run/secrets/messenger/tariffler-ed25519
     volumes:
+      - ./docker/dev/workspace/load-binding.sh:/usr/local/bin/flexcrm-dev-load-binding:ro
+      - dev_wire_messenger:/wire-tls:ro
+      - ./docker/dev/wire-tls.conf:/etc/nginx/conf.d/wire-tls.conf:ro
+      - ./docker/dev/wire-tls.ini:/usr/local/etc/php/conf.d/wire-tls.ini:ro
       - dev_secrets:/run/secrets:ro
       - ./modules:/opt/flexcrm/modules:ro
       - ./packages:/opt/flexcrm/packages:ro
@@ -371,6 +394,7 @@ services:
       - /bin/sh
       - -c
       - |
+        . /usr/local/bin/flexcrm-dev-load-binding || exit 1
         if [ -f /run/secrets/shared/crm-runtime.env ]; then
           . /run/secrets/shared/crm-runtime.env
         fi
@@ -391,11 +415,22 @@ services:
     environment:
       <<: *common-php-env
       FLEXCRM_CELL: feed
-      DB_DATABASE: postgres
+      DB_DATABASE: ${FLEXCRM_DEV_TENANT_DB:-}
       DB_USERNAME: feed_runtime
       DB_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
       TENANT_HTTP_PASSWORD: ${FLEXCRM_DEV_DB_PASS:-FlexCrmDevDb2026!}
+      CELL_ACCOUNT_ID: ${FLEXCRM_DEV_ACCOUNT_ID:-}
+      CELL_TENANT_INCARNATION: ${FLEXCRM_DEV_TENANT_INCARNATION:-}
+      CELL_TENANT_RESOURCE_REF: ${FLEXCRM_DEV_TENANT_RESOURCE_REF:-}
+      CELL_TENANT_RECOVERY_GENERATION: ${FLEXCRM_DEV_TENANT_RECOVERY_GENERATION:-}
+      FLEXCRM_CRM_WIRE_ORIGIN: https://crm-http:8443
+      FLEXCRM_CRM_WIRE_CA: /run/secrets/shared/dev-wire-ca.pem
+      FEED_ENTITLEMENT_KEY_DIR: /run/secrets/feed/tariffler-ed25519
     volumes:
+      - ./docker/dev/workspace/load-binding.sh:/usr/local/bin/flexcrm-dev-load-binding:ro
+      - dev_wire_feed:/wire-tls:ro
+      - ./docker/dev/wire-tls.conf:/etc/nginx/conf.d/wire-tls.conf:ro
+      - ./docker/dev/wire-tls.ini:/usr/local/etc/php/conf.d/wire-tls.ini:ro
       - dev_secrets:/run/secrets:ro
       - ./modules:/opt/flexcrm/modules:ro
       - ./packages:/opt/flexcrm/packages:ro
@@ -412,6 +447,7 @@ services:
       - /bin/sh
       - -c
       - |
+        . /usr/local/bin/flexcrm-dev-load-binding || exit 1
         if [ -f /run/secrets/shared/crm-runtime.env ]; then
           . /run/secrets/shared/crm-runtime.env
         fi
@@ -499,6 +535,10 @@ services:
     restart: unless-stopped
 
 volumes:
+  dev_wire_crm:
+  dev_wire_files:
+  dev_wire_messenger:
+  dev_wire_feed:
   dev_seaweedfs_data:
   dev_workspace_files:
   dev_collab_key:

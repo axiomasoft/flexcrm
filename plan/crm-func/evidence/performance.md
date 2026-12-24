@@ -4,7 +4,7 @@
 - **Профиль:** `m1-mvp`
 - **Контур:** Organization
 - **Сценарий:** `frontend/scripts/benchmark-crm.mjs` (17 утверждений, 3 профиля S06, 0 пропусков)
-- **Сырой артефакт:** `/home/vostrikov/projects/flexcrm-worktrees/logs/f10-2-verify/performance-report.json`
+- **Сырой артефакт:** `~/projects/flexcrm-worktrees/logs/f10-2-verify/performance-report.json`
 
 ## 1. Аудит ленивой загрузки входа (`/login`)
 

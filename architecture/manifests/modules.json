@@ -612,7 +612,8 @@
             "path": "modules/files/Spreadsheets",
             "namespace": "FlexCrm\\Modules\\Spreadsheets",
             "depends_on": [
-                "DocumentVault"
+                "DocumentVault",
+                "Collab"
             ],
             "owns_schemas": [
                 "files"

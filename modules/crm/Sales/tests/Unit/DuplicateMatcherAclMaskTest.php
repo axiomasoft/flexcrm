@@ -96,7 +96,12 @@ final class DuplicateMatcherAclMaskTest extends TestCase
             new stdClass(), 'account', 'company', 'rep-a', 'user', 'rep-a',
             'active-role', 'auditor', 'session', 'assignment', 1, 1, 1, 1, 1, 1,
             'crm.contact.view',
-            ResolvedFieldPolicy::fromRules(['id' => ['mode' => FieldPolicyMode::Hidden]]),
+            ResolvedFieldPolicy::fromRules([
+                'id' => ['mode' => FieldPolicyMode::Hidden],
+                'full_name' => ['mode' => FieldPolicyMode::ReadOnly],
+                'primary_phone' => ['mode' => FieldPolicyMode::ReadOnly],
+                'primary_email' => ['mode' => FieldPolicyMode::ReadOnly],
+            ]),
             dataScope: 'company',
             companyScopeIds: ['company'],
         );

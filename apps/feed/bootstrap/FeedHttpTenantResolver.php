@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Feed;
 
 use FlexChassis\Runtime\FileSecrets;
+use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Tenancy\CellTenantBinding;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
@@ -18,10 +19,7 @@ use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\FeedModuleManifest;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
-use Tenant\Data\Context\IsolationIdentity;
-use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Selection;
-use Tenant\Data\Verification\BindingExpectation;
 use Throwable;
 
 /**
@@ -50,7 +48,9 @@ final class FeedHttpTenantResolver
             }
         }
 
-        return CellTenantBinding::fromArray($app->make('config')->get('runtime.tenant_binding'));
+        $config = $app->make('config')->get('runtime.tenant_binding');
+
+        return $config === null ? CellTenantBinding::fromEnvironment('FEED_', 'CELL_') : CellTenantBinding::fromArray($config);
     }
 
     /**
@@ -103,17 +103,6 @@ final class FeedHttpTenantResolver
             return null;
         }
 
-        $scope = $access->scope;
-
-        return Selection::tenant(
-            new IsolationIdentity('account', $scope->accountId),
-            new ProfileRef(CellTenantBinding::DEFAULT_PROFILE, 1),
-            [],
-            new BindingExpectation(
-                $scope->binding?->resourceRef ?? $deployed->resourceRef,
-                $scope->incarnation,
-                $scope->binding?->recoveryGeneration ?? $deployed->recoveryGeneration,
-            ),
-        );
+        return CellHttpTenantAdmission::principalSelection($access->scope);
     }
 }

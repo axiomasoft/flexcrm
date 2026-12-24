@@ -109,25 +109,35 @@ final readonly class PollService
     }
 
     /** @return array{state:string,closed_at:string,transitioned:bool} */
-    public function close(FeedAccess $access, string $pollId): array
+    public function close(FeedAccess $access, string $pollId, ?string $idempotencyKey = null): array
     {
         $this->entitlements->requireFeature($access, 'soc.feed.enabled');
 
-        return $this->transaction->run($access->scope, function () use ($access, $pollId): array {
+        $key = trim($idempotencyKey ?? '');
+        $digest = $key === '' ? null : hash('sha256', json_encode([
+            $access->accountId(), $access->scope->incarnation, $access->scope->binding->recoveryGeneration,
+            $access->companyId(), $access->actorId(), $access->scope->activeRoleId, $pollId, $key,
+        ], JSON_THROW_ON_ERROR));
+
+        return $this->transaction->run($access->scope, function () use ($access, $pollId, $digest): array {
             $poll = $this->polls->find($pollId, forVote: true);
             if ($poll['company_id'] !== $access->scope->scopeId) {
                 throw new DomainProblem(ProblemCategory::Authorization, 'feed.access_denied', 'Poll belongs to another company.');
             }
             $isOwner = $poll['author_id'] === $access->actorId();
             $canPublishCompany = in_array('soc.post.publish_company', $access->capabilities, true);
-            if (!$isOwner && !$canPublishCompany) {
+            if (!$canPublishCompany && (!$isOwner || !in_array('soc.post.create', $access->capabilities, true))) {
                 throw new DomainProblem(ProblemCategory::Authorization, 'feed.poll_close_denied', 'Only poll owner can close the poll.');
+            }
+            // Replay only after rechecking the current actor and the locked poll.
+            if ($poll['closed_at'] !== null && $digest !== null && $this->polls->matchesCloseReceipt($pollId, $digest)) {
+                return ['state' => 'closed', 'closed_at' => $poll['closed_at'], 'transitioned' => false];
             }
             if (!$poll['open']) {
                 throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_closed', 'Poll is already closed.');
             }
 
-            $closed = $this->polls->close($pollId);
+            $closed = $this->polls->close($pollId, $digest);
             if (!$closed['transitioned']) {
                 throw new DomainProblem(ProblemCategory::Conflict, 'feed.poll_closed', 'Poll is already closed.');
             }

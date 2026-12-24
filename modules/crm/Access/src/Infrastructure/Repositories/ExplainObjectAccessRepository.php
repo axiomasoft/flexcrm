@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
+use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
@@ -88,7 +89,7 @@ final readonly class ExplainObjectAccessRepository
         $ancestors = $this->authority->fetchDepartmentAncestors($db, $company, $departments[$company.':'.$id] ?? []);
         $result = [];
         ResourceGrantMatcher::applyResourceDecisions(
-            $context, ScopeMode::Scoped, [$company], $type, ['one' => $check + ['grant' => $grant]],
+            $context, ScopeMode::Scoped, [$company], $type, ['one' => ['grant' => $grant] + $check],
             $resources, $acl, $this->resources->fetchActorDepartmentsByCompany($db, $context->actorId), $groups,
             $plans, [$company], $departments, $ancestors, $result,
         );
@@ -138,11 +139,11 @@ final readonly class ExplainObjectAccessRepository
     public function protectAdministrator(object $db, PreparedAuthorization $auth, object $role, object $assignment): void
     {
         if ($assignment->revoked_at !== null || !$role->is_system
-            || !in_array($role->code, ['company_owner', 'company_admin', 'system_account_owner', 'system_company_admin'], true)) {
+            || !in_array($role->code, [MemberAuthority::OWNER_ROLE, MemberAuthority::ADMIN_ROLE, 'system_account_owner', 'system_company_admin'], true)) {
             return;
         }
-        $owners = ['company_owner', 'system_account_owner'];
-        $codes = in_array($role->code, $owners, true) ? $owners : [...$owners, 'company_admin', 'system_company_admin'];
+        $owners = [MemberAuthority::OWNER_ROLE, 'system_account_owner'];
+        $codes = in_array($role->code, $owners, true) ? $owners : [...$owners, MemberAuthority::ADMIN_ROLE, 'system_company_admin'];
         $other = $db->table('access.acc_user_role_assignments as a')
             ->join('access.acc_roles as r', 'r.id', '=', 'a.role_id')
             ->join('org.org_company_members as m', static fn ($join) => $join

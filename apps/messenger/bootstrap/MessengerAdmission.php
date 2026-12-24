@@ -5,24 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Messenger;
 
 use Closure;
-use CurlHandle;
 use FlexChassis\Kernel\Database\TransactionState;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Scope\SchemaSearchPath;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
 use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexChassis\Runtime\Tenancy\CellAdmissionExchange;
 use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Client\CurlWireTransport;
 use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Client\WireDeadlineClass;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Signing\WireSignatureVerifier;
-use FlexChassis\Wire\Signing\WireSigner;
-use FlexChassis\Wire\WireRequest;
 use FlexCrm\Modules\Messenger\Application\Ports\{AttachmentRepository, ChatGateway, ContentAddressedStorage, MalwareScanner, MessengerTransaction, UploadSessions, VaulterMediaAuthority, VoiceWaveforms};
 use FlexCrm\Modules\Messenger\Application\Services\{ChannelPolicy, MessengerAttachments};
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
@@ -141,39 +134,12 @@ final readonly class MessengerAdmission
         if (!is_string($dir) || $dir === '') {
             $dir = (string) (getenv('MESSENGER_WIRE_KEY_DIR') ?: getenv('COMMS_WIRE_KEY_DIR') ?: '/run/secrets/messenger/wire');
         }
-        $keys = new MountedWireKeys(new FileSecrets($dir));
-        $issued = (int) (microtime(true) * 1000);
-        $nonce = bin2hex(random_bytes(32));
-        $fingerprint = MessengerAdmissionProof::fingerprint($request);
-        $body = $this->jcs->canonicalizeValue($fingerprint + [
-            'issuer' => 'messenger', 'audience' => 'crm', 'issued_ms' => $issued, 'expires_ms' => $issued + 3000,
-            'nonce' => $nonce, 'credential_sha256' => hash('sha256', $auth[1]),
-            'account_id' => $tenant->accountId, 'company_id' => $company, 'role_id' => $role,
-            'resource_ref' => $tenant->resourceRef, 'incarnation' => $tenant->incarnation,
-            'recovery_generation' => $tenant->recoveryGeneration,
-        ], zeroFloat: true);
-        $response = $this->transport()->send(new WireRequest('POST', self::ENDPOINT, [
-            'Authorization' => $auth[0], 'Accept' => 'application/json', 'Content-Type' => 'application/json',
-            'FlexCrm-Admission-Sig' => (new WireSigner($keys))->sign('messenger', "flexcrm:messenger:challenge:v1\n".$body),
-        ], $body), 'crm', $budget->outboundMs(WireDeadlineClass::Standard));
-
-        $signatures = $response->headers['flexcrm-admission-sig'] ?? [];
-        if ($response->status !== 200 || count($signatures) !== 1 || strlen($response->body) > 4096
-            || $this->jcs->canonicalize($response->body, zeroFloat: true) !== $response->body) {
-            throw new ContextDenied();
-        }
-        (new WireSignatureVerifier($keys))->verify('crm', $signatures[0], "flexcrm:messenger:proof:v1\n".$response->body);
-        $proof = json_decode($response->body, true, flags: JSON_THROW_ON_ERROR);
         $resolve = self::isResolve($path);
         $attach = $permission === self::SEND && str_ends_with($path, '/attachments');
-        if (!is_array($proof) || count($proof) !== (($resolve || $attach) ? 10 : 9) || ($proof['issuer'] ?? null) !== 'crm'
-            || ($proof['audience'] ?? null) !== 'messenger' || ($proof['permission'] ?? null) !== $permission
-            || !preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $proof['active_role_slug'] ?? '')
-            || ($proof['nonce'] ?? null) !== $nonce || ($proof['challenge_sha256'] ?? null) !== hash('sha256', $body)
-            || !is_int($proof['expires_ms'] ?? null) || $proof['expires_ms'] > $issued + 3000
-            || $proof['expires_ms'] <= microtime(true) * 1000 || !UuidV7::isValid($proof['actor_id'] ?? '')) {
-            throw new ContextDenied();
-        }
+        $fingerprint = MessengerAdmissionProof::fingerprint($request);
+        $exchange = new CellAdmissionExchange($this->jcs, 'flexcrm', 'FlexCrm-Admission-Sig', 'crm', 'company',
+            getenv('FLEXCRM_CRM_WIRE_ORIGIN'), getenv('FLEXCRM_CRM_WIRE_CA'), $this->app->environment('local'));
+        $proof = $exchange->verify($request, $tenant, 'messenger', self::ENDPOINT, $dir, $permission, $budget, $resolve || $attach);
         $additional = ($resolve || $attach) ? ($proof['additional_permissions'] ?? null) : [];
         if (($attach ? $additional !== [self::ATTACH] : !self::validAdditionalPermissions($additional))
             || !is_array($proof['versions'] ?? null)) {
@@ -304,7 +270,7 @@ final readonly class MessengerAdmission
         if ($method === 'PUT' && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/'.$uuid.'/reactions\z#D', $path)) {
             return self::REACT;
         }
-        if ($method === 'GET' && ($path === $comms.'/channels'
+        if ($method === 'GET' && ($path === $comms.'/channels' || $path === '/api/v1/discussions/badges'
             || preg_match('#\A(?:'.$channel.'|'.$subject.')/messages(?:/by-client-id)?\z#D', $path)
             || preg_match('#\A(?:'.$discussion.'/resolve-status/'.$uuid.'|'.$comms.'/attachments/'.$uuid.')\z#D', $path))) {
             return self::READ;
@@ -332,32 +298,5 @@ final readonly class MessengerAdmission
     private static function isResolve(string $path): bool
     {
         return in_array($path, ['/api/v1/discussions/resolve', '/api/v1/comms/discussions/resolve'], true);
-    }
-
-    private function transport(): CurlWireTransport
-    {
-        $origin = getenv('FLEXCRM_CRM_WIRE_ORIGIN');
-        $ca = getenv('FLEXCRM_CRM_WIRE_CA');
-        $isLocalHttp = $this->app->environment('local')
-            && is_string($origin)
-            && preg_match('#\Ahttp://(?:crm-http|127\.0\.0\.1|localhost)(?::[0-9]{1,5})?\z#', $origin) === 1;
-        if (!$isLocalHttp && (!is_string($origin) || preg_match('#\Ahttps://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z#', $origin) !== 1
-            || !is_string($ca) || !str_starts_with($ca, '/') || !is_file($ca))) {
-            throw new ContextDenied();
-        }
-
-        // CurlWireTransport pins the peer, verifies the hostname and disallows proxies and redirects.
-        return new CurlWireTransport(['crm' => $origin], static function (string $url) use ($ca, $isLocalHttp): CurlHandle {
-            $handle = curl_init($url);
-            $opts = [CURLOPT_MAXFILESIZE => 4096];
-            if (!$isLocalHttp) {
-                $opts[CURLOPT_CAINFO] = $ca;
-            }
-            if (!$handle || !curl_setopt_array($handle, $opts)) {
-                throw new ContextDenied();
-            }
-
-            return $handle;
-        });
     }
 }

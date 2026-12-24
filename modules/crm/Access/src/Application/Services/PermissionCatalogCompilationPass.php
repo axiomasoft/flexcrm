@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Services;
 
+use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
@@ -455,6 +456,11 @@ final readonly class PermissionCatalogCompilationPass
                 'grants' => $grants,
                 'preset_hash' => $presetHash,
             ];
+            // A legacy seat proof is valid only on the dedicated CRM seat operations.
+            $seatSlug = array_search($key, MemberAuthority::LEGACY_SEAT_PRESETS, true);
+            if ($seatSlug !== false) {
+                $finalized[$key]['seat_role_slug'] = $seatSlug;
+            }
             $finalized[$key]['permission_keys'] = $keys;
             $finalized[$key]['grants'] = $grants;
         }

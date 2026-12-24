@@ -112,16 +112,13 @@ final class CompileAccessCatalogCommand extends Command
         $manifestPatterns = [
             $root.'/modules/*/*/src/*Manifest.php',
             $root.'/modules/*/*/src/Infrastructure/*Manifest.php',
+            $root.'/modules/*/*/src/Presentation/Manifest/*Manifest.php',
         ];
 
         foreach ($manifestPatterns as $pattern) {
             foreach (glob($pattern) ?: [] as $file) {
                 $manifestFiles[] = $file;
             }
-        }
-        $calendarManifest = $root.'/modules/crm/Calendar/src/Presentation/Manifest/CalendarModuleManifest.php';
-        if (is_file($calendarManifest)) {
-            $manifestFiles[] = $calendarManifest;
         }
         $manifestFiles = array_values(array_unique($manifestFiles));
         sort($manifestFiles, SORT_STRING);

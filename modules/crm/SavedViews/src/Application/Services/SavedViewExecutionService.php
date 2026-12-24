@@ -86,7 +86,7 @@ final readonly class SavedViewExecutionService
         // Enforce FLS AST sanitization strictly BEFORE compiling SQL
         $sanitized = $this->sanitizer->sanitize($spec, $fieldModes, $mode);
         $clampedPage = $page->clampLimit(50);
-        $authorization = $this->prepareEntityAuthorization($view->entityType);
+        $authorization = $this->prepareEntityAuthorization($view->entityType, $ctx, $view->companyId);
         $compiled = $this->compiler->compile(
             $view->entityType,
             $sanitized,
@@ -128,7 +128,7 @@ final readonly class SavedViewExecutionService
         ];
     }
 
-    private function prepareEntityAuthorization(EntityTypeKey $entityType): PreparedAuthorization
+    private function prepareEntityAuthorization(EntityTypeKey $entityType, OperationContext $ctx, string $company): PreparedAuthorization
     {
         if ($this->access === null || !str_starts_with($entityType->value, 'sales.')) {
             throw new DomainProblem(
@@ -138,22 +138,17 @@ final readonly class SavedViewExecutionService
             );
         }
 
-        $entity = substr($entityType->value, 6);
-        foreach (['crm.'.$entity.'.view', $entityType->value.'.view'] as $permission) {
-            try {
-                return $this->access->prepare($permission, [], collection: true);
-            } catch (\Throwable $error) {
-                if ($error instanceof DomainProblem && !in_array($error->httpStatus(), [403, 404], true)) {
-                    throw $error;
-                }
-            }
+        // Aliases are resolved by the catalog. A denial must never trigger a second authorization.
+        $permission = 'crm.'.substr($entityType->value, 6).'.view';
+        $grant = $this->access->prepare($permission, [], collection: true);
+        if ($grant->accountId !== $ctx->accountId->value || $grant->companyId !== $ctx->activeCompanyId?->value
+            || $grant->actorId !== $ctx->actorUserId->value || $grant->activeRoleId !== $ctx->activeRoleId?->value
+            || $grant->policyEpoch !== $ctx->policyEpoch || !in_array($company, $grant->companyScopeIds, true)
+            || !in_array($company, $ctx->visibleCompanyIds, true)) {
+            throw new DomainProblem(ProblemCategory::Authorization, 'views.access_denied', 'Saved view authorization mismatch.');
         }
 
-        throw new DomainProblem(
-            category: ProblemCategory::Authorization,
-            errorCode: 'views.access_denied',
-            detail: 'The saved view entity authorization is unavailable.',
-        );
+        return $grant;
     }
 
     private function assertViewReadable(SavedView $view, OperationContext $ctx): void

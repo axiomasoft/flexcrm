@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Tests\Unit;
 
 use DateTimeImmutable;
+use FlexCrm\Modules\Access\Contracts\AccessPipeline;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\SavedViews\Application\Services\SavedViewExecutionService;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CompiledFilterQuery;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
@@ -141,6 +144,15 @@ final class SavedViewExecutionCompanyScopeTest extends TestCase
             }
         };
 
+        $ctx = $this->context();
+        $access = $this->createMock(AccessPipeline::class);
+        $access->expects(self::once())->method('prepare')->with('crm.deal.view')->willReturn(
+            new PreparedAuthorization(new \stdClass(), $ctx->accountId->value, self::COMPANY_ID, self::ACTOR_ID,
+                'user', self::ACTOR_ID, $ctx->activeRoleId->value, 'employee', 'session', 'assignment',
+                1, 1, 1, 1, 1, 1, 'crm.deal.view', ResolvedFieldPolicy::fromRules([]),
+                dataScope: 'company', companyScopeIds: [self::COMPANY_ID]),
+        );
+        $access->expects(self::once())->method('execute')->willReturnCallback(static fn ($grant, $work) => $work());
         $service = new SavedViewExecutionService(
             $views,
             $shares,
@@ -148,9 +160,10 @@ final class SavedViewExecutionCompanyScopeTest extends TestCase
             new ViewAstFlsSanitizer(),
             new PgFilterAstCompiler($catalog),
             new InMemorySavedViewExecutorRegistry([$executor]),
+            access: $access,
         );
 
-        $result = $service->executeSavedView(self::VIEW_ID, new CursorPage(limit: 10), $this->context());
+        $result = $service->executeSavedView(self::VIEW_ID, new CursorPage(limit: 10), $ctx);
         self::assertSame([], $result['rows']);
 
         self::assertStringContainsString('FROM "sales"."deals" r', $executor->sql);

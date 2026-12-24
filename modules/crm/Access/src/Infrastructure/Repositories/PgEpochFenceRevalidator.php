@@ -39,6 +39,7 @@ final class PgEpochFenceRevalidator implements EpochFenceRevalidator
             if ($row === null || (int) $row->access_epoch !== $auth->accessEpoch || (int) $row->org_scope_epoch !== $auth->orgScopeEpoch) {
                 $this->stale($wire);
             }
+            $current = ActiveSessionSql::CURRENT;
             $bindingIsCurrent = $db->selectOne(<<<SQL
                 SELECT 1 FROM access.acc_active_role_sessions s
                 JOIN access.acc_roles r ON r.id = s.active_role_id
@@ -46,20 +47,18 @@ final class PgEpochFenceRevalidator implements EpochFenceRevalidator
                 JOIN org.org_tree_meta h ON h.id = 1
                 JOIN org.org_users u ON u.id = ? AND u.status = 'active' AND u.deleted_at IS NULL
                     AND u.seat_state IN ('active', ?)
+                JOIN org.org_company_members m ON m.user_id = u.id AND m.company_id = s.company_id AND m.deleted_at IS NULL
                 WHERE s.id = ? AND s.session_epoch = ? AND a.id = ? AND s.principal_type = ? AND s.principal_id = ?
-                  AND s.company_id = ? AND r.id = ? AND r.role_revision = ? AND r.code = ? AND r.azguard_panel = 'crm'
-                  AND (r.company_id IS NULL OR r.company_id = s.company_id)
-                  AND s.invalidated_at IS NULL AND a.revoked_at IS NULL AND r.deleted_at IS NULL AND NOT r.is_archived
-                  AND (s.expires_at IS NULL OR s.expires_at > pg_catalog.statement_timestamp())
-                  AND (a.expires_at IS NULL OR a.expires_at > pg_catalog.statement_timestamp())
+                  AND s.company_id = ? AND r.id = ? AND r.role_revision = ? AND r.code = ?
+                  AND {$current}
                   AND h.hierarchy_epoch = ?
                   AND NOT EXISTS (SELECT 1 FROM org.org_entitlement_cache e WHERE e.account_id = ? AND e.policy_epoch > ?)
-                FOR SHARE OF u{$lockSuffix}
+                FOR SHARE OF u, m, s, a, r{$lockSuffix}
                 SQL, [
                 $auth->actorId, $auth->mutation ? 'active' : 'frozen_over_quota', $auth->sessionId,
                 $auth->sessionEpoch, $auth->assignmentId, $auth->principalType, $auth->principalId,
                 $auth->companyId, $auth->activeRoleId, $auth->roleRevision, $auth->activeRoleSlug,
-                $auth->hierarchyEpoch, $auth->accountId, $auth->policyEpoch,
+                $auth->accountId, $auth->hierarchyEpoch, $auth->accountId, $auth->policyEpoch,
             ], false);
             if ($db->getRawPdo() !== $pdo || !$pdo->inTransaction() || $bindingIsCurrent === null) {
                 $this->stale($wire);

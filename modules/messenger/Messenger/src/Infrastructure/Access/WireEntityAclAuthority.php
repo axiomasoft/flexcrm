@@ -119,11 +119,16 @@ final readonly class WireEntityAclAuthority implements EntityAclAuthority
             // Channel rows are bound to the active company. Holding-wide allows cannot prove that binding.
             $claims = array_replace($access->wireClaims, ['audience_cell' => $cell, 'company_mode' => ScopeMode::Scoped->value]);
             $path = $cell === 'crm' ? '/internal/v1/access/' : '/internal/v1/vaulter/access/';
-            // The chassis reserves 150ms on receipt. The transport separately caps the actual call.
+            // Account for the Wire reserve and hop overhead once. The shared monotonic deadline
+            // still caps the transport and all remaining batches together.
+            $remaining = intdiv($deadline - hrtime(true), 1_000_000);
+            if ($remaining < 1) {
+                throw $this->unavailable();
+            }
             $receipt = $client->call(
                 new WireOperation($cell.'.access.'.$operation, 'POST', $path.$operation, mutation: false),
                 WireContext::fromClaims($claims, $this->protocol->headers), (string) Uuid::uuid7(), null, json_encode($body, JSON_THROW_ON_ERROR),
-                budget: WireDeadlineBudget::start(250),
+                budget: WireDeadlineBudget::start($remaining + WireDeadlineBudget::RESERVE_MS + WireDeadlineBudget::HOP_OVERHEAD_MS),
             );
             if (hrtime(true) < $deadline && $receipt->result->outcome === WireOutcome::Applied && $receipt->result->data !== null) {
                 return $receipt->result->data;

@@ -7,7 +7,7 @@ namespace Tests\Docker;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Root compose.prod.yaml composes chassis plus the module fragments under modules/<cell>/deploy/.
+ * Root compose.prod.yaml composes chassis plus the module fragments under docker/cells/<cell>/.
  */
 final class ComposeModuleCompositionTest extends TestCase
 {
@@ -73,7 +73,7 @@ final class ComposeModuleCompositionTest extends TestCase
         $full = $this->projection($this->dockerComposeConfig($this->repoRoot.'/compose.prod.yaml', rewriteIncludes: false));
         $raw = (string) file_get_contents($this->repoRoot.'/compose.prod.yaml');
         $withoutFeed = preg_replace(
-            '/^  - path: modules\/feed\/deploy\/compose\.yaml\n    project_directory: \.\n/m',
+            '/^  - path: docker\/cells\/feed\/compose\.yaml\n    project_directory: \.\n/m',
             '',
             $raw,
             1,

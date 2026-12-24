@@ -159,6 +159,10 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
             'total_size_bytes' => 7,
             'received_bytes' => 7,
         ]);
+        // The project scope check addresses the schema explicitly. Mirror the SQLite fixture
+        // after populating this upload, including receipts for expired replays.
+        $db->statement('CREATE TABLE files.v_upload_sessions AS SELECT * FROM main.v_upload_sessions');
+        $db->statement('CREATE TABLE files.v_drives AS SELECT * FROM main.v_drives');
         $request = Request::create('/api/v1/files/uploads/complete', 'POST', ['upload_id' => self::UPLOAD]);
         $request->headers->set('Idempotency-Key', $key);
         $request->attributes->set(ScopeContext::class, FilesTestScope::forCompany());
@@ -177,7 +181,7 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
         $app->instance(PermissionDriver::class, $driver);
 
         $transaction = $this->createMock(VaultTransaction::class);
-        $transaction->expects(self::once())->method('run')->willReturnCallback(
+        $transaction->expects(self::exactly(2))->method('run')->willReturnCallback(
             static fn (Connection $db, ScopeContext $scope, callable $work): mixed => $db->transaction(static fn () => $work($db)),
         );
         $app->instance(VaultTransaction::class, $transaction);

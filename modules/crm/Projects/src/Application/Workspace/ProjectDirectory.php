@@ -97,6 +97,43 @@ final readonly class ProjectDirectory
         return $items;
     }
 
+    /**
+     * The browser may link to a Messenger channel, but the legacy thread adapter
+     * must never receive it as a local thread. Only enrich the index response.
+     */
+    public function withChannelLinks(array $projects): array
+    {
+        $actor = $this->actor;
+        if (!$projects || !$actor->allows('messenger.channel.read')) {
+            return $projects;
+        }
+
+        $channels = $this->db->table('projects.projects as p')
+            ->join('projects.project_members as m', static fn ($join) => $join
+                ->on('m.project_id', 'p.id')->on('m.company_id', 'p.company_id'))
+            ->join('projects.outbox_events as e', static fn ($join) => $join
+                ->on('e.project_id', 'p.id')->on('e.company_id', 'p.company_id'))
+            ->whereIn('p.id', array_keys($projects))->where('p.company_id', $actor->companyId())
+            ->where('p.status', 'active')->where('p.provisioning_state', 'ready')
+            ->where('m.user_id', $actor->actorId())->where('m.project_role', '<>', 'external_guest')
+            ->where('e.event_type', 'ensure_project_spaces')->where('e.state', 'published')
+            ->whereRaw("COALESCE(p.features->'chat', 'true'::jsonb) = 'true'::jsonb")
+            ->whereRaw("e.payload_jcs->'member_grants'->>m.user_id::text = m.id::text")
+            ->whereRaw("e.payload_jcs #>> '{receipts,drive,drive_id}' = p.drive_id::text")
+            ->whereRaw("e.payload_jcs #>> '{receipts,chat,space_id}' = p.chat_space_id::text")
+            ->whereRaw("e.payload_jcs #>> '{receipts,feed,group_id}' = p.feed_group_id::text")
+            ->whereNotExists(static fn (Builder $fence) => $fence->from('projects.outbox_events as f')
+                ->whereColumn('f.project_id', 'p.id')->whereColumn('f.company_id', 'p.company_id')
+                ->where('f.event_type', 'project_write_fence')->where('f.state', '<>', 'published'))
+            ->pluck('p.chat_space_id', 'p.id');
+        foreach ($channels as $id => $channel) {
+            $projects[$id] = clone $projects[$id];
+            $projects[$id]->chat_space_id = $channel;
+        }
+
+        return $projects;
+    }
+
     public function create(string $title): string
     {
         abort(409, 'Use the project workspace command.');

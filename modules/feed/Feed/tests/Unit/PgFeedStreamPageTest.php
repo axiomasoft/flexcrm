@@ -119,7 +119,7 @@ final class PgFeedStreamPageTest extends TestCase
     {
         $connection->method('transactionLevel')->willReturn(1);
         $manager = $this->createMock(DatabaseManager::class);
-        $manager->method('connection')->with('pgsql')->willReturn($connection);
+        $manager->expects(self::atLeastOnce())->method('connection')->with('pgsql')->willReturn($connection);
 
         $runtime = (new \ReflectionClass(SafeTenantRuntime::class))->newInstanceWithoutConstructor();
         $guard = new TenantSqlGuard();

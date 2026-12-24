@@ -10,7 +10,6 @@ use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
 use FlexChassis\Wire\WireError;
-use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\OrgScopeResourceMatcher;
@@ -93,24 +92,6 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
         ));
         $this->app->instance(CompiledPermissionCatalog::class, $this->catalog);
         $this->app->instance(VerticalRegistry::class, new CompiledVerticalRegistry());
-        $canonical = new JcsCanonicalizer();
-        $pair = sodium_crypto_sign_keypair();
-        $payload = [
-            'schema_version' => 2, 'key_id' => 'department', 'account_id' => self::ACCOUNT, 'policy_epoch' => 1,
-            'billing_state' => 'active', 'base_plan' => ['purchased_seats' => 10], 'features' => ['org.holding_mode' => true],
-            'limits' => ['org.departments.max' => 10],
-            'expires_at' => gmdate('c', time() + 300), 'stale_until' => gmdate('c', time() + 600),
-        ];
-        $signature = sodium_crypto_sign_detached(SignedTariffGate::SNAPSHOT_DOMAIN_PREFIX.$canonical->canonicalizeValue($payload),
-            sodium_crypto_sign_secretkey($pair));
-        $payload['signature_ed25519'] = sodium_bin2base64($signature, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $this->app->instance(SignedTariffGate::class, new SignedTariffGate(['department' => sodium_crypto_sign_publickey($pair)],
-            static function (string $account) use ($canonical, $payload): string {
-                self::assertSame(self::ACCOUNT, $account);
-
-                return $canonical->canonicalizeValue($payload);
-            }));
-        sodium_memzero($pair);
     }
 
     public function test_original_account_receives_both_stages_in_one_epoch(): void
@@ -131,7 +112,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
     public function test_already_upgraded_release_catalogs_advance_only_the_policy_epoch(): void
     {
         $this->seedAccount();
-        self::assertSame('0092628bcb15cad5d56d5752083a58660f4895909801a7df264337a2d6544559', $this->catalog->catalogSha256);
+        self::assertSame('f9356d8242a354c251b52d0c2d0b2918feb56b3dabb48a11765211f0b3777186', $this->catalog->catalogSha256);
         $owner = $this->roleId('company_owner');
         $admin = $this->roleId('company_admin');
         // Construct a historical fixture through the existing guarded seed context.
@@ -160,6 +141,7 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
             'faf96ebf2e733aad', // F3.3.
             'c91884292802faa5', // F3.4.
             'ce8a6dde48f7b3ab', // F4.1.
+            '0092628bcb15cad5', // Personal reminders.
         ] as $source) {
             $epoch->update(['catalog_hash' => $source]);
             $before = $this->snapshot();
@@ -736,7 +718,6 @@ final class OrganizationSystemGrantUpgradeTest extends AccessPipelinePostgresCas
                 'rev_epoch' => 1, 'acc_rev_epoch' => 1,
             ]));
         $signature = sodium_crypto_sign_detached($data, sodium_crypto_sign_secretkey($pair));
-        sodium_memzero($pair);
 
         return $data.'.'.$encode($signature);
     }

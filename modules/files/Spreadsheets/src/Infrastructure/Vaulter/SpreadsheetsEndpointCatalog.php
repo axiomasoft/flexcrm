@@ -8,6 +8,7 @@ use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Runtime\Http\OperationRouteRegistrar;
 use FlexChassis\Runtime\Http\ProblemProjector;
 use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use FlexCrm\Modules\Collab\Contracts\PermissionVersionReader;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\CommitSheetCommandsAction;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\IssueSheetCollabTokenAction;
 use FlexCrm\Modules\Spreadsheets\Application\Dtos\CommitSheetCommandsInput;
@@ -89,11 +90,8 @@ final class SpreadsheetsEndpointCatalog
                 $model = Node::on('pgsql')->useWritePdo()->where('drive_id', $drive)->findOrFail($node);
                 $app->make(OperationGuard::class)->authorize($context, $read ? Ability::View : Ability::Edit, $model);
                 if ($read) {
-                    $keys = ['global' => 'global', 'drive' => 'drive:'.$drive, 'node' => 'node:'.$node,
-                        'subject' => 'subject:org_user:'.$scope->actorId];
-                    $versions = $db->table('files.v_collaboration_permission_versions')->useWritePdo()
-                        ->where('tenant_id', $scope->scopeId)->whereIn('scope_key', array_values($keys))->pluck('version', 'scope_key');
-                    $request->attributes->set('sheet.pv', array_map(static fn (string $key): int => (int) ($versions[$key] ?? 0), $keys));
+                    $request->attributes->set('sheet.pv', $app->make(PermissionVersionReader::class)
+                        ->forNode($db, $scope->scopeId, $drive, $node, $scope->actorId));
                 }
                 $actor->assertCurrent($db);
 

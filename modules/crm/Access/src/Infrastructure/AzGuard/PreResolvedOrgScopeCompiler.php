@@ -11,6 +11,7 @@ use AzGuard\Kernel\Decision\AccessRequest;
 use AzGuard\Kernel\Decision\Grant;
 use AzGuard\Kernel\Decision\RoleContribution;
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgDepartmentScopePlanRepository;
+use FlexCrm\Modules\Access\Contracts\ScopeRules;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
@@ -45,7 +46,7 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
             $scope = $grant['data_scope'];
             $condition = $grant['condition'];
             if ($grant['effect'] !== 'allow' || !in_array($scope, ['department', 'department_tree'], true)
-                || !OrgScopeResourceMatcher::supportsConditions($condition)) {
+                || !ScopeRules::supportsConditions($condition)) {
                 continue;
             }
             $tree = $scope === 'department_tree';
@@ -79,7 +80,7 @@ final readonly class PreResolvedOrgScopeCompiler implements FiltersAccessQueries
 
     public static function matchesDepartment(array $plan, ?string $department, array $ancestors): bool
     {
-        return OrgScopeResourceMatcher::matchesDepartment($plan, $department, $ancestors);
+        return ScopeRules::matchesDepartmentPlan($plan, $department, $ancestors);
     }
 
     public function predicate(

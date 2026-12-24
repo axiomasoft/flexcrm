@@ -26,7 +26,7 @@ final readonly class MessengerAccess
         public ?array $wireClaims = null,
         public array $recipientCompanies = [],
     ) {
-        if (!$scope->verifyBinding || $scope->binding === null || $scope->gucPrefix !== 'flexcrm'
+        if (!$scope->verifyBinding || $scope->binding?->recoveryGeneration === null || $scope->gucPrefix !== 'flexcrm'
             || $scope->scopeGucNoun !== 'company' || $scope->scopeMode->isSystem()
             || $scope->actorId === null || $scope->scopeId === null
             || !in_array($scope->searchPath->schemas[0] ?? '', ['messenger', 'comms'], true)
@@ -50,6 +50,9 @@ final readonly class MessengerAccess
                 'active_role_id' => $scope->activeRoleId, 'incarnation' => $scope->incarnation,
                 'company_mode' => $scope->scopeMode->value,
             ];
+            if ($scope->activeRoleSlug !== null) {
+                $expected['active_role_slug'] = $scope->activeRoleSlug;
+            }
             foreach ($expected as $claim => $value) {
                 if (($wireClaims[$claim] ?? null) !== $value) {
                     throw new DomainProblem(ProblemCategory::Authorization, 'messenger.access_denied', 'Messenger wire claims mismatch.');

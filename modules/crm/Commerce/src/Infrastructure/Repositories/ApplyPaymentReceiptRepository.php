@@ -51,6 +51,7 @@ final class ApplyPaymentReceiptRepository
 
         $this->paymentIntents[$opId] = [
             'operation_id' => $opId,
+            'tenant' => $this->tenantKey(),
             'state' => (string) ($enqueued['state'] ?? 'pending'),
             'result_ref' => $enqueued['result_ref'] ?? null,
             'payload' => $snapshot,
@@ -78,6 +79,7 @@ final class ApplyPaymentReceiptRepository
 
         $this->refundIntents[$opId] = [
             'operation_id' => $opId,
+            'tenant' => $this->tenantKey(),
             'state' => (string) ($enqueued['state'] ?? 'pending'),
             'result_ref' => $enqueued['result_ref'] ?? null,
             'payload' => $snapshot,
@@ -99,16 +101,21 @@ final class ApplyPaymentReceiptRepository
     ): ?array {
         $orderId = strtolower($orderId);
         foreach ($this->paymentIntents as $opId => $entry) {
+            if ($entry['tenant'] !== $this->tenantKey()) {
+                continue;
+            }
             $payload = $entry['payload'];
             if (strtolower((string) ($payload['orderId'] ?? '')) !== $orderId) {
                 continue;
             }
             if ($this->matches($payload, $attemptId, $paymentReference, $externalPaymentId, 'attemptId', 'paymentReference', 'externalPaymentId')) {
                 $live = $this->intents->read(new OrderPaymentWorker(OrderPaymentWorker::KIND_INITIATE), $opId);
-                if ($live !== null) {
-                    $entry['state'] = (string) ($live['state'] ?? $entry['state']);
-                    $entry['result_ref'] = $live['result_ref'] ?? $entry['result_ref'];
+                if ($live === null) {
+                    return null;
                 }
+                $entry['state'] = (string) ($live['state'] ?? $entry['state']);
+                $entry['result_ref'] = $live['result_ref'] ?? $entry['result_ref'];
+                unset($entry['tenant']);
 
                 return $entry;
             }
@@ -130,16 +137,21 @@ final class ApplyPaymentReceiptRepository
     ): ?array {
         $orderId = strtolower($orderId);
         foreach ($this->refundIntents as $opId => $entry) {
+            if ($entry['tenant'] !== $this->tenantKey()) {
+                continue;
+            }
             $payload = $entry['payload'];
             if (strtolower((string) ($payload['orderId'] ?? '')) !== $orderId) {
                 continue;
             }
             if ($this->matches($payload, $refundId, $refundReference, $externalRefundId, 'refundId', 'refundReference', 'externalRefundId')) {
                 $live = $this->intents->read(new OrderPaymentWorker(OrderPaymentWorker::KIND_REFUND), $opId);
-                if ($live !== null) {
-                    $entry['state'] = (string) ($live['state'] ?? $entry['state']);
-                    $entry['result_ref'] = $live['result_ref'] ?? $entry['result_ref'];
+                if ($live === null) {
+                    return null;
                 }
+                $entry['state'] = (string) ($live['state'] ?? $entry['state']);
+                $entry['result_ref'] = $live['result_ref'] ?? $entry['result_ref'];
+                unset($entry['tenant']);
 
                 return $entry;
             }
@@ -160,16 +172,19 @@ final class ApplyPaymentReceiptRepository
         string $refField,
         string $extField,
     ): bool {
-        if ($id !== null && strtolower((string) ($payload[$idField] ?? '')) === strtolower($id)) {
-            return true;
-        }
-        if ($reference !== null && (string) ($payload[$refField] ?? '') === $reference) {
-            return true;
-        }
-        if ($externalId !== null && (string) ($payload[$extField] ?? '') === $externalId) {
-            return true;
+        if ($id === null && $reference === null && $externalId === null) {
+            return false;
         }
 
-        return $id === null && $reference === null && $externalId === null;
+        return ($id === null || ($id !== '' && strtolower((string) ($payload[$idField] ?? '')) === strtolower($id)))
+            && ($reference === null || ($reference !== '' && ($payload[$refField] ?? null) === $reference))
+            && ($externalId === null || ($externalId !== '' && ($payload[$extField] ?? null) === $externalId));
+    }
+
+    private function tenantKey(): string
+    {
+        $scope = $this->scope();
+
+        return implode(':', [$scope->accountId, $scope->incarnation, $scope->binding?->recoveryGeneration, $scope->scopeId]);
     }
 }

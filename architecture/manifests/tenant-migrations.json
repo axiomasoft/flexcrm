@@ -38,6 +38,7 @@
         "attendance",
         "office_ops",
         "commerce",
+        "sites",
         "mod",
         "vert_construction",
         "vert_hospitality"
@@ -2855,7 +2856,8 @@
         "workflows"
       ],
       "ddl_phase": "expand",
-      "owner_role": "crm_core_owner",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
       "max_statement_timeout_ms": 60000,
       "depends_on": [
         "crm:2026_12_18_001091_expand_signing_envelopes"
@@ -2873,7 +2875,8 @@
         "workflows"
       ],
       "ddl_phase": "expand",
-      "owner_role": "crm_core_owner",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
       "max_statement_timeout_ms": 60000,
       "depends_on": [
         "crm:2026_12_18_001091_expand_signing_envelopes"
@@ -2956,6 +2959,82 @@
       "max_statement_timeout_ms": 60000,
       "depends_on": [
         "files:2026_12_23_001104_expand_vaulter_ai_document_chats"
+      ]
+    },
+    {
+      "seq": 149,
+      "wave": 6,
+      "migration_id": "files:2026_12_18_001091_expand_signing_evidence",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_18_001091_expand_signing_evidence.php",
+      "checksum_sha256": "cde4a7cbf3fcccb16fa911b6482b56e0a2cfb050a456ad5e03b1cccb57338c87",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_12_23_001105_expand_document_chat_receipts"
+      ]
+    },
+    {
+      "seq": 150,
+      "wave": 6,
+      "migration_id": "crm:2026_12_24_001106_expand_stock_document_policies",
+      "cell": "crm",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/2026_12_24_001106_expand_stock_document_policies.php",
+      "checksum_sha256": "734d934499b294481bd282fd468b4ef5aac06a7c13e5b0e915ab661a3ddb8690",
+      "target_schemas": [
+        "commerce"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "crm:2026_12_18_001072_expand_stock_documents"
+      ]
+    },
+    {
+      "seq": 151,
+      "wave": 6,
+      "migration_id": "files:2026_12_24_001106_expand_document_chat_policies",
+      "cell": "files",
+      "phase": "core_cells",
+      "path": "apps/files/database/migrations/2026_12_24_001106_expand_document_chat_policies.php",
+      "checksum_sha256": "250d57b1e0da845a03b1b5c5f657154e967fd1770eff19cd3285b629d7dff9d6",
+      "target_schemas": [
+        "files"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "files:2026_12_23_001105_expand_document_chat_receipts"
+      ]
+    },
+    {
+      "seq": 152,
+      "wave": 6,
+      "migration_id": "feed:2026_12_24_001107_expand_poll_close_receipt",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/feed/database/migrations/2026_12_24_001107_expand_poll_close_receipt.php",
+      "checksum_sha256": "7e88e30d909d7e1b851a9828686add0a83b71decc7ac1de485f2affa7ba0c6ad",
+      "target_schemas": [
+        "feed"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_02_000001_rename_feed_audit_tables_and_add_security_invoker_views"
       ]
     }
   ]

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexChassis\Runtime\Tenancy;
 
 use Closure;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Wire\WireError;
 use FlexChassis\Wire\WireOperation;
@@ -45,12 +46,11 @@ final readonly class CellHttpTenantAdmission
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
     {
+        $request->attributes->remove(self::SELECTION_ATTRIBUTE);
         $path = $request->getPathInfo();
         if (in_array($path, ['/up', '/ready'], true) && in_array($request->method(), ['GET', 'HEAD'], true)) {
             return $next($request);
         }
-
-        $request->attributes->remove(self::SELECTION_ATTRIBUTE);
 
         $wireSpec = ($this->wireRouteResolver)($request);
         if ($wireSpec !== null) {
@@ -70,6 +70,23 @@ final readonly class CellHttpTenantAdmission
         } finally {
             $request->attributes->remove(self::SELECTION_ATTRIBUTE);
         }
+    }
+
+    /** Preserve the principal's own proof for comparison with the deployed binding by the runtime. */
+    public static function principalSelection(ScopeContext $scope): ?Selection
+    {
+        $binding = $scope->binding;
+        if ($scope->scopeMode->isSystem() || !$scope->verifyBinding || $binding?->recoveryGeneration === null
+            || $binding->protocol !== 'tenant.binding/1' || $binding->ownerId !== 'tenant-postgres') {
+            return null;
+        }
+
+        return CellTenantBinding::fromArray([
+            'account_id' => $scope->accountId,
+            'incarnation' => $scope->incarnation,
+            'resource_ref' => $binding->resourceRef,
+            'recovery_generation' => $binding->recoveryGeneration,
+        ])?->toSelection();
     }
 
     public static function resolveSelection(Request $request, Container $app, string $hostAdmissionKey): Selection

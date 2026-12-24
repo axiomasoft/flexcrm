@@ -25,6 +25,8 @@ final class CurlWireTransport implements WireTransportInterface
         private readonly array $origins,
         private readonly ?Closure $openHandle = null,
         private readonly ?Closure $execute = null,
+        private readonly ?string $caFile = null,
+        private readonly ?int $maxResponseBytes = null,
     ) {}
 
     public function send(WireRequest $request, string $audienceCell, int $timeoutMs): WireResponse
@@ -87,6 +89,16 @@ final class CurlWireTransport implements WireTransportInterface
             },
         ];
 
+        if ($this->caFile !== null) {
+            $options[CURLOPT_CAINFO] = $this->caFile;
+        }
+        if ($this->maxResponseBytes !== null) {
+            if ($this->maxResponseBytes < 1) {
+                throw new LogicException('Expected a positive Wire response limit.');
+            }
+            $options[CURLOPT_MAXFILESIZE] = $this->maxResponseBytes;
+        }
+
         if ($method === 'GET') {
             $options[CURLOPT_HTTPGET] = true;
         } elseif ($method === 'HEAD') {
@@ -107,6 +119,10 @@ final class CurlWireTransport implements WireTransportInterface
         if (!is_string($body)) {
             throw curl_errno($curl) === CURLE_OPERATION_TIMEDOUT
                 ? WireTransportException::timeout() : WireTransportException::unavailable();
+        }
+
+        if ($this->maxResponseBytes !== null && strlen($body) > $this->maxResponseBytes) {
+            throw WireTransportException::unavailable();
         }
 
         return new WireResponse((int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE), $responseHeaders, $body);

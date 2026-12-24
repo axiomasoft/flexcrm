@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useSessionStore } from '~/stores/session.store'
 import BlockEditor, { type SiteBlock } from './BlockEditor.vue'
 import FormMapping from './FormMapping.vue'
@@ -47,12 +48,16 @@ const props = withDefaults(defineProps<{ siteId?: string; pageId?: string }>(), 
   pageId: '',
 })
 
+const route = useRoute()
 const session = useSessionStore()
+
+const querySiteId = () => (typeof route.query.siteId === 'string' ? route.query.siteId.trim() : '')
+const queryPageId = () => (typeof route.query.pageId === 'string' ? route.query.pageId.trim() : '')
 
 const sites = ref<SiteSummary[]>([])
 const pages = ref<SitePageSummary[]>([])
-const activeSiteId = ref(props.siteId.trim())
-const activePageId = ref(props.pageId.trim())
+const activeSiteId = ref(props.siteId.trim() || querySiteId())
+const activePageId = ref(props.pageId.trim() || queryPageId())
 
 const loadingSites = ref(false)
 const loadingPages = ref(false)

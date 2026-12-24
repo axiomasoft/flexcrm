@@ -17,10 +17,7 @@ use FlexCrm\Modules\KnowledgeRag\Presentation\RagWireController;
 use FlexCrm\Modules\McpHub\Infrastructure\FlexMcpScopeAuthenticator;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
-use Tenant\Data\Context\IsolationIdentity;
-use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Selection;
-use Tenant\Data\Verification\BindingExpectation;
 use Throwable;
 
 /**
@@ -138,20 +135,12 @@ final class AiHttpTenantResolver
             return null;
         }
 
-        $resourceRef = self::proofString($scope, 'resourceRef');
-        $incarnation = self::proofString($scope, 'incarnation');
-        $generation = self::proofString($scope, 'recoveryGeneration');
-        // $deployed is checked later by SafeTenantRuntime. Do not copy it when this proof omitted recovery generation.
-        if ($resourceRef === null || $incarnation === null || $generation === null) {
-            return null;
-        }
-
-        return Selection::tenant(
-            new IsolationIdentity('account', $scope->accountId),
-            new ProfileRef(CellTenantBinding::DEFAULT_PROFILE, 1),
-            [],
-            new BindingExpectation($resourceRef, $incarnation, $generation),
-        );
+        return CellTenantBinding::fromArray([
+            'account_id' => $scope->accountId,
+            'incarnation' => self::proofString($scope, 'incarnation'),
+            'resource_ref' => self::proofString($scope, 'resourceRef'),
+            'recovery_generation' => self::proofString($scope, 'recoveryGeneration'),
+        ])?->toSelection();
     }
 
     private static function proofString(object $scope, string $field): ?string

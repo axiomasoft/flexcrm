@@ -4,7 +4,7 @@
 - **Профиль:** `m1-mvp`
 - **Контур:** Organization
 - **Сценарий:** `frontend/tests/crm-visual.e2e.mjs` (173 утверждения, 63 ячейки матрицы `viewport × theme × density`, 4 отрицательные проверки, 0 пропусков)
-- **Сырой артефакт:** `/home/vostrikov/projects/flexcrm-worktrees/logs/f10-2-verify/visual-report.json`
+- **Сырой артефакт:** `~/projects/flexcrm-worktrees/logs/f10-2-verify/visual-report.json`
 
 ## 1. Темы и контрастность (WCAG 2.2 AA ≥ 4.5:1)
 

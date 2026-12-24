@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7adc607ff24e93b9c77e54fc983a9958",
+    "content-hash": "40bb78cf61b107da0989a998a3bbf9d1",
     "packages": [
         {
             "name": "axiomasoft/azguard",
@@ -2271,7 +2271,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Access",
-                "reference": "3f5272abe76de4973be67f942a9272a9c4082fa0"
+                "reference": "779c6d50b2e26ecc3bc78e3d8914789627135283"
             },
             "require": {
                 "axiomasoft/azguard": "2.0.0",
@@ -2313,7 +2313,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Attendance",
-                "reference": "55db93b0e905b7810d4f53c5f6ce7d376970c301"
+                "reference": "4820cfc052aba70c035af9062c36265ada9314ac"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2353,7 +2353,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Boards",
-                "reference": "86dc0d52bc63104cb2e64c876db5f5658a89c021"
+                "reference": "b0d834d07ed13d24d524849832224320c984d68c"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2388,7 +2388,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Calendar",
-                "reference": "534fd9d06e0122e06dfaecc24f5a082b89bb82cc"
+                "reference": "578013ae0a86ee3c435431c4ca389a9106adcc3b"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2434,7 +2434,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Commerce",
-                "reference": "5eb071f64269622f9dc3465a85f48220ee468e49"
+                "reference": "8cbf13cf5b5545035b932b96cc1bf3210e647a97"
             },
             "require": {
                 "axiomasoft/commerz": "0.1.0",
@@ -2477,7 +2477,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/EntityDirectory",
-                "reference": "92e0aae0b68ec2b8be361af287009bb635c9a387"
+                "reference": "5df3c63bf5c64b1e4fe6d6000710b4555207f279"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2512,7 +2512,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Organization",
-                "reference": "f1d6310c3afaa8de1c32952adf54ae8047dd608a"
+                "reference": "5207fa2a81d66c70d5ab95e5dfd7a0f2d141cbac"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2547,7 +2547,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Projects",
-                "reference": "6d6cfc378eb1e38b0caa228ec8405d1a082309d3"
+                "reference": "f09a6f5e72c613609cc1bc05e39105601d8298e9"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2585,7 +2585,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Sales",
-                "reference": "522f74dc2ce29590e8365dcd960317d87ccbc769"
+                "reference": "ff5b86967f12ded630cc855a13c65207e94e11cc"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2596,6 +2596,7 @@
                 "ext-mbstring": "*",
                 "flexcrm/mod-access": "^0.1",
                 "flexcrm/mod-organization": "^0.1",
+                "flexcrm/mod-saved-views": "^0.1",
                 "laravel/framework": "^13.44",
                 "php": "^8.6"
             },
@@ -2625,7 +2626,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/SavedViews",
-                "reference": "be5e5d999422cd7c06d08c5d8af3b15dd1cc5a5a"
+                "reference": "9d680f372e675a0eccb569564a0dc631a43f9ae9"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2662,7 +2663,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Settings",
-                "reference": "acd268c2cc37efa5f4720d5bc9d89413e01c57bf"
+                "reference": "262911d189722b8f7b4ad8c31959c3d74d9b59fc"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2694,12 +2695,41 @@
             }
         },
         {
+            "name": "flexcrm/mod-sites",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../../modules/crm/Sites",
+                "reference": "c1c8ca9036b442f735c622976621540d2a096316"
+            },
+            "require": {
+                "axiomasoft/flex-kernel": "^1.0",
+                "axiomasoft/flex-sdk": "^1.0",
+                "laravel/framework": "^13.44",
+                "php": "^8.6"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "FlexCrm\\Modules\\Sites\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Tenant Sites versioned block editor",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "flexcrm/mod-smart-processes",
             "version": "0.1.0",
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/SmartProcesses",
-                "reference": "a48b270a3ccf469b64a487402de9d3f6a1dd8d79"
+                "reference": "7e4bb10760d461482139c57b5ff89e2c4c4605a1"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2741,7 +2771,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Tasks",
-                "reference": "52986f86cbe91b788a73a5295138d4f8304e74b6"
+                "reference": "73ea65870196b686d7d67b7cbe7015185ce26495"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -2828,7 +2858,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Workflows",
-                "reference": "e34c0ec52c7cc5a7833271ce4372b2d6b3b2d5ec"
+                "reference": "3695486434843cd38bcbbfc72271c1dcd4bf0c39"
             },
             "require": {
                 "axiomasoft/flex-kernel": "^1.0",
@@ -5175,8 +5205,7 @@
                 "issues": "https://github.com/php-fig/clock/issues",
                 "source": "https://github.com/php-fig/clock/tree/1.0.0"
             },
-            "time": "2022-11-25T14:36:26+00:00",
-            "published-time": "2022-11-25T14:59:22+00:00"
+            "time": "2022-11-25T14:36:26+00:00"
         },
         {
             "name": "psr/container",
@@ -9086,35 +9115,6 @@
                 }
             ],
             "time": "2026-04-26T05:33:54+00:00"
-        },
-        {
-            "name": "flexcrm/mod-sites",
-            "version": "dev-main",
-            "dist": {
-                "type": "path",
-                "url": "../../modules/crm/Sites",
-                "reference": "0000000000000000000000000000000000000000"
-            },
-            "require": {
-                "axiomasoft/flex-kernel": "^1.0",
-                "axiomasoft/flex-sdk": "^1.0",
-                "laravel/framework": "^13.44",
-                "php": "^8.6"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "FlexCrm\\Modules\\Sites\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Tenant Sites versioned block editor",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
         }
     ],
     "packages-dev": [],
@@ -9132,6 +9132,7 @@
         "flexcrm/mod-sales": 20,
         "flexcrm/mod-saved-views": 20,
         "flexcrm/mod-settings": 20,
+        "flexcrm/mod-sites": 20,
         "flexcrm/mod-smart-processes": 20,
         "flexcrm/mod-tasks": 20,
         "flexcrm/mod-vertical-host": 20,
@@ -9147,5 +9148,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.9.0"
 }

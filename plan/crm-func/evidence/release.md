@@ -44,7 +44,7 @@
 
 ## 3. Результаты проверок F10.3
 
-Логи и квитанции прогона сохранены в `/home/vostrikov/projects/flexcrm-worktrees/logs/f10-3-verify/`:
+Логи и квитанции прогона сохранены в `~/projects/flexcrm-worktrees/logs/f10-3-verify/`:
 
 1. **`tools/bin/ctx locate Access` и `tools/bin/ctx slice Access --compact`**: выполнены; подтверждены границы `modules/crm/Access`, контракты `contracts/api/v1/paths/access.yaml`, `contracts/crm/wire/access.schema.json`, `contracts/crm/events/access.asyncapi.yaml` и 9 групп таблиц `access.*`. Зафиксированы устаревшие/отсутствующие AST-факты (`ast_facts_stale`: `central`, `crm`, `files`, `ai`; `ast_facts_missing`: `messenger`, `feed`).
 2. **`FLEXCRM_PROFILE=m1-mvp tools/bin/gate --mode=local`**: `passed: true`, `checked_files: 0`, квитанция `local.json`.

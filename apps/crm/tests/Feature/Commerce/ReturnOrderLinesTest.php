@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Commerce;
 
 use App\Operations\CrmOperationIntentRepository;
+use FlexCrm\Modules\Commerce\Infrastructure\Returns\OrderReturnsAdapter;
+use FlexCrm\Modules\Commerce\Infrastructure\Payment\RefundAdapter;
 use Commerz\Money\Money;
 use Commerz\Pagination\Page;
 use Commerz\Sales\Payments\Data\PaymentId;
@@ -138,7 +140,7 @@ final class ReturnOrderLinesTest extends TestCase
         $paymentId = UuidV7::generate();
         $ref = UuidV7::generate();
 
-        $action = new ReturnOrderLinesAction($coordinator, $returnRepo, $fakeRefunds);
+        $action = new ReturnOrderLinesAction($coordinator, $returnRepo, new RefundAdapter($fakeRefunds));
         $input = ReturnOrderLinesInput::fromArray($orderId, [
             'returnRequestRef' => $ref,
             'lines' => [['orderLineId' => $lineId, 'quantity' => 1, 'reason' => 'damaged']],
@@ -155,7 +157,7 @@ final class ReturnOrderLinesTest extends TestCase
         self::assertNotNull($res['refund']['operationId']);
 
         // List remaining returnable quantity: 3 shipped - 1 returned = 2 remaining.
-        $list = new ListOrderReturnsQuery($fakeReturns, $returnRepo);
+        $list = new ListOrderReturnsQuery(new OrderReturnsAdapter($fakeReturns), $returnRepo);
         $listed = $list->execute($orderId, [$lineId => 3]);
         self::assertSame(2, $listed['remainingReturnableByLine'][strtolower($lineId)]);
         self::assertSame(4000, $listed['openRefundAmountMinor']);
@@ -183,7 +185,7 @@ final class ReturnOrderLinesTest extends TestCase
         $lineId = UuidV7::generate();
         $paymentId = UuidV7::generate();
 
-        $action = new ReturnOrderLinesAction($coordinator, $returnRepo, $fakeRefunds);
+        $action = new ReturnOrderLinesAction($coordinator, $returnRepo, new RefundAdapter($fakeRefunds));
 
         // First partial return: 2 of 3 units, 6000 of 10000 minor.
         $first = $action->execute(

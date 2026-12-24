@@ -52,8 +52,7 @@ final readonly class SmartProcessAccess
 
     public function requireCompanyScope(PreparedAuthorization $auth): void
     {
-        if (!in_array($auth->dataScope, ['company', 'holding_all', 'holding_subtree'], true) || $auth->stageScope !== []
-            || $auth->condition !== [] || !in_array($auth->companyId, $auth->companyScopeIds, true)) {
+        if (!$auth->allowsWholeCompany()) {
             throw SmartProcessesProblems::fromCode('authorization_denied', 403);
         }
     }

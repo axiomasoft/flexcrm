@@ -83,7 +83,11 @@ final class BootstrapRolesCommand extends Command
         $user = ConsoleDirectPdoHelper::requireEnv('DB_USERNAME');
         $password = getenv('DB_PASSWORD');
         $sslmode = ConsoleDirectPdoHelper::resolveSslMode();
-        if ($port !== '5432') {
+        $allowEphemeralTestPort = getenv('APP_ENV') === 'testing'
+            && in_array($host, ['127.0.0.1', 'localhost'], true)
+            && ctype_digit($port)
+            && $port !== '6432';
+        if ($port !== '5432' && !$allowEphemeralTestPort) {
             throw new RuntimeException('DBA role bootstrap must run over direct PostgreSQL port 5432.');
         }
 

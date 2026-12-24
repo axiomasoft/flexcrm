@@ -4,18 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Services;
 
+use FlexCrm\Modules\Commerce\Infrastructure\Returns\OrderReturnsAdapter;
 use App\Operations\CrmOperationIntentHandler;
 use App\Operations\CrmOperationIntentRepository;
 use Closure;
-use Commerz\Identity\IdempotencyKey;
-use Commerz\Sales\Common\Data\LineQuantity;
-use Commerz\Sales\Orders\Data\OrderId;
-use Commerz\Sales\Orders\Data\OrderLineId;
-use Commerz\Sales\Returns\Contracts\Returns;
-use Commerz\Sales\Returns\Data\ReceiveReturn;
-use Commerz\Sales\Returns\Data\RequestReturn;
-use Commerz\Sales\Returns\Data\ReturnId;
-use Commerz\Sales\Returns\Enums\ReturnDisposition;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Json\JcsDigest;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
@@ -41,6 +33,7 @@ final readonly class OrderReturnCoordinator implements CrmOperationIntentHandler
         private ReconcileStockOrderRepository $repository,
         private JcsCanonicalizer $jcs,
         private ?Closure $authorizer = null,
+        private ?OrderReturnsAdapter $adapter = null,
     ) {}
 
     public function kind(): string
@@ -185,31 +178,12 @@ final readonly class OrderReturnCoordinator implements CrmOperationIntentHandler
             ];
         }
 
-        /** @var Returns $returns */
-        $returns = $this->resolve(Returns::class);
-        $lineQuantities = [];
-        $reasons = [];
-        foreach ($normalizedLines as $l) {
-            $lineQuantities[] = new LineQuantity(
-                lineId: OrderLineId::fromString($l['orderLineId']),
-                quantity: $l['quantity'],
-            );
-            if ($l['reason'] !== '') {
-                $reasons[] = $l['reason'];
-            }
-        }
-
-        $created = $returns->request(new RequestReturn(
-            order: OrderId::fromString($orderId),
-            lines: $lineQuantities,
-            reason: $reasons !== [] ? implode('; ', $reasons) : null,
-            idempotencyKey: IdempotencyKey::of($key),
-        ));
+        $createdId = $this->returns()->request($orderId, $normalizedLines, $key);
 
         return [
             'operationId' => (string) $enqueued['operation_id'],
             'state' => 'succeeded',
-            'returnId' => $created->id->value,
+            'returnId' => $createdId,
             'idempotencyKey' => $key,
             'replayed' => false,
         ];
@@ -243,10 +217,7 @@ final readonly class OrderReturnCoordinator implements CrmOperationIntentHandler
         foreach ($normalizedLines as $l) {
             if ($l['restock']) {
                 $hasRestock = true;
-                $restockLines[] = new LineQuantity(
-                    lineId: OrderLineId::fromString($l['orderLineId']),
-                    quantity: $l['quantity'],
-                );
+                $restockLines[] = $l;
             }
             if ($l['locationId'] !== null && $locationCode === null) {
                 $locationCode = $l['locationId'];
@@ -326,19 +297,12 @@ final readonly class OrderReturnCoordinator implements CrmOperationIntentHandler
             ];
         }
 
-        /** @var Returns $returns */
-        $returns = $this->resolve(Returns::class);
-        $received = $returns->receive(new ReceiveReturn(
-            return: ReturnId::fromString($returnId),
-            restock: $restockLines,
-            locationCode: $locationCode,
-            disposition: $hasRestock ? ReturnDisposition::Restock : null,
-        ));
+        $receivedId = $this->returns()->receive($returnId, $restockLines, $locationCode);
 
         return [
             'operationId' => (string) $enqueued['operation_id'],
             'state' => 'succeeded',
-            'returnId' => $received->id->value,
+            'returnId' => $receivedId,
             'idempotencyKey' => $key,
             'replayed' => false,
             'placement' => $placement,
@@ -435,16 +399,8 @@ final readonly class OrderReturnCoordinator implements CrmOperationIntentHandler
         return $normalized;
     }
 
-    private function resolve(string $class): object
+    private function returns(): OrderReturnsAdapter
     {
-        if (! function_exists('app') || ! app()->bound($class)) {
-            throw CommerceProblems::fromCode('commerce_unavailable', 503);
-        }
-        $driver = app($class);
-        if (! is_object($driver)) {
-            throw CommerceProblems::fromCode('commerce_unavailable', 503);
-        }
-
-        return $driver;
+        return $this->adapter ?? OrderReturnsAdapter::fromContainer();
     }
 }

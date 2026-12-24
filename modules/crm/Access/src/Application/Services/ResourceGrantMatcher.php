@@ -10,12 +10,11 @@ use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Domain\DataScope;
+use FlexCrm\Modules\Access\Contracts\ScopeRules;
 use stdClass;
 
 final class ResourceGrantMatcher
 {
-    private const int DEPARTMENT_ARRAY_LIMIT = 500;
-
     public const array RESOURCE_CAPABILITIES = [
         'org_company' => 'org.company.',
         'org_department' => 'org.department.',
@@ -104,7 +103,7 @@ final class ResourceGrantMatcher
                     $plan = $departments[$capability] ?? null;
                     $matches = false;
                     foreach ($resourceDepartments[$company.':'.$id] ?? [] as $department) {
-                        if ($plan !== null && self::matchesDepartmentPlan($plan, $department, $ancestors[$department] ?? [])) {
+                        if ($plan !== null && ScopeRules::matchesDepartmentPlan($plan, $department, $ancestors[$department] ?? [])) {
                             $matches = true;
                             break;
                         }
@@ -142,27 +141,21 @@ final class ResourceGrantMatcher
         array $visible,
         array $groups,
     ): bool {
-        if (!self::supportedScope($grant) || ($grant['effect'] ?? 'allow') !== 'allow'
+        if (!self::supportedScope($grant) || ($grant['effect'] ?? null) !== 'allow'
             || !is_array($grant['condition'] ?? null) || !is_array($grant['stage_scope'] ?? null)
             || ($grant['data_scope'] === 'holding_subtree' && $subtree === [])
             || ($grant['data_scope'] === 'holding_all' && $visible === [])) {
             return false;
         }
         $condition = $grant['condition'];
-        if (array_diff_key($condition, array_flip([
-            'dept_membership_filter', 'tree_from_all_memberships',
-            'task_assignee_only', 'task_accept_author_only', 'task_accept_author_or_perm', 'include_member_of_group',
-        ])) !== []) {
+        $company = $resource->company_id ?? null;
+        if (!in_array($company, $visible, true) || !ScopeRules::supportsConditions($condition)
+            || ($condition['publisher_not_editor'] ?? false) || ($condition['requires_ack'] ?? false)
+            || !is_string($grant['action'] ?? null)
+            || ($grant['action'] === 'move_stage' && $grant['stage_scope'] !== [])
+            || !ScopeRules::allowsStage($grant['stage_scope'], $resource, false)) {
             return false;
         }
-        $stages = $grant['stage_scope'];
-        if ($stages !== []) {
-            $stageRule = $stages['pipelines'][$resource->pipeline_id ?? ''] ?? $stages['default'] ?? [];
-            if ($grant['action'] === 'move_stage' || !in_array($resource->stage ?? null, $stageRule['visible_stages'] ?? [], true)) {
-                return false;
-            }
-        }
-        $company = $resource->company_id;
         $sameCompany = $company === $claims->companyId;
         $own = ($resource->owner_id ?? null) === $claims->actorId;
         $author = ($resource->author_id ?? null) === $claims->actorId;
@@ -183,7 +176,7 @@ final class ResourceGrantMatcher
             'department', 'department_tree' => $sameCompany && $inDepartment,
             'company' => $sameCompany,
             'holding_subtree' => in_array($company, $subtree, true),
-            'holding_all' => in_array($company, $visible, true),
+            'holding_all' => true,
             default => false,
         };
     }
@@ -214,18 +207,6 @@ final class ResourceGrantMatcher
         }
 
         return !$hasAcl;
-    }
-
-    public static function matchesDepartmentPlan(array $plan, ?string $department, array $ancestors): bool
-    {
-        if ($department === null) {
-            return false;
-        }
-        if (count($plan['ids']) <= self::DEPARTMENT_ARRAY_LIMIT || !$plan['tree']) {
-            return in_array($department, $plan['ids'], true);
-        }
-
-        return array_intersect($plan['roots'], $ancestors) !== [];
     }
 
     public static function effectiveScope(string $grant, ScopeMode $mode): string

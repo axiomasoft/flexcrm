@@ -256,6 +256,14 @@ final readonly class ProjectWorkspaceRepository
         ] + array_intersect_key($custom, array_flip(self::LEGACY))));
     }
 
+    public function deliveryId(Connection $db, PreparedAuthorization $grant, string $project, string $operation): ?string
+    {
+        return $db->table('projects.outbox_events')->where([
+            'account_id' => $grant->accountId, 'company_id' => $grant->companyId, 'project_id' => $project,
+            'operation_id' => $operation, 'event_type' => 'ensure_project_spaces',
+        ])->whereIn('state', ['pending', 'uncertain'])->value('id');
+    }
+
     public static function provisioned(Connection $db, string $company, object $project, ?string $actor = null): bool
     {
         return $project->provisioning_state === 'ready' && $db->table('projects.outbox_events')->where([

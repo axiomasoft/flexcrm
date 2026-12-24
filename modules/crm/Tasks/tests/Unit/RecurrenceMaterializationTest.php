@@ -37,7 +37,7 @@ final class RecurrenceMaterializationTest extends TestCase
         $dates = $this->createStub(RecurrenceDateExpander::class);
         $events = $this->createMock(RecurrenceInstancePublisher::class);
         $rule = $this->rule('skip_missed', 30);
-        $repo->method('find')->with($connection, 'company', self::RULE, true)->willReturn($rule);
+        $repo->expects(self::exactly(2))->method('find')->with($connection, 'company', self::RULE, true)->willReturn($rule);
         $dates->method('dates')->willReturn(array_map(
             static fn (int $offset): DateTimeImmutable => $rule->schedule->anchor->modify('+'.$offset.' days'), range(0, 30),
         ));

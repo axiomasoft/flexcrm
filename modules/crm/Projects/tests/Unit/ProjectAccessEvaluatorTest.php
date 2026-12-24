@@ -78,6 +78,7 @@ final class ProjectAccessEvaluatorTest extends TestCase
         self::assertTrue($evaluator->canViewEntityLink($exposedAssignedLink, $guestMember, 'external_guest', true));
 
         $filtered = $evaluator->filterVisibleEntityLinks(
+            project: $project,
             links: [$unexposedAssignedLink, $exposedUnassignedLink, $exposedAssignedLink],
             member: $guestMember,
             effectiveRole: 'external_guest',
@@ -125,6 +126,36 @@ final class ProjectAccessEvaluatorTest extends TestCase
         $deniedSeat = $evaluator->evaluateProjectAccess($project, $ctxSubDept, $seatedMember, []);
         self::assertFalse($deniedSeat['allowed']);
         self::assertSame('app_seat_missing', $deniedSeat['reason']);
+    }
+
+    public function testMembershipAndDepartmentFactsAreBoundToThisActorProjectAndCompany(): void
+    {
+        $evaluator = new ProjectAccessEvaluator();
+        $project = $this->makeProject('project', 'internal_company');
+        $ctx = $this->makeContext(self::GUEST_ID, 'hq.team', ['plan:base']);
+        foreach ([[self::OWNER_ID, self::COMPANY_ID], [self::PROJECT_ID, self::ACCOUNT_ID]] as [$id, $company]) {
+            $member = new ProjectMember('member', $id, $company, self::GUEST_ID, 'project_owner');
+            $dept = new ProjectDepartmentBinding('dept', $id, $company, 'hq', true, 'project_owner');
+            foreach ([[$member, []], [null, [$dept]]] as [$direct, $bindings]) {
+                $decision = $evaluator->evaluateProjectAccess($project, $ctx, $direct, $bindings);
+                self::assertFalse($decision['allowed']);
+                self::assertSame([], $decision['principalUrns']);
+            }
+        }
+        $other = new ProjectMember('other', self::PROJECT_ID, self::COMPANY_ID, self::OWNER_ID, 'project_owner');
+        self::assertFalse($evaluator->evaluateProjectAccess($project, $ctx, $other)['allowed']);
+    }
+
+    public function testGuestAssignmentsRequireTypedKeysAndLinksBelongingToThisProject(): void
+    {
+        $evaluator = new ProjectAccessEvaluator();
+        $project = $this->makeProject('extranet', 'private');
+        $link = new ProjectEntityLink('link', self::PROJECT_ID, self::COMPANY_ID, 'sp.contract', self::OWNER_ID, true);
+        $foreign = new ProjectEntityLink('other', self::GUEST_ID, self::COMPANY_ID, 'sp.contract', self::OWNER_ID, true);
+        self::assertFalse($evaluator->canViewEntityLink($link, null, 'unknown', true));
+        self::assertSame([], $evaluator->filterVisibleEntityLinks([$link], null, 'external_guest', $project, [$link->entityId]));
+        self::assertSame([$link], $evaluator->filterVisibleEntityLinks([$link, $foreign], null, 'external_guest', $project, [$link->entityKey()]));
+        self::assertSame([], $evaluator->filterVisibleEntityLinks([$foreign], null, 'project_owner', $project));
     }
 
     private function makeProject(string $kind, string $visibility): Project

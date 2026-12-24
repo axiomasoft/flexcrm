@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Queries;
 
-use Commerz\Sales\Orders\Data\OrderId;
-use Commerz\Sales\Returns\Contracts\Returns;
-use Commerz\Sales\Returns\Data\ListReturns;
+use FlexCrm\Modules\Commerce\Infrastructure\Returns\OrderReturnsAdapter;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\ReturnOrderLinesRepository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +16,7 @@ use Illuminate\Http\Request;
 final readonly class ListOrderReturnsQuery
 {
     public function __construct(
-        private Returns $returns,
+        private OrderReturnsAdapter $returns,
         private ReturnOrderLinesRepository $repository,
     ) {}
 
@@ -34,7 +32,7 @@ final readonly class ListOrderReturnsQuery
     public function execute(string $orderId, array $shippedByLine = []): array
     {
         $orderId = strtolower($orderId);
-        $page = $this->returns->list(new ListReturns(order: OrderId::fromString($orderId)));
+        $items = $this->returns->list($orderId);
         $openByLine = $this->repository->openReturnedQuantitiesByLine($orderId);
         $openRefundMinor = $this->repository->openRefundAmountMinor($orderId);
 
@@ -42,17 +40,6 @@ final readonly class ListOrderReturnsQuery
         foreach ($shippedByLine as $lineId => $shippedQty) {
             $norm = strtolower($lineId);
             $remainingByLine[$norm] = max(0, $shippedQty - ($openByLine[$norm] ?? 0));
-        }
-
-        $items = [];
-        foreach ($page->items as $view) {
-            $items[] = [
-                'returnId' => $view->id->value,
-                'orderId' => $view->order->value,
-                'status' => $view->status->value,
-                'reason' => $view->reason,
-                'disposition' => $view->disposition?->value,
-            ];
         }
 
         return [

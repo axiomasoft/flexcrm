@@ -51,19 +51,29 @@ final class NotificationsServiceProvider extends ServiceProvider
             NotificationWorkerCommands::register();
         }
         if (!$this->app->routesAreCached()) {
-            $router->post(NotificationDispatchWireController::PATH, NotificationDispatchWireController::class);
-            $router->prefix('api/v1/notifications')->middleware('api')->group(static function (Router $router): void {
-                $router->get('/', [NotificationController::class, 'index']);
-                $router->get('/{id}/open', [NotificationController::class, 'open'])->whereUuid('id');
-                $router->post('/{id}/read', [NotificationController::class, 'read'])->whereUuid('id');
-                $router->post('/read-all', [NotificationController::class, 'readAll']);
-                foreach (NotificationsModuleManifest::preferenceRoutes() as [$method, $path, $handler]) {
-                    $route = $router->match([$method], $path, [NotificationController::class, $handler]);
-                    if ($handler === 'testStatus') {
-                        $route->whereUuid('operationId');
-                    }
-                }
-            });
+            self::registerRoutes($router);
+        }
+    }
+
+    private static function registerRoutes(Router $router): void
+    {
+        $router->post(NotificationDispatchWireController::PATH, NotificationDispatchWireController::class);
+        $router->prefix('api/v1/notifications')->middleware('api')->group(static function (Router $router): void {
+            $router->get('/', [NotificationController::class, 'index']);
+            $router->get('/{id}/open', [NotificationController::class, 'open'])->whereUuid('id');
+            $router->post('/{id}/read', [NotificationController::class, 'read'])->whereUuid('id');
+            $router->post('/read-all', [NotificationController::class, 'readAll']);
+            self::registerPreferenceRoutes($router);
+        });
+    }
+
+    private static function registerPreferenceRoutes(Router $router): void
+    {
+        foreach (NotificationsModuleManifest::preferenceRoutes() as [$method, $path, $handler]) {
+            $route = $router->match([$method], $path, [NotificationController::class, $handler]);
+            if ($handler === 'testStatus') {
+                $route->whereUuid('operationId');
+            }
         }
     }
 }

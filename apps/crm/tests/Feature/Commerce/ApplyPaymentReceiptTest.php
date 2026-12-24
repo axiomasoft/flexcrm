@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Commerce;
 
 use App\Operations\CrmOperationIntentRepository;
+use FlexCrm\Modules\Commerce\Infrastructure\Payment\PaymentAdapter;
+use FlexCrm\Modules\Commerce\Infrastructure\Payment\RefundAdapter;
 use Commerz\Money\Money;
 use Commerz\Pagination\Page;
 use Commerz\Sales\Orders\Data\OrderId;
@@ -142,7 +144,7 @@ final class ApplyPaymentReceiptTest extends TestCase
         $orderId = UuidV7::generate();
         $storeId = UuidV7::generate();
 
-        $start = new StartOrderPaymentAction($repo, $gateway, $fakePayments);
+        $start = new StartOrderPaymentAction($repo, $gateway, new PaymentAdapter($fakePayments));
         $started = $start->execute($orderId, [
             'storeId' => $storeId,
             'amountMinor' => 15000,
@@ -175,7 +177,7 @@ final class ApplyPaymentReceiptTest extends TestCase
         $orderId = UuidV7::generate();
         $storeId = UuidV7::generate();
 
-        $start = new StartOrderPaymentAction($repo, $gateway, $fakePayments);
+        $start = new StartOrderPaymentAction($repo, $gateway, new PaymentAdapter($fakePayments));
         $started = $start->execute($orderId, [
             'storeId' => $storeId,
             'amountMinor' => 12000,
@@ -183,7 +185,7 @@ final class ApplyPaymentReceiptTest extends TestCase
             'method' => 'sbp',
         ]);
 
-        $action = new ApplyPaymentReceiptAction($repo, $fakePayments, $fakeRefunds);
+        $action = new ApplyPaymentReceiptAction($repo, new PaymentAdapter($fakePayments), new RefundAdapter($fakeRefunds));
         $wire = new ApplyPaymentReceiptWireHandler($gateway, $action);
 
         $callbackPayload = [
@@ -200,6 +202,10 @@ final class ApplyPaymentReceiptTest extends TestCase
             'currency' => 'RUB',
         ];
         $sig = $gateway->signCallback($callbackPayload);
+
+        self::assertNull($repo->findPaymentIntentScoped($orderId));
+        self::assertNull($repo->findPaymentIntentScoped($orderId, $started['attemptId'], 'mismatched-reference'));
+        self::assertNull($repo->findPaymentIntentScoped($orderId, UuidV7::generate(), $started['paymentReference']));
 
         // 1. Valid signed callback applies once.
         $first = $wire->handle(SimulatedPaymentGateway::CALLBACK_PRINCIPAL, $callbackPayload, $sig);
@@ -254,7 +260,7 @@ final class ApplyPaymentReceiptTest extends TestCase
         $orderId = UuidV7::generate();
         $storeId = UuidV7::generate();
 
-        $start = new StartOrderPaymentAction($repo, $gateway, $fakePayments);
+        $start = new StartOrderPaymentAction($repo, $gateway, new PaymentAdapter($fakePayments));
         $started = $start->execute($orderId, [
             'storeId' => $storeId,
             'amountMinor' => 8000,
@@ -262,7 +268,7 @@ final class ApplyPaymentReceiptTest extends TestCase
             'method' => 'card',
         ]);
 
-        $wire = new ApplyPaymentReceiptWireHandler($gateway, new ApplyPaymentReceiptAction($repo, $fakePayments, $fakeRefunds));
+        $wire = new ApplyPaymentReceiptWireHandler($gateway, new ApplyPaymentReceiptAction($repo, new PaymentAdapter($fakePayments), new RefundAdapter($fakeRefunds)));
         $payload = [
             'receiptKind' => 'payment',
             'gateway' => SimulatedPaymentGateway::GATEWAY_CODE,
@@ -323,7 +329,7 @@ final class ApplyPaymentReceiptTest extends TestCase
             'externalRefundId' => 'sim_ref_02',
         ]);
 
-        $wire = new ApplyPaymentReceiptWireHandler($gateway, new ApplyPaymentReceiptAction($repo, $fakePayments, $fakeRefunds));
+        $wire = new ApplyPaymentReceiptWireHandler($gateway, new ApplyPaymentReceiptAction($repo, new PaymentAdapter($fakePayments), new RefundAdapter($fakeRefunds)));
 
         // Arrive in REVERSE order: refund #2 first, then refund #1.
         $cb2 = [

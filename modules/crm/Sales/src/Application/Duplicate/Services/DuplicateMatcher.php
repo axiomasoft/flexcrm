@@ -44,6 +44,9 @@ final readonly class DuplicateMatcher
             query: ['filter' => $probe],
             collection: true,
         );
+        if (!in_array($authorization->companyId, $authorization->companyScopeIds, true)) {
+            return [];
+        }
         $hiddenFields = self::hiddenFields($authorization, $allowed);
         $visibleProbe = array_diff_key($probe, array_flip($hiddenFields));
         if ($visibleProbe === []) {
@@ -66,7 +69,7 @@ final readonly class DuplicateMatcher
                     continue;
                 }
                 $id = (string) $hit['record']['id'];
-                $isVisible = ($visible[$id] ?? false) === true;
+                $isVisible = $scope['id_readable'] && ($visible[$id] ?? false) === true;
                 $match = [
                     'visibility' => $isVisible ? 'visible' : 'restricted',
                     'match_score' => $hit['score'],
@@ -155,7 +158,7 @@ final readonly class DuplicateMatcher
             'actor_id' => $authorization->actorId,
             'data_scope' => $authorization->dataScope,
             'department_plan' => $authorization->departmentPlan,
-            'company_scope_ids' => $authorization->companyScopeIds === [] ? [$authorization->companyId] : $authorization->companyScopeIds,
+            'company_scope_ids' => $authorization->companyScopeIds,
             'condition' => $authorization->condition,
             'stage_scope' => $authorization->stageScope,
             'mutation' => $authorization->mutation,

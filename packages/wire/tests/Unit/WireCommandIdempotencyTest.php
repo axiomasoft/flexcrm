@@ -22,7 +22,7 @@ final class WireCommandIdempotencyTest extends TestCase
     public function testReplayMismatchContendedLockAndScopeBeforeHandler(): void
     {
         $f = new F();
-        $db = $this->createMock(ConnectionInterface::class);
+        $db = $this->createStub(ConnectionInterface::class);
         $script = new ScriptedConnection($db);
         $authorizer = $this->createMock(AuthorizerInterface::class);
         $authorizer->expects(self::exactly(2))->method('authorize')->willReturn(new AuthzSnapshot(42, 3, 17, 5));
@@ -88,7 +88,7 @@ final class WireCommandIdempotencyTest extends TestCase
     public function testRacesReturnTheOriginalReceiptAndNeverCommitDuplicateEffects(bool $duringInsert): void
     {
         $f = new F();
-        $db = $this->createMock(ConnectionInterface::class);
+        $db = $this->createStub(ConnectionInterface::class);
         $script = new ScriptedConnection($db);
         $authorizer = $this->createStub(AuthorizerInterface::class);
         $authorizer->method('authorize')->willReturn(new AuthzSnapshot(42, 3, 17, 5));

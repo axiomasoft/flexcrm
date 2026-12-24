@@ -32,6 +32,14 @@ final class ReturnOrderLinesRepository
         return $this->db->scope();
     }
 
+    private function orderKey(string $id): string
+    {
+        $scope = $this->scope();
+
+        return implode(':', [$scope->accountId, $scope->incarnation, $scope->binding?->recoveryGeneration,
+            $scope->scopeId, strtolower($id)]);
+    }
+
     /**
      * Returns total quantity already requested/received in open or succeeded return intents per orderLineId.
      *
@@ -39,7 +47,7 @@ final class ReturnOrderLinesRepository
      */
     public function openReturnedQuantitiesByLine(string $orderId): array
     {
-        return $this->returnedQuantities[strtolower($orderId)] ?? [];
+        return $this->returnedQuantities[$this->orderKey($orderId)] ?? [];
     }
 
     /**
@@ -49,7 +57,7 @@ final class ReturnOrderLinesRepository
      */
     public function recordRequestedReturn(string $orderId, array $lines): void
     {
-        $orderKey = strtolower($orderId);
+        $orderKey = $this->orderKey($orderId);
         foreach ($lines as $line) {
             $lineKey = strtolower($line['orderLineId']);
             $this->returnedQuantities[$orderKey][$lineKey] = ($this->returnedQuantities[$orderKey][$lineKey] ?? 0) + $line['quantity'];
@@ -61,7 +69,7 @@ final class ReturnOrderLinesRepository
      */
     public function openRefundAmountMinor(string $orderId): int
     {
-        return $this->refundedAmounts[strtolower($orderId)] ?? 0;
+        return $this->refundedAmounts[$this->orderKey($orderId)] ?? 0;
     }
 
     /**
@@ -80,7 +88,7 @@ final class ReturnOrderLinesRepository
         $handler = new OrderPaymentWorker(OrderPaymentWorker::KIND_REFUND);
         $enqueued = $this->intents->enqueue($handler, $orderId, $idempotencyKey, $canonicalInput, $snapshot);
 
-        $orderKey = strtolower($orderId);
+        $orderKey = $this->orderKey($orderId);
         $amount = (int) ($snapshot['amountMinor'] ?? 0);
         if ($amount > 0) {
             $this->refundedAmounts[$orderKey] = ($this->refundedAmounts[$orderKey] ?? 0) + $amount;

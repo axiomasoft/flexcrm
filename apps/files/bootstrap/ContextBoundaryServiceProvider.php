@@ -47,10 +47,22 @@ final class ContextBoundaryServiceProvider extends ServiceProvider
 
     public static function preserveSignedPayload(Request $request): bool
     {
-        $path = $request->getPathInfo();
+        return $request->isJson()
+            && self::isWriteMethod($request->method())
+            && self::isAiSessionWrite($request->method(), $request->getPathInfo());
+    }
 
-        return $request->isJson() && in_array($request->method(), ['POST', 'PATCH'], true)
-            && str_contains($path, '/ai/sessions')
-            && FilesDriveAdmission::capability($request->method(), $path) === FilesDrivePrincipal::WRITE;
+    private static function isWriteMethod(string $method): bool
+    {
+        return in_array($method, ['POST', 'PATCH'], true);
+    }
+
+    private static function isAiSessionWrite(string $method, string $path): bool
+    {
+        if (!str_contains($path, '/ai/sessions')) {
+            return false;
+        }
+
+        return FilesDriveAdmission::capability($method, $path) === FilesDrivePrincipal::WRITE;
     }
 }

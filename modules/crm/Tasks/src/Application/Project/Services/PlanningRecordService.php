@@ -27,8 +27,7 @@ final readonly class PlanningRecordService
     public function page(PlanningResource $type, ?string $after): array
     {
         $grant = $this->access->prepare(self::PERMISSION, ['id', ...$type->fields()], feature: TaskAccess::FEATURE, collection: true);
-        if (!in_array($grant->dataScope, ['company', 'holding_all', 'holding_subtree'], true) || $grant->condition !== []
-            || $grant->stageScope !== [] || !in_array($grant->companyId, $grant->companyScopeIds, true)) {
+        if (!$grant->allowsWholeCompany()) {
             throw TaskRuleViolation::denied('authorization_denied', 'A company-wide planning scope is required.');
         }
 

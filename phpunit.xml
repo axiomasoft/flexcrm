@@ -3,7 +3,7 @@
          xsi:noNamespaceSchemaLocation="tools/vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="packages/testing/tests/unit-bootstrap.php"
          colors="true"
-         cacheResult="false"
+         recordTestRunHistory="false"
          failOnEmptyTestSuite="true"
          failOnSkipped="true"
          failOnIncomplete="true"
@@ -43,6 +43,7 @@
             <directory>modules/crm/Sales/tests/Unit</directory>
             <directory>modules/crm/SavedViews/tests/Unit</directory>
             <directory>modules/crm/Settings/tests/Unit</directory>
+            <directory>modules/crm/Sites/tests/Unit</directory>
             <directory>modules/crm/SmartProcesses/tests/Unit</directory>
             <directory>modules/crm/VerticalHost/tests/Unit</directory>
             <directory>modules/crm/Workflows/tests/Unit</directory>

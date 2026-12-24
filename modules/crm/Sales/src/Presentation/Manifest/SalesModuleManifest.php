@@ -47,6 +47,19 @@ final readonly class SalesModuleManifest implements ModuleManifest, PermissionCa
         ];
     }
 
+    public function permissionMetadata(): array
+    {
+        $metadata = [
+            'sales.campaign_attribution.view' => ['legacy_aliases' => ['sales.campaign.attribution.view']],
+        ];
+        foreach (['company.edit', 'contact.edit', 'deal.view', 'deal.create', 'deal.edit', 'deal.move_stage',
+            'conversation.edit', 'lead.create', 'pipeline.manage'] as $name) {
+            $metadata['sales.'.$name] = ['legacy_aliases' => ['crm.'.$name]];
+        }
+
+        return $metadata;
+    }
+
     public function permissions(): array
     {
         return array_map(
@@ -67,7 +80,7 @@ final readonly class SalesModuleManifest implements ModuleManifest, PermissionCa
                 ['sales.segment.view', 'View marketing segments'],
                 ['sales.segment.manage', 'Create and update marketing segments'],
                 ['sales.campaign.view', 'View marketing campaigns and deliveries'],
-                ['sales.campaign.attribution.view', 'View marketing campaign attribution reports'],
+                ['sales.campaign_attribution.view', 'View marketing campaign attribution reports'],
                 ['sales.campaign.manage', 'Create and update marketing campaigns'],
                 ['sales.campaign.dispatch', 'Dispatch, pause, resume, cancel, and retry marketing campaigns'],
             ],

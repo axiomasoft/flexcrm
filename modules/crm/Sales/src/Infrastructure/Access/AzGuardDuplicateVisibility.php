@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Access;
 use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Contracts\DuplicateVisibility;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
+use FlexCrm\Modules\Access\Contracts\ScopeRules;
 use InvalidArgumentException;
 
 final readonly class AzGuardDuplicateVisibility implements DuplicateVisibility
@@ -19,7 +20,7 @@ final readonly class AzGuardDuplicateVisibility implements DuplicateVisibility
             return [];
         }
         $condition = $scope['condition'];
-        if (!self::supportsConditions($condition)
+        if (!ScopeRules::supportsConditions($condition)
             || ($condition['task_accept_author_only'] ?? false) === true
             || ($condition['task_assignee_only'] ?? false) === true
             || ($condition['publisher_not_editor'] ?? false) === true
@@ -94,24 +95,6 @@ final readonly class AzGuardDuplicateVisibility implements DuplicateVisibility
             self::pgUuidArray($roots),
             "EXISTS (SELECT 1 FROM org.org_dept_closure AS c WHERE c.company_id = r.company_id AND c.descendant_id = r.owner_department_id AND c.ancestor_id = ANY(?::uuid[]){$depth})",
         );
-    }
-
-    /** @param array<string, mixed> $conditions */
-    private static function supportsConditions(array $conditions): bool
-    {
-        foreach ($conditions as $key => $value) {
-            $valid = match ($key) {
-                'dept_membership_filter' => in_array($value, ['lead_only', 'primary_only', 'any_membership'], true),
-                'tree_from_all_memberships', 'include_member_of_group', 'task_accept_author_or_perm',
-                'task_accept_author_only', 'task_assignee_only', 'publisher_not_editor', 'requires_ack' => is_bool($value),
-                default => false,
-            };
-            if (!$valid) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /** @param list<string> $bindings */

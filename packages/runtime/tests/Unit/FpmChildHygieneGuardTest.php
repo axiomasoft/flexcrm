@@ -87,13 +87,13 @@ final class FpmChildHygieneGuardTest extends TestCase
         chdir($this->originalCwd);
         umask($savedUmask);
 
-        $pdo = $this->createStub(PDO::class);
+        $pdo = $this->createMock(PDO::class);
         $pdo->method('inTransaction')->willReturn(false);
-        $pdo->method('getAttribute')->with(PDO::ATTR_PERSISTENT)->willReturn(false);
+        $pdo->expects(self::once())->method('getAttribute')->with(PDO::ATTR_PERSISTENT)->willReturn(false);
 
-        $conn = $this->createStub(Connection::class);
+        $conn = $this->createMock(Connection::class);
         $conn->method('transactionLevel')->willReturn(0);
-        $conn->method('getConfig')->with('options')->willReturn([PDO::ATTR_PERSISTENT => false]);
+        $conn->expects(self::once())->method('getConfig')->with('options')->willReturn([PDO::ATTR_PERSISTENT => false]);
         $conn->method('getRawPdo')->willReturn($pdo);
         $conn->method('getRawReadPdo')->willReturn(null);
 
@@ -129,9 +129,9 @@ final class FpmChildHygieneGuardTest extends TestCase
         $guard = new FpmChildHygieneGuard($this->tmpBase);
         $reqTmp = $guard->beginRequest();
 
-        $pdo = $this->createStub(PDO::class);
+        $pdo = $this->createMock(PDO::class);
         $pdo->method('inTransaction')->willReturn(true);
-        $pdo->method('getAttribute')->with(PDO::ATTR_PERSISTENT)->willReturn(false);
+        $pdo->expects(self::once())->method('getAttribute')->with(PDO::ATTR_PERSISTENT)->willReturn(false);
 
         try {
             $guard->assertCleanExit(['raw' => $pdo], [], static fn (): bool => false);
@@ -148,9 +148,9 @@ final class FpmChildHygieneGuardTest extends TestCase
         $guard = new FpmChildHygieneGuard($this->tmpBase);
         $guard->beginRequest();
 
-        $conn = $this->createStub(Connection::class);
+        $conn = $this->createMock(Connection::class);
         $conn->method('transactionLevel')->willReturn(1);
-        $conn->method('getConfig')->with('options')->willReturn([]);
+        $conn->expects(self::once())->method('getConfig')->with('options')->willReturn([]);
         $conn->method('getRawPdo')->willReturn(null);
         $conn->method('getRawReadPdo')->willReturn(null);
 
@@ -164,9 +164,9 @@ final class FpmChildHygieneGuardTest extends TestCase
         $guard = new FpmChildHygieneGuard($this->tmpBase);
         $guard->beginRequest();
 
-        $pdo = $this->createStub(PDO::class);
+        $pdo = $this->createMock(PDO::class);
         $pdo->method('inTransaction')->willReturn(false);
-        $pdo->method('getAttribute')->with(PDO::ATTR_PERSISTENT)->willReturn(true);
+        $pdo->expects(self::once())->method('getAttribute')->with(PDO::ATTR_PERSISTENT)->willReturn(true);
 
         $this->expectException(ChildHygienePoisonException::class);
         $this->expectExceptionMessage('ATTR_PERSISTENT=true');

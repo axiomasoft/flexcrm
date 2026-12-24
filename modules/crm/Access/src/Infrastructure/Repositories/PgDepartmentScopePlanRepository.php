@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
+use FlexCrm\Modules\Access\Contracts\ScopeRules;
 use Illuminate\Database\ConnectionInterface;
 
 final class PgDepartmentScopePlanRepository
 {
-    public const int ARRAY_LIMIT = 500;
+    public const int ARRAY_LIMIT = ScopeRules::DEPARTMENT_ARRAY_LIMIT;
 
     /** Current membership facts for a bound reader and verification of Organization's preimage. */
     public static function state(ConnectionInterface $db, string $company, array $users): array

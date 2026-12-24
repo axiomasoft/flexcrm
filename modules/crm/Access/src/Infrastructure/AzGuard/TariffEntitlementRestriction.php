@@ -55,8 +55,8 @@ final readonly class TariffEntitlementRestriction implements Restriction, Filter
     public function appliesTo(AccessRequest $request, EvaluationContext $context): bool
     {
         $permission = $request->permission()->local();
-        if ($this->context !== null && $this->tariffGate === null) {
-            return $this->context->tariffApplies($permission);
+        if ($this->context?->tariffApplies($permission)) {
+            return true;
         }
 
         if ($this->catalog !== null) {
@@ -88,6 +88,9 @@ final readonly class TariffEntitlementRestriction implements Restriction, Filter
     {
         $permission = $request->permission()->local();
 
+        if ($this->context?->tariffApplies($permission) && !$this->context->featureEnabled($permission)) {
+            return false;
+        }
         if ($this->context !== null && $this->tariffGate === null) {
             return $this->context->featureEnabled($permission);
         }

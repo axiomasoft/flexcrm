@@ -26,6 +26,8 @@ use Throwable;
 final readonly class MessengerAdmission
 {
     public const string PATH = '/internal/v1/access/messenger-admission';
+    public const string FEED_PATH = '/internal/v1/access/feed-admission';
+    private const string FEED_READ = 'feed.post.view';
     private const string ATTACH = 'messenger.message.attach';
     private const string READ = 'messenger.channel.read';
     private const string SEND = 'messenger.message.post_internal';
@@ -53,21 +55,26 @@ final readonly class MessengerAdmission
     public function admit(Request $request): Selection
     {
         try {
+            $peer = match ($request->getRequestUri()) {
+                self::PATH => 'messenger',
+                self::FEED_PATH => 'feed',
+                default => throw new ContextDenied(),
+            };
             $body = $request->getContent();
             if ($request->getRealMethod() !== 'POST' || $request->method() !== 'POST'
-                || $request->getRequestUri() !== self::PATH || (!$request->isSecure() && !$this->app->environment('local'))
+                || (!$request->isSecure() && !$this->app->environment('local'))
                 || strlen($body) > 4096 || $this->jcs->canonicalize($body, zeroFloat: true) !== $body
                 || count($request->headers->all('Authorization')) !== 1
                 || count($request->headers->all('FlexCrm-Admission-Sig')) !== 1
                 || preg_match('/\ABearer ([a-zA-Z0-9._-]{1,16384})\z/', (string) $request->header('Authorization'), $auth) !== 1) {
                 throw new ContextDenied();
             }
-            (new WireSignatureVerifier($this->keys))->verify('messenger', $request->header('FlexCrm-Admission-Sig'),
-                "flexcrm:messenger:challenge:v1\n".$body);
+            (new WireSignatureVerifier($this->keys))->verify($peer, $request->header('FlexCrm-Admission-Sig'),
+                "flexcrm:{$peer}:challenge:v1\n".$body);
             $challenge = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
             $now = (int) (microtime(true) * 1000);
             if (!is_array($challenge) || count($challenge) !== 19
-                || ($challenge['issuer'] ?? null) !== 'messenger' || ($challenge['audience'] ?? null) !== 'crm'
+                || ($challenge['issuer'] ?? null) !== $peer || ($challenge['audience'] ?? null) !== 'crm'
                 || !is_int($challenge['issued_ms'] ?? null) || $challenge['issued_ms'] > $now
                 || ($challenge['expires_ms'] ?? null) !== $challenge['issued_ms'] + 3000
                 || !hash_equals(hash('sha256', $auth[1]), $challenge['credential_sha256'] ?? '')
@@ -77,7 +84,7 @@ final readonly class MessengerAdmission
                 || !is_string($challenge['incarnation'] ?? null) || !is_string($challenge['recovery_generation'] ?? null)
                 || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['nonce'] ?? '')
                 || !is_string($challenge['method'] ?? null) || !is_string($challenge['path'] ?? null)
-                || ($permission = self::permission($challenge['method'], $challenge['path'])) === null) {
+                || ($permission = self::permission($challenge['method'], $challenge['path'], $peer)) === null) {
                 throw new ContextDenied();
             }
             $parts = [$challenge['method'], $challenge['path']];
@@ -98,7 +105,7 @@ final readonly class MessengerAdmission
             WireDeadlineBudget::admitInbound($remaining);
             $budget = WireDeadlineBudget::start($remaining);
             $store = $this->app->make(CacheManager::class)->store('central');
-            if (!$store->add('messenger:nonce:v1:'.$challenge['nonce'], true, 65)) {
+            if (!$store->add($peer.':nonce:v1:'.$challenge['nonce'], true, 65)) {
                 throw new ContextDenied();
             }
 
@@ -150,10 +157,12 @@ final readonly class MessengerAdmission
                 fn (Connection $db) => $this->readAuthority($db, $actor, $budget, $permission, $resolve, $attach),
             );
             $policy = $verifier->verify($actor->accountId(), $snapshot->payload_jcs, $snapshot->ed25519_sig, $snapshot->key_id);
+            $peer = $challenge['issuer'];
+            $feature = $peer === 'feed' ? 'soc.feed.enabled' : 'comms.messenger.enabled';
             $slot = $policy->slots->{'base:plan'};
             $now = time();
             if ($policy->policy_epoch !== $actor->policyEpoch() || strtotime($policy->issued_at) > $now
-                || (!self::isInbox($permission) && ($policy->features->{'comms.messenger.enabled'} ?? null) !== true)
+                || (!self::isInbox($permission) && ($policy->features->{$feature} ?? null) !== true)
                 || !in_array($policy->account_billing_state, ['active', 'trial', 'grace_over_quota'], true)
                 || !in_array($slot->state, ['active', 'grace'], true)
                 || (isset($slot->effective_from) && strtotime($slot->effective_from) > $now)) {
@@ -168,7 +177,7 @@ final readonly class MessengerAdmission
             }
 
             $body = $this->jcs->canonicalizeValue([
-                'issuer' => 'crm', 'audience' => 'messenger', 'permission' => $permission,
+                'issuer' => 'crm', 'audience' => $peer, 'permission' => $permission,
                 'active_role_slug' => $snapshot->active_role_slug,
                 'nonce' => $challenge['nonce'], 'challenge_sha256' => $digest, 'expires_ms' => $expires,
                 'actor_id' => $actor->actorId(), 'versions' => $versions,
@@ -177,7 +186,7 @@ final readonly class MessengerAdmission
 
             return new Response($body, 200, [
                 'Content-Type' => 'application/json', 'Cache-Control' => 'no-store',
-                'FlexCrm-Admission-Sig' => (new WireSigner($this->keys))->sign('crm', "flexcrm:messenger:proof:v1\n".$body),
+                'FlexCrm-Admission-Sig' => (new WireSigner($this->keys))->sign('crm', "flexcrm:{$peer}:proof:v1\n".$body),
             ]);
         } catch (Throwable) {
             return new Response('', 403, ['Cache-Control' => 'no-store']);
@@ -195,8 +204,9 @@ final readonly class MessengerAdmission
             || !$this->hasUnrestrictedGrant($db, $actor, self::SEND) || !$this->hasUnrestrictedGrant($db, $actor, self::ATTACH))) {
             throw new ContextDenied();
         }
-        if (!$inbox && (!$access->companyScope(self::READ) || !$this->hasUnrestrictedGrant($db, $actor, self::READ)
-            || ($permission !== self::READ && !$access->companyScope($permission)))) {
+        $read = $permission === self::FEED_READ ? self::FEED_READ : self::READ;
+        if (!$inbox && (!$access->companyScope($read) || !$this->hasUnrestrictedGrant($db, $actor, $read)
+            || ($permission !== $read && !$access->companyScope($permission)))) {
             throw new ContextDenied();
         }
         $row = $db->selectOne(<<<'SQL'
@@ -274,8 +284,12 @@ final readonly class MessengerAdmission
     }
 
     /** Returns the sole permission required by this exact browser operation. */
-    private static function permission(string $method, string $path): ?string
+    private static function permission(string $method, string $path, string $peer = 'messenger'): ?string
     {
+        if ($peer !== 'messenger') {
+            return $peer === 'feed' && $method === 'GET' && $path === '/api/v1/feed/posts' ? self::FEED_READ : null;
+        }
+
         $uuid = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
         $comms = '/api/v1/comms';
         $discussion = '/api/v1/(?:comms/)?discussions';
@@ -330,7 +344,7 @@ final readonly class MessengerAdmission
         if ($method === 'PUT' && preg_match('#\A(?:'.$channel.'|'.$subject.')/messages/'.$uuid.'/reactions\z#D', $path)) {
             return self::REACT;
         }
-        if ($method === 'GET' && ($path === $comms.'/channels'
+        if ($method === 'GET' && ($path === $comms.'/channels' || $path === '/api/v1/discussions/badges'
             || preg_match('#\A(?:'.$channel.'|'.$subject.')/messages(?:/by-client-id)?\z#D', $path)
             || preg_match('#\A(?:'.$discussion.'/resolve-status/'.$uuid.'|'.$comms.'/attachments/'.$uuid.')\z#D', $path))) {
             return self::READ;

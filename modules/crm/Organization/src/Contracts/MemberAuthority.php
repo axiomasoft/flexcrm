@@ -8,9 +8,12 @@ use Closure;
 
 interface MemberAuthority
 {
+    public const string OWNER_ROLE = 'company_owner';
+    public const string ADMIN_ROLE = 'company_admin';
+
     public const array LEGACY_SEAT_PRESETS = [
-        'company_owner' => 'system.account_owner',
-        'company_admin' => 'system.company_admin',
+        self::OWNER_ROLE => 'system.account_owner',
+        self::ADMIN_ROLE => 'system.company_admin',
     ];
 
     /** Only an active system assignment with a current seat grant can attest a legacy slug. */

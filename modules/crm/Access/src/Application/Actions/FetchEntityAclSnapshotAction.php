@@ -48,7 +48,7 @@ final readonly class FetchEntityAclSnapshotAction
                 throw PolicySnapshotVerifier::unavailable();
             }
             $exists = $this->resources->resourceExistsInCompany($db, $type, $id, $context->companyId, $this->database->scope()->actorId);
-            $entries = $exists === false
+            $entries = $exists !== true
                 ? []
                 : $this->resources->fetchActiveEntityAclEntries($db, $context->companyId, $type, $id);
             if ($this->authority->fetchActiveRoleState($db, $context) === null

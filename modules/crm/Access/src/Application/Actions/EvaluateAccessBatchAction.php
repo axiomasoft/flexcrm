@@ -89,7 +89,7 @@ final readonly class EvaluateAccessBatchAction
                 'fls_policy_hash' => $this->authority->canonicalPolicyHash($grant['field_policy'] ?? []),
             ];
             if ($reason === null) {
-                $requested[$check['resource_type']][$ref] = $check + ['grant' => $grant];
+                $requested[$check['resource_type']][$ref] = ['grant' => $grant] + $check;
             }
         }
         foreach ($requested as $type => $items) {

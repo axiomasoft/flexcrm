@@ -73,7 +73,7 @@ final class FilesAclProfilesAndSubjectsTest extends TestCase
         $db = $this->createMock(Connection::class);
         $db->method('transactionLevel')->willReturn(1);
         $manager = $this->createMock(DatabaseManager::class);
-        $manager->method('connection')->with('pgsql')->willReturn($db);
+        $manager->expects(self::atLeastOnce())->method('connection')->with('pgsql')->willReturn($db);
         $manager->method('getConnections')->willReturn(['pgsql' => $db]);
         $resolver = $this->createMock(TenantResolver::class);
         $resolver->method('current')->willReturn(FilesTestScope::COMPANY);
@@ -99,7 +99,7 @@ final class FilesAclProfilesAndSubjectsTest extends TestCase
         $db = $this->createMock(Connection::class);
         $db->method('transactionLevel')->willReturn(1);
         $manager = $this->createMock(DatabaseManager::class);
-        $manager->method('connection')->with('pgsql')->willReturn($db);
+        $manager->expects(self::atLeastOnce())->method('connection')->with('pgsql')->willReturn($db);
         $manager->method('getConnections')->willReturn(['pgsql' => $db]);
         $resolver = $this->createMock(TenantResolver::class);
         $resolver->method('current')->willReturn($tenant);

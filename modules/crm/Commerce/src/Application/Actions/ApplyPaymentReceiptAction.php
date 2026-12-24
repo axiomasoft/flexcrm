@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
-use Commerz\Money\Money;
-use Commerz\Sales\Payments\Contracts\Payments;
-use Commerz\Sales\Payments\Data\RecordPaymentEvent;
-use Commerz\Sales\Payments\Enums\PaymentEventType;
-use Commerz\Sales\Refunds\Contracts\Refunds;
-use Commerz\Sales\Refunds\Data\RecordRefundEvent;
-use DateTimeImmutable;
+use FlexCrm\Modules\Commerce\Infrastructure\Payment\PaymentAdapter;
+use FlexCrm\Modules\Commerce\Infrastructure\Payment\RefundAdapter;
 use FlexCrm\Modules\Commerce\Application\Dtos\ApplyPaymentReceiptInput;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Infrastructure\Payment\SimulatedPaymentGateway;
@@ -28,8 +23,8 @@ final readonly class ApplyPaymentReceiptAction
 {
     public function __construct(
         private ApplyPaymentReceiptRepository $repository,
-        private Payments $payments,
-        private Refunds $refunds,
+        private PaymentAdapter $payments,
+        private RefundAdapter $refunds,
     ) {}
 
     /**
@@ -68,32 +63,19 @@ final readonly class ApplyPaymentReceiptAction
         $saved = $intent['payload'];
         $this->assertMatches($saved, $input->orderId, $input->storeId, $input->currency, $input->amountMinor, $input->gateway);
 
-        $eventType = PaymentEventType::from($input->eventType);
-        $occurredAt = $input->occurredAt !== null ? new DateTimeImmutable($input->occurredAt) : new DateTimeImmutable();
-
-        $result = $this->payments->recordEvent(new RecordPaymentEvent(
-            gateway: $input->gateway,
-            externalEventId: $input->externalEventId,
-            type: $eventType,
-            paymentReference: $input->paymentReference ?? ($saved['paymentReference'] ?? null),
-            externalPaymentId: $input->externalPaymentId ?? ($saved['externalPaymentId'] ?? null),
-            amount: Money::ofMinor($input->amountMinor, $input->currency),
-            occurredAt: $occurredAt,
-            payload: $input->rawPayload,
-        ));
-
-        $needsReconciliation = $reservationReleased && $eventType === PaymentEventType::Captured;
+        $result = $this->payments->record($input, $saved);
+        $needsReconciliation = $reservationReleased && $result['captured'];
 
         return [
             'receiptKind' => 'payment',
             'operationId' => $intent['operation_id'],
             'orderId' => $input->orderId,
-            'paymentId' => $result->payment->value,
-            'duplicate' => $result->duplicate,
-            'outcome' => $result->outcome->value,
-            'paymentStatus' => $result->status->value,
+            'paymentId' => $result['id'],
+            'duplicate' => $result['duplicate'],
+            'outcome' => $result['outcome'],
+            'paymentStatus' => $result['status'],
             'stockStatus' => $needsReconciliation ? 'reconciliation_required' : 'reserved',
-            'fulfillmentAllowed' => ! $needsReconciliation && $eventType === PaymentEventType::Captured,
+            'fulfillmentAllowed' => ! $needsReconciliation && $result['captured'],
             'needsReconciliation' => $needsReconciliation,
             'salesStageMutated' => false,
         ];
@@ -122,26 +104,16 @@ final readonly class ApplyPaymentReceiptAction
             throw CommerceProblems::conflict();
         }
 
-        $occurredAt = $input->occurredAt !== null ? new DateTimeImmutable($input->occurredAt) : new DateTimeImmutable();
-
-        $result = $this->refunds->recordEvent(new RecordRefundEvent(
-            gateway: $input->gateway,
-            externalEventId: $input->externalEventId,
-            succeeded: $input->eventType === 'succeeded',
-            refundReference: $input->refundReference ?? ($saved['refundReference'] ?? null),
-            externalRefundId: $input->externalRefundId ?? ($saved['externalRefundId'] ?? null),
-            occurredAt: $occurredAt,
-            payload: $input->rawPayload,
-        ));
+        $result = $this->refunds->record($input, $saved);
 
         return [
             'receiptKind' => 'refund',
             'operationId' => $intent['operation_id'],
             'orderId' => $input->orderId,
-            'refundId' => $result->refund->value,
-            'duplicate' => $result->duplicate,
-            'outcome' => $result->outcome->value,
-            'refundStatus' => $result->status->value,
+            'refundId' => $result['id'],
+            'duplicate' => $result['duplicate'],
+            'outcome' => $result['outcome'],
+            'refundStatus' => $result['status'],
             'salesStageMutated' => false,
         ];
     }

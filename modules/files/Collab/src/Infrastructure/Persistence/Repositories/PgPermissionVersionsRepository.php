@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Persistence\Repositories;
 
+use FlexCrm\Modules\Collab\Contracts\PermissionVersionReader;
 use FlexCrm\Modules\Collab\Domain\Revocation\FourVector;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionChanged;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
@@ -12,7 +13,7 @@ use Illuminate\Database\ConnectionInterface;
 use LogicException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
-final class PgPermissionVersionsRepository implements PermissionVersionsRepository
+final class PgPermissionVersionsRepository implements PermissionVersionsRepository, PermissionVersionReader
 {
     public function bump(ConnectionInterface $db, string $company, PermissionScope $scope, bool $waitForFence = true): PermissionChanged
     {
@@ -34,6 +35,12 @@ final class PgPermissionVersionsRepository implements PermissionVersionsReposito
                 throw new ServiceUnavailableHttpException(1, 'Collaboration permissions are changing.');
             }
         }
+    }
+
+    public function forNode(ConnectionInterface $db, string $company, string $drive, string $node, string $user): array
+    {
+        return $this->current($db, $company, PermissionScope::forVector('drive', $drive),
+            PermissionScope::forVector('node', $node), PermissionScope::forVector('subject', $user, 'org_user'))->toArray();
     }
 
     public function current(

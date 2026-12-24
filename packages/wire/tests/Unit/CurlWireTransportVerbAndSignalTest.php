@@ -30,6 +30,17 @@ use PHPUnit\Framework\TestCase;
 
 final class CurlWireTransportVerbAndSignalTest extends TestCase
 {
+    public function testRejectsOversizedProofEvenWhenTheTransportIgnoresTheDeclaredSize(): void
+    {
+        $transport = new CurlWireTransport(
+            ['authority' => 'https://authority.example'],
+            execute: static fn (): string => str_repeat('x', 4097),
+            maxResponseBytes: 4096,
+        );
+        $this->expectException(\FlexChassis\Wire\Client\WireTransportException::class);
+        $transport->send(new WireRequest('POST', '/admit', [], '{}'), 'authority', 200);
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function bodylessInputs(): iterable
     {
@@ -145,7 +156,7 @@ final class CurlWireTransportVerbAndSignalTest extends TestCase
     public function testHeadEmptyResponsesAuthenticateAcrossKernelAndCurlTransportWithoutDegradingTo502(): void
     {
         $f = new F();
-        $db = $this->createMock(ConnectionInterface::class);
+        $db = $this->createStub(ConnectionInterface::class);
         new ScriptedConnection($db);
         $authz = $this->createStub(AuthorizerInterface::class);
         $authz->method('authorize')->willReturn(new AuthzSnapshot(42, 3, 17, 5));

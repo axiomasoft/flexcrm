@@ -9,7 +9,7 @@ use Closure;
 use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
-use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Commerce\Presentation\Http\Requests\CommerceOperationAccess;
 use FlexCrm\Modules\Commerce\Application\Actions\ChangeOrderAction;
 use FlexCrm\Modules\Commerce\Application\Actions\{SaveStockDocumentAction,PostStockDocumentAction,ReceiveStockDocumentAction,CancelStockDocumentAction,ReverseStockDocumentAction};
 use FlexCrm\Modules\Commerce\Application\Queries\{ListStockDocumentsQuery,ReadStockDocumentQuery,ReadInventoryOperationQuery};
@@ -178,18 +178,13 @@ final readonly class CommerceController
         $input = $request->dataFor($kind, $operation);
         $selectors = $request->validated();
         $write = !$request->isMethodSafe();
-        $grant = $this->access->prepare($permission, array_unique([...CommerceResource::FIELDS, ...self::inputPaths($input)]),
+        $grant = $this->access->prepare($permission, array_unique([...CommerceResource::FIELDS, ...CommerceOperationAccess::inputPaths($input)]),
             $feature, input: $write ? $input : null);
-        self::assertCompanyGrant($grant);
+        CommerceOperationAccess::assertCompanyGrant($grant);
         foreach (array_filter($additionalPermissions) as $additionalPermission) {
             $secondary = $this->access->prepare($additionalPermission, [], $feature, input: []);
-            self::assertCompanyGrant($secondary);
-            if ($secondary->accountId !== $grant->accountId || $secondary->companyId !== $grant->companyId
-                || $secondary->actorId !== $grant->actorId || $secondary->activeRoleId !== $grant->activeRoleId
-                || $secondary->assignmentId !== $grant->assignmentId || $secondary->sessionEpoch !== $grant->sessionEpoch
-                || $secondary->roleRevision !== $grant->roleRevision || $secondary->accessEpoch !== $grant->accessEpoch
-                || $secondary->policyEpoch !== $grant->policyEpoch || $secondary->orgScopeEpoch !== $grant->orgScopeEpoch
-                || $secondary->hierarchyEpoch !== $grant->hierarchyEpoch) {
+            CommerceOperationAccess::assertCompanyGrant($secondary);
+            if (!$grant->sameAuthority($secondary)) {
                 throw CommerceProblems::fromCode('authorization_changed', 409);
             }
         }
@@ -208,28 +203,5 @@ final readonly class CommerceController
         return (new CommerceResource($project($result)))->response()->setStatusCode(
             in_array($operation, ['request', 'create', 'stage', 'renegotiate', 'approve', 'convert'], true) ? 201 : 200,
         );
-    }
-
-    private static function assertCompanyGrant(PreparedAuthorization $grant): void
-    {
-        if (!in_array($grant->dataScope, ['company', 'holding_subtree', 'holding_all'], true)
-            || !in_array($grant->companyId, $grant->companyScopeIds, true)) {
-            throw CommerceProblems::denied();
-        }
-    }
-
-    /** @return list<string> */
-    private static function inputPaths(array $input, string $parent = ''): array
-    {
-        $paths = [];
-        foreach ($input as $key => $value) {
-            $path = is_int($key) ? $parent : ($parent === '' ? $key : $parent.'.'.$key);
-            $paths[] = $path;
-            if (is_array($value)) {
-                array_push($paths, ...self::inputPaths($value, $path));
-            }
-        }
-
-        return array_unique($paths);
     }
 }

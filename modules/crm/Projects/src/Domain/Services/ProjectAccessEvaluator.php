@@ -73,6 +73,11 @@ final readonly class ProjectAccessEvaluator
             return ['allowed' => false, 'effectiveRole' => null, 'reason' => 'tariff_slot_missing', 'principalUrns' => []];
         }
 
+        if ($directMember !== null && ($directMember->userId !== $actorId
+            || $directMember->projectId !== $project->id || $directMember->companyId !== $project->companyId)) {
+            return ['allowed' => false, 'effectiveRole' => null, 'reason' => 'project_member_mismatch', 'principalUrns' => []];
+        }
+
         if ($directMember?->requiredAppSeat !== null && ! in_array($directMember->requiredAppSeat, $licensedAppSlots, true)) {
             return ['allowed' => false, 'effectiveRole' => null, 'reason' => 'app_seat_missing', 'principalUrns' => []];
         }
@@ -93,12 +98,15 @@ final readonly class ProjectAccessEvaluator
             $principalUrns[] = ProjectPrincipalUrn::forProjectRole($project->id, 'project_owner')->value;
         }
 
-        if ($directMember !== null && $directMember->userId === $actorId) {
+        if ($directMember !== null) {
             $effectiveRole = $this->strongestRole($effectiveRole, $directMember->projectRole);
             $principalUrns[] = $directMember->principalUrn()->value;
         }
 
         foreach ($departmentBindings as $binding) {
+            if ($binding->projectId !== $project->id || $binding->companyId !== $project->companyId) {
+                return ['allowed' => false, 'effectiveRole' => null, 'reason' => 'project_department_mismatch', 'principalUrns' => []];
+            }
             if ($binding->matchesActorDepartment($departmentPath)) {
                 $effectiveRole = $this->strongestRole($effectiveRole, $binding->defaultProjectRole);
                 $principalUrns[] = $binding->departmentUrn()->value;
@@ -132,7 +140,8 @@ final readonly class ProjectAccessEvaluator
         ?string $effectiveRole,
         bool $isAssignedOrFollowed = false,
     ): bool {
-        if ($effectiveRole === null) {
+        if (!in_array($effectiveRole, ProjectMember::ALLOWED_ROLES, true)
+            || ($member !== null && ($member->projectId !== $link->projectId || $member->companyId !== $link->companyId))) {
             return false;
         }
 
@@ -163,6 +172,7 @@ final readonly class ProjectAccessEvaluator
         array $links,
         ?ProjectMember $member,
         ?string $effectiveRole,
+        Project $project,
         array $assignedOrFollowedEntityKeys = [],
     ): array {
         $assignedMap = array_fill_keys(
@@ -172,8 +182,10 @@ final readonly class ProjectAccessEvaluator
 
         $visible = [];
         foreach ($links as $link) {
-            $isAssigned = isset($assignedMap[strtolower($link->entityKey())])
-                || isset($assignedMap[strtolower($link->entityId)]);
+            if ($link->projectId !== $project->id || $link->companyId !== $project->companyId) {
+                continue;
+            }
+            $isAssigned = isset($assignedMap[$link->entityKey()]);
             if ($this->canViewEntityLink($link, $member, $effectiveRole, $isAssigned)) {
                 $visible[] = $link;
             }

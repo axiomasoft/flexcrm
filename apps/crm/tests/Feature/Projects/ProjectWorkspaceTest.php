@@ -249,17 +249,60 @@ final class ProjectWorkspaceTest extends ProjectHttpTestCase
         }
     }
 
+    public function test_local_creation_dispatches_once_and_replay_reuses_the_confirmed_spaces(): void
+    {
+        $this->app->when(\FlexCrm\Modules\Projects\Application\Actions\ProjectWorkspaceAction::class)
+            ->needs('$inlineDelivery')->give(true);
+        $created = $this->createProject();
+        self::assertSame($created, $this->createProject());
+        $read = self::json($this->accessRequest('GET', self::PATH.'/'.$created['id']), 200)['data'];
+        self::assertSame('ready', $read['provisioning_state']);
+        self::assertSame($this->spaces['chat'], $read['chat_space_id']);
+        self::assertCount(1, $this->sent['files.drives.ensure_entity_drive']);
+    }
+
+    public function test_owner_retry_delivers_the_original_intent_and_only_exposes_a_confirmed_channel(): void
+    {
+        $project = $this->createProject();
+        $id = $project['id'];
+        $proof = $this->createStub(AccessProof::class);
+        $proof->method('actorId')->willReturn(self::ACTOR);
+        $proof->method('companyId')->willReturn($this->activeCompany);
+        $proof->method('allows')->willReturnCallback(static fn ($permission) => $permission === 'messenger.channel.read');
+        $read = fn () => $this->tenant(function () use ($proof, $id) {
+            $scope = $this->app->make(ScopedDatabasePort::class);
+
+            return $scope->run(function () use ($scope, $proof, $id) {
+                $reader = new ProjectDirectory($scope->connection(), $proof);
+                $projects = $reader->visible(false);
+                $links = $reader->withChannelLinks($projects);
+                self::assertNull($projects[$id]->chat_space_id);
+
+                return $links[$id]->chat_space_id;
+            });
+        }, company: $this->activeCompany);
+        self::assertNull($read());
+        $this->app->when(\FlexCrm\Modules\Projects\Application\Actions\ProjectWorkspaceAction::class)
+            ->needs('$inlineDelivery')->give(true);
+        $response = $this->accessRequest('PATCH', self::PATH.'/'.$id, [
+            'retryOperationId' => $project['operation_id'], 'expectedVersion' => 1,
+        ]);
+        self::assertSame(204, $response->getStatusCode(), $response->getContent());
+        self::assertSame($this->spaces['chat'], $read());
+    }
+
     public function test_legacy_readers_keep_the_project_but_cannot_bind_local_spaces_or_mutate_during_pending_archive(): void
     {
         $id = $this->createProject()['id'];
         self::assertSame(1, $this->work()['published']);
         $this->failure = 'feed';
         self::json($this->accessRequest('PATCH', self::PATH.'/'.$id, ['status' => 'archived', 'expectedVersion' => 1]), 503);
-        $proof = $this->createMock(AccessProof::class);
+        $proof = $this->createStub(AccessProof::class);
         $proof->method('actorId')->willReturn(self::ACTOR);
         $proof->method('companyId')->willReturn($this->activeCompany);
         $proof->method('roleId')->willReturn(self::ROLE);
         $proof->method('principalType')->willReturn('spa');
+        $proof->method('allows')->willReturn(true);
         $this->tenant(function () use ($proof, $id): void {
             $request = Request::create('/workspace', 'POST');
             $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $proof);
@@ -271,7 +314,7 @@ final class ProjectWorkspaceTest extends ProjectHttpTestCase
             $scope = $this->app->make(ScopedDatabasePort::class);
             $scope->run(function () use ($scope, $proof, $id): void {
                 $reader = new ProjectDirectory($scope->connection(), $proof);
-                foreach ([$reader->page(false, '', 1, 25)['items'], $reader->visible(false)] as $projects) {
+                foreach ([$reader->page(false, '', 1, 25)['items'], $reader->visible(false), $reader->withChannelLinks($reader->visible(false))] as $projects) {
                     self::assertSame('Workspace', $projects[$id]->title);
                     self::assertNull($projects[$id]->chat_space_id);
                     self::assertNull($projects[$id]->drive_id);
@@ -334,9 +377,12 @@ final class ProjectWorkspaceTest extends ProjectHttpTestCase
 
     public function test_signed_permanent_conflict_stays_terminal(): void
     {
-        $id = $this->createProject()['id'];
+        $project = $this->createProject();
+        $id = $project['id'];
         $this->failure = 'conflict';
         self::assertSame(1, $this->work()['dead_lettered']);
+        $retry = ['retryOperationId' => $project['operation_id'], 'expectedVersion' => 1];
+        self::assertSame(409, $this->accessRequest('PATCH', self::PATH.'/'.$id, $retry)->getStatusCode());
         self::assertSame('dead_letter', $this->admin->table('projects.outbox_events')->where('project_id', $id)->value('state'));
     }
 

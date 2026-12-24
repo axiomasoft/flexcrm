@@ -15,8 +15,9 @@ final readonly class RealtimePrincipal
 
     public function __construct(public ScopeContext $scope, string $session)
     {
-        if (!$scope->verifyBinding || $scope->binding === null || $scope->gucPrefix !== 'flexcrm'
+        if (!$scope->verifyBinding || $scope->binding?->recoveryGeneration === null || $scope->gucPrefix !== 'flexcrm'
             || $scope->scopeGucNoun !== 'company' || $scope->scopeMode->isSystem()
+            || !in_array($scope->scopeId, $scope->visibleScopeIds, true)
             || $scope->actorId === null || $scope->scopeId === null || $scope->activeRoleId === null) {
             throw new InvalidArgumentException('A verified actor and tenant are required.');
         }

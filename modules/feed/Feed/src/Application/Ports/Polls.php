@@ -13,8 +13,10 @@ interface Polls
     /** @return array{post_id:string,author_id:string,anonymous:bool,multiple:bool,changeable:bool,open:bool,closed_at:?string,total:int,minimum:int,company_id:?string} */
     public function find(string $pollId, bool $forVote): array;
 
+    public function matchesCloseReceipt(string $pollId, string $digest): bool;
+
     /** @return array{closed_at:string,transitioned:bool} */
-    public function close(string $pollId): array;
+    public function close(string $pollId, ?string $digest = null): array;
 
     /** @param list<string> $options */
     public function requireOptions(string $pollId, array $options): void;

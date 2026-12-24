@@ -6,7 +6,7 @@ namespace FlexChassis\Wire\Tests\Support;
 
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Assert;
-use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\MockObject\Stub;
 use stdClass;
 
 final class ScriptedConnection
@@ -22,7 +22,7 @@ final class ScriptedConnection
     public ?stdClass $concurrentRecord = null;
     public ?stdClass $insertConflict = null;
 
-    public function __construct(ConnectionInterface&MockObject $db)
+    public function __construct(ConnectionInterface&Stub $db)
     {
         $db->method('transactionLevel')->willReturnCallback(fn (): int => $this->level);
         $db->method('beginTransaction')->willReturnCallback(function (): void {

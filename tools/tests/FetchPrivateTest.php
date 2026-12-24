@@ -445,7 +445,13 @@ final class FetchPrivateTest extends TestCase
         }
 
         // 4. Validate all contracts/_shared/*.schema.json examples against their own schemas
-        $sharedContracts = glob($this->repoRoot . '/contracts/_shared/*.schema.json') ?: [];
+        $sharedContracts = array_values(array_filter(
+            glob($this->repoRoot . '/contracts/_shared/*.schema.json') ?: [],
+            static fn (string $path): bool => !in_array(basename($path), [
+                'mcp-tool-descriptor.legacy.schema.json',
+                'problem-details.v2.schema.json',
+            ], true),
+        ));
         $this->assertCount(9, $sharedContracts);
         foreach ($sharedContracts as $contractPath) {
             $schema = json_decode((string) file_get_contents($contractPath), false, 512, JSON_THROW_ON_ERROR);

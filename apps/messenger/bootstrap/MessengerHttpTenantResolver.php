@@ -7,6 +7,7 @@ namespace FlexCrm\Messenger;
 use FlexChassis\Runtime\FileSecrets;
 use FlexChassis\Kernel\Scope\{ScopeContext, ScopeMode, SchemaSearchPath, TenantBindingExpectation};
 use FlexCrm\Modules\Messenger\Infrastructure\Wire\EntityDiscussionNonceStore;
+use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
 use FlexChassis\Runtime\Tenancy\CellProcessScope;
 use FlexChassis\Runtime\Tenancy\CellTenantBinding;
 use FlexChassis\Runtime\Wire\MountedWireKeys;
@@ -24,10 +25,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Tenant\Data\Context\IsolationIdentity;
-use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Selection;
-use Tenant\Data\Verification\BindingExpectation;
 use Throwable;
 
 /**
@@ -64,31 +62,9 @@ final class MessengerHttpTenantResolver
             return $configured;
         }
 
-        $readEnv = static function (string $name): ?string {
-            $value = getenv($name);
+        $binding = CellTenantBinding::fromEnvironment('MESSENGER_', 'CELL_');
 
-            return ($value === false || $value === '') ? null : $value;
-        };
-
-        foreach (['MESSENGER_', 'CELL_'] as $prefix) {
-            $raw = [
-                'account_id' => $readEnv($prefix.'ACCOUNT_ID'),
-                'incarnation' => $readEnv($prefix.'TENANT_INCARNATION'),
-                'resource_ref' => $readEnv($prefix.'TENANT_RESOURCE_REF'),
-                'recovery_generation' => $readEnv($prefix.'TENANT_RECOVERY_GENERATION'),
-            ];
-            if (array_filter($raw, static fn (?string $v): bool => $v !== null) === []) {
-                continue;
-            }
-            $binding = CellTenantBinding::fromArray($raw);
-            if ($binding === null || $binding->resourceRef !== 'account:'.$binding->accountId) {
-                return null;
-            }
-
-            return $binding;
-        }
-
-        return null;
+        return $binding !== null && $binding->resourceRef === 'account:'.$binding->accountId ? $binding : null;
     }
 
     /**
@@ -199,20 +175,7 @@ final class MessengerHttpTenantResolver
             return null;
         }
 
-        $scope = $access->scope;
-        $binding = $scope->binding;
-        $generation = $binding?->recoveryGeneration;
-        // $deployed is checked later by SafeTenantRuntime. Do not copy it when this proof omitted recovery generation.
-        if ($binding === null || $generation === null) {
-            return null;
-        }
-
-        return Selection::tenant(
-            new IsolationIdentity('account', $scope->accountId),
-            new ProfileRef(CellTenantBinding::DEFAULT_PROFILE, 1),
-            [],
-            new BindingExpectation($binding->resourceRef, $scope->incarnation, $generation),
-        );
+        return CellHttpTenantAdmission::principalSelection($access->scope);
     }
 
     private static function wireProtocol(Application $app, bool $requireReadReplayProtection, bool $sharedNonce = false): WireProtocol

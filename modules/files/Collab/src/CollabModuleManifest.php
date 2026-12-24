@@ -8,10 +8,8 @@ use FlexCrm\Modules\Collab\Application\Actions\AddDocumentCommentAction;
 use FlexCrm\Modules\Collab\Application\Actions\ApplyDocumentProposalAction;
 use FlexCrm\Modules\Collab\Application\Actions\CommitDocumentProposalAction;
 use FlexCrm\Modules\Collab\Application\Actions\CreateCollabDocumentAction;
-use FlexCrm\Modules\Collab\Application\Actions\ExportSceneAction;
 use FlexCrm\Modules\Collab\Application\Actions\ProposeDocumentEditAction;
 use FlexCrm\Modules\Collab\Application\Actions\ReadRevisionStateAction;
-use FlexCrm\Modules\Collab\Application\Actions\ReadSceneSourceAction;
 use FlexCrm\Modules\Collab\Application\Queries\DescribeDocumentQuery;
 use FlexCrm\Modules\Collab\Application\Queries\GetDocumentReadSnapshotQuery;
 use FlexCrm\Modules\Collab\Application\Queries\GetProposalStatusQuery;
@@ -61,8 +59,6 @@ final readonly class CollabModuleManifest implements ModuleManifest
             CommitDocumentProposalAction::class,
             ApplyDocumentProposalAction::class,
             CreateCollabDocumentAction::class,
-            ExportSceneAction::class,
-            ReadSceneSourceAction::class,
         ];
     }
 

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+sh /usr/local/bin/flexcrm-dev-wire-tls
+
 export FLEXCRM_PHP_MEMORY_LIMIT="${FLEXCRM_PHP_MEMORY_LIMIT:-512M}"
 PG_HOST="${DB_HOST:-postgres}"
 PG_PORT="${DB_PORT:-5432}"
@@ -83,7 +85,43 @@ $crmTarifflerKeys = json_encode([
         ],
     ],
 ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
-file_put_contents('/run/secrets/crm/tariffler-ed25519/keys.json', $crmTarifflerKeys);
+$peers = ['crm', 'files', 'messenger', 'feed'];
+foreach ($peers as $cell) {
+    $dir = "/run/secrets/$cell/tariffler-ed25519";
+    if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+        throw new RuntimeException('Cannot create entitlement verifier directory.');
+    }
+    if (!file_put_contents("$dir/keys.json", $crmTarifflerKeys)) {
+        throw new RuntimeException('Cannot install entitlement verifier.');
+    }
+}
+
+// Keep existing local issuer keys across restarts. Never reuse the TLS keys.
+foreach ($peers as $issuer) {
+    $keyFile = "/run/secrets/$issuer/wire/$issuer.json";
+    $encoded = is_file($keyFile) ? file_get_contents($keyFile) : json_encode([
+        'active' => 'local-v1', 'keys' => ['local-v1' => base64_encode(random_bytes(32))],
+    ], JSON_THROW_ON_ERROR);
+    $ring = json_decode($encoded, true, flags: JSON_THROW_ON_ERROR);
+    if (strlen((string) base64_decode($ring['keys'][$ring['active']] ?? '', true)) < 32) {
+        throw new RuntimeException('Invalid local Wire issuer key.');
+    }
+    foreach ($peers as $peer) {
+        if ($peer !== $issuer && $peer !== 'crm' && $issuer !== 'crm') {
+            continue;
+        }
+        $dir = "/run/secrets/$peer/wire";
+        if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+            throw new RuntimeException('Cannot create local Wire mount.');
+        }
+        $target = "$dir/$issuer.json";
+        if (!is_file($target)) {
+            if (!file_put_contents($target, $encoded) || !chown($target, 10001) || !chmod($target, 0600)) {
+                throw new RuntimeException('Cannot install local Wire key.');
+            }
+        }
+    }
+}
 $entPublicKeysJson = json_encode([$entKid => $entPubB64], JSON_UNESCAPED_SLASHES);
 
 // 4. Golden template signing key (64-byte Ed25519 secret key in base64url)
@@ -190,14 +228,7 @@ php /opt/flexcrm/apps/central/artisan cp:tenant:provision \
   --json
 
 echo "[dev-bootstrap] Applying workspace policy to the configured local tenant..."
-tenant_db="$(PGPASSWORD="$PG_ADMIN_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ADMIN_USER" -d "$CONTROL_DB" -At -v ON_ERROR_STOP=1 -v slug="$FLEXCRM_SEED_ACCOUNT_SLUG" <<'SQL'
-SELECT r.database_name FROM provisioning.cp_accounts a
-JOIN provisioning.cp_control_routes r ON r.account_id = a.id
-WHERE a.slug = lower(:'slug') AND a.status = 'active' AND a.deleted_at IS NULL
-  AND r.database_name = 'acc_' || replace(a.id::text, '-', '');
-SQL
-)"
-[[ "$tenant_db" =~ ^acc_[0-9a-f]{32}$ ]] || { echo "Invalid local tenant binding" >&2; exit 1; }
+tenant_db="$(bash /opt/flexcrm/dev-workspace/tenant-binding.sh)"
 PGPASSWORD="$PG_ADMIN_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ADMIN_USER" -d "$tenant_db" \
   -v ON_ERROR_STOP=1 -f /opt/flexcrm/dev-workspace/projects.sql
 
@@ -215,14 +246,14 @@ $lines = ["BEGIN;", "SET LOCAL ROLE crm_core_maintenance;", "SELECT set_config(\
 foreach (["files.objects.read", "files.objects.write"] as $perm) {
     if (!isset($grants[$perm]["field_policy"])) { continue; }
     $json = str_replace("\x27", "\x27\x27", json_encode($grants[$perm]["field_policy"], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-    $lines[] = "UPDATE access.role_permissions rp SET field_policy_json = \x27{$json}\x27::jsonb, fls_overrides = \x27{}\x27::jsonb FROM access.roles r WHERE r.id = rp.role_id AND r.code = \x27company_owner\x27 AND rp.permission_key = \x27{$perm}\x27;";
+    $lines[] = "UPDATE access.role_permissions rp SET field_policy_json = \x27{$json}\x27::jsonb, fls_overrides = \x27{}\x27::jsonb FROM access.roles r WHERE r.id = rp.role_id AND r.code = \x27company_owner\x27 AND rp.permission_key = \x27{$perm}\x27 AND (rp.field_policy_json IS DISTINCT FROM \x27{$json}\x27::jsonb OR rp.fls_overrides IS DISTINCT FROM \x27{}\x27::jsonb);";
 }
-$lines[] = "UPDATE access.active_role_sessions s SET bound_role_revision = r.role_revision FROM access.roles r WHERE r.id = s.active_role_id AND s.invalidated_at IS NULL AND s.bound_role_revision <> r.role_revision;";
 $lines[] = "COMMIT;";
 echo implode("\n", $lines)."\n";
 ' | PGPASSWORD="$PG_ADMIN_PASS" psql -X -h "$PG_HOST" -p "$PG_PORT" -U "$PG_ADMIN_USER" -d "$tenant_db" -v ON_ERROR_STOP=1
 
 chown -R 10001:10001 /run/secrets/central /run/secrets/crm /run/secrets/shared
-chmod -R a+rX /run/secrets/central /run/secrets/crm /run/secrets/shared
+chmod -R u+rX,go-rwx /run/secrets/central /run/secrets/crm
+chmod -R a+rX /run/secrets/shared
 
 echo "[dev-bootstrap] Bootstrap completed successfully."

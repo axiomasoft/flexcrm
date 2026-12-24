@@ -47,7 +47,7 @@ final readonly class AzGuardPanelPermissionsAdapter implements PanelPermissions
             $base = $this->access->prepare($permission, [], 'commerce.enabled', input: $write ? [] : null);
             $grant = $feature === 'commerce.enabled' ? $base : $this->access->prepare($permission, [], $feature, input: $write ? [] : null);
             if ($base->policyEpoch !== $grant->policyEpoch || $grant->companyId !== $proof->companyId()
-                || !in_array($grant->dataScope, ['company', 'holding_subtree', 'holding_all'], true)) {
+                || !$grant->allowsWholeCompany()) {
                 return false;
             }
 

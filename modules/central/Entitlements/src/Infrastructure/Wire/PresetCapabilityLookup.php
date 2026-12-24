@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
-use JsonException;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Throwable;
 
 /**
  * Resolves verified preset capabilities from the AOT-compiled `access-catalog.json`
@@ -17,6 +18,21 @@ final readonly class PresetCapabilityLookup
     public function __construct(?string $catalogPath = null)
     {
         $this->catalogPath = $catalogPath ?? dirname(__DIR__, 6).'/architecture/manifests/access-catalog.json';
+    }
+
+    public function allowsSeatManagement(?string $slug, mixed $key): bool
+    {
+        if ($slug === null || $slug === '' || !is_string($key) || !is_file($this->catalogPath)) {
+            return false;
+        }
+        $presets = $this->loadCatalog()['presets'] ?? [];
+        $matches = array_filter($presets, static fn (mixed $preset): bool => ($preset['seat_role_slug'] ?? null) === $slug);
+        $preset = $matches[$key] ?? null;
+
+        return count($matches) === 1 && ($preset['target_archetype'] ?? null) === $key
+            && ($preset['preset_key'] ?? null) === $key
+            && isset($preset['grants']['org.seats.manage'])
+            && in_array('org.seats.manage', $preset['permission_keys'] ?? [], true);
     }
 
     /**
@@ -77,8 +93,14 @@ final readonly class PresetCapabilityLookup
         }
 
         try {
-            $decoded = json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
+            $jcs = new JcsCanonicalizer();
+            $decoded = json_decode($jcs->canonicalize($raw, zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
+            $payload = array_diff_key($decoded, array_flip(['$schema', 'epoch_tag', 'catalog_sha256']));
+            $hash = hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true));
+            if (($decoded['catalog_sha256'] ?? null) !== $hash || ($decoded['epoch_tag'] ?? null) !== substr($hash, 0, 16)) {
+                return null;
+            }
+        } catch (Throwable) {
             return null;
         }
 

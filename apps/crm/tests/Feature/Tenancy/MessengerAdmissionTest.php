@@ -133,6 +133,19 @@ final class MessengerAdmissionTest extends OrgHttpPostgresTestCase
         return $response;
     }
 
+    public function testDiscussionBadgesOnlyAdmitTheExactReadOperation(): void
+    {
+        $permission = new \ReflectionMethod(MessengerAdmission::class, 'permission');
+        $path = '/api/v1/discussions/badges';
+        self::assertSame('messenger.channel.read', $permission->invoke(null, 'GET', $path));
+        self::assertNull($permission->invoke(null, 'POST', $path));
+        self::assertNull($permission->invoke(null, 'GET', $path.'/extra'));
+        self::assertNull($permission->invoke(null, 'GET', $path, 'feed'));
+        self::assertNull($permission->invoke(null, 'GET', '/api/v1/feed/posts'));
+        self::assertNull($permission->invoke(null, 'POST', '/api/v1/feed/posts', 'feed'));
+        self::assertSame('feed.post.view', $permission->invoke(null, 'GET', '/api/v1/feed/posts', 'feed'));
+    }
+
     public function testTaskLinkReadsRequireExactMessageReadPermission(): void
     {
         $permission = new \ReflectionMethod(MessengerAdmission::class, 'permission');

@@ -4,13 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
-use Commerz\Identity\IdempotencyKey;
-use Commerz\Money\Money;
-use Commerz\Sales\Orders\Data\OrderId;
-use Commerz\Sales\Payments\Data\PaymentId;
-use Commerz\Sales\Refunds\Contracts\Refunds;
-use Commerz\Sales\Refunds\Data\IssueRefund;
-use Commerz\Sales\Returns\Data\ReturnId;
+use FlexCrm\Modules\Commerce\Infrastructure\Payment\RefundAdapter;
 use FlexCrm\Modules\Commerce\Application\Dtos\ReturnOrderLinesInput;
 use FlexCrm\Modules\Commerce\Application\Services\OrderReturnCoordinator;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
@@ -29,7 +23,7 @@ final readonly class ReturnOrderLinesAction
     public function __construct(
         private OrderReturnCoordinator $coordinator,
         private ReturnOrderLinesRepository $repository,
-        private ?Refunds $refunds = null,
+        private ?RefundAdapter $refunds = null,
     ) {}
 
     public function __invoke(Request $request, string $id): JsonResponse
@@ -125,16 +119,9 @@ final readonly class ReturnOrderLinesAction
             $issuedRefundId = null;
             $refundStatus = 'pending';
             if ($this->refunds !== null) {
-                $issued = $this->refunds->issue(new IssueRefund(
-                    order: OrderId::fromString($input->orderId),
-                    amount: Money::ofMinor($input->refundAmountMinor, $input->currency),
-                    payment: $input->paymentId !== null ? PaymentId::fromString($input->paymentId) : null,
-                    return: $returnResult['returnId'] !== null ? ReturnId::fromString($returnResult['returnId']) : null,
-                    reason: $input->lines[0]['reason'] !== '' ? $input->lines[0]['reason'] : 'order_return',
-                    idempotencyKey: IdempotencyKey::of($refundIdemKey),
-                ));
-                $issuedRefundId = $issued->id->value;
-                $refundStatus = $issued->status->value;
+                $issued = $this->refunds->issue($input, $returnResult['returnId'], $refundIdemKey);
+                $issuedRefundId = $issued['id'];
+                $refundStatus = $issued['status'];
             }
 
             $refundResult = [

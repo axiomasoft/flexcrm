@@ -17,6 +17,8 @@ use AzGuard\Kernel\Identity\TenantRef;
 use AzGuard\Panels\PanelBuilder;
 use AzGuard\Roles\SuperAdminRole;
 use Closure;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexChassis\Kernel\Entitlements\EntitlementDecision;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Identifiers\UuidV7;
@@ -29,7 +31,6 @@ use FlexCrm\Modules\Access\Infrastructure\AzGuard\DatabaseDynamicRoleSource;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\PreResolvedOrgScopeCompiler;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TariffEntitlementRestriction;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
-use FlexCrm\Modules\Access\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;
 use Illuminate\Database\Eloquent\Model;
@@ -53,6 +54,24 @@ abstract class AccessPipelinePostgresCase extends OrgHttpPostgresTestCase
     {
         $this->startedPostgres = true;
         parent::setUp();
+        $canonical = new JcsCanonicalizer();
+        $pair = sodium_crypto_sign_keypair();
+        $payload = [
+            'schema_version' => 2, 'key_id' => 'department', 'account_id' => self::ACCOUNT, 'policy_epoch' => 1,
+            'billing_state' => 'active', 'base_plan' => ['purchased_seats' => 10], 'features' => ['org.holding_mode' => true],
+            'limits' => ['org.departments.max' => 10],
+            'expires_at' => gmdate('c', time() + 300), 'stale_until' => gmdate('c', time() + 600),
+        ];
+        $signature = sodium_crypto_sign_detached(SignedTariffGate::SNAPSHOT_DOMAIN_PREFIX.$canonical->canonicalizeValue($payload),
+            sodium_crypto_sign_secretkey($pair));
+        $payload['signature_ed25519'] = sodium_bin2base64($signature, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        $this->app->instance(SignedTariffGate::class, new SignedTariffGate(['department' => sodium_crypto_sign_publickey($pair)],
+            static function (string $account) use ($canonical, $payload): string {
+                self::assertSame(self::ACCOUNT, $account);
+
+                return $canonical->canonicalizeValue($payload);
+            }));
+        sodium_memzero($pair);
     }
 
     protected function tearDown(): void
@@ -166,6 +185,7 @@ final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
             'meta' => json_encode(['role_id' => $owner['id']], JSON_THROW_ON_ERROR),
         ]);
         $gate = $this->createMock(TariffGatePort::class);
+        $gate->method('withinRequest')->willReturnCallback(static fn (Closure $work): mixed => $work());
         $gate->expects(self::once())->method('requireFeature')->willReturnCallback(function (): EntitlementDecision {
             $db = $this->app->make(TenantDynamicConnectionResolver::class)->connection();
             self::assertSame(0, $db->transactionLevel());
@@ -199,36 +219,36 @@ final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
                 self::assertSame(['tariff_feature_disabled', 403], [$error->errorCode, $error->status]);
             }
         });
-        $model = new class extends Model {
-            protected $connection = 'tenant_direct';
-            protected $table = 'org.org_department_members';
+        $this->asRole($owner, function (): void {
+            $model = new class extends Model {
+                protected $connection = 'tenant';
+                protected $table = 'org.org_department_members';
 
-            public function departmentClosure(): HasMany
-            {
-                $closure = new class extends Model {
-                    protected $connection = 'tenant_direct';
-                    protected $table = 'org.org_dept_closure';
-                };
-                return $this->hasMany($closure::class, 'descendant_id', 'department_id');
+                public function departmentClosure(): HasMany
+                {
+                    $closure = new class extends Model {
+                        protected $connection = 'tenant';
+                        protected $table = 'org.org_dept_closure';
+                    };
+                    return $this->hasMany($closure::class, 'descendant_id', 'department_id');
+                }
+            };
+            $ids = array_map(static fn (): string => UuidV7::generate(), range(1, 600));
+            foreach ([0 => '1 = 0', 1 => '"department_id" = ?', 50 => '= ANY(?::uuid[])', 600 => 'org_dept_closure'] as $count => $expected) {
+                $predicate = PreResolvedOrgScopeCompiler::departments(array_slice($ids, 0, $count), [$ids[0]]);
+                $query = (new PredicateCompiler())->constrain($model->newQuery(), $predicate);
+                self::assertStringContainsString($expected, $query->toSql());
             }
-        };
-        $ids = array_map(static fn (): string => UuidV7::generate(), range(1, 600));
-        foreach ([0 => '1 = 0', 1 => '"department_id" = ?', 50 => '= ANY(?::uuid[])', 600 => 'org_dept_closure'] as $count => $expected) {
-            $predicate = PreResolvedOrgScopeCompiler::departments(array_slice($ids, 0, $count), [$ids[0]]);
-            $query = (new PredicateCompiler())->constrain($model->newQuery(), $predicate);
-            self::assertStringContainsString($expected, $query->toSql());
-        }
+        });
     }
 
     #[Group('pg-integration')]
     public function testAuditorGroupExceptionRestrictsPointAndCollectionReads(): void
     {
         $this->startPostgres();
-        $catalog = SystemRoleCatalogSeeder::catalog()['external_auditor'];
-        $permissions = [];
-        foreach (['tsk.task.view', 'proc.approval.view'] as $permission) {
-            $permissions[$permission] = [...$catalog[$permission], 'scope' => $catalog[$permission]['scope']->value];
-        }
+        $permissions = array_fill_keys(['tsk.task.view', 'workflows.approval.view'], [
+            'scope' => 'none', 'condition' => ['include_member_of_group' => true],
+        ]);
         $role = $this->seedRole('external_auditor', $permissions);
         $memberGroup = $this->departments[0];
         $this->admin->table('org.org_department_members')->insert([
@@ -238,6 +258,8 @@ final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
         $resource = new class extends Model {
             protected $connection = 'tenant';
             protected $table = 'org.org_departments';
+            protected $keyType = 'string';
+            public $incrementing = false;
 
             public function groupMembers(): HasMany
             {
@@ -273,6 +295,24 @@ final class AzGuardRealSpiPipelineTest extends AccessPipelinePostgresCase
                 $ids = $this->pipeline()->execute($collection, static fn () => (new PredicateCompiler())
                     ->constrain($resource->newQuery(), $predicate)->pluck('id')->all());
                 self::assertSame([$memberGroup], $ids);
+            }
+        });
+    }
+
+    #[Group('pg-integration')]
+    public function testSessionRevisionMustStillMatchAtExecution(): void
+    {
+        $this->startPostgres();
+        $role = $this->seedRole('company_admin', ['crm.deal.view' => []]);
+        $this->asRole($role, function () use ($role): void {
+            $grant = $this->pipeline()->prepare('crm.deal.view', ['id']);
+            self::assertSame(1, $this->admin->table('access.acc_active_role_sessions')
+                ->where('id', $role['session'])->update(['bound_role_revision' => $grant->roleRevision + 1]));
+            try {
+                $this->pipeline()->execute($grant, static fn () => self::fail('Stale session reached the handler.'));
+                self::fail('Execution accepted a stale session.');
+            } catch (WireError $error) {
+                self::assertSame('authorization_stale_revoked', $error->errorCode);
             }
         });
     }

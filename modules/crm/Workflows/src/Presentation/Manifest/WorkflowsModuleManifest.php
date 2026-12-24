@@ -79,6 +79,18 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
         ];
     }
 
+    public function permissionMetadata(): array
+    {
+        $metadata = [];
+        foreach ($this->permissions() as $permission) {
+            if (str_starts_with($permission->key, 'workflows.signing_')) {
+                $metadata[$permission->key] = ['legacy_aliases' => [str_replace('signing_', 'signing.', $permission->key)]];
+            }
+        }
+
+        return $metadata;
+    }
+
     public function permissions(): array
     {
         return array_map(
@@ -95,21 +107,21 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
                 ['workflows.approval.delegate', 'Configure OOO approval delegations', true],
                 ['workflows.automation.view', 'View and dry-run automation rules', false],
                 ['workflows.automation.manage', 'Create and update automation rules', true],
-                ['workflows.signing.envelope.create', 'Create signing envelopes', true],
-                ['workflows.signing.envelope.view', 'View signing envelopes and party queue', false],
-                ['workflows.signing.attempt.start', 'Start signing attempts for envelope parties', true],
-                ['workflows.signing.attempt.view', 'View signing attempt status', false],
-                ['workflows.signing.attempt.cancel', 'Cancel in-flight signing attempts', true],
-                ['workflows.signing.attempt.reconcile', 'Reconcile uncertain signing attempts', true],
-                ['workflows.signing.personnel.preview', 'Preview personnel signing audience', true],
-                ['workflows.signing.personnel.manage', 'Manage personnel signing batches', true],
-                ['workflows.signing.personnel.view', 'View personnel signing cases', true],
-                ['workflows.signing.personnel.draft', 'Manage own personnel draft', false],
-                ['workflows.signing.profile.view', 'View signing profiles', false],
-                ['workflows.signing.profile.manage', 'Manage signing profiles', true],
-                ['workflows.signing.registry.view', 'View signing registry', false],
-                ['workflows.signing.registry.register', 'Register signing envelope', true],
-                ['workflows.signing.registry.export', 'Export signing registry', true],
+                ['workflows.signing_envelope.create', 'Create signing envelopes', true],
+                ['workflows.signing_envelope.view', 'View signing envelopes and party queue', false],
+                ['workflows.signing_attempt.start', 'Start signing attempts for envelope parties', true],
+                ['workflows.signing_attempt.view', 'View signing attempt status', false],
+                ['workflows.signing_attempt.cancel', 'Cancel in-flight signing attempts', true],
+                ['workflows.signing_attempt.reconcile', 'Reconcile uncertain signing attempts', true],
+                ['workflows.signing_personnel.preview', 'Preview personnel signing audience', true],
+                ['workflows.signing_personnel.manage', 'Manage personnel signing batches', true],
+                ['workflows.signing_personnel.view', 'View personnel signing cases', true],
+                ['workflows.signing_personnel.draft', 'Manage own personnel draft', false],
+                ['workflows.signing_profile.view', 'View signing profiles', false],
+                ['workflows.signing_profile.manage', 'Manage signing profiles', true],
+                ['workflows.signing_registry.view', 'View signing registry', false],
+                ['workflows.signing_registry.register', 'Register signing envelope', true],
+                ['workflows.signing_registry.export', 'Export signing registry', true],
             ],
         );
     }

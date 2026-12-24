@@ -56,7 +56,7 @@ final readonly class ReadProjectCalendarWindowQuery
             return ['state' => 'ready', 'items' => [], 'nextCursor' => null];
         }
 
-        $allowedScope = in_array($grant->dataScope, ['company', 'holding_all', 'holding_subtree', 'own'], true);
+        $allowedScope = $grant->allowsWholeCompany() || ($grant->dataScope === 'own' && $grant->hasUnconditionalScope());
         if (!$allowedScope || $grant->mutation) {
             return ['state' => 'ready', 'items' => [], 'nextCursor' => null];
         }

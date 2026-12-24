@@ -231,6 +231,8 @@ final class AgentRuntimeInProcessAndReconcileTest extends TestCase
             ) use ($chatomBridge): array {
                 return $chatomBridge->persistAndDeliverBlocks($runScope, $rId, $tId, $mId, $blocks, $deadlineNs, $nowNs);
             },
+            runChannelVerifier: static fn (string $account, string $company, string $run, string $channel): bool =>
+                [$account, $company, $run, $channel] === [self::ACCOUNT_ID, self::COMPANY_ID, $runId, '01950000-0000-7000-8000-000000000901'],
             monotonicClockNs: static fn (): int => 1_000_000_000,
         );
 

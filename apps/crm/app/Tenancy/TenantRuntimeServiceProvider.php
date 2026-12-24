@@ -64,49 +64,39 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
 
     public static function resolveSelection(Request $request, Container $app): Selection
     {
-        if ($request->getPathInfo() === ProjectsWireAdmission::PATH) {
-            return $app->make(ProjectsWireAdmission::class)->admit($request);
+        $admission = [
+            ProjectsWireAdmission::PATH => ProjectsWireAdmission::class,
+            SigningWireAdmission::PATH => SigningWireAdmission::class,
+            MessengerAdmission::PATH => MessengerAdmission::class,
+            MessengerAdmission::FEED_PATH => MessengerAdmission::class,
+            FilesDriveAdmission::PATH => FilesDriveAdmission::class,
+        ][$request->getPathInfo()] ?? null;
+        if ($admission !== null) {
+            return $app->make($admission)->admit($request);
         }
-
-        if ($request->getPathInfo() === SigningWireAdmission::PATH) {
-            return $app->make(SigningWireAdmission::class)->admit($request);
-        }
-
-        if ($request->getPathInfo() === MessengerAdmission::PATH) {
-            return $app->make(MessengerAdmission::class)->admit($request);
-        }
-
-        if ($request->getPathInfo() === FilesDriveAdmission::PATH) {
-            return $app->make(FilesDriveAdmission::class)->admit($request);
-        }
-
-        $selection = $request->attributes->get(CalendarCredentialAdmission::class)
-            ?? $request->attributes->get(UnsubscribeAdmission::class);
-
-        return self::requireTenant($selection ?? self::resolveAppAdmission($request, $app));
+        return self::fallbackSelection($request, $app);
     }
-
+    private static function fallbackSelection(Request $request, Container $app): Selection
+    {
+        return self::requireTenant(self::attributeSelection($request) ?? self::resolveAppAdmission($request, $app));
+    }
+    private static function attributeSelection(Request $request): mixed
+    {
+        return $request->attributes->get(CalendarCredentialAdmission::class) ?? $request->attributes->get(UnsubscribeAdmission::class);
+    }
     private static function requireTenant(mixed $selection): Selection
     {
         if (!TenantSelectionMode::isTenant($selection)) {
             throw new ScopeRequired();
         }
-
         return $selection;
     }
-
     private static function resolveAppAdmission(Request $request, Container $app): mixed
     {
-        if (!$app->bound('crm.tenancy.http_admission')) {
-            return null;
-        }
-
-        return ($app->make('crm.tenancy.http_admission'))($request);
+        return $app->bound('crm.tenancy.http_admission') ? ($app->make('crm.tenancy.http_admission'))($request) : null;
     }
-
     private function configureCached(): void
     {
-        // The upstream facilities decorate these values during boot, including the boot used by config:cache.
         if ($this->app->configurationIsCached()) {
             config()->set('cache.stores.tenant.driver', 'redis');
             config()->set('runtime.readiness_connection', 'pgsql');
@@ -123,17 +113,29 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
 
     public function boot(Kernel $kernel): void
     {
-        if (!$this->app->routesAreCached()) {
-            $this->app['router']->post(FilesDriveAdmission::PATH, FilesDriveAdmission::class);
-            $this->app['router']->post(MessengerAdmission::PATH, MessengerAdmission::class);
-        }
+        $this->registerWireRoutes();
         if ($kernel instanceof LaravelKernel) {
-            $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
-            $kernel->prependMiddleware(UnsubscribeAdmission::class);
-            $kernel->prependMiddleware(CalendarCredentialAdmission::class);
-            if ($this->isLocalHubRequest()) {
-                $kernel->prependMiddleware(\App\Workspace\HubAdmission::class);
-            }
+            $this->prependBoundaryMiddleware($kernel);
+        }
+    }
+
+    private function registerWireRoutes(): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+        $this->app['router']->post(FilesDriveAdmission::PATH, FilesDriveAdmission::class);
+        $this->app['router']->post(MessengerAdmission::PATH, MessengerAdmission::class);
+        $this->app['router']->post(MessengerAdmission::FEED_PATH, MessengerAdmission::class);
+    }
+
+    private function prependBoundaryMiddleware(LaravelKernel $kernel): void
+    {
+        $kernel->prependMiddleware(ContextRequestBoundaryMiddleware::class);
+        $kernel->prependMiddleware(UnsubscribeAdmission::class);
+        $kernel->prependMiddleware(CalendarCredentialAdmission::class);
+        if ($this->isLocalHubRequest()) {
+            $kernel->prependMiddleware(\App\Workspace\HubAdmission::class);
         }
     }
 

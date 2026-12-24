@@ -69,6 +69,7 @@ final readonly class GetProjectQuery
             ? $this->assignedEntityReader->listAssignedOrFollowedEntityKeys($project, $ctx, $allLinks)
             : [];
         $visibleLinks = $this->accessEvaluator->filterVisibleEntityLinks(
+            project: $project,
             links: $allLinks,
             member: $directMember,
             effectiveRole: $decision['effectiveRole'],

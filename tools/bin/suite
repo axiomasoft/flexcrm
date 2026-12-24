@@ -275,7 +275,7 @@ function suiteChild(string $cell, string $name, string $directory, string $batch
     foreach ($env as $key => $value) {
         putenv($key.'='.$value);
     }
-    $command = [PHP_BINARY, phpunitPath($cell), '--no-configuration', '--bootstrap', $bootstrap, '--do-not-cache-result',
+    $command = [PHP_BINARY, phpunitPath($cell), '--no-configuration', '--bootstrap', $bootstrap, '--do-not-record-test-run-history',
         '--fail-on-skipped', '--fail-on-incomplete', '--fail-on-warning', '--fail-on-risky', '--log-junit', "$directory/$junit", "$path/tests/$name"];
     [$code] = run($command, $path, "$directory/$child/child.out");
     $receipt = ['batch_id' => $batchId, 'run_id' => $runId, 'profile' => $activeProfile, 'cell' => $cell, 'suite' => $name,

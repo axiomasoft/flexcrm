@@ -75,7 +75,7 @@ final class ListDepartmentsQueryTest extends TestCase
         self::assertSame([], $repository->findSubtree(self::COMPANY_ID, 'd_root'));
 
         self::assertIsString($limitedSql);
-        self::assertStringContainsString('path <@ ?::ext.ltree', $limitedSql);
+        self::assertStringContainsString('path OPERATOR(ext.<@) ?::ext.ltree', $limitedSql);
         self::assertStringContainsString('ORDER BY ext.nlevel(path) ASC, id ASC', $limitedSql);
         self::assertStringContainsString('LIMIT ?', $limitedSql);
         self::assertSame([self::COMPANY_ID, 'd_root', 25], $limitedParams);

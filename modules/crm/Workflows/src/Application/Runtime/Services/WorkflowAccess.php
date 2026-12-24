@@ -50,8 +50,7 @@ final readonly class WorkflowAccess
 
     public function requireApprovalScope(PreparedAuthorization $auth): void
     {
-        if ($auth->dataScope === 'own' && $auth->condition === [] && $auth->stageScope === []
-            && in_array($auth->companyId, $auth->companyScopeIds, true)) {
+        if ($auth->dataScope === 'own' && $auth->hasUnconditionalScope()) {
             return;
         }
 
@@ -60,8 +59,7 @@ final readonly class WorkflowAccess
 
     public function requireCompanyScope(PreparedAuthorization $auth): void
     {
-        if (!in_array($auth->dataScope, ['company', 'holding_all', 'holding_subtree'], true) || $auth->condition !== [] || $auth->stageScope !== []
-            || !in_array($auth->companyId, $auth->companyScopeIds, true)) {
+        if (!$auth->allowsWholeCompany()) {
             throw WorkflowsProblems::fromCode('authorization_denied', 403);
         }
     }

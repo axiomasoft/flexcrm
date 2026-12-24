@@ -9,6 +9,8 @@ use AzGuard\Contracts\Sources\ProvidesPermissions;
 use AzGuard\Kernel\Decision\PermissionAuthority;
 use AzGuard\Kernel\Identity\TenantRef;
 use AzGuard\Panels\Panel;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use RuntimeException;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 
@@ -27,6 +29,23 @@ final readonly class CompiledPermissionCatalogSource implements ProvidesPermissi
     public static function fromPhpFile(string $cachePath): self
     {
         return new self(CompiledPermissionCatalog::fromPhpFile($cachePath));
+    }
+
+    public static function fromPublishedFile(string $path): self
+    {
+        $jcs = new JcsCanonicalizer();
+        $raw = is_file($path) ? file_get_contents($path) : false;
+        if ($raw === false) {
+            throw new RuntimeException('Published permission catalog unavailable.');
+        }
+        $data = json_decode($jcs->canonicalize($raw, zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
+        $payload = array_diff_key($data, array_flip(['$schema', 'epoch_tag', 'catalog_sha256']));
+        $hash = hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true));
+        if (($data['catalog_sha256'] ?? null) !== $hash || ($data['epoch_tag'] ?? null) !== substr($hash, 0, 16)) {
+            throw new RuntimeException('Invalid published permission catalog.');
+        }
+
+        return new self(CompiledPermissionCatalog::fromArray($data));
     }
 
     public function id(): string

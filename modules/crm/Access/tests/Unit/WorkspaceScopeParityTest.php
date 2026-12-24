@@ -18,7 +18,12 @@ use AzGuard\Panels\PanelSettings;
 use AzGuard\Panels\Reads;
 use AzGuard\Panels\StateRefresh;
 use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Scope\SchemaSearchPath;
+use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexChassis\Kernel\Scope\TenantBindingExpectation;
+use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
+use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Services\ResourceGrantMatcher;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
@@ -36,6 +41,49 @@ final class WorkspaceScopeParityTest extends TestCase
     private const string PARENT = '0194f3a0-0001-7000-8000-000000000022';
     private const string CHILD = '0194f3a0-0001-7000-8000-000000000023';
     private const string ACCOUNT = '0194f3a0-0001-7000-8000-000000000024';
+
+    public function testWholeCompanyAndVisibleCompanyChecksCannotPromoteRestrictedGrants(): void
+    {
+        $scope = new ScopeContext('flexcrm', self::ACCOUNT, 'inc', self::CHILD, ScopeMode::Scoped, [self::CHILD],
+            self::ACTOR, 'role', SchemaSearchPath::from(['access', 'pg_temp']), activeRoleSlug: 'employee',
+            scopeGucNoun: 'company', binding: new TenantBindingExpectation('tenant:fixture', 'inc', '1'));
+        $prepare = static fn (array $companies, string $data = 'company', array $condition = [], array $stage = [], string $actor = self::ACTOR) =>
+            new PreparedAuthorization(new \stdClass(), self::ACCOUNT, self::CHILD, $actor, 'user', $actor, 'role', 'employee',
+                'session', 'assignment', 1, 1, 1, 1, 1, 1, self::PERMISSION, ResolvedFieldPolicy::fromRules([]),
+                dataScope: $data, condition: $condition, stageScope: $stage, companyScopeIds: $companies);
+
+        self::assertTrue($prepare([self::CHILD])->allowsWholeCompany());
+        self::assertFalse($prepare([self::CHILD], 'own')->allowsWholeCompany());
+        self::assertFalse($prepare([self::PARENT])->allowsWholeCompany());
+        self::assertFalse($prepare([self::CHILD], condition: ['requires_ack' => true])->allowsWholeCompany());
+        self::assertFalse($prepare([self::CHILD], stage: ['default' => []])->allowsWholeCompany());
+        self::assertSame([self::CHILD], $prepare([self::PARENT, self::CHILD], 'holding_all')->visibleCompaniesFor($scope));
+        self::assertSame([], $prepare([self::PARENT])->visibleCompaniesFor($scope));
+        self::assertSame([], $prepare([self::CHILD], actor: self::PARENT)->visibleCompaniesFor($scope));
+    }
+
+    public function testPointAndBatchRejectMissingPipelineMalformedConditionAndInvisibleCompany(): void
+    {
+        $claims = new AccessEvaluationContext(self::ACCOUNT, '1', self::CHILD, ScopeMode::Scoped, self::ACTOR,
+            '0194f3a0-0001-7000-8000-000000000025', 'employee', 1, 1, 1, 1);
+        $grant = ['module_key' => 'crm', 'entity_key' => 'deal', 'action' => 'view', 'effect' => 'allow',
+            'data_scope' => 'company', 'condition' => [], 'stage_scope' => [
+                'default' => ['visible_stages' => ['open']], 'pipelines' => ['restricted' => []],
+            ]];
+        foreach ([
+            ['sales', [], [self::CHILD], true],
+            [null, [], [self::CHILD], false],
+            ['restricted', [], [self::CHILD], false],
+            ['sales', ['requires_ack' => 0], [self::CHILD], false],
+            ['sales', [], [self::PARENT], false],
+        ] as [$pipeline, $condition, $visible, $allowed]) {
+            $resource = (object) ['company_id' => self::CHILD, 'pipeline_id' => $pipeline, 'stage' => 'open'];
+            $grant['condition'] = $condition;
+            self::assertSame($allowed, ResourceGrantMatcher::withinGrant($claims, $resource, $grant, false, [], $visible, []));
+            self::assertSame($allowed, OrgScopeResourceMatcher::allows($claims->toClaims(),
+                ['visible_companies' => $visible], $grant, self::PERMISSION, $resource));
+        }
+    }
 
     public function testFallbackAndPointCannotExpandAnEmptyBranchEvenForAnAuthorOrMember(): void
     {

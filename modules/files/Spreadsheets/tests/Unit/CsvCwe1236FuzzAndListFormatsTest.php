@@ -58,6 +58,9 @@ final class CsvCwe1236FuzzAndListFormatsTest extends TestCase
     {
         $config = require dirname(__DIR__, 5).'/apps/files/config/vaulter-sheets.php';
         self::assertTrue(array_is_list($config['exchange']['formats']));
+        // No exchange worker is currently admitted by the host.
+        self::assertSame([], WorkbookLimits::fromArray($config)->formats);
+        $config['exchange']['formats'] = ['csv', 'xlsx'];
         self::assertSame(['csv', 'xlsx'], WorkbookLimits::fromArray($config)->formats);
         self::assertStringStartsWith('wss://', $config['realtime']['url']);
         self::assertStringEndsWith(':3101/health', $config['realtime']['health_url']);

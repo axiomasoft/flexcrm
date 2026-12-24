@@ -2,13 +2,23 @@
 
 declare(strict_types=1);
 
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+
 $username = env('DB_USERNAME');
 if (!is_string($username) || trim($username) === '') {
     throw new RuntimeException('DB_USERNAME must specify the PostgreSQL role for this process.');
 }
 
+$routeKeys = json_decode(
+    (new JcsCanonicalizer())->canonicalize(env('TENANT_ROUTE_PUBLIC_KEYS', '{}'), zeroFloat: true),
+    true,
+    4,
+    JSON_THROW_ON_ERROR,
+);
+
 return [
     'default' => env('DB_CONNECTION', 'pgsql'),
+    'tenant_route_keys' => is_array($routeKeys) ? $routeKeys : [],
     'connections' => [
         'pgsql' => [
             'driver' => 'pgsql',

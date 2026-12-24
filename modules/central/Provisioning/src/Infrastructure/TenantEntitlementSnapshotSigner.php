@@ -19,6 +19,17 @@ final readonly class TenantEntitlementSnapshotSigner
 {
     private const string DOMAIN = 'flexcrm:entitlement_snapshot:v1:';
 
+    /** The bootstrap standard plan uses smb_pro limits from the tariff catalog. */
+    private static function groupLimit(string $planVersion): string
+    {
+        return match ($planVersion) {
+            'solo' => '10',
+            'plan_standard_v1', 'smb_pro' => '50',
+            'enterprise' => '500',
+            default => '0',
+        };
+    }
+
     public function __construct(
         private ?string $keysDirectory = null,
         private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
@@ -76,9 +87,13 @@ final readonly class TenantEntitlementSnapshotSigner
                 'org.holding_mode' => true,
                 'ai.mcp.enabled' => true,
                 'comms.messenger.enabled' => true,
+                'soc.feed.enabled' => true,
+                'tasks.processes.enabled' => true,
+                'projects.core.enabled' => true,
             ],
             'limits' => (object) [
                 'storage.gb.max' => '100',
+                'soc.groups_max' => self::groupLimit($planVersion),
             ],
         ];
 
@@ -192,6 +207,7 @@ final readonly class TenantEntitlementSnapshotSigner
                 'commerce.storefront.enabled' => true,
                 'commerce.subscriptions.enabled' => true,
                 'comms.messenger.enabled' => true,
+                'soc.feed.enabled' => true,
                 'crm.account_health.enabled' => true,
                 'feed.enabled' => true,
                 'files.core.enabled' => true,
@@ -226,6 +242,7 @@ final readonly class TenantEntitlementSnapshotSigner
             ],
             'limits' => (object) [
                 'storage.gb.max' => '100',
+                'soc.groups_max' => self::groupLimit($planVersion),
             ],
         ];
 
@@ -311,6 +328,7 @@ final readonly class TenantEntitlementSnapshotSigner
             'key_id' => $keyId,
             'features' => (object) [
                 'comms.messenger.enabled' => true,
+                'soc.feed.enabled' => true,
                 'comms.voice_messages.enabled' => true,
                 'comms.webhooks.enabled' => true,
                 'feed.enabled' => true,
@@ -324,6 +342,7 @@ final readonly class TenantEntitlementSnapshotSigner
             ],
             'limits' => (object) [
                 'storage.gb.max' => '100',
+                'soc.groups_max' => self::groupLimit($planVersion),
             ],
         ];
 

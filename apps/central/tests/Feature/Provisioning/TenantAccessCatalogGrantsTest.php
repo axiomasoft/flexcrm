@@ -100,6 +100,18 @@ final class TenantAccessCatalogGrantsTest extends TestCase
             SELECT count(*) FROM access.acc_roles r JOIN access.acc_role_permissions p ON p.role_id=r.id
              WHERE r.code='employee' AND p.permission_key='tasks.task.view' AND p.data_scope='own' AND p.field_policy_json='{}'
             SQL)->fetchColumn());
+        self::assertArrayHasKey('sites.site.publish', $catalog['permissions']);
+        self::assertSame(0, $db->query(<<<'SQL'
+            SELECT count(*) FROM access.acc_roles r JOIN access.acc_role_permissions p ON p.role_id=r.id
+             WHERE p.permission_key = 'sites.site.publish'
+                OR (r.code <> 'company_owner' AND p.permission_key IN
+                    ('org.account.manage_ownership', 'tasks.project.manage', 'projects.member.manage'))
+            SQL)->fetchColumn());
+        self::assertSame(2, $db->query(<<<'SQL'
+            SELECT count(*) FROM access.acc_roles r JOIN access.acc_role_permissions p ON p.role_id=r.id
+             WHERE r.code = 'company_owner' AND p.permission_key IN ('messenger.channel.create', 'messenger.message.post_internal')
+               AND p.effect = 'allow' AND p.data_scope = 'company'
+            SQL)->fetchColumn());
         $counts = [];
         foreach ($db->query(<<<'SQL'
             SELECT r.code, r.slug, r.archetype, r.account_id, p.account_id AS permission_account, p.permission_key,

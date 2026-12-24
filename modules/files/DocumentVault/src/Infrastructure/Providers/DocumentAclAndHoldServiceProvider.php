@@ -57,17 +57,28 @@ final class DocumentAclAndHoldServiceProvider extends ServiceProvider
         PurgeDriveQueue::register($this->app);
         $this->callAfterResolving(ExceptionHandler::class, self::registerLegalHoldRenderer(...));
         $this->app->make('events')->listen(EffectivePermissionsChanged::class, PublishVaulterAclFence::class);
-        if (config('database.connections.pgsql.username') === 'office_files_worker') {
-            $register = fn (Schedule $schedule) => \App\Console\Kernel::registerInitialDirectorySchedule($schedule, $this->app);
-            $this->app->afterResolving(Schedule::class, $register);
-            if ($this->app->resolved(Schedule::class)) {
-                $register($this->app->make(Schedule::class));
-            }
-        }
+        $this->registerWorkerSchedule();
         if (in_array(config('database.connections.pgsql.username'), ['office_files_migrator', 'office_files_maintenance'], true)) {
             return;
         }
 
+        $this->registerSqlGuards($guard);
+    }
+
+    private function registerWorkerSchedule(): void
+    {
+        if (config('database.connections.pgsql.username') !== 'office_files_worker') {
+            return;
+        }
+        $register = fn (Schedule $schedule) => \App\Console\Kernel::registerInitialDirectorySchedule($schedule, $this->app);
+        $this->app->afterResolving(Schedule::class, $register);
+        if ($this->app->resolved(Schedule::class)) {
+            $register($this->app->make(Schedule::class));
+        }
+    }
+
+    private function registerSqlGuards(TenantSqlGuard $guard): void
+    {
         $guard->register('pgsql', 'files', 'v_node_ancestors', 'tenant_id');
         $guard->register(AclReadConnection::REPLICA, 'files', 'v_node_ancestors', 'tenant_id');
         $guard->register(AclReadConnection::REPLICA, 'files', 'v_nodes', 'tenant_id');

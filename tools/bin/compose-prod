@@ -552,7 +552,7 @@ function enabledModuleIds(string $composeFile): array
     }
     $enabled = [];
     foreach ($matches[1] as $path) {
-        if (preg_match('#(?:^|/)modules/([a-z0-9_-]+)/deploy/compose\.yaml$#', $path, $module) === 1) {
+        if (preg_match('#(?:^|/)docker/cells/([a-z0-9_-]+)/compose\.yaml$#', $path, $module) === 1) {
             $enabled[] = $module[1];
         }
     }

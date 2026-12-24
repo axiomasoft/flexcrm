@@ -87,7 +87,8 @@ final readonly class PgAccessAuthorityRepository implements AccessAuthorityQuery
     {
         // Wire identifies a user actor. Only HTTP admission can identify an API key or a specific session.
         [$type, $principalId] = $session ?? ['user', $context->actorId];
-        $sql = <<<'SQL'
+        $current = ActiveSessionSql::CURRENT;
+        $sql = <<<SQL
             SELECT s.active_role_id, a.department_id, u.seat_state,
                    s.id AS session_id, s.session_key, s.session_epoch, s.channel
             FROM access.acc_active_role_sessions s
@@ -101,15 +102,11 @@ final readonly class PgAccessAuthorityRepository implements AccessAuthorityQuery
             JOIN org.org_tree_meta h ON h.id = 1 AND h.hierarchy_epoch = ?
             WHERE s.company_id = ? AND s.active_role_id = ? AND r.code = ? AND r.role_revision = ?
                 AND s.principal_type = ? AND s.principal_id = ? AND f.access_epoch = ?
-                AND NOT r.is_archived AND r.deleted_at IS NULL AND r.azguard_panel = 'crm'
-                AND (r.company_id IS NULL OR r.company_id = s.company_id)
-                AND s.invalidated_at IS NULL AND a.revoked_at IS NULL
-                AND (s.expires_at IS NULL OR s.expires_at > pg_catalog.statement_timestamp())
-                AND (a.expires_at IS NULL OR a.expires_at > pg_catalog.statement_timestamp())
+                AND {$current}
             SQL;
         $bindings = [
             $context->actorId, $context->orgEpoch, $context->companyId, $context->activeRoleId,
-            $context->activeRoleSlug, $context->roleRevision, $type, $principalId, $context->accessEpoch,
+            $context->activeRoleSlug, $context->roleRevision, $type, $principalId, $context->accessEpoch, $context->accountId,
         ];
         if ($session !== null) {
             $sql .= ' AND s.session_key = ? AND s.session_epoch = ? AND s.channel = ?';

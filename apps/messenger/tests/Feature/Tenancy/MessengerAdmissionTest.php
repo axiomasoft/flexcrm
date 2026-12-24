@@ -29,6 +29,15 @@ use Tenant\Enums\ContextKind;
 
 final class MessengerAdmissionTest extends TestCase
 {
+    public function testDiscussionBadgesOnlyAdmitTheExactReadOperation(): void
+    {
+        $permission = new \ReflectionMethod(MessengerAdmission::class, 'permission');
+        $path = '/api/v1/discussions/badges';
+        self::assertSame('messenger.channel.read', $permission->invoke(null, 'GET', $path));
+        self::assertNull($permission->invoke(null, 'POST', $path));
+        self::assertNull($permission->invoke(null, 'GET', $path.'/extra'));
+    }
+
     public function testTaskLinkReadsRequireExactMessageReadPermission(): void
     {
         $permission = new \ReflectionMethod(MessengerAdmission::class, 'permission');

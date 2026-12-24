@@ -382,7 +382,7 @@ PHPUNIT_BIN="$(resolve_bin FLEXCRM_PHPUNIT_BIN tools/vendor/bin/phpunit phpunit)
 (
   export CHASSIS_UNIT_TEST=1 DB_HOST=127.0.0.1 DB_PORT=1 DB_USERNAME=unit_sinkhole DB_URL='' REDIS_HOST=127.0.0.1 REDIS_PORT=1 REDIS_URL=''
   for suite in unit-packages unit-modules unit-apps unit-tools; do
-    "$PHP_BIN" "$PHPUNIT_BIN" --testsuite="$suite" --do-not-cache-result --fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-warning
+    "$PHP_BIN" "$PHPUNIT_BIN" --testsuite="$suite" --do-not-record-test-run-history --fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-warning
   done
 )
 pass

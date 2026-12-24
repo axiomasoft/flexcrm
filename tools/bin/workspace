@@ -726,7 +726,7 @@ function bootCheck(string $cell, string $junit): void
         putenv($key.'='.$value);
     }
     checked([PHP_BINARY, phpunitPath($cell), '--no-configuration', '--bootstrap', ROOT.'/packages/testing/tests/unit-bootstrap.php',
-        '--do-not-cache-result', '--fail-on-warning', '--fail-on-risky', '--fail-on-skipped', '--log-junit', $junit, "$base/tests/Boot"], $base);
+        '--do-not-record-test-run-history', '--fail-on-warning', '--fail-on-risky', '--fail-on-skipped', '--log-junit', $junit, "$base/tests/Boot"], $base);
     requireThat(junitCount($junit) > 0, 'Boot test produced no evidence');
 }
 
@@ -738,7 +738,7 @@ function unitChecks(string $cells): void
     requireThat($selected !== [] && array_diff($selected, CELLS) === [], 'Unknown unit cell');
     $roots = array_merge(...array_map(cellRoots(...), array_values($selected)));
     $suiteFiles = (new \FlexCrm\Tools\Gate\OrphanedTestFileCheck())->filesBySuite(ROOT);
-    $phpunit = [PHP_BINARY, phpunitPath(), '--configuration', ROOT.'/phpunit.xml', '--do-not-cache-result',
+    $phpunit = [PHP_BINARY, phpunitPath(), '--configuration', ROOT.'/phpunit.xml', '--do-not-record-test-run-history',
         '--fail-on-empty-test-suite', '--fail-on-skipped', '--fail-on-incomplete', '--fail-on-risky', '--fail-on-warning'];
     $failed = [];
     foreach (['unit-packages', 'unit-modules', 'unit-apps', 'unit-tools'] as $name) {

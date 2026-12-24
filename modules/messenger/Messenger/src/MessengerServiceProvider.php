@@ -53,11 +53,25 @@ final class MessengerServiceProvider extends ServiceProvider
     {
         AttachmentBindings::registerQueue($queue, $this->app);
         $events->listen(HoldingDirectPolicyDowngraded::class, FreezeHoldingDirectsAction::class);
-        if ($this->app instanceof Application && !$this->app->routesAreCached()) {
-            MessengerRoutes::register($router);
-            foreach (MessengerModuleManifest::PROJECT_WIRE_ROUTES as $path => $operation) {
-                $router->post($path, ApplyProjectFenceHandler::class)->name($operation);
-            }
+        $this->registerRoutes($router);
+    }
+
+    private function registerRoutes(Router $router): void
+    {
+        if (!$this->app instanceof Application) {
+            return;
+        }
+        $this->registerUncachedRoutes($router);
+    }
+
+    private function registerUncachedRoutes(Router $router): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+        MessengerRoutes::register($router);
+        foreach (MessengerModuleManifest::PROJECT_WIRE_ROUTES as $path => $operation) {
+            $router->post($path, ApplyProjectFenceHandler::class)->name($operation);
         }
     }
 }

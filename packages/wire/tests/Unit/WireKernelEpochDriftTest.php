@@ -35,7 +35,7 @@ final class WireKernelEpochDriftTest extends TestCase
     public function testEpochDriftRollsBackAndReauthorizesAtMostOnce(int $drifts, int $status, int $attempts): void
     {
         $f = new F();
-        $db = $this->createMock(ConnectionInterface::class);
+        $db = $this->createStub(ConnectionInterface::class);
         $script = new ScriptedConnection($db);
         $checks = 0;
         $currentEpoch = 42;
@@ -123,7 +123,7 @@ final class WireKernelEpochDriftTest extends TestCase
     public function testFailedDomainHandlerRollsBackWithoutRemembering(): void
     {
         $f = new F();
-        $db = $this->createMock(ConnectionInterface::class);
+        $db = $this->createStub(ConnectionInterface::class);
         $script = new ScriptedConnection($db);
         $authorizer = $this->createStub(AuthorizerInterface::class);
         $authorizer->method('authorize')->willReturn(new AuthzSnapshot(42, 3, 17, 5));

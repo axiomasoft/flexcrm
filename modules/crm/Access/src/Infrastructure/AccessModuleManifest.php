@@ -198,7 +198,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
         $this->app->singleton(TenantRoleAndGrantSource::class);
         $this->app->singleton(StageScopeGrantCondition::class);
         $this->app->singleton(TariffEntitlementRestriction::class, static fn (Application $c): TariffEntitlementRestriction => new TariffEntitlementRestriction(
-            context: null,
+            context: $c->make(FlexCrmAccessContext::class),
             tariffGate: $c->make(SignedTariffGate::class),
             catalog: $c->make(CompiledPermissionCatalog::class),
         ));
@@ -257,16 +257,9 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
                 return CompiledPermissionCatalogSource::fromPhpFile($cachePath);
             }
 
-            /** @var list<\FlexCrm\Sdk\Access\PermissionCatalogContributor> $contributors */
-            $contributors = [
-                $c->make(AccessControlPermissionContributor::class),
-                $c->make(WireInfrastructurePermissionContributor::class),
-            ];
-            $catalog = $c->make(PermissionCatalogCompilationPass::class)->compile($contributors, [
-                'Access' => ['access', 'wire', 'webhooks'],
-            ]);
-
-            return new CompiledPermissionCatalogSource($catalog);
+            return CompiledPermissionCatalogSource::fromPublishedFile(
+                dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json',
+            );
         });
 
         $this->app->singleton(

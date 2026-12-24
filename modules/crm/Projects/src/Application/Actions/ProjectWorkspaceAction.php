@@ -39,6 +39,7 @@ final readonly class ProjectWorkspaceAction
         private ProjectOutboxWorker $worker,
         private ScopedDatabasePort $database,
         private \Illuminate\Http\Request $request,
+        private bool $inlineDelivery = false,
     ) {}
 
     private function authorize(OperationContext $ctx, ?array $input = null, string $permission = 'tsk.project.manage'): PreparedAuthorization
@@ -48,8 +49,7 @@ final readonly class ProjectWorkspaceAction
         if ($grant->staleEntitlements || $grant->accountId !== $ctx->accountId->value || $grant->companyId !== $ctx->activeCompanyId?->value
             || $grant->actorId !== $ctx->actorUserId->value || $grant->activeRoleId !== $ctx->activeRoleId?->value
             || $grant->policyEpoch !== $ctx->policyEpoch || $ctx->isExpired(hrtime(true))
-            || !in_array($grant->dataScope, ['company', 'holding_all', 'holding_subtree'], true)
-            || $grant->condition !== [] || $grant->stageScope !== [] || !in_array($grant->companyId, $grant->companyScopeIds, true)) {
+            || !$grant->allowsWholeCompany()) {
             throw new DomainProblem(ProblemCategory::Authorization, 'projects.authorization_denied', 'Project access is unavailable.');
         }
 
@@ -130,11 +130,36 @@ final readonly class ProjectWorkspaceAction
         $members = $people || ($in->ownerId !== null && $in->ownerId !== $grant->actorId)
             ? $this->authorize($ctx, ['memberRefs' => $fields['memberRefs']], 'projects.member.manage') : null;
 
-        return $this->access->execute($grant, function (Connection $db) use ($grant, $ctx, $fields, $members): CreatedProjectOutput {
+        $created = $this->access->execute($grant, function (Connection $db) use ($grant, $ctx, $fields, $members): CreatedProjectOutput {
             $create = fn () => $this->repository->create($db, $ctx, $grant, $fields);
 
             return $members === null ? $create() : $this->access->execute($members, $create);
         });
+        $this->deliverLocally($ctx, $grant, $created->id, $created->operationId);
+
+        return $created;
+    }
+
+    /** A workstation without a queue consumer uses the same committed, fenced intent as the worker. */
+    private function deliverLocally(OperationContext $ctx, PreparedAuthorization $grant, string $project, string $operation): void
+    {
+        if (!$this->inlineDelivery || $ctx->isExpired(hrtime(true))) {
+            return;
+        }
+        $event = $this->database->run(fn () =>
+            $this->repository->deliveryId($this->database->connection(), $grant, $project, $operation));
+        if ($event !== null) {
+            $this->deliver($ctx, $event);
+        }
+    }
+
+    private function deliver(OperationContext $ctx, string $event): bool
+    {
+        $budget = WireDeadlineBudget::start($ctx->remainingBudgetMs(hrtime(true)));
+        $db = $this->database->run($this->database->connection(...));
+        $stats = $this->worker->processBatch($db, 'projects-http', 1, budget: $budget, onlyEvent: $event);
+
+        return $stats['published'] === 1;
     }
 
     public function change(OperationContext $ctx, string $id, string $kind, array $fields, ?int $expected): array
@@ -159,12 +184,11 @@ final readonly class ProjectWorkspaceAction
         $grant = $this->authorize($ctx, $fields, $permission);
         $result = $this->access->execute($grant, fn (Connection $db) =>
             $this->repository->change($db, $ctx, $grant, $id, $kind, $fields, $expected));
+        if (isset($fields['retry_operation_id'])) {
+            $this->deliverLocally($ctx, $grant, $id, $fields['retry_operation_id']);
+        }
         if (isset($result['pending_id'])) {
-            // The intent is committed. A lost response can only reconcile this exact K.
-            $budget = WireDeadlineBudget::start($ctx->remainingBudgetMs(hrtime(true)));
-            $db = $this->database->run($this->database->connection(...));
-            $stats = $this->worker->processBatch($db, 'projects-http', 1, budget: $budget, onlyEvent: $result['pending_id']);
-            if ($stats['published'] !== 1) {
+            if (!$this->deliver($ctx, $result['pending_id'])) {
                 throw new DomainProblem(ProblemCategory::Unavailable, 'projects.fence_pending', 'Project restrictions await confirmation.',
                     retryable: true, httpStatusOverride: 503);
             }

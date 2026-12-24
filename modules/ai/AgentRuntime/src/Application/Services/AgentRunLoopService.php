@@ -100,6 +100,7 @@ final readonly class AgentRunLoopService
         ?JcsCanonicalizer $jcs = null,
         ?TaintPolicyEvaluator $taintPolicyEvaluator = null,
         ?Closure $chatomAstBlockSanitizer = null,
+        ?Closure $runChannelVerifier = null,
     ): self {
         $defaultAstSanitizer = static fn (array $blocks): array => (new MarkdownExfiltrationSanitizer())->sanitizeChatomAstBlocks($blocks);
 
@@ -117,6 +118,7 @@ final readonly class AgentRunLoopService
             markdownOutputSanitizer: $markdownOutputSanitizer,
             taintPolicyEvaluator: $taintPolicyEvaluator ?? new TaintPolicyEvaluator(),
             chatomAstBlockSanitizer: $chatomAstBlockSanitizer ?? $defaultAstSanitizer,
+            runChannelVerifier: $runChannelVerifier,
         );
     }
 
@@ -502,7 +504,7 @@ final readonly class AgentRunLoopService
     ): string {
         if ($channelId === null || $channelId === '' || $channelId === $runId
             || preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i', $channelId) !== 1
-            || ($runContext['channel_binding_verified'] ?? true) === false) {
+            || (array_key_exists('channel_binding_verified', $runContext) && $runContext['channel_binding_verified'] !== true)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'ai.unverified_run_channel_binding',
@@ -511,7 +513,7 @@ final readonly class AgentRunLoopService
             );
         }
 
-        if ($this->runChannelVerifier !== null && ($this->runChannelVerifier)($accountId, $companyId, $runId, $channelId) !== true) {
+        if ($this->runChannelVerifier === null || ($this->runChannelVerifier)($accountId, $companyId, $runId, $channelId) !== true) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'ai.unverified_run_channel_binding',

@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
-use Commerz\Identity\IdempotencyKey;
-use Commerz\Money\Money;
-use Commerz\Sales\Orders\Data\OrderId;
-use Commerz\Sales\Payments\Contracts\Payments;
-use Commerz\Sales\Payments\Data\InitiatePayment;
+use FlexCrm\Modules\Commerce\Infrastructure\Payment\PaymentAdapter;
 use FlexChassis\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Infrastructure\Payment\SimulatedPaymentGateway;
@@ -27,7 +23,7 @@ final readonly class StartOrderPaymentAction
     public function __construct(
         private ApplyPaymentReceiptRepository $repository,
         private SimulatedPaymentGateway $gateway,
-        private Payments $payments,
+        private PaymentAdapter $payments,
     ) {}
 
     public function __invoke(Request $request, string $id): JsonResponse
@@ -109,31 +105,26 @@ final readonly class StartOrderPaymentAction
         // Persist durable intent BEFORE calling Commerz Payments::initiate (S05).
         $enqueued = $this->repository->enqueuePaymentInitiate($orderId, $idemKey, $canonicalInput, $snapshot);
 
-        $payment = $this->payments->initiate(new InitiatePayment(
-            order: OrderId::fromString($orderId),
-            gateway: SimulatedPaymentGateway::GATEWAY_CODE,
-            amount: Money::ofMinor($amountMinor, $currency),
-            meta: [
+        $payment = $this->payments->initiate($orderId, SimulatedPaymentGateway::GATEWAY_CODE,
+            $amountMinor, $currency, $idemKey, [
                 'operationId' => (string) $enqueued['operation_id'],
                 'attemptId' => $sim['attemptId'],
                 'storeId' => $storeId,
                 'method' => $method,
                 'actionUrl' => $sim['actionUrl'],
                 'expiresAt' => $sim['expiresAt'],
-            ],
-            idempotencyKey: IdempotencyKey::of($idemKey),
-        ));
+            ]);
 
         return [
             'operationId' => (string) $enqueued['operation_id'],
             'orderId' => $orderId,
             'storeId' => $storeId,
-            'paymentId' => $payment->id->value,
+            'paymentId' => $payment['id'],
             'attemptId' => $sim['attemptId'],
             'paymentReference' => $sim['paymentReference'],
             'externalPaymentId' => $sim['externalPaymentId'],
             'method' => $method,
-            'paymentStatus' => $payment->status->value,
+            'paymentStatus' => $payment['status'],
             'actionUrl' => $sim['actionUrl'],
             'expiresAt' => $sim['expiresAt'],
             'awaitingServerConfirmation' => true,

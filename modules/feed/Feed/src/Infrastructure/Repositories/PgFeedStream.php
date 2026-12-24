@@ -15,14 +15,14 @@ final readonly class PgFeedStream implements FeedStreamQuery
     private const string STICKIES = <<<'SQL'
         WITH mandatory AS MATERIALIZED (
             SELECT e.post_id, e.published_at
-            FROM feed.feed_stream_entries e
-            JOIN feed.feed_announcement_targets t ON t.post_id = e.post_id
+            FROM feed.stream_entries e
+            JOIN feed.announcement_targets t ON t.post_id = e.post_id
                 AND t.company_id IS NOT DISTINCT FROM e.company_id
             WHERE e.requires_ack AND NOT e.is_erased AND t.status = 'pending' AND t.user_id = ?
             ORDER BY e.published_at DESC, e.post_id DESC LIMIT 20
         ), pinned AS MATERIALIZED (
             SELECT e.post_id, e.published_at
-            FROM feed.feed_stream_entries e
+            FROM feed.stream_entries e
             WHERE NOT e.is_erased AND e.pinned_until > statement_timestamp()
               AND NOT EXISTS (SELECT 1 FROM mandatory m WHERE m.post_id = e.post_id)
             ORDER BY e.pinned_until DESC, e.published_at DESC, e.post_id DESC LIMIT 10
@@ -49,9 +49,9 @@ final readonly class PgFeedStream implements FeedStreamQuery
                     AND NOT EXISTS (SELECT 1 FROM pinned p WHERE p.post_id = e.post_id) '.$cursorFilter;
         $sticky = $after === null ? "
             UNION ALL SELECT 'sticky_mandatory_ack', ".self::COLUMNS." FROM mandatory m
-                JOIN feed.feed_stream_entries e ON e.post_id = m.post_id
+                JOIN feed.stream_entries e ON e.post_id = m.post_id
             UNION ALL SELECT 'sticky_pinned', ".self::COLUMNS." FROM pinned p
-                JOIN feed.feed_stream_entries e ON e.post_id = p.post_id" : '';
+                JOIN feed.stream_entries e ON e.post_id = p.post_id" : '';
         $rows = $db->select(self::STICKIES.", page_items AS (
                 SELECT post_id, company_id, kind, title, body_plain, published_at, requires_ack, pinned_until FROM (
                     SELECT ".self::COLUMNS."
@@ -60,12 +60,12 @@ final readonly class PgFeedStream implements FeedStreamQuery
                         FROM unnest(COALESCE(NULLIF(pg_catalog.current_setting('flexcrm.visible_company_ids', true), ''), '{}')::uuid[]) AS raw(company_id)
                     ) AS scope
                     JOIN LATERAL (
-                        SELECT ".self::COLUMNS." FROM feed.feed_stream_entries e
+                        SELECT ".self::COLUMNS." FROM feed.stream_entries e
                         WHERE e.company_id = scope.company_id AND {$where}
                         ORDER BY e.published_at DESC, e.post_id DESC LIMIT ?
                     ) e ON true
                     UNION ALL (
-                        SELECT ".self::COLUMNS." FROM feed.feed_stream_entries e
+                        SELECT ".self::COLUMNS." FROM feed.stream_entries e
                         WHERE pg_catalog.current_setting('flexcrm.company_mode', true) = 'holding_all'
                           AND e.company_id IS NULL AND {$where}
                         ORDER BY e.published_at DESC, e.post_id DESC LIMIT ?
@@ -104,7 +104,7 @@ final readonly class PgFeedStream implements FeedStreamQuery
             SELECT e.post_id, e.company_id, e.title, e.kind, e.published_at, m.rank::text AS rank,
                 ts_headline('russian', left(coalesce(e.body_plain, ''), 65536), websearch_to_tsquery('russian', ?),
                     'StartSel=[[, StopSel=]], MaxFragments=2, MaxWords=16, MinWords=5') AS headline
-            FROM matches m JOIN feed.feed_stream_entries e ON e.post_id = m.post_id
+            FROM matches m JOIN feed.stream_entries e ON e.post_id = m.post_id
             WHERE NOT e.is_erased ORDER BY m.rank DESC, e.published_at DESC, e.post_id DESC
             SQL, [$query, $limit, $query], false);
 
@@ -115,7 +115,7 @@ final readonly class PgFeedStream implements FeedStreamQuery
     {
         $row = $this->database->connection()->selectOne(<<<'SQL'
             SELECT post_id, company_id, group_id, kind, title, body_plain, author_id, published_at, requires_ack
-            FROM feed.feed_stream_entries
+            FROM feed.stream_entries
             WHERE post_id = ? AND NOT is_erased
             LIMIT 1
             SQL, [$postId], false);
@@ -128,7 +128,7 @@ final readonly class PgFeedStream implements FeedStreamQuery
         if ($postIds === []) {
             return [];
         }
-        $rows = $this->database->connection()->table('feed.feed_stream_entries')
+        $rows = $this->database->connection()->table('feed.stream_entries')
             ->select(['post_id', 'kind', 'title', 'body_plain', 'published_at'])
             ->where('is_erased', false)
             ->whereIn('post_id', $postIds)

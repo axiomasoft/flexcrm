@@ -17,6 +17,5 @@ final readonly class GetBoardCardsOutput
         public array $cards,
         public ?string $nextCursor = null,
         public ?string $positionVersion = null,
-        public int $policyEpoch = 1,
     ) {}
 }

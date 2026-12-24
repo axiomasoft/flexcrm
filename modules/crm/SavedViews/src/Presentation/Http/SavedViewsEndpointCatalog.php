@@ -196,27 +196,14 @@ final class SavedViewsEndpointCatalog
             input: $isMutation ? [] : null,
             collection: ! $isMutation,
         );
+        $database = $app->make(ScopedDatabasePort::class);
+        $scope = $database->isActive() ? $database->scope() : $database->run($database->scope(...));
+        $visibleCompanyIds = $auth->visibleCompaniesFor($scope);
+        if (!in_array($auth->companyId, $visibleCompanyIds, true)) {
+            throw new DomainProblem(ProblemCategory::Authorization, 'views.access_denied', 'View scope is unavailable.');
+        }
+        $companyMode = $scope->scopeMode->value;
         $request->attributes->set(PreparedAuthorization::class, $auth);
-
-        $companyMode = 'scoped';
-        $visibleCompanyIds = $auth->companyScopeIds !== [] ? array_values($auth->companyScopeIds) : [$auth->companyId];
-        if (! in_array($auth->companyId, $visibleCompanyIds, true)) {
-            $visibleCompanyIds[] = $auth->companyId;
-        }
-
-        if ($app->bound(ScopedDatabasePort::class)) {
-            $dbPort = $app->make(ScopedDatabasePort::class);
-            if ($dbPort instanceof ScopedDatabasePort) {
-                $scope = $dbPort->isActive() ? $dbPort->scope() : $dbPort->run($dbPort->scope(...));
-                $companyMode = $scope->scopeMode->value;
-                if ($scope->visibleScopeIds !== []) {
-                    $intersected = array_values(array_intersect($visibleCompanyIds, $scope->visibleScopeIds));
-                    if ($intersected !== []) {
-                        $visibleCompanyIds = $intersected;
-                    }
-                }
-            }
-        }
 
         return new OperationContext(
             accountId: UuidV7::fromString($auth->accountId),

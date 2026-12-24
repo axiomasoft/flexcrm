@@ -23,9 +23,7 @@ final readonly class ReadCrmAnalyticsAction
     public function execute(AnalyticsReport $report, ?string $date): array
     {
         $auth = $this->access->prepare('crm.deal.view', $report->fields(), collection: true);
-        $unrestrictedCompany = in_array($auth->dataScope, ['company', 'holding_subtree', 'holding_all'], true)
-            && $auth->stageScope === [] && $auth->condition === [];
-        if (!$unrestrictedCompany) {
+        if (!$auth->allowsWholeCompany()) {
             throw SalesProblems::fromCode('authorization_denied', 403, 'Company-wide CRM analytics are unavailable in this role.');
         }
         $rows = $this->access->execute($auth, fn ($db): array => $this->analytics->read($db, $auth->companyId, $report, $date));

@@ -498,8 +498,7 @@ final class SitesRoutes
 
     private static function assertCompanyGrant(PreparedAuthorization $grant): void
     {
-        if (!in_array($grant->dataScope, ['company', 'holding_subtree', 'holding_all'], true)
-            || !in_array($grant->companyId, $grant->companyScopeIds, true)) {
+        if (!$grant->allowsWholeCompany()) {
             throw new DomainProblem(ProblemCategory::Authorization, 'sites.authorization_denied', 'Access denied.');
         }
     }

@@ -12,6 +12,8 @@ use FlexChassis\Kernel\Scope\TenantBindingExpectation;
 use FlexChassis\Runtime\Http\CellBootstrap;
 use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
+use FlexCrm\Feed\FeedAdmission;
+use FlexCrm\Modules\Feed\Application\Ports\FeedReadAdmission;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
@@ -81,7 +83,11 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
         self::assertTrue($app->bound(ContextRequestBoundary::class));
         self::assertTrue($app->bound(TenantRuntime::class));
         self::assertTrue($kernel->hasMiddleware(CellBootstrap::class));
+        self::assertTrue($kernel->hasMiddleware(FeedAdmission::class));
         self::assertTrue($kernel->hasMiddleware(CellHttpTenantAdmission::class));
+        $middleware = $kernel->getGlobalMiddleware();
+        self::assertLessThan(array_search(CellHttpTenantAdmission::class, $middleware, true),
+            array_search(FeedAdmission::class, $middleware, true));
         self::assertTrue($kernel->hasMiddleware(ContextRequestBoundaryMiddleware::class));
 
         $runtime = $app->make(TenantRuntime::class);
@@ -114,6 +120,14 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
         self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         self::assertNull($okReq->attributes->get(CellHttpTenantAdmission::SELECTION_ATTRIBUTE));
 
+        foreach ([null, '2'] as $generation) {
+            $incomplete = Request::create('/api/v1/feed/_boundary_probe', 'GET');
+            $incomplete->attributes->set(FeedAccess::class, $this->access($accountId, $incarnation, $resourceRef, $generation));
+            self::assertSame($generation === null ? 403 : 503, $kernel->handle($incomplete)->getStatusCode());
+            self::assertSame(1, $calls);
+            self::assertSame(ContextKind::Missing, $runtime->current()->kind);
+        }
+
         // 2. Wrong account fails closed with 403 BEFORE reaching route.
         $wrongAccount = UuidV7::generate();
         $badReq = Request::create('/api/v1/feed/_boundary_probe', 'GET');
@@ -129,6 +143,16 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
         self::assertSame(1, $calls);
         self::assertSame(ContextKind::Missing, $runtime->current()->kind);
 
+        $invalid = Request::create('/api/v1/feed/posts', 'GET', server: [
+            'HTTP_AUTHORIZATION' => 'Bearer invalid token',
+            'HTTP_FLEXCRM_COMPANY_ID' => UuidV7::generate(),
+            'HTTP_FLEXCRM_ACTIVE_ROLE' => UuidV7::generate(),
+        ]);
+        self::assertSame(403, $kernel->handle($invalid)->getStatusCode());
+        self::assertFalse($app->bound(FeedReadAdmission::class));
+        self::assertFalse($invalid->attributes->has(FeedAccess::class));
+        self::assertSame(ContextKind::Missing, $runtime->current()->kind);
+
         // 4. Subsequent valid request still succeeds cleanly.
         $nextReq = Request::create('/api/v1/feed/_boundary_probe', 'GET');
         $nextReq->attributes->set(FeedAccess::class, $this->access($accountId, $incarnation, $resourceRef, $recoveryGen));
@@ -138,7 +162,7 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
         self::assertSame(ContextKind::Missing, $runtime->current()->kind);
     }
 
-    private function access(string $accountId, string $incarnation, string $resourceRef, string $recoveryGen): FeedAccess
+    private function access(string $accountId, string $incarnation, string $resourceRef, ?string $recoveryGen): FeedAccess
     {
         $companyId = UuidV7::generate();
 

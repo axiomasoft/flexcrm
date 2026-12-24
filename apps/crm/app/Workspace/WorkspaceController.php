@@ -365,7 +365,7 @@ final readonly class WorkspaceController
                 return [
                     'actor' => $actor->actorId(), 'company' => $actor->companyId(),
                     'users' => array_values($users), 'departments' => array_values($team->departments()),
-                    'projects' => array_values($projects), 'tasks' => array_values($tasks),
+                    'projects' => array_values($directory->withChannelLinks($projects)), 'tasks' => array_values($tasks),
                     'permissions' => $actor->effectivePermissions(),
                 ] + $rights + $access->directory();
             case 'assignment':

@@ -41,15 +41,7 @@ final readonly class MessengerAdmissionProof
 
     public static function fingerprint(Request $request): array
     {
-        $parts = [
-            'method' => $request->getRealMethod(), 'path' => $request->getPathInfo(),
-            'query_sha256' => hash('sha256', (string) $request->server->get('QUERY_STRING')),
-            'body_sha256' => hash('sha256', $request->getContent()),
-            'if_match_sha256' => hash('sha256', json_encode($request->headers->all('If-Match'), JSON_THROW_ON_ERROR)),
-            'idempotency_key_sha256' => hash('sha256', json_encode($request->headers->all('Idempotency-Key'), JSON_THROW_ON_ERROR)),
-        ];
-
-        return $parts + ['request_sha256' => hash('sha256', implode("\n", $parts))];
+        return \FlexChassis\Runtime\Tenancy\CellAdmissionExchange::fingerprint($request);
     }
 
     private function current(): bool

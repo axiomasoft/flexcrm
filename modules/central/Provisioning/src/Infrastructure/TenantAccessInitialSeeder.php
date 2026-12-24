@@ -182,7 +182,7 @@ final class TenantAccessInitialSeeder
         $this->seedEpochMetadata($db, $accountId, $ownerId, $catalog['epoch_tag']);
     }
 
-    /** @return array{epoch_tag: string, keys: array<string, string>, departments: array<string, array>, owner_policies: array<string, array>} */
+    /** @return array{epoch_tag: string, presets: array, departments: array<string, array>, owner_policies: array<string, array>} */
     private function loadCatalogPermissions(): array
     {
         $path = dirname(__DIR__, 5).'/architecture/manifests/access-catalog.json';
@@ -198,21 +198,12 @@ final class TenantAccessInitialSeeder
             throw new RuntimeException('Unverified permission catalog.');
         }
 
-        $keys = [];
-        foreach ((array) ($decoded['permissions'] ?? []) as $key => $meta) {
-            if (!is_string($key) || !$this->validPermissionKey($key) || in_array($key, self::DEPARTMENT_KEYS, true)) {
-                continue;
-            }
-            $supported = is_array($meta['supported_scopes'] ?? null) ? $meta['supported_scopes'] : ['company'];
-            $keys[$key] = $this->highestScope($supported);
-        }
-        foreach (self::BASELINE_UI_PERMISSIONS as $perm) {
-            if (!isset($keys[$perm]) && $this->validPermissionKey($perm)) {
-                $keys[$perm] = 'company';
-            }
-        }
-
-        return ['epoch_tag' => $decoded['epoch_tag'], 'keys' => $keys, 'departments' => $this->departmentGrants($decoded), 'owner_policies' => $this->ownerPolicyGrants($decoded)];
+        return [
+            'epoch_tag' => $decoded['epoch_tag'],
+            'presets' => $decoded['presets'],
+            'departments' => $this->departmentGrants($decoded),
+            'owner_policies' => $this->ownerPolicyGrants($decoded),
+        ];
     }
 
     /** @return array<string, array{data_scope: string, field_policy: array}> */
@@ -308,55 +299,40 @@ final class TenantAccessInitialSeeder
         return $roleId;
     }
 
-    /**
-     * @param array{epoch_tag: string, keys: array<string, string>} $catalog
-     * @return array<string, string>
-     */
+    /** @return array<string, string> */
     private function resolveGrantsForRole(string $code, string $ceiling, array $catalog): array
     {
-        $grants = [];
-        $ceilingRank = self::SCOPE_RANKS[$ceiling] ?? 10;
+        // Publishing a capability must never add it to existing system roles implicitly.
+        // Keep the legacy UI grants until those endpoints consume the canonical presets.
+        if (!isset(self::DEPARTMENT_PRESETS[$code])) {
+            $list = $code === 'employee' ? self::EMPLOYEE_PERMISSIONS : self::COLLABORATOR_PERMISSIONS;
 
-        if ($code === 'company_owner') {
-            foreach ($catalog['keys'] as $key => $scope) {
-                $grants[$key] = $this->clampScope($scope, $ceilingRank);
-            }
-
-            return $grants;
+            return array_fill_keys($list, 'own');
         }
 
-        if ($code === 'company_admin') {
-            foreach ($catalog['keys'] as $key => $scope) {
-                if (str_starts_with($key, 'billing.') && str_ends_with($key, '.manage')) {
-                    continue;
-                }
-                $grants[$key] = $this->clampScope($scope, $ceilingRank);
+        $head = $code === 'department_head';
+        $baseline = $head ? self::EMPLOYEE_PERMISSIONS : [
+            ...self::BASELINE_UI_PERMISSIONS, ...self::EMPLOYEE_PERMISSIONS,
+            'feed.post.view', 'feed.post.acknowledge', 'feed.post.create', 'feed.group.view', 'feed.post.vote',
+            'notifications.inbox.view', 'notifications.inbox.manage', 'notifications.preferences.manage',
+            'messenger.channel.create', 'messenger.channel.membership', 'messenger.channel.read',
+            'messenger.channel.search', 'messenger.message.attach', 'messenger.message.delete',
+            'messenger.message.edit', 'messenger.message.post_internal', 'messenger.message.react',
+            'messenger.message.whisper', 'projects.project.create', 'projects.project.view', 'projects.project.edit',
+        ];
+        $grants = array_fill_keys($baseline, $head ? 'department_tree' : 'company');
+        $preset = $catalog['presets'][self::DEPARTMENT_PRESETS[$code]];
+        foreach ($preset['grants'] as $key => $grant) {
+            if (in_array($key, self::DEPARTMENT_KEYS, true) || isset(self::OWNER_POLICY_KEYS[$key])) {
+                continue; // Inserted separately with their mandatory field policies.
             }
-
-            return $grants;
-        }
-
-        if ($code === 'department_head') {
-            foreach ($catalog['keys'] as $key => $scope) {
-                if (str_starts_with($key, 'access.roles.') || str_starts_with($key, 'access.assignments.')
-                    || str_starts_with($key, 'org.settings.') || str_starts_with($key, 'org.companies.manage')
-                    || str_starts_with($key, 'billing.') || str_starts_with($key, 'wire.')) {
-                    continue;
-                }
-                $grants[$key] = $this->clampScope($scope, $ceilingRank);
+            $scope = $grant['data_scope'] ?? null;
+            if (!$this->validPermissionKey($key) || !in_array($key, $preset['permission_keys'], true)
+                || ($grant['field_policy'] ?? null) !== [] || !is_string($scope)
+                || !isset(self::SCOPE_RANKS[$scope]) || self::SCOPE_RANKS[$scope] > self::SCOPE_RANKS[$ceiling]) {
+                throw new RuntimeException('Invalid system role preset grant.');
             }
-            foreach (self::EMPLOYEE_PERMISSIONS as $perm) {
-                $grants[$perm] = $this->clampScope('department_tree', $ceilingRank);
-            }
-
-            return $grants;
-        }
-
-        $list = $code === 'employee' ? self::EMPLOYEE_PERMISSIONS : self::COLLABORATOR_PERMISSIONS;
-        foreach ($list as $perm) {
-            if ($this->validPermissionKey($perm)) {
-                $grants[$perm] = $this->clampScope('own', $ceilingRank);
-            }
+            $grants[$key] = $scope;
         }
 
         return $grants;
@@ -467,39 +443,5 @@ final class TenantAccessInitialSeeder
         return !str_starts_with($key, 'ai.')
             && !str_contains($key, '*')
             && preg_match('/\A[a-z][a-z0-9_]*(\.[a-z0-9_]+){1,4}\z/', $key) === 1;
-    }
-
-    /** @param list<string> $supported */
-    private function highestScope(array $supported): string
-    {
-        $best = 'company';
-        $bestRank = -1;
-        foreach ($supported as $scope) {
-            $rank = self::SCOPE_RANKS[$scope] ?? -1;
-            if ($rank > $bestRank) {
-                $best = $scope;
-                $bestRank = $rank;
-            }
-        }
-
-        return $best;
-    }
-
-    private function clampScope(string $scope, int $ceilingRank): string
-    {
-        $rank = self::SCOPE_RANKS[$scope] ?? 0;
-        if ($rank <= $ceilingRank) {
-            return $scope;
-        }
-        $best = 'none';
-        $bestRank = 0;
-        foreach (self::SCOPE_RANKS as $candidate => $candRank) {
-            if ($candRank <= $ceilingRank && $candRank > $bestRank) {
-                $best = $candidate;
-                $bestRank = $candRank;
-            }
-        }
-
-        return $best;
     }
 }

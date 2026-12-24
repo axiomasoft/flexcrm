@@ -27,8 +27,7 @@ final readonly class ListConversationsAction
     public function execute(?string $department, ?string $after): array
     {
         $auth = $this->access->prepare('crm.conversation.edit', self::FIELDS, collection: true);
-        if (!in_array($auth->dataScope, ['company', 'holding_subtree', 'holding_all'], true)
-            || $auth->condition !== [] || $auth->stageScope !== []) {
+        if (!$auth->allowsWholeCompany()) {
             throw SalesProblems::fromCode('authorization_denied', 403, 'The conversation queue is unavailable.');
         }
 

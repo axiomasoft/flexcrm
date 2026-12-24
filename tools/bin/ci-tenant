@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Disposable PostgreSQL 19 + Redis for the trusted backend runner.
+set -Eeuo pipefail
+cd "$(dirname "$0")/../.."
+reports=${1:?JUnit directory required}
+mkdir -p "$reports"
+umask 077
+export APP_ENV=testing CHASSIS_UNIT_TEST=0 FLEXCRM_PROFILE=m1-mvp
+FLEXCRM_TEST_RUN_ID=$(openssl rand -hex 4)
+export FLEXCRM_TEST_RUN_ID FLEXCRM_TEST_ALLOWED_DB_HOSTS=127.0.0.1
+APP_KEY="base64:$(openssl rand -base64 32)"
+export APP_KEY
+export DB_HOST=127.0.0.1 DB_USERNAME=postgres DB_SSLMODE=disable DB_URL="" REDIS_URL=""
+export DB_DATABASE="flexcrm_test_${FLEXCRM_TEST_RUN_ID}_control_test"
+template="flexcrm_test_${FLEXCRM_TEST_RUN_ID}_tpl_v1"
+account="acc_$(openssl rand -hex 8)_sim_$FLEXCRM_TEST_RUN_ID"
+export FLEXCRM_DB_ACCOUNT_BINDING_REF=account:0194f3a0-0002-7000-8000-000000000003
+export FLEXCRM_DB_ACCOUNT_INCARNATION=0194f3a0-0003-7000-8000-000000000004
+export FLEXCRM_DB_ACCOUNT_RECOVERY_GENERATION=00112233445566778899aabbccddeeff
+pg=
+redis=
+cleanup() {
+    local id
+    for id in "$redis" "$pg"; do
+        if [[ -n "$id" ]]; then docker rm -f "$id" >/dev/null; fi
+    done
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+export POSTGRES_PASSWORD DB_PASSWORD="$POSTGRES_PASSWORD"
+pg=$(docker run --rm -d --label "flexcrm.ci=$FLEXCRM_TEST_RUN_ID" --tmpfs /var/lib/postgresql \
+    -p 127.0.0.1::5432 -e POSTGRES_PASSWORD -e POSTGRES_DB="$DB_DATABASE" \
+    pgvector/pgvector:0.8.7-pg19@sha256:89879f41d564f67b0c1462a491d16fcbc6de39ac10db17e7a4bba2138a5e0ba5)
+redis=$(docker run --rm -d --label "flexcrm.ci=$FLEXCRM_TEST_RUN_ID" --tmpfs /data -p 127.0.0.1::6379 \
+    redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe)
+DB_PORT=$(docker port "$pg" 5432/tcp | cut -d: -f2)
+REDIS_PORT=$(docker port "$redis" 6379/tcp | cut -d: -f2)
+[[ $DB_PORT =~ ^[0-9]+$ && $REDIS_PORT =~ ^[0-9]+$ ]]
+export DB_PORT REDIS_HOST=127.0.0.1 REDIS_PORT REDIS_PASSWORD=
+export TEST_PGHOST="$DB_HOST" TEST_PGPORT="$DB_PORT" TEST_PGMAINTENANCE_DB=postgres
+export TEST_PGUSERNAME=postgres TEST_PGPASSWORD="$DB_PASSWORD"
+for _ in {1..40}; do
+    if docker exec "$pg" pg_isready -q -h 127.0.0.1 -U postgres -d "$DB_DATABASE"; then break; fi
+    sleep 1
+done
+sql() {
+    docker exec -i "$pg" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d "$1"
+}
+[[ $(sql postgres <<< "SELECT current_setting('server_version_num')::int / 10000") == 19 ]]
+[[ $(docker exec "$redis" redis-cli ping) == PONG ]]
+# The embedded PHP reads the canonical role catalog.
+# shellcheck disable=SC2016
+while read -r role; do
+    export "FLEXCRM_DB_PASSWORD_${role^^}=$(openssl rand -hex 24)"
+done < <(php -r 'require "modules/central/Provisioning/src/Domain/ClusterRoleCatalog.php";
+    foreach (FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog::loginRoleNames() as $role) echo $role, PHP_EOL;')
+FLEXCRM_TEMPLATE_SIGNING_SECRET_KEY=$(php -r 'echo rtrim(strtr(base64_encode(sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair())), "+/", "-_"), "=");')
+export FLEXCRM_TEMPLATE_SIGNING_SECRET_KEY
+php apps/central/artisan cp:roles:bootstrap --database="$DB_DATABASE" --plane=control --no-interaction
+sql "$DB_DATABASE" <<SQL
+GRANT CONNECT ON DATABASE $DB_DATABASE TO cp_runtime, cp_worker, cp_maintenance, cp_migrator, cp_owner, flexcrm_archiver, flexcrm_replicator;
+GRANT CREATE ON DATABASE $DB_DATABASE TO cp_owner, cp_migrator;
+CREATE SCHEMA IF NOT EXISTS ext AUTHORIZATION cp_owner;
+REVOKE ALL ON SCHEMA ext FROM PUBLIC;
+GRANT USAGE ON SCHEMA ext TO cp_runtime, cp_worker, cp_maintenance, cp_migrator;
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA ext;
+SQL
+DB_USERNAME=cp_migrator DB_PASSWORD="$FLEXCRM_DB_PASSWORD_CP_MIGRATOR" DB_CONNECTION=control_plane \
+    php apps/central/artisan migrate --force --no-interaction
+php apps/central/artisan flexcrm:template:build 1 --no-interaction --json > "$reports/template.json"
+jq -e --slurpfile plan architecture/manifests/tenant-migrations.json \
+    '.status == "READY" and .db_name == "template_flexcrm_v1" and .applied_migrations > 0 and
+     .applied_migrations == ($plan[0].migrations | length)' "$reports/template.json"
+sql postgres <<SQL
+CREATE DATABASE $template TEMPLATE template_flexcrm_v1 IS_TEMPLATE true;
+COMMENT ON DATABASE $template IS 'flexcrm-test-run:$FLEXCRM_TEST_RUN_ID:kind=template:pid=$$';
+SQL
+sql "$template" <<SQL
+UPDATE public.tenant_binding SET resource_ref='$FLEXCRM_DB_ACCOUNT_BINDING_REF', incarnation='$FLEXCRM_DB_ACCOUNT_INCARNATION',
+    recovery_generation='$FLEXCRM_DB_ACCOUNT_RECOVERY_GENERATION' WHERE singleton AND owner_id='tenant-postgres';
+SQL
+sql postgres <<SQL
+CREATE DATABASE $account TEMPLATE $template;
+COMMENT ON DATABASE $account IS 'flexcrm-test-run:$FLEXCRM_TEST_RUN_ID:kind=account:pid=$$';
+SQL
+run_tests() {
+    local cell=$1 login password_var
+    shift
+    login=$(jq -er '.db.roles.runtime' "apps/$cell/service.json")
+    password_var="FLEXCRM_DB_PASSWORD_${login^^}"
+    TEST_SERVICE_PATH="$PWD/apps/$cell" DB_DATABASE="$account" DB_CONNECTION=pgsql DB_USERNAME="$login" DB_PASSWORD="${!password_var}" \
+        tools/vendor/bin/phpunit --no-configuration --do-not-record-test-run-history \
+        --bootstrap packages/testing/tests/integration-bootstrap.php --fail-on-empty-test-suite \
+        --fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-warning --fail-on-deprecation \
+        --log-junit "$reports/$cell.xml" "$@"
+}
+php apps/crm/artisan modules:compile
+php apps/crm/artisan access:catalog:compile --strict --json-out="$reports/catalog.json"
+cmp architecture/manifests/access-catalog.json "$reports/catalog.json"
+run_tests central apps/central/tests/Feature/Provisioning/TenantAccessCatalogGrantsTest.php
+run_tests crm apps/crm/tests/Feature/{AccessControl/AzGuardRealSpiPipeline,AccessControl/OrganizationSystemGrantUpgrade,Projects/ProjectWorkspace,Tenancy/MessengerAdmission}Test.php \
+    apps/crm/tests/Feature/Commerce/{ReconcileStockOrder,ApplyPaymentReceipt,OrderReturnCoordinator,ReturnOrderLines}Test.php
+run_tests messenger apps/messenger/tests/Feature/{Messenger/ChannelActions,Tenancy/MessengerAdmission}Test.php
+run_tests feed apps/feed/tests/Feature/{FeedHttpKernelTenantBoundary,Feed/ProjectWireAdmission,Feed/ReadPostOutcome}Test.php
+run_tests files apps/files/tests/Feature/FilesHttpKernelTenantBoundaryTest.php

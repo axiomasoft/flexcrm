@@ -59,6 +59,8 @@ require_once __DIR__.'/bootstrap.php';
 #[Group('TasksCore')]
 final class TasksCoreHttpTest extends TestCase
 {
+    private const string ACCOUNT = '018f0000-0000-7000-8000-000000000008';
+    private const string ROLE = '018f0000-0000-7000-8000-000000000009';
     private const string COMPANY = '018f0000-0000-7000-8000-000000000001';
     private const string ACTOR = '018f0000-0000-7000-8000-000000000002';
     private const string TASK = '018f0000-0000-7000-8000-000000000003';
@@ -91,6 +93,16 @@ final class TasksCoreHttpTest extends TestCase
             return $level;
         });
         $connection->method('selectOne')->willReturn((object) ['previous_token' => '']);
+        $builder = $this->createStub(\Illuminate\Database\Query\Builder::class);
+        $builder->method('where')->willReturnSelf();
+        $builder->method('whereIn')->willReturnSelf();
+        $builder->method('lock')->willReturnSelf();
+        $builder->method('first')->willReturn(null);
+        $builder->method('get')->willReturn(collect([(object) ['id' => self::PROJECT, 'status' => 'active']]));
+        $connection->method('table')->willReturn($builder);
+        $connection->method('scalar')->willReturnCallback(static fn ($sql, $bindings) => $bindings[0]);
+        $this->app->instance(\FlexChassis\Wire\WireProtocol::class, (new \FlexChassis\Wire\Tests\Support\WireFixture())->protocol());
+        $this->app->instance(\Illuminate\Database\DatabaseManager::class, $this->createStub(\Illuminate\Database\DatabaseManager::class));
         $db = $this->createStub(ScopedDatabasePort::class);
         $db->method('run')->willReturnCallback(static function (callable $work) use (&$level): mixed {
             ++$level;
@@ -102,8 +114,9 @@ final class TasksCoreHttpTest extends TestCase
         });
         $db->method('connection')->willReturn($connection);
         $db->method('scope')->willReturn(new ScopeContext(
-            'flexcrm', 'account', 'incarnation', self::COMPANY, ScopeMode::Scoped, [self::COMPANY], self::ACTOR, 'role',
-            SchemaSearchPath::from(['tasks']), scopeGucNoun: 'company',
+            'flexcrm', self::ACCOUNT, 'incarnation', self::COMPANY, ScopeMode::Scoped, [self::COMPANY], self::ACTOR, self::ROLE,
+            SchemaSearchPath::from(['tasks']), activeRoleSlug: 'owner', scopeGucNoun: 'company',
+            binding: new \FlexChassis\Kernel\Scope\TenantBindingExpectation('account:'.self::ACCOUNT, 'incarnation', 'generation'),
         ));
         $db->method('isActive')->willReturnCallback(static fn (): bool => $connection->transactionLevel() > 0);
         $fields = new FieldPolicyEnforcer(new AntiOracleQueryAstGuard());
@@ -152,6 +165,23 @@ final class TasksCoreHttpTest extends TestCase
         ] as $contract => $instance) {
             $this->app->instance($contract, $instance);
         }
+        foreach ([
+            \FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository::class,
+            \FlexCrm\Modules\Projects\Domain\Contracts\ProjectMemberRepository::class,
+            \FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository::class,
+            \FlexCrm\Modules\Projects\Domain\Contracts\ProjectWorkspaceProvisioner::class,
+        ] as $port) {
+            $this->app->instance($port, $this->createStub($port));
+        }
+        $this->app->make(\FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository::class)
+            ->method('findByTask')->willReturn(new \FlexCrm\Modules\Tasks\Domain\Entities\Checklist(self::TASK, self::COMPANY));
+        $this->app->instance(\FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction::class,
+            new \FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction(
+                $db, new \FlexCrm\Modules\Tasks\Infrastructure\Repositories\ProjectProjectionRepository(new StateMachineSqlGuard()),
+                static function (Connection $connection, string $company, string $actor, string $project): void {
+                    self::assertSame([self::COMPANY, self::ACTOR, self::PROJECT], [$company, $actor, $project]);
+                },
+            ));
         $this->app->bind(ProjectRecords::class, ProjectRecordsAdapter::class);
         $this->router()->middlewareGroup('api', []);
         $this->router()->aliasMiddleware('throttle', TasksTestThrottle::class);
@@ -286,7 +316,8 @@ final class TasksCoreHttpTest extends TestCase
         $repo->method('find')->willReturnCallback(static function () use (&$project): array {
             return $project;
         });
-        $repo->expects(self::once())->method('update')->with(PlanningResource::Project, self::COMPANY, self::PROJECT, ['owner_id' => self::OTHER]);
+        // The projects owner now requires an unconditional company grant even for a local department.
+        $repo->expects(self::never())->method('update');
         $this->app->instance(PlanningRepository::class, $repo);
         $this->scope = 'own';
         $this->dispatch('GET', '/projects/'.self::PROJECT, [], 403);
@@ -294,7 +325,7 @@ final class TasksCoreHttpTest extends TestCase
         $this->dispatch('PATCH', '/projects/'.self::PROJECT, ['owner_id' => null], 403);
         $this->scope = 'department';
         $this->dispatch('PATCH', '/projects/'.self::PROJECT, ['department_id' => self::OTHER], 403);
-        $this->dispatch('PATCH', '/projects/'.self::PROJECT, ['owner_id' => self::OTHER], 204);
+        $this->dispatch('PATCH', '/projects/'.self::PROJECT, ['owner_id' => self::OTHER], 403);
     }
 
     public function testUnlicensedTaskAndPlanningRequestsAreDenied(): void
@@ -323,7 +354,7 @@ final class TasksCoreHttpTest extends TestCase
             throw new WireError('authorization_denied', 403, 'The grant does not cover the operation.');
         }
 
-        return new PreparedAuthorization($db, 'account', self::COMPANY, self::ACTOR, 'user', self::ACTOR, 'role',
+        return new PreparedAuthorization($db, self::ACCOUNT, self::COMPANY, self::ACTOR, 'user', self::ACTOR, self::ROLE,
             'owner', 'session', 'assignment', 1, 1, 1, 1, 1, 1, $permission,
             ResolvedFieldPolicy::resolve($fields, [
                 'default_mode' => 'read_write',
@@ -346,6 +377,13 @@ final class TasksCoreHttpTest extends TestCase
     {
         $request = Request::create('/api/v1/tasks'.$path, $method, server: ['CONTENT_TYPE' => 'application/json'],
             content: json_encode((object) $input, JSON_THROW_ON_ERROR));
+        $proof = $this->createStub(\FlexCrm\Modules\Organization\Contracts\AccessProof::class);
+        $proof->method('actorId')->willReturn(self::ACTOR);
+        $proof->method('accountId')->willReturn(self::ACCOUNT);
+        $proof->method('roleId')->willReturn(self::ROLE);
+        $proof->method('companyId')->willReturn(self::COMPANY);
+        $proof->method('policyEpoch')->willReturn(1);
+        $request->attributes->set(\FlexCrm\Modules\Organization\Contracts\AccessProof::REQUEST_ATTRIBUTE, $proof);
         $this->app->instance('request', $request);
         $response = $this->router()->dispatch($request);
         self::assertSame($status, $response->getStatusCode(), (string) $response->getContent());

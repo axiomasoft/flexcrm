@@ -35,6 +35,24 @@ final readonly class CellTenantBinding
         }
     }
 
+    /** Do not mix values from a partial service-specific binding with the default cell binding. */
+    public static function fromEnvironment(string ...$prefixes): ?self
+    {
+        foreach ($prefixes as $prefix) {
+            $raw = [
+                'account_id' => getenv($prefix.'ACCOUNT_ID'),
+                'incarnation' => getenv($prefix.'TENANT_INCARNATION'),
+                'resource_ref' => getenv($prefix.'TENANT_RESOURCE_REF'),
+                'recovery_generation' => getenv($prefix.'TENANT_RECOVERY_GENERATION'),
+            ];
+            if (array_filter($raw, static fn ($value) => $value !== false && $value !== '') !== []) {
+                return self::fromArray($raw);
+            }
+        }
+
+        return null;
+    }
+
     public static function fromArray(mixed $data): ?self
     {
         if (!is_array($data)) {

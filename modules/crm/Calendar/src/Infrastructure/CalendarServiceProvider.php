@@ -19,6 +19,18 @@ final class CalendarServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->bindPorts();
+        $this->registerRepositories();
+        $this->registerWakeupHandlers();
+        $this->app->singleton(BookResourceHandler::class);
+        $this->bindReceiptStore();
+        $this->app->singleton(Repository\ManagePersonalReminderRepository::class);
+        $this->app->singleton(ManagePersonalReminderAction::class);
+        $this->app->singleton(ListPersonalRemindersQuery::class);
+    }
+
+    private function bindPorts(): void
+    {
         foreach ([
             Port\MeetingPairSync::class => Repository\PgCalendarEventRepository::class,
             PairedCalendarEvent::class => MeetingPairService::class,
@@ -40,26 +52,32 @@ final class CalendarServiceProvider extends ServiceProvider
         ] as $port => $repository) {
             $this->app->bind($port, $repository);
         }
+    }
 
+    private function registerRepositories(): void
+    {
         $this->app->singleton(Repository\PgCalendarRepository::class);
         $this->app->singleton(Repository\PgResourceBookingRepository::class);
         $this->app->singleton(Repository\PgCalendarEventRepository::class);
         $this->app->singleton(Repository\PgCaldavObjectRepository::class);
         $this->app->singleton(Repository\PgCalendarSyncRepository::class);
         $this->app->singleton(Repository\V2CalendarRepository::class);
+    }
 
+    private function registerWakeupHandlers(): void
+    {
         foreach (CalendarWakeupHandlers::kinds() as $kind) {
             $id = CalendarWakeupHandlers::class.':'.$kind->value;
             $this->app->bind($id, static fn ($app) => $app->makeWith(CalendarWakeupHandlers::class, ['kind' => $kind]));
             $this->app->tag($id, 'crm.tasks.wakeup_handlers');
         }
-        $this->app->singleton(BookResourceHandler::class);
+    }
+
+    private function bindReceiptStore(): void
+    {
         if (class_exists(OperationReceiptStore::class) && !$this->app->bound(OperationReceiptStore::class)) {
             $this->app->singleton(OperationReceiptStore::class);
         }
-        $this->app->singleton(Repository\ManagePersonalReminderRepository::class);
-        $this->app->singleton(ManagePersonalReminderAction::class);
-        $this->app->singleton(ListPersonalRemindersQuery::class);
     }
 
     public function boot(TenantSqlGuard $guard): void

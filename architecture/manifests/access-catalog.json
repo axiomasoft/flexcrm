@@ -1,7 +1,7 @@
 {
     "$schema": "../schemas/access-catalog.schema.json",
-    "catalog_sha256": "0092628bcb15cad5d56d5752083a58660f4895909801a7df264337a2d6544559",
-    "epoch_tag": "0092628bcb15cad5",
+    "catalog_sha256": "f9356d8242a354c251b52d0c2d0b2918feb56b3dabb48a11765211f0b3777186",
+    "epoch_tag": "f9356d8242a354c2",
     "legacy_aliases": {
         "access.assignment.manage": "access.assignments.manage",
         "access.role.edit": "access.roles.manage",
@@ -15,13 +15,38 @@
         "cal.event.view_busy": "calendar.event.view_busy",
         "cal.resource.manage": "calendar.resource.manage",
         "cal.resource.view": "calendar.resource.view",
+        "crm.company.edit": "sales.company.edit",
+        "crm.contact.edit": "sales.contact.edit",
+        "crm.conversation.edit": "sales.conversation.edit",
+        "crm.deal.create": "sales.deal.create",
+        "crm.deal.edit": "sales.deal.edit",
+        "crm.deal.move_stage": "sales.deal.move_stage",
+        "crm.deal.view": "sales.deal.view",
+        "crm.lead.create": "sales.lead.create",
+        "crm.pipeline.manage": "sales.pipeline.manage",
+        "sales.campaign.attribution.view": "sales.campaign_attribution.view",
         "tsk.project.manage": "tasks.project.manage",
         "tsk.task.accept": "tasks.task.accept",
         "tsk.task.complete": "tasks.task.complete",
         "tsk.task.create": "tasks.task.create",
         "tsk.task.edit": "tasks.task.edit",
         "tsk.task.submit": "tasks.task.submit",
-        "tsk.task.view": "tasks.task.view"
+        "tsk.task.view": "tasks.task.view",
+        "workflows.signing.attempt.cancel": "workflows.signing_attempt.cancel",
+        "workflows.signing.attempt.reconcile": "workflows.signing_attempt.reconcile",
+        "workflows.signing.attempt.start": "workflows.signing_attempt.start",
+        "workflows.signing.attempt.view": "workflows.signing_attempt.view",
+        "workflows.signing.envelope.create": "workflows.signing_envelope.create",
+        "workflows.signing.envelope.view": "workflows.signing_envelope.view",
+        "workflows.signing.personnel.draft": "workflows.signing_personnel.draft",
+        "workflows.signing.personnel.manage": "workflows.signing_personnel.manage",
+        "workflows.signing.personnel.preview": "workflows.signing_personnel.preview",
+        "workflows.signing.personnel.view": "workflows.signing_personnel.view",
+        "workflows.signing.profile.manage": "workflows.signing_profile.manage",
+        "workflows.signing.profile.view": "workflows.signing_profile.view",
+        "workflows.signing.registry.export": "workflows.signing_registry.export",
+        "workflows.signing.registry.register": "workflows.signing_registry.register",
+        "workflows.signing.registry.view": "workflows.signing_registry.view"
     },
     "permissions": {
         "access.assignments.manage": {
@@ -302,6 +327,300 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Read AI credit balance and rate cards"
+        },
+        "attendance.absence.approve": {
+            "description": "Allows approving or rejecting absence requests via HITL.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.absence.approve",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Approve absence"
+        },
+        "attendance.absence.request": {
+            "description": "Allows submitting vacation, sick leave, and other absence requests.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.absence.request",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Request absence"
+        },
+        "attendance.absence.view_medical_code": {
+            "description": "4-contour FLS gate permitting unmasked viewing and filtering of medical codes Б/19 and Р/14.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.absence.view_medical_code",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View medical absence codes (FLS)"
+        },
+        "attendance.calendar.view": {
+            "description": "Allows reading RF production calendar from Calendar via Attendance.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.calendar.view",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View production calendar"
+        },
+        "attendance.correction.approve": {
+            "description": "Allows approving time correction requests via HITL.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.correction.approve",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Approve time correction"
+        },
+        "attendance.correction.request": {
+            "description": "Allows requesting retroactive workday corrections via HITL.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.correction.request",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Request time correction"
+        },
+        "attendance.day_session.confirm": {
+            "description": "Allows viewing pending confirmations and confirming workday sessions via HITL.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.day_session.confirm",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Confirm workday sessions"
+        },
+        "attendance.day_session.record": {
+            "description": "Allows starting, pausing, and stopping own workday sessions.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.day_session.record",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Record workday sessions"
+        },
+        "attendance.override.record": {
+            "description": "Allows recording manual T-13 day overrides via HITL.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.override.record",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Record day override"
+        },
+        "attendance.schedule.assign": {
+            "description": "Allows assigning employee work schedules via ConfirmationGate HITL.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.schedule.assign",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Assign work schedules"
+        },
+        "attendance.schedule.view": {
+            "description": "Allows listing company work schedules.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.schedule.view",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View work schedules"
+        },
+        "attendance.timesheet.export": {
+            "description": "Allows locking accounting period, rendering t-13.typ PDF/A-2b, and placing 402-FZ Legal Hold.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.timesheet.export",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Lock and export Form T-13"
+        },
+        "attendance.timesheet.view_others": {
+            "description": "Allows viewing team availability, employee timesheets, and Form T-13 previews.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.timesheet.view_others",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View employee timesheets"
+        },
+        "attendance.timesheet.view_own": {
+            "description": "Allows viewing authenticated employee monthly timesheet.",
+            "domain": "attendance",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "attendance.timesheet.view_own",
+            "legacy_aliases": [],
+            "owner_module": "Attendance",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View own timesheet"
         },
         "audit.log.export": {
             "description": "Generate signed compliance exports of audit records.",
@@ -863,6 +1182,363 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Manage production calendar exceptions"
+        },
+        "commerce.catalog.view": {
+            "description": "View Commerce catalog and resolve prices",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.catalog.view",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "View Commerce catalog and resolve prices"
+        },
+        "commerce.invoice.issue": {
+            "description": "Issue invoices and export Typst PDFs",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.invoice.issue",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Issue invoices and export Typst PDFs"
+        },
+        "commerce.order.reconcile": {
+            "description": "Reserve, fulfill, ship and reconcile order stock and returns",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.order.reconcile",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Reserve, fulfill, ship and reconcile order stock and returns"
+        },
+        "commerce.order.view": {
+            "description": "View commercial orders",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.order.view",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "View commercial orders"
+        },
+        "commerce.payment.initiate": {
+            "description": "Initiate order payment attempts",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.payment.initiate",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Initiate order payment attempts"
+        },
+        "commerce.payment.reconcile": {
+            "description": "Reconcile payment and refund receipts",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.payment.reconcile",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Reconcile payment and refund receipts"
+        },
+        "commerce.quote.convert": {
+            "description": "Issue commercial orders from quotes",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.quote.convert",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Issue commercial orders from quotes"
+        },
+        "commerce.quote.create": {
+            "description": "Create commercial B2B quotes from deals",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.quote.create",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Create commercial B2B quotes from deals"
+        },
+        "commerce.quote.edit": {
+            "description": "Edit and sync B2B quote line items",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.quote.edit",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Edit and sync B2B quote line items"
+        },
+        "commerce.quote.submit": {
+            "description": "Submit B2B quotes for approval",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.quote.submit",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Submit B2B quotes for approval"
+        },
+        "commerce.quote.view": {
+            "description": "View commercial B2B quotes",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.quote.view",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "View commercial B2B quotes"
+        },
+        "commerce.refund.issue": {
+            "description": "Issue partial or full order refunds",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.refund.issue",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Issue partial or full order refunds"
+        },
+        "commerce.stock.manage": {
+            "description": "Create and post warehouse stock documents",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.stock.manage",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Create and post warehouse stock documents"
+        },
+        "commerce.stock.reverse": {
+            "description": "Reverse posted warehouse stock documents",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.stock.reverse",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Reverse posted warehouse stock documents"
+        },
+        "commerce.stock.view": {
+            "description": "View warehouse stock availability",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.stock.view",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "View warehouse stock availability"
+        },
+        "commerce.stock.writeoff": {
+            "description": "Write off and adjust warehouse stock",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.stock.writeoff",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Write off and adjust warehouse stock"
+        },
+        "commerce.subscription.manage": {
+            "description": "Manage B2B customer subscriptions",
+            "domain": "commerce",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "commerce.subscription.manage",
+            "legacy_aliases": [],
+            "owner_module": "Commerce",
+            "requires_app_seat": true,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "app:commerce",
+            "title": "Manage B2B customer subscriptions"
         },
         "construction.contractors.manage": {
             "description": "Bind standalone app:construction_external users to specific sites and WBS subtrees.",
@@ -2889,6 +3565,593 @@
             "tariff_slot": "plan:base",
             "title": "View project workspaces"
         },
+        "sales.analytics.view": {
+            "description": "View Sales pipeline analytics",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.analytics.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View Sales pipeline analytics"
+        },
+        "sales.campaign.dispatch": {
+            "description": "Dispatch, pause, resume, cancel, and retry marketing campaigns",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.campaign.dispatch",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Dispatch, pause, resume, cancel, and retry marketing campaigns"
+        },
+        "sales.campaign.manage": {
+            "description": "Create and update marketing campaigns",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.campaign.manage",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create and update marketing campaigns"
+        },
+        "sales.campaign.view": {
+            "description": "View marketing campaigns and deliveries",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.campaign.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View marketing campaigns and deliveries"
+        },
+        "sales.campaign_attribution.view": {
+            "description": "View marketing campaign attribution reports",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.campaign_attribution.view",
+            "legacy_aliases": [
+                "sales.campaign.attribution.view"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View marketing campaign attribution reports"
+        },
+        "sales.company.edit": {
+            "description": "Upsert Sales companies",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.company.edit",
+            "legacy_aliases": [
+                "crm.company.edit"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Upsert Sales companies"
+        },
+        "sales.consent.manage": {
+            "description": "Manage marketing consents",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.consent.manage",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage marketing consents"
+        },
+        "sales.consent.view": {
+            "description": "View marketing consent history",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.consent.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View marketing consent history"
+        },
+        "sales.contact.edit": {
+            "description": "Upsert Sales contacts",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.contact.edit",
+            "legacy_aliases": [
+                "crm.contact.edit"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Upsert Sales contacts"
+        },
+        "sales.conversation.edit": {
+            "description": "Claim and convert Sales conversations",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.conversation.edit",
+            "legacy_aliases": [
+                "crm.conversation.edit"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Claim and convert Sales conversations"
+        },
+        "sales.deal.create": {
+            "description": "Create Sales deals",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.deal.create",
+            "legacy_aliases": [
+                "crm.deal.create"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create Sales deals"
+        },
+        "sales.deal.edit": {
+            "description": "Edit Sales deals",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.deal.edit",
+            "legacy_aliases": [
+                "crm.deal.edit"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit Sales deals"
+        },
+        "sales.deal.move_stage": {
+            "description": "Move Sales deal stages",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.deal.move_stage",
+            "legacy_aliases": [
+                "crm.deal.move_stage"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Move Sales deal stages"
+        },
+        "sales.deal.view": {
+            "description": "View Sales deals",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.deal.view",
+            "legacy_aliases": [
+                "crm.deal.view"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View Sales deals"
+        },
+        "sales.entity.edit": {
+            "description": "Edit Sales entities",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.entity.edit",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit Sales entities"
+        },
+        "sales.entity.merge": {
+            "description": "Merge duplicate Sales counterparties",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.entity.merge",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Merge duplicate Sales counterparties"
+        },
+        "sales.entity.view": {
+            "description": "View Sales entities",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.entity.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View Sales entities"
+        },
+        "sales.lead.convert": {
+            "description": "Convert Sales leads",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.lead.convert",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Convert Sales leads"
+        },
+        "sales.lead.create": {
+            "description": "Create Sales leads",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.lead.create",
+            "legacy_aliases": [
+                "crm.lead.create"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create Sales leads"
+        },
+        "sales.lead.view": {
+            "description": "View Sales leads",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.lead.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View Sales leads"
+        },
+        "sales.pipeline.manage": {
+            "description": "Manage Sales pipelines and lead mode",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.pipeline.manage",
+            "legacy_aliases": [
+                "crm.pipeline.manage"
+            ],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage Sales pipelines and lead mode"
+        },
+        "sales.pipeline.view": {
+            "description": "View Sales pipelines",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.pipeline.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View Sales pipelines"
+        },
+        "sales.request.create": {
+            "description": "Create Sales requests",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.request.create",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create Sales requests"
+        },
+        "sales.request.edit": {
+            "description": "Qualify Sales requests",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.request.edit",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Qualify Sales requests"
+        },
+        "sales.request.view": {
+            "description": "View Sales requests",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.request.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View Sales requests"
+        },
+        "sales.segment.manage": {
+            "description": "Create and update marketing segments",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.segment.manage",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create and update marketing segments"
+        },
+        "sales.segment.view": {
+            "description": "View marketing segments",
+            "domain": "sales",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sales.segment.view",
+            "legacy_aliases": [],
+            "owner_module": "Sales",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View marketing segments"
+        },
         "settings.schema.view": {
             "description": "Allows listing declarative module setting definitions and schemas.",
             "domain": "settings",
@@ -2972,6 +4235,90 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Resolve effective settings"
+        },
+        "sites.site.manage": {
+            "description": "Edit tenant sites",
+            "domain": "sites",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sites.site.manage",
+            "legacy_aliases": [],
+            "owner_module": "Sites",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Edit tenant sites"
+        },
+        "sites.site.preview": {
+            "description": "Preview private site pages",
+            "domain": "sites",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sites.site.preview",
+            "legacy_aliases": [],
+            "owner_module": "Sites",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Preview private site pages"
+        },
+        "sites.site.publish": {
+            "description": "Publish and roll back tenant site releases",
+            "domain": "sites",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sites.site.publish",
+            "legacy_aliases": [],
+            "owner_module": "Sites",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Publish and roll back tenant site releases"
+        },
+        "sites.site.read": {
+            "description": "View tenant sites",
+            "domain": "sites",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "sites.site.read",
+            "legacy_aliases": [],
+            "owner_module": "Sites",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View tenant sites"
         },
         "smart_process.blueprint.instantiate": {
             "description": "Allows instantiating task and project blueprints with work-calendar date calculations.",
@@ -4173,6 +5520,582 @@
             ],
             "tariff_slot": "plan:base",
             "title": "Schedule task wakeups via Wire"
+        },
+        "workflows.approval.decide": {
+            "description": "Submit approval decisions",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.approval.decide",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Submit approval decisions"
+        },
+        "workflows.approval.delegate": {
+            "description": "Configure OOO approval delegations",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.approval.delegate",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Configure OOO approval delegations"
+        },
+        "workflows.approval.view": {
+            "description": "View pending workflow approvals",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.approval.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View pending workflow approvals"
+        },
+        "workflows.automation.manage": {
+            "description": "Create and update automation rules",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.automation.manage",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create and update automation rules"
+        },
+        "workflows.automation.view": {
+            "description": "View and dry-run automation rules",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.automation.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View and dry-run automation rules"
+        },
+        "workflows.definition.edit": {
+            "description": "Create and edit workflow drafts",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.definition.edit",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create and edit workflow drafts"
+        },
+        "workflows.definition.view": {
+            "description": "View workflow definitions",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.definition.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View workflow definitions"
+        },
+        "workflows.execution.cancel": {
+            "description": "Cancel workflow executions",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.execution.cancel",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Cancel workflow executions"
+        },
+        "workflows.execution.signal": {
+            "description": "Signal workflow executions",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.execution.signal",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Signal workflow executions"
+        },
+        "workflows.execution.start": {
+            "description": "Start workflow executions",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.execution.start",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Start workflow executions"
+        },
+        "workflows.execution.view": {
+            "description": "View workflow execution status",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.execution.view",
+            "legacy_aliases": [],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View workflow execution status"
+        },
+        "workflows.signing_attempt.cancel": {
+            "description": "Cancel in-flight signing attempts",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_attempt.cancel",
+            "legacy_aliases": [
+                "workflows.signing.attempt.cancel"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Cancel in-flight signing attempts"
+        },
+        "workflows.signing_attempt.reconcile": {
+            "description": "Reconcile uncertain signing attempts",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_attempt.reconcile",
+            "legacy_aliases": [
+                "workflows.signing.attempt.reconcile"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Reconcile uncertain signing attempts"
+        },
+        "workflows.signing_attempt.start": {
+            "description": "Start signing attempts for envelope parties",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_attempt.start",
+            "legacy_aliases": [
+                "workflows.signing.attempt.start"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Start signing attempts for envelope parties"
+        },
+        "workflows.signing_attempt.view": {
+            "description": "View signing attempt status",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_attempt.view",
+            "legacy_aliases": [
+                "workflows.signing.attempt.view"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View signing attempt status"
+        },
+        "workflows.signing_envelope.create": {
+            "description": "Create signing envelopes",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_envelope.create",
+            "legacy_aliases": [
+                "workflows.signing.envelope.create"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Create signing envelopes"
+        },
+        "workflows.signing_envelope.view": {
+            "description": "View signing envelopes and party queue",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_envelope.view",
+            "legacy_aliases": [
+                "workflows.signing.envelope.view"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View signing envelopes and party queue"
+        },
+        "workflows.signing_personnel.draft": {
+            "description": "Manage own personnel draft",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_personnel.draft",
+            "legacy_aliases": [
+                "workflows.signing.personnel.draft"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage own personnel draft"
+        },
+        "workflows.signing_personnel.manage": {
+            "description": "Manage personnel signing batches",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_personnel.manage",
+            "legacy_aliases": [
+                "workflows.signing.personnel.manage"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage personnel signing batches"
+        },
+        "workflows.signing_personnel.preview": {
+            "description": "Preview personnel signing audience",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_personnel.preview",
+            "legacy_aliases": [
+                "workflows.signing.personnel.preview"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Preview personnel signing audience"
+        },
+        "workflows.signing_personnel.view": {
+            "description": "View personnel signing cases",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_personnel.view",
+            "legacy_aliases": [
+                "workflows.signing.personnel.view"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View personnel signing cases"
+        },
+        "workflows.signing_profile.manage": {
+            "description": "Manage signing profiles",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_profile.manage",
+            "legacy_aliases": [
+                "workflows.signing.profile.manage"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Manage signing profiles"
+        },
+        "workflows.signing_profile.view": {
+            "description": "View signing profiles",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_profile.view",
+            "legacy_aliases": [
+                "workflows.signing.profile.view"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View signing profiles"
+        },
+        "workflows.signing_registry.export": {
+            "description": "Export signing registry",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_registry.export",
+            "legacy_aliases": [
+                "workflows.signing.registry.export"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Export signing registry"
+        },
+        "workflows.signing_registry.register": {
+            "description": "Register signing envelope",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_registry.register",
+            "legacy_aliases": [
+                "workflows.signing.registry.register"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "elevated",
+            "sensitive": true,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "Register signing envelope"
+        },
+        "workflows.signing_registry.view": {
+            "description": "View signing registry",
+            "domain": "workflows",
+            "fls_fields": [],
+            "grantable_to_custom_roles": true,
+            "is_system_capability": false,
+            "key": "workflows.signing_registry.view",
+            "legacy_aliases": [
+                "workflows.signing.registry.view"
+            ],
+            "owner_module": "Workflows",
+            "requires_app_seat": false,
+            "risk_class": "standard",
+            "sensitive": false,
+            "supported_scopes": [
+                "account",
+                "company",
+                "department",
+                "resource"
+            ],
+            "tariff_slot": "plan:base",
+            "title": "View signing registry"
         }
     },
     "presets": {
@@ -6541,6 +8464,7 @@
             "requires_app_seat": false,
             "role_code": "system_account_owner",
             "scope_ceiling": "holding_all",
+            "seat_role_slug": "company_owner",
             "target_archetype": "system.account_owner"
         },
         "system.company_admin": {
@@ -6958,6 +8882,7 @@
             "requires_app_seat": false,
             "role_code": "system_company_admin",
             "scope_ceiling": "company",
+            "seat_role_slug": "company_admin",
             "target_archetype": "system.company_admin"
         },
         "system.department_head": {

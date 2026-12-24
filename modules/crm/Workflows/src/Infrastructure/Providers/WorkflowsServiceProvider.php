@@ -36,6 +36,20 @@ final class WorkflowsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->bindPorts();
+        $this->app->bindIf(SmartProcessVerticalRegistry::class, DefaultVerticalRegistry::class);
+        $this->app->when([SigningWireAdmission::class, FilesSigningEvidenceClient::class])
+            ->needs(WireClient::class)->give(self::buildWireClient(...));
+        $this->app->singleton(SigningEvidenceConsumer::class);
+        $this->app->singleton(ReconcileSigningAttemptRepository::class);
+        $this->app->singleton(ReceiveSimulatedSigningReceiptAction::class);
+        $this->registerWakeupHandlers();
+        $this->app->extend(OrgOutbox::class, static fn (OrgOutbox $outbox, $app): OrgOutbox =>
+            new DeactivationWakeupPublisher($outbox, $app->make(ScopedDatabasePort::class), $app->make(WorkflowWakeups::class)));
+    }
+
+    private function bindPorts(): void
+    {
         foreach ([
             WorkflowRepository::class => PgWorkflowRepository::class,
             WorkflowTransitions::class => WorkflowStateMachine::class,
@@ -51,16 +65,24 @@ final class WorkflowsServiceProvider extends ServiceProvider
         ] as $port => $adapter) {
             $this->app->bind($port, $adapter);
         }
-        $this->app->bindIf(SmartProcessVerticalRegistry::class, DefaultVerticalRegistry::class);
-        $this->app->when([SigningWireAdmission::class, FilesSigningEvidenceClient::class])->needs(WireClient::class)->give(static function ($app): WireClient {
-            $origin = getenv('FLEXCRM_FILES_WIRE_ORIGIN') ?: $app['config']->get('verticals.files_wire_origin', '');
-            $origins = is_string($origin) && str_starts_with($origin, 'https://') ? ['files' => $origin] : [];
-            return new WireClient($app->make(WireProtocol::class), new CurlWireTransport($origins, curl_init(...), curl_exec(...)),
-                $app->make(DatabaseManager::class)->getConnections(...));
-        });
-        $this->app->singleton(SigningEvidenceConsumer::class);
-        $this->app->singleton(ReconcileSigningAttemptRepository::class);
-        $this->app->singleton(ReceiveSimulatedSigningReceiptAction::class);
+    }
+
+    private static function buildWireClient($app): WireClient
+    {
+        $origin = getenv('FLEXCRM_FILES_WIRE_ORIGIN') ?: $app['config']->get('verticals.files_wire_origin', '');
+
+        return new WireClient($app->make(WireProtocol::class), new CurlWireTransport(self::filesOrigins($origin), curl_init(...), curl_exec(...)),
+            $app->make(DatabaseManager::class)->getConnections(...));
+    }
+
+    /** @return array<string, string> */
+    private static function filesOrigins(mixed $origin): array
+    {
+        return is_string($origin) && str_starts_with($origin, 'https://') ? ['files' => $origin] : [];
+    }
+
+    private function registerWakeupHandlers(): void
+    {
         foreach ([Wakeup::ApprovalSla, Wakeup::ApprovalEscalate, Wakeup::IncidentRetry, Wakeup::TimerFire, Wakeup::DeactivatedReroute, Wakeup::StepResume] as $type) {
             $key = WorkflowWakeupHandler::class.':'.$type->value;
             $this->app->bind($key, static fn ($app) => $app->makeWith(WorkflowWakeupHandler::class, ['registeredType' => $type]));
@@ -70,8 +92,6 @@ final class WorkflowsServiceProvider extends ServiceProvider
             static fn ($app): iterable => $app->make(WorkflowWakeupAdmission::class)
                 ->handlers($app->tagged('crm.tasks.wakeup_handlers'), $app->tagged('crm.processes.wakeup_handlers')),
         );
-        $this->app->extend(OrgOutbox::class, static fn (OrgOutbox $outbox, $app): OrgOutbox =>
-            new DeactivationWakeupPublisher($outbox, $app->make(ScopedDatabasePort::class), $app->make(WorkflowWakeups::class)));
     }
     public function boot(TenantSqlGuard $guard): void
     {

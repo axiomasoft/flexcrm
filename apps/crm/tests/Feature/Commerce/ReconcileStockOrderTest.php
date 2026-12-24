@@ -386,6 +386,16 @@ final class ReconcileStockOrderTest extends TestCase
     {
         $state = new FakeCommerzState();
         $container = Container::getInstance();
+        $items = $this->createStub(\Commerz\Inventory\Items\Contracts\StockItems::class);
+        $items->method('links')->willReturnCallback(static function ($query) {
+            $id = $query->item?->value ?? $query->sellable->id;
+
+            return new \Commerz\Pagination\Page([new \Commerz\Inventory\Items\Data\StockLinkView(
+                $id, \Commerz\Identity\SellableRef::of('variant', $id),
+                \Commerz\Inventory\Items\Data\StockItemId::fromString($id), 'sku', 1,
+            )]);
+        });
+        $container->instance(\Commerz\Inventory\Items\Contracts\StockItems::class, $items);
         $container->instance(StockLevels::class, new FakeStockLevels($state));
         $container->instance(Reservations::class, new FakeReservations($state));
         $container->instance(Fulfillments::class, new FakeFulfillments($state));
@@ -513,7 +523,9 @@ final readonly class FakeReservations implements Reservations
     public function reserve(ReserveStock $command): ReservationResult
     {
         $lines = [];
-        foreach ($command->lines as $itemId => $qty) {
+        foreach ($command->lines as $line) {
+            $itemId = $line->sellable->id;
+            $qty = $line->quantity;
             $matchedKey = null;
             foreach ($this->state->levels as $k => $row) {
                 if (str_starts_with($k, $itemId.':')) {

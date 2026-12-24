@@ -223,7 +223,7 @@ final class CellsManifestSyncTest extends TestCase
             copy(ROOT.'/'.$file, $dst.'/'.$file);
         }
         foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $cell) {
-            $rel = "modules/{$cell}/deploy/compose.yaml";
+            $rel = "docker/cells/{$cell}/compose.yaml";
             if (!is_file(ROOT.'/'.$rel)) {
                 continue;
             }

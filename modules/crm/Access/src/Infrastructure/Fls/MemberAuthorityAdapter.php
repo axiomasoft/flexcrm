@@ -134,7 +134,7 @@ final readonly class MemberAuthorityAdapter implements MemberAuthority
                     continue;
                 }
                 $label = match ($role->is_system ? $role->code : null) {
-                    'company_admin' => 'Администратор компании',
+                    MemberAuthority::ADMIN_ROLE => 'Администратор компании',
                     'department_head' => 'Руководитель подразделения',
                     'employee' => 'Сотрудник',
                     'auditor' => 'Аудитор',
@@ -268,7 +268,7 @@ final readonly class MemberAuthorityAdapter implements MemberAuthority
             ->where('a.company_id', $company)->where('a.principal_type', 'user')->whereNull('a.revoked_at')
             ->whereNull('r.deleted_at')->where('r.is_archived', false)->where('r.azguard_panel', 'crm')
             ->whereRaw('(a.expires_at IS NULL OR a.expires_at > statement_timestamp())');
-        $owner = (clone $roles)->whereIn('r.code', ['company_owner', 'system_account_owner'])->where('r.is_system', true);
+        $owner = (clone $roles)->whereIn('r.code', [MemberAuthority::OWNER_ROLE, 'system_account_owner'])->where('r.is_system', true);
         $last = (clone $owner)->where('a.principal_id', $user)->exists() && !$owner
             ->join('org.company_members as m', 'm.user_id', '=', 'a.principal_id')->where('m.company_id', $company)
             ->join('org.users as u', 'u.id', '=', 'm.user_id')->whereNull('m.deleted_at')->whereNull('u.deleted_at')

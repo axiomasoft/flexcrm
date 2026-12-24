@@ -131,6 +131,14 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
         self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         self::assertNull($okReq->attributes->get(CellHttpTenantAdmission::SELECTION_ATTRIBUTE));
 
+        foreach ([null, '2'] as $generation) {
+            $incomplete = Request::create('/api/v1/files/_boundary_probe', 'GET');
+            $incomplete->attributes->set(ScopeContext::class, $this->scope($accountId, $incarnation, $resourceRef, $generation));
+            self::assertSame($generation === null ? 403 : 503, $kernel->handle($incomplete)->getStatusCode());
+            self::assertSame(1, $calls);
+            self::assertSame(ContextKind::Missing, $runtime->current()->kind);
+        }
+
         $wrong = Request::create('/api/v1/files/_boundary_probe', 'GET');
         $wrongAccount = UuidV7::generate();
         $wrong->attributes->set(ScopeContext::class, $this->scope($wrongAccount, $incarnation, 'account:'.$wrongAccount, $recoveryGen));
@@ -284,7 +292,7 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
         string $accountId,
         string $incarnation,
         string $resourceRef,
-        string $recoveryGen,
+        ?string $recoveryGen,
         ScopeMode $mode = ScopeMode::Scoped,
     ): ScopeContext {
         $companyId = UuidV7::generate();

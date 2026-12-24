@@ -6,16 +6,12 @@ namespace FlexCrm\Modules\Feed;
 
 use FlexCrm\Modules\Feed\Application\Actions\{
     AcknowledgeAnnouncementAction,
-    ClosePollAction,
     CreateFeedGroupAction,
     CreateFeedPollAction,
     CreateFeedPostAction,
     EnsureProjectFeedGroupAction,
     ManageFeedGroupMemberAction,
-    PreviewPostAudienceAction,
     PublishCompanyAnnouncementAction,
-    ReadPostOutcomeAction,
-    ResolvePostSubjectsAction,
     VoteFeedPollAction,
 };
 use FlexCrm\Modules\Feed\Application\Queries\{
@@ -26,7 +22,6 @@ use FlexCrm\Modules\Feed\Application\Queries\{
     GetFeedSummaryBatchQuery,
     ListFeedGroupsQuery,
     ListFeedPostsQuery,
-    ReadPostPublishStatusQuery,
     ResolveFeedAccessBatchQuery,
     SearchFeedPostsQuery,
 };
@@ -74,14 +69,9 @@ final readonly class FeedModuleManifest implements ModuleManifest
             GetFeedPollResultsQuery::class,
             AcknowledgeAnnouncementAction::class,
             CreateFeedPostAction::class,
-            PreviewPostAudienceAction::class,
-            ReadPostPublishStatusQuery::class,
-            ResolvePostSubjectsAction::class,
             PublishCompanyAnnouncementAction::class,
             CreateFeedPollAction::class,
             VoteFeedPollAction::class,
-            ClosePollAction::class,
-            ReadPostOutcomeAction::class,
             CreateFeedGroupAction::class,
             EnsureProjectFeedGroupAction::class,
             ManageFeedGroupMemberAction::class,

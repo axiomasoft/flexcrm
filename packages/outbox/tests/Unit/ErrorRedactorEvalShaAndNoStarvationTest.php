@@ -136,7 +136,7 @@ final class ErrorRedactorEvalShaAndNoStarvationTest extends TestCase
         $mockRedis->method('getLastError')->willReturnCallback(static function () use (&$lastError): ?string {
             return $lastError;
         });
-        $mockRedis->method('evalSha')->willReturnCallback(
+        $mockRedis->expects(self::atLeastOnce())->method('evalSha')->willReturnCallback(
             static function (string $sha, array $args = [], int $numKeys = 0) use (&$calls, &$scriptLoaded, &$lastError, $expectedSha): mixed {
                 $calls[] = ['op' => 'evalSha', 'sha' => $sha, 'numKeys' => $numKeys];
                 if (! $scriptLoaded || $sha !== $expectedSha) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Middleware\EnsureFeatureLicensed;
 use FlexCrm\Modules\Commerce\Presentation\Http\Controllers\CommerceController;
 use FlexCrm\Modules\Commerce\Presentation\Http\Requests\CommerceHttpBoundary;
+use FlexCrm\Modules\Commerce\Presentation\Http\Requests\CommerceOperationAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/v1/commerce')->name('commerce.')
@@ -29,24 +30,24 @@ Route::prefix('api/v1/commerce')->name('commerce.')
         Route::post('orders/{id}/changes', [CommerceController::class, 'orders'])->whereUuid('id')
             ->middleware('throttle:api-write')->name('orders.changes.store');
         Route::post('orders/{id}/reconcile-stock', [\FlexCrm\Modules\Commerce\Application\Actions\ReconcileStockOrderAction::class, '__invoke'])->whereUuid('id')
-            ->middleware('throttle:api-write')->name('orders.reconcile_stock');
+            ->middleware(['throttle:api-write', CommerceOperationAccess::class])->name('orders.reconcile_stock');
         Route::post('orders/{id}/payments', [\FlexCrm\Modules\Commerce\Application\Actions\StartOrderPaymentAction::class, '__invoke'])->whereUuid('id')
-            ->middleware('throttle:api-write')->name('orders.payments.start');
+            ->middleware(['throttle:api-write', CommerceOperationAccess::class])->name('orders.payments.start');
         Route::get('orders/{id}/payments/{attemptId}', [\FlexCrm\Modules\Commerce\Application\Queries\ReadOrderPaymentAttemptQuery::class, '__invoke'])->whereUuid(['id', 'attemptId'])
-            ->middleware('throttle:api-read')->name('orders.payments.show');
+            ->middleware(['throttle:api-read', CommerceOperationAccess::class])->name('orders.payments.show');
         Route::get('orders/{id}/returns', [\FlexCrm\Modules\Commerce\Application\Queries\ListOrderReturnsQuery::class, '__invoke'])->whereUuid('id')
-            ->middleware('throttle:api-read')->name('orders.returns.index');
+            ->middleware(['throttle:api-read', CommerceOperationAccess::class])->name('orders.returns.index');
         Route::post('orders/{id}/returns', [\FlexCrm\Modules\Commerce\Application\Actions\ReturnOrderLinesAction::class, '__invoke'])->whereUuid('id')
-            ->middleware('throttle:api-write')->name('orders.returns.store');
+            ->middleware(['throttle:api-write', CommerceOperationAccess::class])->name('orders.returns.store');
         Route::post('orders/{id}/returns/{returnId}/receive', [\FlexCrm\Modules\Commerce\Application\Actions\ReceiveOrderReturnAction::class, '__invoke'])->whereUuid(['id', 'returnId'])
-            ->middleware('throttle:api-write')->name('orders.returns.receive');
+            ->middleware(['throttle:api-write', CommerceOperationAccess::class])->name('orders.returns.receive');
 
         Route::get('stock-documents', [CommerceController::class, 'inventory'])->middleware('throttle:api-read')->name('stock_documents.list');
         Route::post('stock-documents', [CommerceController::class, 'inventory'])->middleware('throttle:api-write')->name('stock_documents.create');
         Route::get('stock-documents/{id}', [CommerceController::class, 'inventory'])->whereUuid('id')->middleware('throttle:api-read')->name('stock_documents.read');
         Route::patch('stock-documents/{id}', [CommerceController::class, 'inventory'])->whereUuid('id')->middleware('throttle:api-write')->name('stock_documents.update');
         foreach (['post','receive','cancel','reverse'] as $operation) Route::post('stock-documents/{id}/'.$operation, [CommerceController::class, 'inventory'])->whereUuid('id')->defaults('operation',$operation)->middleware('throttle:api-write')->name('stock_documents.'.$operation);
-        Route::post('stock-documents/{id}/preview-variance', [\FlexCrm\Modules\Commerce\Application\Actions\PreviewStockVarianceAction::class, '__invoke'])->whereUuid('id')->middleware('throttle:api-write')->name('stock_documents.preview_variance');
+        Route::post('stock-documents/{id}/preview-variance', [\FlexCrm\Modules\Commerce\Application\Actions\PreviewStockVarianceAction::class, '__invoke'])->whereUuid('id')->middleware(['throttle:api-write', CommerceOperationAccess::class])->name('stock_documents.preview_variance');
         Route::get('inventory-operations/{id}', [CommerceController::class, 'inventory'])->whereUuid('id')->defaults('operation','operation_status')->middleware('throttle:api-read')->name('inventory.operation_status');
         foreach (['inventory', 'subscriptions', 'shipping', 'promotions', 'storefront'] as $module) {
             Route::get($module, [CommerceController::class, $module])->middleware('throttle:api-read')->name($module.'.index');

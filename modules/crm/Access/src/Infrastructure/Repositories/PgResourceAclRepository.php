@@ -139,8 +139,8 @@ final readonly class PgResourceAclRepository implements ResourceAclRepository
                 ->join('org.org_users as person', 'person.id', '=', 'entity.user_id')
                 ->whereIn('entity.user_id', $ids)->whereNull('entity.deleted_at')->whereNull('person.deleted_at')
                 ->select('entity.user_id as resource_id', 'entity.company_id', 'entity.user_id as owner_id'),
-            'crm_deal' => self::hasRelation($db, 'crm.crm_deals')
-                ? $db->table('crm.crm_deals as entity')->leftJoin('crm.crm_stages as stage', static fn ($join) =>
+            'crm_deal' => self::hasRelation($db, 'sales.deals')
+                ? $db->table('sales.deals as entity')->leftJoin('sales.stages as stage', static fn ($join) =>
                     $join->on('stage.id', '=', 'entity.stage_id')->on('stage.company_id', '=', 'entity.company_id'))
                     ->whereIn('entity.id', $ids)->whereNull('entity.archived_at')
                     ->select('entity.id as resource_id', 'entity.company_id', 'entity.owner_id', 'entity.owner_department_id as department_id', 'entity.pipeline_id', 'stage.code as stage')

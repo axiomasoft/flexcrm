@@ -57,7 +57,18 @@ final readonly class PgPolls implements Polls
         ];
     }
 
-    public function close(string $pollId): array
+    public function matchesCloseReceipt(string $pollId, string $digest): bool
+    {
+        return $this->database->connection()->scalar(
+            "SELECT EXISTS (SELECT 1 FROM feed.polls
+             WHERE poll_id = ? AND close_request_sha256 = decode(?, 'hex')
+               AND closed_at > statement_timestamp() - interval '24 hours')",
+            [$pollId, $digest],
+            false,
+        ) === true;
+    }
+
+    public function close(string $pollId, ?string $digest = null): array
     {
         $db = $this->database->connection();
         $row = $db->selectOne('SELECT closed_at FROM feed.feed_polls WHERE poll_id = ? FOR UPDATE', [$pollId], false);
@@ -73,8 +84,9 @@ final readonly class PgPolls implements Polls
         $db->table('feed.feed_poll_ballots')->where('poll_id', $pollId)->whereNotNull('ballot_token_hash')
             ->update(['ballot_token_hash' => null]);
         $updated = $db->selectOne(
-            'UPDATE feed.feed_polls SET closed_at = statement_timestamp() WHERE poll_id = ? AND closed_at IS NULL RETURNING closed_at',
-            [$pollId],
+            "UPDATE feed.polls SET closed_at = statement_timestamp(), close_request_sha256 = decode(?, 'hex')
+              WHERE poll_id = ? AND closed_at IS NULL RETURNING closed_at",
+            [$digest, $pollId],
             false,
         );
         if ($updated === null) {

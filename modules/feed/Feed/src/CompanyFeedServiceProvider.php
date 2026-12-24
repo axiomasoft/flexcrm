@@ -73,16 +73,22 @@ final class CompanyFeedServiceProvider extends ServiceProvider
 
     public function boot(Router $router): void
     {
-        if (!$this->app->routesAreCached()) {
-            FeedRoutes::register($router);
-            $router->getRoutes()->refreshNameLookups();
-            $router->getRoutes()->getByName('feed.posts.store')->middleware(FeedMutationAuthorityFence::class);
-            foreach (FeedModuleManifest::PROJECT_WIRE_ROUTES as $path => $operation) {
-                $router->post($path, ApplyProjectFenceHandler::class)->name($operation);
-            }
-        }
+        $this->registerRoutes($router);
         if ($this->app->runningInConsole()) {
             $this->commands([SocKitGateCheckCommand::class, ConsumeFeedEventsCommand::class, CloseFeedPollsCommand::class, PublishPendingPostsCommand::class]);
+        }
+    }
+
+    private function registerRoutes(Router $router): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+        FeedRoutes::register($router);
+        $router->getRoutes()->refreshNameLookups();
+        $router->getRoutes()->getByName('feed.posts.store')->middleware(FeedMutationAuthorityFence::class);
+        foreach (FeedModuleManifest::PROJECT_WIRE_ROUTES as $path => $operation) {
+            $router->post($path, ApplyProjectFenceHandler::class)->name($operation);
         }
     }
 }

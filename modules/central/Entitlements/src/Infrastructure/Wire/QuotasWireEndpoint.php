@@ -156,18 +156,12 @@ final readonly class QuotasWireEndpoint
     private function verifiedSeatCapabilities(WireCall $call, array $payload, PresetCapabilityLookup $lookup): array
     {
         $context = $call->context;
-        $preset = match ($context->activeRoleSlug) {
-            'company_owner' => 'system.account_owner',
-            'company_admin' => 'system.company_admin',
-            default => null,
-        };
         if ($context->issuerCell !== 'crm' || $context->scopeId === null
             || $context->activeRoleId === null || $context->roleRevision < 1
             || !in_array($call->operation->name, ['cp.quotas.acquire_seat', 'cp.quotas.release_seat'], true)
             || ($payload['metric_key'] ?? null) !== 'org.seats.max'
             || ($payload['account_id'] ?? null) !== $context->accountId
-            || $preset === null || $payload['seat_preset'] !== $preset
-            || !in_array('org.seats.manage', $lookup->forRoleSlug($preset) ?? [], true)) {
+            || !$lookup->allowsSeatManagement($context->activeRoleSlug, $payload['seat_preset'])) {
             throw new WireError('entitlement_unverifiable', 403, 'The signed seat authority is invalid.');
         }
 

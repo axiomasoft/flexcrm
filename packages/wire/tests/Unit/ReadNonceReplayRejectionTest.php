@@ -36,7 +36,7 @@ final class ReadNonceReplayRejectionTest extends TestCase
             return $ns;
         });
 
-        $db = $this->createMock(ConnectionInterface::class);
+        $db = $this->createStub(ConnectionInterface::class);
         new ScriptedConnection($db);
         $authz = $this->createStub(AuthorizerInterface::class);
         $authz->method('authorize')->willReturn(new AuthzSnapshot(42, 3, 17, 5));
@@ -248,7 +248,7 @@ final class ReadNonceReplayRejectionTest extends TestCase
             return;
         }
 
-        $redis = $this->createMock(Redis::class);
+        $redis = $this->createStub(Redis::class);
         $calls = [];
         $lastErrors = [null, null, 'LOADING Redis is loading the dataset in memory'];
         $results = [true, false, false];

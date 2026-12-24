@@ -19,10 +19,7 @@ use FlexCrm\Modules\DocumentVault\Presentation\Wire\RetainRevisionWireHandler;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Tenant\Contracts\Runtime\TenantRuntime;
-use Tenant\Data\Context\IsolationIdentity;
-use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Selection;
-use Tenant\Data\Verification\BindingExpectation;
 use Tenant\Laravel\Http\ContextRequestBoundary;
 use FlexCrm\Files\Operations\FilesOwnerAdmission;
 use FlexCrm\Files\Operations\FilesOwnerCommandRegistry;
@@ -205,25 +202,8 @@ final class FilesHttpTenantResolver
     public static function principalSelection(Request $request, CellTenantBinding $deployed): ?Selection
     {
         $scope = $request->attributes->get(ScopeContext::class);
-        if (!$scope instanceof ScopeContext || $scope->scopeMode->isSystem()) {
-            return null;
-        }
 
-        $recovery = $scope->binding?->recoveryGeneration ?? $deployed->recoveryGeneration;
-        if ($recovery === null || $recovery === '') {
-            return null;
-        }
-
-        return Selection::tenant(
-            new IsolationIdentity('account', $scope->accountId),
-            new ProfileRef(CellTenantBinding::DEFAULT_PROFILE, 1),
-            [],
-            new BindingExpectation(
-                $scope->binding?->resourceRef ?? $deployed->resourceRef,
-                $scope->incarnation,
-                $recovery,
-            ),
-        );
+        return $scope instanceof ScopeContext ? CellHttpTenantAdmission::principalSelection($scope) : null;
     }
 
     /**

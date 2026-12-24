@@ -1,6 +1,6 @@
 # Canonical 4-Net Zero-Trust production Compose manifest (S10, ADR-N36, E11.1).
 # This file is the only production manifest. Installable cell services are included
-# from modules/<cell>/deploy/compose.yaml so a cell can be omitted without editing
+# from docker/cells/<cell>/compose.yaml so a cell can be omitted without editing
 # chassis services. Networks: net-edge (public), net-mesh (internal), net-data
 # (internal), net-egress (egress). Edge-proxy is the only host-port publisher.
 
@@ -8,17 +8,17 @@ name: flexcrm-prod
 
 include:
   # project_directory keeps fragment-relative binds (./secrets, ./docker) on the repo root.
-  - path: modules/central/deploy/compose.yaml
+  - path: docker/cells/central/compose.yaml
     project_directory: .
-  - path: modules/crm/deploy/compose.yaml
+  - path: docker/cells/crm/compose.yaml
     project_directory: .
-  - path: modules/files/deploy/compose.yaml
+  - path: docker/cells/files/compose.yaml
     project_directory: .
-  - path: modules/messenger/deploy/compose.yaml
+  - path: docker/cells/messenger/compose.yaml
     project_directory: .
-  - path: modules/feed/deploy/compose.yaml
+  - path: docker/cells/feed/compose.yaml
     project_directory: .
-  - path: modules/ai/deploy/compose.yaml
+  - path: docker/cells/ai/compose.yaml
     project_directory: .
 
 x-hardened-common: &hardened-common

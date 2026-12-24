@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Feed\Infrastructure;
 use FlexChassis\Kernel\Entitlements\TariffGatePort;
 use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
+use FlexCrm\Modules\Feed\Application\Ports\FeedReadAdmission;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Illuminate\Contracts\Container\Container;
 
@@ -16,7 +17,10 @@ final readonly class FeedTariffs implements FeedEntitlements
 
     public function requireFeature(FeedAccess $access, string $feature): void
     {
-        if (!$this->gate()->hasFeature($access->scope->accountId, $feature)) {
+        $allowed = isset($access->scope->extensionGucs['feed.admission_permission'])
+            ? $this->container->bound(FeedReadAdmission::class) && $this->container->make(FeedReadAdmission::class)->permits($access, $feature)
+            : $this->gate()->hasFeature($access->scope->accountId, $feature);
+        if (!$allowed) {
             throw new DomainProblem(ProblemCategory::Authorization, 'feed.feature_disabled', 'Feed feature is disabled for this account.');
         }
     }

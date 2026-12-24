@@ -308,7 +308,6 @@ final readonly class GetBoardCardsQuery
             cards: $serializedCards,
             nextCursor: $nextCursor,
             positionVersion: $boardPosVersion,
-            policyEpoch: $ctx->policyEpoch,
         );
     }
 

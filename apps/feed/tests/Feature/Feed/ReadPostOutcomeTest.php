@@ -30,7 +30,6 @@ final class ReadPostOutcomeTest extends ServiceComponentTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        ClosePollAction::resetIdempotencyCache();
         $this->app->instance(FeedEntitlements::class, new class implements FeedEntitlements {
             public function requireFeature(FeedAccess $access, string $feature): void {}
 
@@ -215,6 +214,7 @@ final class ReadPostOutcomeTest extends ServiceComponentTestCase
         $dbManager = $this->app->make(\Illuminate\Database\DatabaseManager::class);
         $switchRole = function (string $role) use ($dbManager): void {
             $this->app['config']->set('database.connections.pgsql.username', $role);
+            $this->app['config']->set('database.connections.pgsql.password', getenv('FLEXCRM_DB_PASSWORD_'.strtoupper($role)) ?: '');
             $dbManager->purge('pgsql');
         };
 
@@ -263,8 +263,18 @@ final class ReadPostOutcomeTest extends ServiceComponentTestCase
             self::assertSame('closed', $closed['state']);
             self::assertNotEmpty($closed['closed_at']);
 
-            // 5. Replay with same idempotency key K1 returns identical closed_at.
-            $replay = $closeAction->handle($owner, $pollId, 'open', 'key-close-1');
+            foreach ([$otherUser, new FeedAccess($owner->scope, ['soc.poll.vote'])] as $unauthorized) {
+                try {
+                    $closeAction->handle($unauthorized, $pollId, 'open', 'key-close-1');
+                    self::fail('Knowing the original receipt key must not bypass current authorization.');
+                } catch (DomainProblem $e) {
+                    self::assertSame('feed.poll_close_denied', $e->errorCode);
+                }
+            }
+
+            // Replay after resolving a fresh action and reconnecting to the database.
+            $switchRole('feed_worker');
+            $replay = $this->app->make(ClosePollAction::class)->handle($owner, $pollId, 'open', 'key-close-1');
             self::assertSame($closed['closed_at'], $replay['closed_at']);
 
             // 6. New idempotency key K2 on already-closed poll returns 409 Conflict.

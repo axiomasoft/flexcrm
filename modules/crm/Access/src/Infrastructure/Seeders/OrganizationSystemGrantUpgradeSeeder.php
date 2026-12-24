@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Seeders;
 
+use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
@@ -48,11 +49,12 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
     private const string DOCUMENT_WORKSPACE = 'faf96ebf2e733aad72f34a3004e38cbcbead9afe21459bcfa8086773a0520d85';
     private const string REVISION_ATTACHMENTS = 'c91884292802faa536b4563428b34f841bd343b12e278d81d5b1cd504c5311bc';
     private const string CALENDAR_WINDOW = 'ce8a6dde48f7b3abfc78b0db32681f881c44cb2cf0a949b4fa95a9ce748e426d';
+    private const string ALL_MODULES = 'f9356d8242a354c251b52d0c2d0b2918feb56b3dabb48a11765211f0b3777186';
     private const string PERSONAL_REMINDERS = '0092628bcb15cad5d56d5752083a58660f4895909801a7df264337a2d6544559';
 
     private const array ROLES = [
-        'system.account_owner' => 'company_owner',
-        'system.company_admin' => 'company_admin',
+        'system.account_owner' => MemberAuthority::OWNER_ROLE,
+        'system.company_admin' => MemberAuthority::ADMIN_ROLE,
         'system.department_head' => 'department_head',
     ];
 
@@ -137,6 +139,14 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
     private function upgradeKeys(?string $source, string $target): array
     {
         // Never restore deleted Department grants once that stage has shipped.
+        // The expanded module catalog has identical system presets.
+        if ($target === self::ALL_MODULES) {
+            if ($source === substr(self::PERSONAL_REMINDERS, 0, 16)) {
+                return [];
+            }
+            $target = self::PERSONAL_REMINDERS;
+        }
+
         return match ([$source, $target]) {
             [substr(self::SOURCE, 0, 16), self::DEPARTMENT],
             [substr(self::SOURCE, 0, 16), self::ROLE_VIEW] => self::DEPARTMENT_KEYS,
@@ -252,7 +262,7 @@ final class OrganizationSystemGrantUpgradeSeeder extends Seeder
         $payload = json_decode($jcs->canonicalize((string) $raw, zeroFloat: true), true, flags: JSON_THROW_ON_ERROR);
         $catalog = CompiledPermissionCatalog::fromArray($payload);
         unset($payload['$schema'], $payload['catalog_sha256'], $payload['epoch_tag']);
-        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET, self::TASK_RESULTS, self::DRIVE_CATALOG, self::DRIVE_INSPECTOR, self::DOCUMENT_WORKSPACE, self::REVISION_ATTACHMENTS, self::CALENDAR_WINDOW, self::PERSONAL_REMINDERS], true)
+        if (!in_array($catalog->catalogSha256, [self::DEPARTMENT, self::ROLE_VIEW, self::TARGET, self::TASK_RESULTS, self::DRIVE_CATALOG, self::DRIVE_INSPECTOR, self::DOCUMENT_WORKSPACE, self::REVISION_ATTACHMENTS, self::CALENDAR_WINDOW, self::PERSONAL_REMINDERS, self::ALL_MODULES], true)
             || $catalog->epochTag !== substr($catalog->catalogSha256, 0, 16)
             || hash('sha256', $jcs->canonicalizeValue($payload, zeroFloat: true)) !== $catalog->catalogSha256) {
             throw new RuntimeException('Unverified Department upgrade target catalog.');

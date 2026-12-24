@@ -87,18 +87,22 @@ final readonly class PgOrgMutationPolicy implements OrgMutationPolicy
             || ($roleRevision > 0 && (int) $row->role_revision !== $roleRevision)) {
             throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true);
         }
+        if ($sessionEpoch < 0 || $scope->activeRoleId !== $roleId) {
+            throw AccessControlProblems::fromCode('authorization_changed', 409);
+        }
         if ($sessionEpoch > 0) {
-            $session = $db->selectOne(<<<'SQL'
+            $current = ActiveSessionSql::CURRENT;
+            $session = $db->selectOne(<<<SQL
                 SELECT 1
                   FROM access.acc_active_role_sessions s
                   JOIN access.acc_user_role_assignments a ON a.id = s.assignment_id
+                  JOIN access.acc_roles r ON r.id = s.active_role_id
+                  JOIN org.org_company_members m ON m.user_id = s.principal_id AND m.company_id = s.company_id AND m.deleted_at IS NULL
                  WHERE s.company_id = ? AND s.principal_type = 'user' AND s.principal_id = ?
                    AND s.active_role_id = ? AND s.session_epoch = ?
-                   AND s.invalidated_at IS NULL AND a.revoked_at IS NULL
-                   AND (s.expires_at IS NULL OR s.expires_at > pg_catalog.statement_timestamp())
-                   AND (a.expires_at IS NULL OR a.expires_at > pg_catalog.statement_timestamp())
-                FOR SHARE OF s, a NOWAIT
-                SQL, [$companyId, $actorId, $roleId, $sessionEpoch], false);
+                   AND r.code = ? AND r.role_revision = ? AND {$current}
+                FOR SHARE OF s, a, r, m NOWAIT
+                SQL, [$companyId, $actorId, $roleId, $sessionEpoch, $scope->activeRoleSlug, $row->role_revision, $accountId], false);
             if ($session === null) {
                 throw AccessControlProblems::fromCode('authorization_changed', 409, retryable: true);
             }

@@ -56,6 +56,7 @@ final readonly class ProjectSpaceCardProjector
         }
 
         $visibleLinks = $this->accessEvaluator->filterVisibleEntityLinks(
+            project: $project,
             links: $entityLinks,
             member: $directMember,
             effectiveRole: $decision['effectiveRole'],

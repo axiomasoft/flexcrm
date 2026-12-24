@@ -70,7 +70,11 @@ final readonly class SocKitGate
 
     private function requiredApis(): bool
     {
-        $manifest = json_decode(file_get_contents(base_path('composer.json')), true, flags: JSON_THROW_ON_ERROR);
+        $path = base_path('composer.json');
+        if (!is_file($path)) {
+            return false;
+        }
+        $manifest = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
         foreach (['sockit', 'sockit-groups', 'sockit-posts', 'sockit-reactions'] as $name) {
             $package = 'axiomasoft/'.$name;
             if (!InstalledVersions::isInstalled($package) || !isset($manifest['require'][$package])

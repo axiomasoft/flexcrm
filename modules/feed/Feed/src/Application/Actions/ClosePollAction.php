@@ -20,11 +20,8 @@ use FlexCrm\Sdk\Attributes\{ExposeRest, HitlPolicy, HttpMethod, IdempotencyPolic
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/polls/{poll}/close')]
 #[RequiresPermission('soc.post.create')]
 #[RequiresEntitlement(featureKey: 'feed.core.enabled', appSlot: 'plan:base')]
-final class ClosePollAction
+final readonly class ClosePollAction
 {
-    /** @var array<string, array{state:string,closed_at:string}> */
-    private static array $idempotencyCache = [];
-
     public function __construct(
         private readonly PollService $polls,
     ) {}
@@ -47,29 +44,8 @@ final class ClosePollAction
             );
         }
 
-        $cacheKey = null;
-        if ($idempotencyKey !== null && trim($idempotencyKey) !== '') {
-            $cacheKey = $access->companyId().':'.$pollId.':'.trim($idempotencyKey);
-            if (isset(self::$idempotencyCache[$cacheKey])) {
-                return self::$idempotencyCache[$cacheKey];
-            }
-        }
+        $result = $this->polls->close($access, $pollId, $idempotencyKey);
 
-        $result = $this->polls->close($access, $pollId);
-        $response = [
-            'state' => $result['state'],
-            'closed_at' => $result['closed_at'],
-        ];
-
-        if ($cacheKey !== null) {
-            self::$idempotencyCache[$cacheKey] = $response;
-        }
-
-        return $response;
-    }
-
-    public static function resetIdempotencyCache(): void
-    {
-        self::$idempotencyCache = [];
+        return ['state' => $result['state'], 'closed_at' => $result['closed_at']];
     }
 }

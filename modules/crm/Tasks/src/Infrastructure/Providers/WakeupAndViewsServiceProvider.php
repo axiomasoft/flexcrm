@@ -65,13 +65,18 @@ final class WakeupAndViewsServiceProvider extends ServiceProvider
 
     private static function admitRequest(Request $request, callable $admit, Application $app): mixed
     {
-        if ($request->getRealMethod() === 'POST' && $request->getRequestUri() === MessageTaskLinksWireController::PATH) {
+        if (self::isMessageTaskLink($request)) {
             return $app->make(MessageTaskLinksWireController::class)->admit($request);
         }
 
         return WakeupScheduleWireController::matches($request)
             ? $app->make(WakeupScheduleWireController::class)->admit($request)
             : $admit($request);
+    }
+
+    private static function isMessageTaskLink(Request $request): bool
+    {
+        return $request->getRealMethod() === 'POST' && $request->getRequestUri() === MessageTaskLinksWireController::PATH;
     }
 
     public function boot(TenantSqlGuard $sql): void

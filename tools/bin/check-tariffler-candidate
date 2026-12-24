@@ -249,7 +249,7 @@ function metering(string $name): array
 {
     $xml = "/tmp/$name.xml";
     $cmd = [PHP_BINARY, 'tools/vendor/bin/phpunit', '--no-configuration', '--bootstrap',
-        'packages/testing/tests/integration-bootstrap.php', '--do-not-cache-result', '--fail-on-warning',
+        'packages/testing/tests/integration-bootstrap.php', '--do-not-record-test-run-history', '--fail-on-warning',
         '--fail-on-risky', '--fail-on-skipped', '--fail-on-empty-test-suite', "--log-junit=$xml",
         'modules/central/AiMetering/tests'];
     $process = proc_open($cmd, [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);

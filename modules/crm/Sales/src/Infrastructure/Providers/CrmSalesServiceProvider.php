@@ -69,10 +69,24 @@ final class CrmSalesServiceProvider extends ServiceProvider
 
     public function boot(TenantSqlGuard $tenant, SqlGuardChain $guards): void
     {
+        $this->protectSalesStates($guards);
+        $this->registerSqlGuards($tenant);
+        if ($this->app->bound(InMemoryEntityFieldCatalog::class)) {
+            SalesSavedViewEntityExecutor::registerCatalog($this->app->make(InMemoryEntityFieldCatalog::class));
+        }
+        $this->loadRoutesFrom(__DIR__.'/../../Application/Stage/sales-routes.php');
+    }
+
+    private function protectSalesStates(SqlGuardChain $guards): void
+    {
         foreach (SalesEntity::cases() as $entity) {
             $guards->protectState('tenant', $entity->table(), ['status', 'stage_id', 'pipeline_id']);
             $guards->protectState('tenant', 'sales.'.$entity->value.'s', ['status', 'stage_id', 'pipeline_id']);
         }
+    }
+
+    private function registerSqlGuards(TenantSqlGuard $tenant): void
+    {
         foreach ([
             'crm_requests', 'crm_leads', 'crm_deals', 'crm_deal_contacts', 'crm_deal_quotes', 'crm_deal_items',
             'crm_stage_history', 'crm_relation_defs', 'crm_relations',
@@ -88,9 +102,5 @@ final class CrmSalesServiceProvider extends ServiceProvider
         ] as $table) {
             $tenant->register('tenant', 'sales', $table, 'company_id');
         }
-        if ($this->app->bound(InMemoryEntityFieldCatalog::class)) {
-            SalesSavedViewEntityExecutor::registerCatalog($this->app->make(InMemoryEntityFieldCatalog::class));
-        }
-        $this->loadRoutesFrom(__DIR__.'/../../Application/Stage/sales-routes.php');
     }
 }

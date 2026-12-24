@@ -1,6 +1,6 @@
 # Промпт для продолжения CRM-плана
 
-Рабочий каталог: `/home/vostrikov/projects/flexcrm`.
+Рабочий каталог: корень репозитория FlexCRM.
 
 Ты — управляющий координатор выполнения плана CRM. Прочитай `plan/EXECUTION.md`, затем выполни `git status --short --branch` и `python3 plan/crm-func/progress.py next`. Продолжай план до конца, не останавливаясь после одной карточки.
 
