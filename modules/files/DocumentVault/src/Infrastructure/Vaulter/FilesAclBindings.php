@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
 use Closure;
+use FlexCrm\Modules\Collab\Infrastructure\Vaulter\DocumentEditHistory;
 use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgLegalHoldRepository;
 use Vaulter\Drive\Contracts\Deletion\NodeDeletionGuard as VaultDeletionGuard;
@@ -146,7 +147,7 @@ final readonly class FilesAclBindings implements PermissionDriver
         )) {
             return $this->inspector($request, $actor, $pages, $next);
         }
-        if ($request->routeIs('vaulter.v1.documents.store', 'vaulter.v1.documents.revisions.index')) {
+        if ($request->routeIs('vaulter.v1.documents.store', 'vaulter.v1.documents.revisions.index', 'vaulter.v1.documents.revisions.show')) {
             $write = $request->routeIs('vaulter.v1.documents.store');
             if ($write && (!$actor->can(FilesDrivePrincipal::WRITE) || $actor->seatPoolEpoch === null)) {
                 throw new AccessDeniedHttpException();
@@ -172,6 +173,13 @@ final readonly class FilesAclBindings implements PermissionDriver
                 $response = $write ? $this->app->make(StateMachineSqlGuard::class)->runGuarded(
                     'vaulter.node.idempotency', ['files.v_idempotency_keys'], fn (): Response => $next($request), $db,
                 ) : $next($request);
+                if ($request->routeIs('vaulter.v1.documents.revisions.show') && $response instanceof JsonResponse && $response->isSuccessful()) {
+                    $body = $response->getData(true);
+                    if (($body['data']['type'] ?? null) === 'vaulter/rich-text' && $body['data']['id'] === $request->route('revision')) {
+                        $body['data']['edits'] = DocumentEditHistory::read($db, $actor->scope->scopeId, $node, $body['data']);
+                        $response->setData($body);
+                    }
+                }
                 $actor->assertCurrent($db);
                 $response->headers->set('Cache-Control', 'private, no-store');
 

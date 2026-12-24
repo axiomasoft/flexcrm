@@ -106,49 +106,51 @@ function filterCount(key: CommentFilter) {
       <p v-if="!single && comments.threads.length && !comments.filteredThreads.length" class="hint">
         По выбранному фильтру обсуждений не найдено.
       </p>
-      <article
-        v-for="t in single ? comments.threads.filter((thread) => thread.id === comments.active) : comments.filteredThreads"
-        :id="'thread-' + t.id"
-        :key="t.id"
-        :class="{ active: comments.active === t.id, resolved: t.resolved, detached: !t.attached }"
-        @mouseenter="t.attached && (comments.hoveredId = t.id)"
-        @mouseleave="comments.hoveredId === t.id && (comments.hoveredId = '')"
-      >
-        <button
-          type="button"
-          class="quote"
-          :aria-label="'Перейти к фрагменту: ' + (t.quote || 'К документу')"
-          @click="comments.select(t.id); $emit('selected')"
+      <TransitionGroup name="vaulter-fade" appear>
+        <article
+          v-for="t in single ? comments.threads.filter((thread) => thread.id === comments.active) : comments.filteredThreads"
+          :id="'thread-' + t.id"
+          :key="t.id"
+          :class="{ active: comments.active === t.id, resolved: t.resolved, detached: !t.attached }"
+          @mouseenter="t.attached && (comments.hoveredId = t.id)"
+          @mouseleave="comments.hoveredId === t.id && (comments.hoveredId = '')"
         >
-          <small v-if="t.source !== null">
-            Версия {{ t.source }}<template v-if="t.outdated"> · требуется сверка (текущая {{ comments.currentVersion }})</template>
-          </small>
-          <small v-if="t.resolved">Обсуждение завершено</small>
-          <small v-if="!t.attached">Фрагмент удалён или недоступен</small>
-          {{ t.quote || 'К документу' }}
-        </button>
-        <div class="entries" :class="{ scrollable: comments.active === t.id && t.replies.length > 2 }">
-          <div v-for="c in [t, ...t.replies]" :key="c.id" class="entry">
-            <strong>{{ comments.name(c.author) }}</strong>
-            <small>{{ localDate(c.at, true) }}</small>
-            <p>{{ c.body }}</p>
-          </div>
-        </div>
-        <div v-if="t.replies.length" class="reply-meta">
-          <small>{{ comments.replyCountLabel(t.replies.length) }}</small>
-        </div>
-        <div v-if="comments.permitted" class="actions">
-          <FxButton
-            size="small"
-            quaternary
-            :disabled="comments.pending"
-            @click="comments.toggle(t)"
+          <button
+            type="button"
+            class="quote"
+            :aria-label="'Перейти к фрагменту: ' + (t.quote || 'К документу')"
+            @click="comments.select(t.id); $emit('selected')"
           >
-            <template #icon><FxIconBox :component="t.resolved ? RotateCcw : Check" /></template>
-            {{ t.resolved ? 'Открыть снова' : 'Завершить' }}
-          </FxButton>
-        </div>
-      </article>
+            <small v-if="t.source !== null">
+              Версия {{ t.source }}<template v-if="t.outdated"> · требуется сверка (текущая {{ comments.currentVersion }})</template>
+            </small>
+            <small v-if="t.resolved">Обсуждение завершено</small>
+            <small v-if="!t.attached">Фрагмент удалён или недоступен</small>
+            {{ t.quote || 'К документу' }}
+          </button>
+          <div class="entries" :class="{ scrollable: comments.active === t.id && t.replies.length > 2 }">
+            <div v-for="c in [t, ...t.replies]" :key="c.id" class="entry">
+              <strong>{{ comments.name(c.author) }}</strong>
+              <small>{{ localDate(c.at, true) }}</small>
+              <p>{{ c.body }}</p>
+            </div>
+          </div>
+          <div v-if="t.replies.length" class="reply-meta">
+            <small>{{ comments.replyCountLabel(t.replies.length) }}</small>
+          </div>
+          <div v-if="comments.permitted" class="actions">
+            <FxButton
+              size="small"
+              quaternary
+              :disabled="comments.pending"
+              @click="comments.toggle(t)"
+            >
+              <template #icon><FxIconBox :component="t.resolved ? RotateCcw : Check" /></template>
+              {{ t.resolved ? 'Открыть снова' : 'Завершить' }}
+            </FxButton>
+          </div>
+        </article>
+      </TransitionGroup>
     </template>
   </div>
   <div v-if="!comments.denied && comments.mutationError" class="mutation-alert">

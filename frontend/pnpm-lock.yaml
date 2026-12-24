@@ -1554,7 +1554,7 @@ packages:
         optional: true
 
   '@vaulter/ai-vue@file:local-packages/vaulter/vaulter-ai-vue-1.0.0.tgz':
-    resolution: {integrity: sha512-oCgZJ4SwuSCSHoH7J/5m/b/iDfYA/jgwSEiN4Z5rU2kcn2xad5/1xXUqfcVNlkKIz6d3Lkksahs7Xq+0y1CK3w==, tarball: file:local-packages/vaulter/vaulter-ai-vue-1.0.0.tgz}
+    resolution: {integrity: sha512-Rg2fl9EvIbOluUnlfrq1e+L6xWfaOrudqj2CZU6QGc6MI8pzA9ULQ4fC7GOU45EqqJ7vjLlNj7Szp6M8yZ8t1A==, tarball: file:local-packages/vaulter/vaulter-ai-vue-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=26.13.1'}
     peerDependencies:
@@ -1567,12 +1567,13 @@ packages:
         optional: true
 
   '@vaulter/editor-pro-docx@file:local-packages/vaulter/vaulter-editor-pro-docx-1.0.0.tgz':
-    resolution: {integrity: sha512-mjFkByY3lJPUQIp9Kto0bL1cIFcm6pMDjqUjROL3eRp6j6/7AdMRcFvGPJZxbRzfu/7PTbCNrIcPdS5asVuCIA==, tarball: file:local-packages/vaulter/vaulter-editor-pro-docx-1.0.0.tgz}
+    resolution: {integrity: sha512-beJCbQsOgAQUSPL+JPy78k2zhJpqyNpKrlPdSPy6TohDQ26n2jAfwnJ6tWfYJZ6UZBv3Gkje0085Endc2B97dQ==, tarball: file:local-packages/vaulter/vaulter-editor-pro-docx-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=26.13.1'}
+    hasBin: true
 
   '@vaulter/editor-pro-vue@file:local-packages/vaulter/vaulter-editor-pro-vue-1.0.0.tgz':
-    resolution: {integrity: sha512-JKMXwo6u1mHEMKFUoxx9YNCTsyNrH9S3QxqxmMU2p9/6I0jk9PCyXAo46VwBYmtShr9RQc4bdJnmaMYLZ7jpeQ==, tarball: file:local-packages/vaulter/vaulter-editor-pro-vue-1.0.0.tgz}
+    resolution: {integrity: sha512-Im52ZvcZdSM+BnGqEYYiXQ/7tnWQ6eFum/r9SN7OTQt7oHhIPOoB9hKeVAeHzfE9SFeKZOKsNtx46jMCVsahjg==, tarball: file:local-packages/vaulter/vaulter-editor-pro-vue-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=26.13.1'}
     peerDependencies:
@@ -1587,7 +1588,7 @@ packages:
         optional: true
 
   '@vaulter/vue-collaboration@file:local-packages/vaulter/vaulter-vue-collaboration-0.0.0.tgz':
-    resolution: {integrity: sha512-a89q99KDKqsCQXhKMxN8Ed+xCzVRFlM3u6MEUiaBep5bfz7Km6x35fGwAPIsRSBr5HIHLtNZbKlDTQBmehSRTA==, tarball: file:local-packages/vaulter/vaulter-vue-collaboration-0.0.0.tgz}
+    resolution: {integrity: sha512-agLspK/ztIpelT+t2r2XuA/4hNHmUYlwan+0vlhb0LbcYla5++kJadijQEl3ZG21QX+CANMT0cSnt+pqzbKqyQ==, tarball: file:local-packages/vaulter/vaulter-vue-collaboration-0.0.0.tgz}
     version: 0.0.0
     engines: {node: '>=26.13.1'}
     peerDependencies:
@@ -1596,7 +1597,7 @@ packages:
       yjs: ^13.6.33
 
   '@vaulter/vue@file:local-packages/vaulter/vaulter-vue-1.0.0.tgz':
-    resolution: {integrity: sha512-Gz5aJ19QCV88YUbz9+r6N2bVbZSo3p82pO6aeJoiVnFIImY0zXL7Rq4zmEpWu27Cisp7rmbnPn894JTHEO4BXw==, tarball: file:local-packages/vaulter/vaulter-vue-1.0.0.tgz}
+    resolution: {integrity: sha512-wRxZW42sTE4ERYdzJ4NHzc/zpvqYFedCbCpmjIX+VB9mCCM3/cQWhHIaDo6Cuo0aKfw1mFr4I6ZQrpj5WWmYtQ==, tarball: file:local-packages/vaulter/vaulter-vue-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=26.13.1'}
     peerDependencies:

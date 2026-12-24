@@ -119,6 +119,34 @@ final class FilesDriveAdmissionTest extends TestCase
         FilesDriveAdmission::validateNewBody($request, 'POST', $tus);
     }
 
+    public function testSignedAiTurnIsClosedRecursively(): void
+    {
+        $path = '/api/v1/docs/'.UuidV7::generate().'/ai/sessions/'.UuidV7::generate().'/messages';
+        $request = static fn (string $body) => Request::create($path, 'POST', server: [
+            'CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => 'm1',
+        ], content: $body);
+        $valid = $request('{"message_id":"m1","content":" текст ","document_text":"","selection":{"excerpt":" x "}}');
+        self::assertTrue(\FlexCrm\Files\ContextBoundaryServiceProvider::preserveSignedPayload($valid));
+        self::assertFalse(\FlexCrm\Files\ContextBoundaryServiceProvider::preserveSignedPayload(Request::create(
+            $path.'/other', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+        )));
+        FilesDriveAdmission::validateNewBody($valid, 'POST', $path);
+        foreach ([
+            '{"message_id":"m2","content":"x"}',
+            '{"message_id":"m1","content":"x","selection":{"excerpt":"x","actor":"fake"}}',
+            '{"message_id":"m1","content":"x","outline":[{"role":"fake"}]}',
+            '{"message_id":"m1","content":"x","content":"y"}',
+        ] as $body) {
+            try {
+                FilesDriveAdmission::validateNewBody($request($body), 'POST', $path);
+            } catch (\Tenant\Exceptions\Context\ContextDenied|\FlexChassis\Wire\Jcs\DuplicateJsonKeyException) {
+                self::assertTrue(true);
+                continue;
+            }
+            self::fail('Accepted malformed chat turn');
+        }
+    }
+
     public function testEditorRoutesAndQueriesAreClosed(): void
     {
         $node = UuidV7::generate();
@@ -127,6 +155,22 @@ final class FilesDriveAdmissionTest extends TestCase
         $sheets = '/api/v1/sheets/'.$node;
         foreach ([
             ['GET', $docs.'/revision-state', FilesDrivePrincipal::READ],
+            ['GET', $docs.'/history-edits', FilesDrivePrincipal::READ],
+            ['GET', $docs.'/revision-pins', FilesDrivePrincipal::READ],
+            ['POST', $docs.'/history-edits', null],
+            ['GET', $docs.'/ai/providers', FilesDrivePrincipal::READ],
+            ['GET', $docs.'/ai/sessions', FilesDrivePrincipal::READ],
+            ['POST', $docs.'/ai/sessions', FilesDrivePrincipal::WRITE],
+            ['GET', $docs.'/ai/sessions/'.$pin, FilesDrivePrincipal::READ],
+            ['PATCH', $docs.'/ai/sessions/'.$pin, FilesDrivePrincipal::WRITE],
+            ['DELETE', $docs.'/ai/sessions/'.$pin, FilesDrivePrincipal::WRITE],
+            ['POST', $docs.'/ai/sessions/'.$pin.'/archive', FilesDrivePrincipal::WRITE],
+            ['POST', $docs.'/ai/sessions/'.$pin.'/unarchive', FilesDrivePrincipal::WRITE],
+            ['POST', $docs.'/ai/sessions/'.$pin.'/messages', FilesDrivePrincipal::WRITE],
+            ['GET', $docs.'/ai/sessions/'.$pin.'/rules', FilesDrivePrincipal::READ],
+            ['POST', $docs.'/ai/sessions/'.$pin.'/rules', FilesDrivePrincipal::WRITE],
+            ['POST', $docs.'/ai/sessions/'.$pin.'/proposals/msg-1/confirm', FilesDrivePrincipal::WRITE],
+            ['POST', $docs.'/ai/sessions/'.$pin.'/proposals/msg-1/reject', FilesDrivePrincipal::WRITE],
             ['POST', $docs.'/collab-token', FilesDrivePrincipal::READ],
             ['GET', $docs.'/comments', FilesDrivePrincipal::READ],
             ['POST', $docs.'/comments', FilesDrivePrincipal::WRITE],
@@ -140,6 +184,9 @@ final class FilesDriveAdmissionTest extends TestCase
             ['POST', $sheets.'/collab-token', FilesDrivePrincipal::WRITE],
             ['POST', '/api/vaulter/v1/drives/'.$node.'/documents', FilesDrivePrincipal::WRITE],
             ['GET', '/api/vaulter/v1/documents/'.$node.'/revisions', FilesDrivePrincipal::READ],
+            ['GET', '/api/vaulter/v1/documents/'.$node.'/revisions/'.$pin, FilesDrivePrincipal::READ],
+            ['GET', '/api/vaulter/v1/documents/'.$node.'/revisions/'.$pin.'/restore', null],
+            ['POST', '/api/vaulter/v1/documents/'.$node.'/revisions/'.$pin, null],
             ['POST', $docs.'/revision-state', null],
             ['DELETE', $docs.'/revision-pins/'.$pin, null],
             ['GET', $docs.'/other', null],
@@ -152,7 +199,7 @@ final class FilesDriveAdmissionTest extends TestCase
             $request = Request::create($uri);
             self::assertNull(FilesDriveAdmission::validateNewQuery($request, 'GET', $request->getPathInfo()));
         }
-        foreach ([$docs.'/revision-state?revisionId=bad', $docs.'/revision-state?revisionId='.$pin.'&revisionId='.$node,
+        foreach (['/api/vaulter/v1/documents/'.$node.'/revisions/'.$pin.'?cursor=abc', $docs.'/revision-state?revisionId=bad', $docs.'/revision-state?revisionId='.$pin.'&revisionId='.$node,
             $docs.'/revision-state?pin='.$pin, $sheets.'/projection?sheet_id=main&range=A1&other=1'] as $uri) {
             $request = Request::create($uri);
             try {

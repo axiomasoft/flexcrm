@@ -10,6 +10,7 @@ import DocumentWorkspace from '~/features/drive/DocumentWorkspace.vue'
 import StandaloneDocument from '~/features/drive/StandaloneDocument.vue'
 import RecentDocuments from '~/features/drive/RecentDocuments.vue'
 import { documentContext, type RevisionState } from '~/features/drive/useDocumentSession'
+import { createOfficeHost } from '~/features/drive/officeHost'
 import { useSessionStore } from '~/stores/session.store'
 
 const mockJson = vi.fn()
@@ -21,6 +22,7 @@ const mockNotify = vi.fn()
 const mockHeadTitle = vi.fn()
 const mockProvideWorkspaceChanges = vi.fn()
 
+let recheckHistoryAccess: (() => Promise<void>) | undefined
 let lastOnDenied: (() => void) | undefined
 let lastDriveContext: ReturnType<typeof inject<typeof documentContext extends import('vue').InjectionKey<infer T> ? T : never>> | undefined
 
@@ -81,7 +83,8 @@ vi.mock('~/features/drive/driveAdapter', () => ({
   isDriveDenied: (error: unknown) =>
     typeof error === 'object' && error !== null && 'status' in error
     && typeof error.status === 'number' && [401, 403, 404, 410].includes(error.status),
-  createDriveAdapter: (options?: { signal?: AbortSignal; onDenied?: () => void }) => {
+  createDriveAdapter: (options?: { signal?: AbortSignal; onDenied?: () => void; onHistoryDenied?: () => Promise<void> }) => {
+    recheckHistoryAccess = options?.onHistoryDenied
     lastOnDenied = options?.onDenied
     const denied = (error: unknown) => {
       if (typeof error === 'object' && error !== null && 'status' in error
@@ -233,6 +236,7 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     mockHeadTitle.mockReset()
     mockProvideWorkspaceChanges.mockReset()
     lastOnDenied = undefined
+    recheckHistoryAccess = undefined
     lastDriveContext = undefined
     mockProjects.value = [{ drive_id: PROJECT_DRIVE_ID, title: 'Проект Альфа' }]
 
@@ -256,8 +260,16 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     })
 
     expect(wrapper.find('section.office').classes()).not.toContain('standalone')
-    expect(wrapper.text()).toContain('Текущая версия 3')
-    expect(wrapper.text()).toContain('Контрольная точка 2')
+    expect(wrapper.find('.revision-bar').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Контрольная точка')
+    await wrapper.get('.office-head .review-trigger').trigger('click')
+    await flushPromises()
+    const menu = document.body.querySelector('.review-menu')!
+    expect(menu.textContent).toContain('Текущая версия 3')
+    expect(menu.textContent).toContain('Контрольная точка 2')
+    expect(menu.querySelector('input[type="file"]')?.hasAttribute('hidden')).toBe(true)
+    expect(menu.textContent).toContain('История изменений')
+    await wrapper.get('.review-trigger').trigger('click')
     expect(wrapper.text()).toContain('Редактирование')
     expect(wrapper.find('[data-testid="drive-document"]').attributes('data-id')).toBe(DOC_ID)
     expect(wrapper.find('[aria-label="Название документа"]').exists()).toBe(true)
@@ -432,6 +444,24 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     wrapper.unmount()
   })
 
+  it('keeps the editor after a revision denial only while the current document is accessible', async () => {
+    mockJson.mockResolvedValue(makeRevision())
+    mockNodeGet.mockResolvedValue(makeNode())
+    const { wrapper } = await mountWorkspace({ props: { id: DOC_ID } })
+    const editor = wrapper.get('[data-testid="drive-document"]').element
+    const reads = mockNodeGet.mock.calls.length
+    await Promise.all([recheckHistoryAccess!(), recheckHistoryAccess!()])
+    await flushPromises()
+    expect(mockNodeGet).toHaveBeenCalledTimes(reads + 1)
+    expect(wrapper.get('[data-testid="drive-document"]').element).toBe(editor)
+    mockNodeGet.mockRejectedValueOnce(httpError(403))
+    await recheckHistoryAccess!()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(false)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Документ или редакция недоступны.')
+    wrapper.unmount()
+  })
+
   it('fails closed on 403 and does not leak stale data or offer retry after access loss', async () => {
     mockJson.mockResolvedValueOnce(makeRevision())
     mockNodeGet.mockResolvedValueOnce(makeNode())
@@ -453,8 +483,9 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toContain('Документ или редакция недоступны.')
     expect(wrapper.get('[role="alert"]').text()).not.toContain('Повторить')
+    expect(wrapper.find('[aria-label="Разрешение конфликтов"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(false)
-    expect(wrapper.find('.revision-bar').exists()).toBe(false)
+    expect(wrapper.find('.review-trigger').exists()).toBe(false)
     expect(wrapper.find('button[aria-label="Поделиться"]').exists()).toBe(false)
     expect(mockHeadTitle()).toBe('Документ')
     expect(queryClient.getQueryData(commentsKey)).toBeUndefined()
@@ -533,24 +564,24 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     })
     try {
       const editor = wrapper.get('[data-testid="drive-document"]').element
-      const revision = wrapper.get('.revision-bar').element
+      const revision = wrapper.get('.review-trigger').element
       window.dispatchEvent(new Event('offline'))
       mockNodeGet.mockRejectedValueOnce(httpError(503))
       window.dispatchEvent(new Event('online'))
       await flushPromises()
-      expect(wrapper.get('.revision-bar').element).toBe(revision)
-      expect(wrapper.text()).toContain('Текущая версия 3')
+      expect(wrapper.get('.review-trigger').element).toBe(revision)
+      expect(wrapper.get('.review-trigger').attributes('title')).toBe('Текущая версия 3')
       await wrapper.get('.opened > div [role="alert"] button').trigger('click')
       await flushPromises()
       expect(wrapper.find('[role="alert"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="drive-document"]').element).toBe(editor)
-      expect(wrapper.get('.revision-bar').element).toBe(revision)
-      expect(wrapper.text()).toContain('Текущая версия 3')
+      expect(wrapper.get('.review-trigger').element).toBe(revision)
+      expect(wrapper.get('.review-trigger').attributes('title')).toBe('Текущая версия 3')
 
       mockJson.mockRejectedValueOnce(httpError(403))
       await lastDriveContext!.refresh()
       await flushPromises()
-      expect(wrapper.find('.revision-bar').exists()).toBe(false)
+      expect(wrapper.find('.review-trigger').exists()).toBe(false)
       expect(wrapper.find('[data-testid="drive-document"]').exists()).toBe(false)
       await router.replace('/drive/documents')
       await flushPromises()
@@ -700,5 +731,107 @@ describe('DocumentWorkspace & StandaloneDocument (UI-20)', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('Документ или редакция недоступны.')
 
     wrapper.unmount()
+  })
+})
+
+describe('createOfficeHost', () => {
+  it('issues a validated yjs/2 room ticket when origin, room, expiry and role match', async () => {
+    const onDenied = vi.fn()
+    const abort = new AbortController()
+    const exp = Math.floor(Date.now() / 1000) + 300
+    const adapter = {
+      signal: abort.signal,
+      assertCurrent: vi.fn(),
+      json: vi.fn().mockResolvedValue({
+        token: 'tok-123',
+        scope: 'write',
+        exp,
+        room: `ws.${DRIVE_ID}.${DOC_ID}.7`,
+        url: `${window.location.origin}/collaboration`,
+      }),
+    }
+    const host = createOfficeHost({
+      adapter: adapter as never,
+      current: () => ({ node: makeNode(), revision: makeRevision({ capabilities: ['read', 'redact'] }) }),
+      onDenied,
+    })
+
+    const ticket = await host.rooms.open(DOC_ID)
+    expect(ticket.protocol).toBe('yjs')
+    expect(ticket.version).toBe('yjs/2')
+    expect(ticket.generation).toBe(7)
+    expect(ticket.mode).toBe('write')
+    expect(ticket.options.room).toBe(`ws.${DRIVE_ID}.${DOC_ID}.7`)
+    expect(ticket.options.drive_id).toBe(DRIVE_ID)
+    expect(onDenied).not.toHaveBeenCalled()
+    host.dispose()
+  })
+
+  it('denies room open on foreign origin, missing write capability, or incompatible schema', async () => {
+    const onDenied = vi.fn()
+    const abort = new AbortController()
+    const exp = Math.floor(Date.now() / 1000) + 300
+
+    const foreignHost = createOfficeHost({
+      adapter: {
+        signal: abort.signal,
+        assertCurrent: vi.fn(),
+        json: vi.fn().mockResolvedValue({
+          token: 'tok-1',
+          scope: 'read',
+          exp,
+          room: `ws.${DRIVE_ID}.${DOC_ID}.1`,
+          url: 'https://evil.example/collaboration',
+        }),
+      } as never,
+      current: () => ({ node: makeNode(), revision: makeRevision({ capabilities: ['read'] }) }),
+      onDenied,
+    })
+    await expect(foreignHost.rooms.open(DOC_ID)).rejects.toThrow('Рабочая область изменилась')
+    expect(onDenied).toHaveBeenCalledTimes(1)
+
+    const schemaHost = createOfficeHost({
+      adapter: {
+        signal: abort.signal,
+        assertCurrent: vi.fn(),
+        json: vi.fn(),
+      } as never,
+      current: () => ({
+        node: makeNode({ document: { ...makeNode().document!, schema_version: 99 } }),
+        revision: makeRevision({ capabilities: ['read', 'redact'] }),
+      }),
+      onDenied,
+    })
+    await expect(schemaHost.rooms.open(DOC_ID)).rejects.toMatchObject({
+      name: 'CollaborationCompatibilityError',
+    })
+    expect(onDenied).toHaveBeenCalledTimes(2)
+  })
+
+  it('aborts in-flight room open when disposed on company switch', async () => {
+    const onDenied = vi.fn()
+    const abort = new AbortController()
+    let capturedSignal: AbortSignal | undefined
+    const host = createOfficeHost({
+      adapter: {
+        signal: abort.signal,
+        assertCurrent: vi.fn(),
+        json: vi.fn((_path: string, init?: RequestInit) => {
+          capturedSignal = init?.signal ?? undefined
+          return new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason ?? new Error('Aborted')), { once: true })
+          })
+        }),
+      } as never,
+      current: () => ({ node: makeNode(), revision: makeRevision({ capabilities: ['read', 'redact'] }) }),
+      onDenied,
+    })
+
+    const promise = host.rooms.open(DOC_ID)
+    host.dispose()
+    expect(capturedSignal?.aborted).toBe(true)
+    abort.abort()
+    await promise.catch(() => {})
+    host.dispose()
   })
 })

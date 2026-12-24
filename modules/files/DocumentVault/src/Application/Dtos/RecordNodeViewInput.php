@@ -8,5 +8,9 @@ use FlexCrm\Sdk\Attributes\FromRoute;
 
 final readonly class RecordNodeViewInput
 {
-    public function __construct(#[FromRoute] public string $node, public ?string $revisionId = null) {}
+    public function __construct(
+        #[FromRoute] public string $node,
+        public ?string $revisionId = null,
+        public bool $markSeen = false,
+    ) {}
 }

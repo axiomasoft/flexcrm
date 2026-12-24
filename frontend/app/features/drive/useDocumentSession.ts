@@ -1,10 +1,10 @@
 import { computed, inject, onBeforeUnmount, onMounted, onScopeDispose, ref, watch, type InjectionKey } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { isDriveDenied, type createDriveAdapter } from './driveAdapter'
-import { createVaulterClient, type Node } from '@vaulter/vue'
+import { createOfficeHost } from './officeHost'
+import { createVaulterClient, type HistoryTargetRef, type HistoryTargetResolution, type Node } from '@vaulter/vue'
 import { useCollaboration } from '@vaulter/vue-collaboration'
 import { useWorkspace } from '~/composables/useWorkspace'
-import * as v from 'valibot'
 import { useMessage } from '~/components/ui/controls'
 import { documentCloseGuard } from '~/core/contracts/panel'
 
@@ -16,19 +16,30 @@ export type RevisionState = {
   version: number
   head: { revisionId: string | null; version: number; checkpointVersion: number }
   pin: { revisionId: string; version: number } | null
+  latestReviewPin?: {
+    revisionId: string
+    number: number
+    pinnedAt: string
+    pinnedBy: string | null
+    reason: string
+  } | null
+  lastSeen?: {
+    revisionId: string
+    number: number | null
+    seenAt: string | null
+  } | null
   capabilities: string[]
 }
+export type HistoryTargetRequest = HistoryTargetRef
+export type HistoryTargetOutcome = HistoryTargetResolution
 export const documentContext: InjectionKey<{
   adapter: ReturnType<typeof createDriveAdapter>
   current: () => { node: Node; revision: RevisionState } | undefined
   readonly revisionFailed: boolean
   refresh: () => Promise<void>
   denied: () => void
+  openHistoryTarget?: (target: HistoryTargetRequest) => Promise<HistoryTargetOutcome>
 }> = Symbol('document-context')
-
-const Token = v.object({
-  token: v.string(), scope: v.picklist(['write', 'read']), exp: v.number(), room: v.string(), url: v.string(),
-})
 
 export function useDocumentSession(id: string) {
   const { state, name } = useWorkspace({ view: 'drive' })
@@ -36,32 +47,15 @@ export function useDocumentSession(id: string) {
   const context = inject(documentContext)
   if (!context) throw new Error('Нет контекста документа')
   const { adapter } = context
+  const host = createOfficeHost({
+    adapter,
+    current: () => context.current(),
+    onDenied: () => context.denied(),
+    supportedSchemaVersion: 2,
+  })
   const client = createVaulterClient({
     // useCollaboration requests a fresh owner grant on each reconnect and generation change.
-    fetch: async () => {
-      adapter.assertCurrent()
-      const current = context.current()
-      if (!current || current.node.id !== id || !current.node.document || current.revision.mode !== 'head')
-        throw new Error('Документ недоступен')
-      const ticket = v.parse(Token, await adapter.json('/api/v1/docs/' + id + '/collab-token', { method: 'POST' }))
-      const endpoint = new URL(ticket.url, window.location.origin)
-      const generation = Number(ticket.room.split('.').at(-1))
-      const mode = ticket.scope
-      if (endpoint.host !== window.location.host || !['https:', 'http:', 'ws:', 'wss:'].includes(endpoint.protocol)
-        || endpoint.pathname !== '/collaboration' || endpoint.search || endpoint.hash || endpoint.username || endpoint.password
-        || !Number.isSafeInteger(generation) || !ticket.room.endsWith('.' + current.node.drive_id + '.' + id + '.' + generation)
-        || ticket.exp * 1000 <= Date.now() || (mode === 'write' && !context.current()?.revision.capabilities.includes('redact'))) {
-        context.denied()
-        throw new Error('Рабочая область изменилась')
-      }
-      endpoint.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      adapter.assertCurrent()
-      return Response.json({ data: {
-        protocol: 'yjs', version: 'yjs/2', node_id: id, mode, token: ticket.token, expires_at: ticket.exp,
-        generation, schema_version: current.node.document.schema_version, endpoint: endpoint.href,
-        options: { room: ticket.room, drive_id: current.node.drive_id, writer_binding: true },
-      } })
-    },
+    fetch: async () => Response.json({ data: await host.rooms.open(id) }),
   })
   const room = useCollaboration(id, { client, supportedSchemaVersion: 2 })
   const { connected, readOnly, collaborators, status, error, awareness } = room
@@ -165,6 +159,7 @@ export function useDocumentSession(id: string) {
     window.removeEventListener('online', reconnect)
     window.removeEventListener('beforeunload', warn)
     room.dispose()
+    host.dispose()
     room.doc.value.destroy()
   })
   return { doc: room.doc, connected, writable, writeAccess, label, peers, failed, connect, dirty }

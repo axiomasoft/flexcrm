@@ -82,6 +82,7 @@ final class FilesVaultBindings
         $app->bind(VaultScopeFactory::class, FilesVaultScopeFactory::class);
         $app->bind(BlobReader::class, EncryptedBlobReader::class);
         $app->bind(StreamGrantCodec::class, LaravelStreamGrantCodec::class);
+        $app->singleton(OfficeMergeAdapter::class, static fn (Application $app): OfficeMergeAdapter => new OfficeMergeAdapter($app));
         $app->singleton(S3ConditionalPutProbe::class, static fn () => VaultS3Configuration::probe($settings));
         $app->singleton(FlexCrmKeyManagement::class, static function (Application $app) use ($settings): FlexCrmKeyManagement {
             $kekDir = (string) ($settings['kek_dir'] ?? '');

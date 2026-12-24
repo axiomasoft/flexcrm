@@ -42,7 +42,8 @@ vi.mock('~/composables/useWorkspace', () => ({
   },
 }))
 
-vi.mock('@tiptap/y-tiptap', () => ({
+vi.mock('@tiptap/y-tiptap', async importOriginal => ({
+  ...await importOriginal<typeof import('@tiptap/y-tiptap')>(),
   ySyncPluginKey: {
     getState: (...args: unknown[]) => mockYSyncGetState(...args),
   },
@@ -395,6 +396,22 @@ describe('UI-70 · comments overview, filters, search and keyboard step navigati
     ]
 
     const adapter = {
+      historyEdits: async () => ({
+        fromRevisionId: '0',
+        toRevisionId: '1',
+        completeness: 'complete' as const,
+        reason: null,
+        items: [{
+          revisionId: '1',
+          revisionNumber: 2,
+          actor: 'actor-2',
+          at: '2026-12-22T10:00:00Z',
+          aiAssisted: false,
+          blockId: 'blk-1',
+          ranges: [{ path: [0, 0], unit: 'text', offset: 2, insert: 11, remove: 0, format: 0, block_id: 'blk-1' }],
+        }],
+      }),
+      markRevisionSeen: async () => ({}),
       signal: stop.signal,
       assertCurrent: vi.fn(),
       json: vi.fn(async () => ({ data: rows, next_cursor: null })),
@@ -699,17 +716,19 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
         setup: () => () => h('div', { class: 'tiptap', 'data-testid': 'mock-tiptap' }, 'Оплата поступит в пятницу'),
       }),
     }))
-    vi.doMock('@tiptap/starter-kit', () => ({ default: { configure: () => ({}) } }))
     vi.doMock('@tiptap/extension-collaboration', () => ({ default: { configure: () => ({}) } }))
-    vi.doMock('@tiptap/extension-table', () => ({ TableKit: {} }))
-    vi.doMock('@vaulter/editor-pro-vue', () => ({
-      RangeAnchorHighlight: { configure: ({ ranges }: { ranges: typeof readDecorations }) => {
-        readDecorations = ranges
-        return {}
-      } },
-      buildYjsRelativePayload: (...args: unknown[]) => mockBuildPayload(...args),
-      resolveYjsRangeAnchor: (...args: unknown[]) => mockResolveAnchor(...args),
-    }))
+    vi.doMock('@vaulter/editor-pro-vue', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@vaulter/editor-pro-vue')>()
+      return {
+        ...actual,
+        RangeAnchorHighlight: { configure: ({ ranges }: { ranges: typeof readDecorations }) => {
+          readDecorations = ranges
+          return {}
+        } },
+        buildYjsRelativePayload: (...args: unknown[]) => mockBuildPayload(...args),
+        resolveYjsRangeAnchor: (...args: unknown[]) => mockResolveAnchor(...args),
+      }
+    })
     vi.doMock('~/features/drive/documentFiles', () => ({
       documentImage: () => ({}),
       validUrl: () => true,
@@ -742,7 +761,34 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
       currentState.value.revision.capabilities = ['read']
       currentState.value.node.abilities.edit = false
     }
+    const history = ['В пятницу', 'В понедельник'].map((text, index) => ({
+      type: 'vaulter/rich-text', id: String(index), number: index + 1, content_hash: String(index),
+      created_by: 'actor-1', created_at: '2026-12-22T10:00:00Z', is_head: !!index,
+      content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'blk-1' }, content: [{ type: 'text', text }] }] },
+      edits: { items: [{ actor: 'actor-2', at: '2026-12-22T10:00:00Z',
+        ranges: [{ path: [0, 0], unit: 'text', offset: 2, insert: 11, remove: 0, format: 0, block_id: 'blk-1' }] }] },
+    }))
     const adapter = {
+      client: { documents: {
+        revisions: async () => ({ data: [...history].reverse(), meta: { next_cursor: null } }),
+        revision: async (_id: string, revision: string) => history[Number(revision)],
+      } },
+      historyEdits: async () => ({
+        fromRevisionId: '0',
+        toRevisionId: '1',
+        completeness: 'complete' as const,
+        reason: null,
+        items: [{
+          revisionId: '1',
+          revisionNumber: 2,
+          actor: 'actor-2',
+          at: '2026-12-22T10:00:00Z',
+          aiAssisted: false,
+          blockId: 'blk-1',
+          ranges: [{ path: [0, 0], unit: 'text', offset: 2, insert: 11, remove: 0, format: 0, block_id: 'blk-1' }],
+        }],
+      }),
+      markRevisionSeen: async () => ({}),
       signal: stop.signal,
       assertCurrent: vi.fn(),
       json: vi.fn(async () => ({ data: rows, next_cursor: null })),
@@ -784,6 +830,46 @@ describe('UI-70 · DriveDocument margin cards, overlapping picker and dual AI en
     const toolbar = wrapper.getComponent({ name: 'DocumentToolbar' })
     return { wrapper, toolbar, editor: editorRefHolder.current!, frame }
   }
+
+  it('shows checkpoint creators separately from verified edit ranges and switches panels', async () => {
+    const { wrapper } = await mountDocument()
+    await wrapper.get('[aria-label="Изменения"]').trigger('click')
+    await flushPromises()
+    const panel = wrapper.get('aside[aria-label="Изменения"]')
+    expect(panel.text()).toContain('Борис')
+    expect(panel.text()).toContain('В понедельник')
+    await panel.get('[data-action="toggle-all-saves"]').trigger('click')
+    await nextTick()
+    expect(panel.text()).toContain('Анна')
+    await wrapper.get('button[aria-label="Vaulter AI"]').trigger('click')
+    expect(wrapper.find('.history').exists()).toBe(false)
+    expect(wrapper.get('aside').attributes('aria-label')).toBe('Vaulter AI')
+  })
+
+  it.each([1440, 1024, 390])('opens a read-only comparison and restores the editor at %i px', async width => {
+    const { wrapper, editor, frame } = await mountDocument()
+    const canvas = wrapper.get('.canvas').element
+    Object.defineProperty(canvas, 'clientWidth', { value: width })
+    observed.get(canvas)!()
+    await frame()
+    await wrapper.get('[aria-label="Изменения"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-action="show-on-sheet"]').trigger('click')
+    await flushPromises()
+    const overlay = wrapper.get('[data-testid="history-compare-overlay"]')
+    const sheet = overlay.get('.compare-sheet').element.cloneNode(true) as HTMLElement
+    expect(sheet.querySelector('[data-diff-kind="delete"]')?.textContent).toBe('ятницу')
+    sheet.querySelectorAll('[data-diff-kind="delete"]').forEach(node => node.remove())
+    expect(sheet.textContent).toContain('В понедельник')
+    expect(overlay.text().includes('Две колонки')).toBe(width === 1440)
+    expect(wrapper.find('.history').exists()).toBe(width !== 390)
+    expect(editor.isEditable).toBe(false)
+    await wrapper.get('[data-action="exit-compare"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="history-compare-overlay"]').exists()).toBe(false)
+    expect(editor.isEditable).toBe(true)
+    expect(editor.commands.setTextSelection).toHaveBeenCalled()
+  })
 
   it('C10-05 transfers the original selection and draft to the sidebar after focus collapses it', async () => {
     const { wrapper, editor } = await mountDocument()

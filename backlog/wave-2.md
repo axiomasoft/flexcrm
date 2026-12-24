@@ -156,7 +156,9 @@ P1 · Документы · Доработка · В очереди
 - **Телефон.** Значки у строк и нижний лист с цитатой. Ввод AI по касанию над клавиатурой, последняя строка доступна. Сохранять позицию при возврате.
 - **Проверка.** Выбрать седьмую из десяти веток у одной строки, вставить абзац во второй сессии, сверить привязку. Продолжить запрос AI через верхнюю иконку, отклонить предложение и проверить неизменность документа.
 
-**Код**  [DriveDocument](../frontend/app/features/drive/DriveDocument.vue) · [DocumentToolbar](../frontend/app/features/drive/DocumentToolbar.vue) · [CommentPanel](../frontend/app/features/drive/CommentPanel.vue) · [useDocumentComments](../frontend/app/features/drive/useDocumentComments.ts) · [AiPanel](../frontend/app/features/drive/AiPanel.vue) · [useDocumentAi](../frontend/app/features/drive/useDocumentAi.ts)
+**Готовы к реализации**  [V-HISTORY · История и сравнение](vaulter-history.md) → [V-AI · Личные диалоги](vaulter-ai.md) · [Запуск из FlexCRM](UI-70.md#запуск-двух-задач)
+
+**Код**  [DriveDocument](../frontend/app/features/drive/DriveDocument.vue) · [DocumentHistory](../frontend/app/features/drive/DocumentHistory.vue) · [DocumentToolbar](../frontend/app/features/drive/DocumentToolbar.vue) · [CommentPanel](../frontend/app/features/drive/CommentPanel.vue) · [useDocumentComments](../frontend/app/features/drive/useDocumentComments.ts) · [AiPanel](../frontend/app/features/drive/AiPanel.vue) · [useDocumentAi](../frontend/app/features/drive/useDocumentAi.ts)
 
 **Связанные работы**  [F3.3](../plan/crm-func/phases/phase-03-office/F3.3.md)
 

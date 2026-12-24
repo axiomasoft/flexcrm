@@ -68,7 +68,7 @@ final readonly class HubCollaborationDispatch
         if ($operation === 'checkpoint' && !$hasBearer) {
             return $this->publishHubCheckpoint($request);
         }
-        if (!$hasBearer && in_array($operation, ['ownership.acquire', 'ownership.renew', 'commands.next', 'commands.settle'], true)) {
+        if (!$hasBearer && in_array($operation, ['ownership.acquire', 'ownership.renew', 'commands.next', 'commands.settle', 'branches.recover'], true)) {
             return $this->runHubOwnerCall($request, $operation);
         }
 
@@ -79,7 +79,7 @@ final readonly class HubCollaborationDispatch
             'renew' => HubRenewController::class,
             'append' => HubAppendController::class,
             'checkpoint' => HubCheckpointController::class,
-            'ownership.acquire', 'ownership.renew', 'commands.next', 'commands.settle' => HubCommandController::class,
+            'ownership.acquire', 'ownership.renew', 'commands.next', 'commands.settle', 'branches.recover' => HubCommandController::class,
             default => abort(403),
         };
         $command = $controller === HubCommandController::class || $controller === HubCheckpointController::class;
@@ -101,6 +101,16 @@ final readonly class HubCollaborationDispatch
                 }
                 $response = $this->container->make($controller)($request);
                 $data = $response->getData(true);
+                if ($response->isSuccessful() && $operation === 'append' && $request->has('edit_ranges')) {
+                    DocumentEditHistory::append(
+                        $this->container->make(DatabaseManager::class)->connection('pgsql'),
+                        $room->scope->scopeId, $room->call->ref->nodeId, $room->call->ref->epoch,
+                        $room->scope->actorId, $request, $data,
+                    );
+                }
+                if ($response->isSuccessful() && $operation === 'checkpoint') {
+                    DocumentEditHistory::checkpoint($this->container->make(DatabaseManager::class)->connection('pgsql'), $room->scope->scopeId, $request, $data);
+                }
                 if ($operation === 'authenticate' && ($data['allowed'] ?? false) && ($data['profile'] ?? null) !== 'strict') {
                     throw new AccessDeniedHttpException('A strict collaboration room is required.');
                 }
@@ -130,7 +140,7 @@ final readonly class HubCollaborationDispatch
     {
         $deployed = FilesHttpTenantResolver::deployedBinding($this->container);
         $company = $room->scope->scopeId;
-        if ($deployed === null || $company === null) {
+        if (!self::hasCompleteDeployedBinding($deployed) || !PermissionScope::isUuid($company)) {
             return;
         }
         $cache = $this->container->make(CacheFactory::class)->store('central');
@@ -144,20 +154,20 @@ final readonly class HubCollaborationDispatch
             'document_id' => $documentId,
             'generation' => $room->call->ref->epoch,
         ];
-        $cache->put(self::journalKey($room->call->ref->nodeId), $binding, 3600);
+        $cache->put(self::journalKey($deployed, $room->call->ref->nodeId), $binding, 3600);
         if ($documentId !== null && $documentId !== '') {
-            $cache->put(self::journalKey($documentId), $binding, 3600);
+            $cache->put(self::journalKey($deployed, $documentId), $binding, 3600);
         }
     }
 
     private function runHubOwnerCall(Request $request, string $operation): JsonResponse
     {
         $deployed = FilesHttpTenantResolver::deployedBinding($this->container);
-        abort_if($deployed === null, 403);
+        abort_if(!self::hasCompleteDeployedBinding($deployed), 403);
         $target = $request->input('document_id');
         abort_if(!is_string($target) || !PermissionScope::isUuid($target), 403);
         $cache = $this->container->make(CacheFactory::class)->store('central');
-        $binding = $cache->get(self::journalKey($target));
+        $binding = $cache->get(self::journalKey($deployed, $target));
         abort_if(
             !is_array($binding)
             || ($binding['account'] ?? null) !== $deployed->accountId
@@ -194,9 +204,24 @@ final readonly class HubCollaborationDispatch
         );
     }
 
-    private static function journalKey(string $id): string
+    private static function hasCompleteDeployedBinding(?\FlexChassis\Runtime\Tenancy\CellTenantBinding $deployed): bool
     {
-        return 'files:collab:journal:'.$id;
+        return $deployed !== null
+            && $deployed->accountId !== ''
+            && $deployed->incarnation !== ''
+            && $deployed->resourceRef !== ''
+            && $deployed->recoveryGeneration !== '';
+    }
+
+    private static function journalKey(\FlexChassis\Runtime\Tenancy\CellTenantBinding $deployed, string $id): string
+    {
+        return 'files:collab:journal:'.hash('sha256', json_encode([
+            $deployed->accountId,
+            $deployed->incarnation,
+            $deployed->resourceRef,
+            $deployed->recoveryGeneration,
+            $id,
+        ], JSON_THROW_ON_ERROR));
     }
 
     private function rememberPending(FilesRoomCredential $room): void
@@ -354,7 +379,14 @@ final readonly class HubCollaborationDispatch
             fn (Connection $scoped): JsonResponse => $sqlGuard->runGuarded(
                 'vaulter.document.checkpoint',
                 ['v_collaboration_commands'],
-                fn (): JsonResponse => $this->container->make(HubCheckpointController::class)($request),
+                function () use ($request, $scoped, $company): JsonResponse {
+                    $result = $this->container->make(HubCheckpointController::class)($request);
+                    if ($result->isSuccessful()) {
+                        DocumentEditHistory::checkpoint($scoped, $company, $request, $result->getData(true));
+                    }
+
+                    return $result;
+                },
                 $scoped,
             ),
         );

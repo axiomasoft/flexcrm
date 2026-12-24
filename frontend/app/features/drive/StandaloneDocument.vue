@@ -11,7 +11,7 @@ provideWorkspaceChanges()
 const session = useSessionStore()
 const route = useRoute()
 const available = computed(() => !!session.activeCompanyId && !!session.activeRoleId)
-const documentId = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
+const documentId = computed(() => 'id' in route.params && typeof route.params.id === 'string' ? route.params.id : '')
 const workspaceKey = computed(() =>
   JSON.stringify([session.queryScope, documentId.value, route.query.revisionId, route.query.revision]),
 )

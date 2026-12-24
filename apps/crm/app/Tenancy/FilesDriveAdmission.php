@@ -162,7 +162,7 @@ final readonly class FilesDriveAdmission
                 || !preg_match('/\A[0-9a-f]{64}\z/', $challenge['query_sha256'] ?? '')
                 || (self::isAbilities($method, $path) && $challenge['query_sha256'] !== hash('sha256', ''))
                 || ((self::editorRead($method, $path) || self::editorWrite($method, $path))
-                    && !($method === 'GET' && preg_match('#/(?:revision-state|comments|revisions|projection)\z#D', $path))
+                    && !($method === 'GET' && preg_match('#/(?:revision-state|history-edits|revision-pins|comments|revisions|projection|ai/sessions(?:/[0-9a-f-]{36})?)\z#D', $path))
                     && $challenge['query_sha256'] !== hash('sha256', ''))
                 || ($method !== 'GET' && !preg_match('/\A[0-9a-f]{64}\z/', $challenge['content_sha256'] ?? ''))
                 || ($method !== 'GET' && !preg_match('/\A[0-9a-f]{64}\z/', $challenge['headers_sha256'] ?? ''))
@@ -433,7 +433,7 @@ final readonly class FilesDriveAdmission
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
 
-        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|comments|docx/jobs/$uuid(?:/artifact)?)|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions)\\z#D", $path) === 1)
+        return ($method === 'GET' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:revision-state|history-edits|revision-pins|comments|docx/jobs/$uuid(?:/artifact)?|ai/(?:providers|sessions(?:/$uuid(?:/rules)?)?))|api/v1/sheets/$uuid/projection|api/vaulter/v1/documents/$uuid/revisions(?:/$uuid)?)\\z#D", $path) === 1)
             || self::isDocumentToken($method, $path)
             || ($method === 'POST' && preg_match("#\\A/api/v1/docs/$uuid/docx/export\\z#D", $path) === 1);
     }
@@ -441,8 +441,11 @@ final readonly class FilesDriveAdmission
     private static function editorWrite(string $method, string $path): bool
     {
         $uuid = '[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}';
+        $msgId = '[A-Za-z0-9._:-]{1,128}';
 
-        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:comments|docx/import)|api/v1/sheets/$uuid/(?:commands|collab-token)|api/vaulter/v1/drives/$uuid/documents)\\z#D", $path) === 1)
+        return ($method === 'POST' && preg_match("#\\A/(?:api/v1/docs/$uuid/(?:comments|docx/import|ai/sessions(?:/$uuid/(?:archive|unarchive|rules|messages|proposals/$msgId/(?:confirm|reject)))?)|api/v1/sheets/$uuid/(?:commands|collab-token)|api/vaulter/v1/drives/$uuid/documents)\\z#D", $path) === 1)
+            || ($method === 'PATCH' && preg_match("#\\A/api/v1/docs/$uuid/ai/sessions/$uuid(?:/rules/$uuid)?\\z#D", $path) === 1)
+            || ($method === 'DELETE' && preg_match("#\\A/api/v1/docs/$uuid/ai/sessions/$uuid(?:/rules/$uuid)?\\z#D", $path) === 1)
             || ($method === 'PUT' && preg_match("#\\A/api/v1/docs/$uuid/(?:comments/$uuid/resolution|revision-pins/$uuid)\\z#D", $path) === 1);
     }
 
@@ -735,11 +738,17 @@ final readonly class FilesDriveAdmission
         if (self::editorRead($method, $path) || self::editorWrite($method, $path)) {
             return match (true) {
                 str_contains($path, '/api/v1/sheets/') => self::EDITOR_FIELDS['sheets'],
-                str_ends_with($path, '/revision-state') => self::EDITOR_FIELDS['state'],
+                str_ends_with($path, '/revision-state') => array_merge(
+                    self::EDITOR_FIELDS['state'], self::EDITOR_FIELDS['pin'],
+                    ['document.revisions', 'document.revisions.id', 'document.revisions.number'],
+                ),
+                str_ends_with($path, '/history-edits') => self::EDITOR_FIELDS['revisions'],
+                str_ends_with($path, '/revision-pins') => self::EDITOR_FIELDS['pin'],
                 str_contains($path, '/comments') => self::EDITOR_FIELDS['comments'],
                 str_contains($path, '/revision-pins/') => self::EDITOR_FIELDS['pin'],
                 str_contains($path, '/docx/') => array_merge(self::EDITOR_FIELDS['docx'], self::EDITOR_FIELDS['content']),
                 str_ends_with($path, '/revisions') => self::EDITOR_FIELDS['revisions'],
+                str_contains($path, '/revisions/') => array_values(array_unique(array_merge(self::EDITOR_FIELDS['revisions'], self::EDITOR_FIELDS['content']))),
                 default => self::EDITOR_FIELDS['content'],
             };
         }
@@ -776,6 +785,7 @@ final readonly class FilesDriveAdmission
             str_ends_with($path, '/comments') => ['document.comment.body', 'document.comment.anchor'],
             str_ends_with($path, '/resolution') => ['document.comment.resolved'],
             str_contains($path, '/revision-pins/') => ['document.pin.revision_id'],
+            str_contains($path, '/ai/') => ['document.content'],
             str_ends_with($path, '/docx/import') => ['document.docx.file'],
             $path === self::RETAIN, $method === 'PATCH' && str_contains($path, '/revisions/') => ['revisions.keep_forever'],
             str_ends_with($path, '/move-preview'), str_ends_with($path, '/move-confirmed') => self::INSPECTOR_WRITE_FIELDS['move'],

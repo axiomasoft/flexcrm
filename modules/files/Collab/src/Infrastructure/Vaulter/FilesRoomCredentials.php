@@ -31,6 +31,9 @@ final readonly class FilesRoomCredentials
     public function bindScope(string $token, ScopeContext $scope): string
     {
         $binding = $scope->binding ?? throw new LogicException('A tenant binding is required for a room credential.');
+        if ($scope->accountId === '' || $scope->incarnation === '' || $binding->resourceRef === '' || $binding->recoveryGeneration === '') {
+            throw new LogicException('A complete tenant binding is required for a room credential.');
+        }
         $claims = self::claims($token);
         if (($claims['tenant'] ?? null) !== $scope->scopeId || ($claims['sub'] ?? null) !== $scope->actorId) {
             throw new LogicException('A room credential must match the verified Files scope.');

@@ -1407,14 +1407,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/agentools",
-                "reference": "2fff7357ac17253c06aed7cf68949318ce43fbdf"
+                "reference": "ff4eef299e6b2d8501d58a85415002ef8d4383ee"
             },
             "require": {
                 "agentools/sdk": "^1.0",
-                "axiomasoft/vaulter-ai-core": "self.version",
+                "axiomasoft/vaulter-ai-core": "^1.0",
                 "illuminate/contracts": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1459,7 +1459,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/core",
-                "reference": "a07216ed72e4e8cd63964a4ed1016e45da2ea93a"
+                "reference": "07db78c6e17d36abdaa5719826128cb7c7fd15ad"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1473,7 +1473,7 @@
                 "illuminate/support": "^13.0",
                 "illuminate/validation": "^13.0",
                 "opis/json-schema": "^2.4",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1518,17 +1518,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/laravel-ai",
-                "reference": "72b2a6a612dc0d2cd92c807978526a3dbdc2f211"
+                "reference": "c356c7c509747342e715a948d74ef08355250d13"
             },
             "require": {
-                "axiomasoft/vaulter-ai-core": "self.version",
+                "axiomasoft/vaulter-ai-core": "^1.0",
                 "illuminate/bus": "^13.0",
                 "illuminate/contracts": "^13.0",
                 "illuminate/json-schema": "^13.15",
                 "illuminate/queue": "^13.0",
                 "illuminate/support": "^13.0",
                 "laravel/ai": "^1.3",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "type": "library",
             "extra": {

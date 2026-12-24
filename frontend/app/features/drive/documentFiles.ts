@@ -144,13 +144,18 @@ export async function saveAs(editor: Editor, name: string, format: string) {
   }
   const content = doc.content?.map(mapImages)
   const worker = new DocxWorker()
-  const response = await new Promise<DocxWorkerResponse>((resolve, reject) => {
+  const response = await new Promise<Extract<DocxWorkerResponse, { ok: boolean }>>((resolve, reject) => {
     const fail = () => reject(new Error('Не удалось собрать DOCX. Попробуйте сохранить как HTML.'))
     worker.onerror = fail
     worker.onmessageerror = fail
-    worker.onmessage = (event) => resolve(event.data)
+    const id = crypto.randomUUID()
+    worker.onmessage = ({ data }: MessageEvent<DocxWorkerResponse>) => {
+      if (data.id !== id) return
+      if ('ok' in data) resolve(data)
+      else if (data.kind === 'cancelled') fail()
+    }
     worker.postMessage({
-      id: crypto.randomUUID(),
+      id,
       kind: 'export',
       input: { document: { type: 'doc', content }, title: name },
     } satisfies DocxWorkerRequest)
