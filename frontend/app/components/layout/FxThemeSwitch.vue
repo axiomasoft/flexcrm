@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue'
 import { FxPopover } from '~/components/ui/controls'
 import { Palette } from 'lucide-vue-next'
-import FxAppearanceControls from './FxAppearanceControls.vue'
 import FxButton from '~/components/ui/FxButton.vue'
+
+const FxAppearanceControls = defineAsyncComponent(() => import('./FxAppearanceControls.vue'))
 </script>
 
 <template>

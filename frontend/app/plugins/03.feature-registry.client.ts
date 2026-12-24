@@ -1,6 +1,5 @@
 import { defineNuxtPlugin, navigateTo } from '#app'
 import { defineAsyncComponent, defineComponent, h, onMounted, onScopeDispose, ref, shallowReactive, shallowRef, type PropType } from 'vue'
-import FxSheet from '~/components/ui/FxSheet.vue'
 import { useWorkspace } from '~/composables/useWorkspace'
 import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
@@ -73,6 +72,7 @@ function taskDiscussions(): DiscussionExtension {
   const messageActions = shallowReactive<DiscussionExtension['messageActions'][number][]>([])
   const TaskForm = defineAsyncComponent(() => tasks().then((m) => m.loadTaskForm()))
   const EventEditor = defineAsyncComponent(() => calendar().then((m) => m.loadEventEditor()))
+  const FxSheet = defineAsyncComponent(() => import('~/components/ui/FxSheet.vue'))
   const passport = defineComponent({
     props: {
       subject: { type: Object as PropType<DiscussionSubject>, required: true },

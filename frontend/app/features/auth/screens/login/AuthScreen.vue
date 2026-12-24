@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import AccountSelector from './AccountSelector.vue'
-import ForgotPasswordForm from './ForgotPasswordForm.vue'
+import { defineAsyncComponent } from 'vue'
 import LoginForm from './LoginForm.vue'
-import TwoFactorForm from './TwoFactorForm.vue'
 import { useAuthFlow } from './useAuthFlow'
+
+const AccountSelector = defineAsyncComponent(() => import('./AccountSelector.vue'))
+const ForgotPasswordForm = defineAsyncComponent(() => import('./ForgotPasswordForm.vue'))
+const TwoFactorForm = defineAsyncComponent(() => import('./TwoFactorForm.vue'))
 
 const auth = useAuthFlow()
 </script>

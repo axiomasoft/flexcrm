@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import FxThemeSwitch from '~/components/layout/FxThemeSwitch.vue'
+import { defineAsyncComponent } from 'vue'
+
+const FxThemeSwitch = defineAsyncComponent(() => import('~/components/layout/FxThemeSwitch.vue'))
 </script>
 
 <template>

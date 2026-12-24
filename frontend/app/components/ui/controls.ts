@@ -102,8 +102,6 @@ export {
   NText as FxText,
   NTooltip as FxTooltip,
   NUpload as FxUpload,
-  dateRuRU,
-  ruRU,
   type DropdownOption,
   type InputInst,
   type UploadFileInfo,
