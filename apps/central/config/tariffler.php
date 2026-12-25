@@ -26,6 +26,15 @@ return [
     'space_id' => env('TARIFFLER_SPACE_ID', '01940000-0000-7000-8000-000000000001'),
     'space_slug' => env('TARIFFLER_SPACE_SLUG', 'flexcrm_saas'),
 
+    // BillableFeed V2 reader/writer mode and fail-closed recipient allowlist (`Q11`, `Q13`).
+    'billable_feed_reader' => env('TARIFFLER_BILLABLE_FEED_READER', 'v2'),
+    'billable_feed_ack' => env('TARIFFLER_BILLABLE_FEED_ACK', 'v2'),
+    'billable_feed_ack_v2_stopped' => (bool) env('TARIFFLER_BILLABLE_FEED_ACK_V2_STOPPED', false),
+    'billable_feed_allowed_installations' => array_values(array_filter(
+        array_map('trim', explode(',', (string) env('TARIFFLER_BILLABLE_FEED_ALLOWED_INSTALLATIONS', ''))),
+        static fn (string $value): bool => $value !== '',
+    )),
+
     // S21 invariant mirror (authoritative toggle lives in `config/packman.php` -> `packman.schema.auto_load_migrations = false`).
     'migrations' => [
         'auto_load_guard_key' => 'packman.schema.auto_load_migrations',

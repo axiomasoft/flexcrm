@@ -22,13 +22,18 @@ use Billium\Usage\Internal\DatabaseUsage;
 use Billium\Usage\Internal\UnresolvedAttribution;
 use DateTimeImmutable;
 use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCrm\Modules\Billing\Contracts\UsageRelay;
 use FlexCrm\Modules\Billing\Domain\UsageFactV2Mapper;
+use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
 use FlexCrm\Modules\Billing\Infrastructure\Usage\BillableFeedRelayAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\Usage\BilliumUsageFactV2Ingester;
-use FlexCrm\Modules\Billing\Infrastructure\Usage\Ed25519WindowClosureVerifier;
 use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosure;
+use FlexCrm\Modules\Entitlements\Infrastructure\EntitlementsServiceProvider;
+use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmDeliveryEvidence;
+use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmFeedScopeAuthorizer;
 use Illuminate\Config\Repository as ConfigRepository;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Config\Repository as ConfigContract;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\PostgresConnection;
@@ -43,7 +48,9 @@ use LogicException;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Psr\Clock\ClockInterface;
 use ReflectionClass;
+use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Tariffler\Core\Access\AuthorityHeads;
@@ -51,6 +58,9 @@ use Tariffler\Core\Data\CanonicalJson;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Storage\CatalogStore;
 use Tariffler\Core\Storage\CommandJournal;
+use Tariffler\Quotas\Contracts\BillableFeed;
+use Tariffler\Quotas\Contracts\BillableFeedV2;
+use Tariffler\Quotas\Contracts\DeliveryEvidence;
 use Tariffler\Quotas\Contracts\FeedAccessDenied;
 use Tariffler\Quotas\Contracts\FeedScopeAuthorizer;
 use Tariffler\Quotas\Data\BillableLine;
@@ -158,9 +168,14 @@ final class BillableFeedRelayQ13PostgresTest extends TestCase
     {
         $caller = $this->primaryCaller();
         $metricDigest = $this->registerMetric($caller);
-        $authorizer = $this->allowOnly($caller->installationRef);
-        $adapter = $this->makeAdapter($caller, $authorizer);
-        $feed = $this->makeFeed($authorizer);
+        $app = $this->bootDiApp($caller);
+        $feed = $app->make(BillableFeedV2::class);
+        self::assertInstanceOf(DatabaseBillableFeed::class, $feed);
+        self::assertSame($feed, $app->make(BillableFeed::class));
+        self::assertInstanceOf(FlexCrmFeedScopeAuthorizer::class, $app->make(FeedScopeAuthorizer::class));
+        self::assertInstanceOf(FlexCrmDeliveryEvidence::class, $app->make(DeliveryEvidence::class));
+        self::assertNull((new ReflectionProperty($feed, 'evidence'))->getValue($feed), 'Default v2 DI must read trf_delivery_receipts, not FlexCrmDeliveryEvidence.');
+        $adapter = $this->resolveRelay($app);
         $scope = $this->primaryScope($caller);
 
         $this->seedWindow(self::WINDOW_A, 'M_A', '2026-10');
@@ -292,8 +307,7 @@ final class BillableFeedRelayQ13PostgresTest extends TestCase
     {
         $caller = $this->primaryCaller();
         $metricDigest = $this->registerMetric($caller);
-        $authorizer = $this->allowOnly($caller->installationRef);
-        $adapter = $this->makeAdapter($caller, $authorizer);
+        $adapter = $this->resolveRelay($this->bootDiApp($caller));
         $scope = $this->primaryScope($caller);
 
         $this->seedWindow(self::WINDOW_C, 'M_C', '2026-10');
@@ -377,8 +391,7 @@ final class BillableFeedRelayQ13PostgresTest extends TestCase
     {
         $caller = $this->primaryCaller();
         $metricDigest = $this->registerMetric($caller);
-        $authorizer = $this->allowOnly($caller->installationRef);
-        $adapter = $this->makeAdapter($caller, $authorizer);
+        $adapter = $this->resolveRelay($this->bootDiApp($caller));
 
         $this->seedWindow(self::WINDOW_SEC, 'M_SEC', '2026-10');
         $line = $this->seedBilliumOutboxLine(self::WINDOW_SEC, '1', 'fact-z8-sec', '1', '100', null, $metricDigest);
@@ -388,23 +401,38 @@ final class BillableFeedRelayQ13PostgresTest extends TestCase
         self::assertInstanceOf(BillableLine::class, $lineObj);
 
         $foreign = new Caller(self::SELLER, 'test', self::FOREIGN_INSTALLATION, 'worker', [self::SOURCE], ['saas-billing']);
-        $foreignAdapter = $this->makeAdapter($foreign, $authorizer);
+        $foreignAdapter = $this->resolveRelay($this->bootDiApp($foreign));
         foreach ([
-            fn () => $foreignAdapter->ingest($win, $lineObj),
-            fn () => $foreignAdapter->acknowledge($win, $lineObj, 'foreign-rcpt'),
-        ] as $call) {
+            'window' => static fn () => $foreignAdapter->window(self::SPACE_UUID, self::WINDOW_SEC),
+            'position' => static fn () => $foreignAdapter->position($win),
+            'poll' => static fn () => $foreignAdapter->poll($win, '0'),
+            'ingest' => static fn () => $foreignAdapter->ingest($win, $lineObj),
+            'acknowledge' => static fn () => $foreignAdapter->acknowledge($win, $lineObj, 'foreign-rcpt'),
+        ] as $op => $call) {
             try {
                 $call();
-                self::fail('Foreign installation must be denied.');
-            } catch (LogicException) {
-                // expected
+                self::fail("Foreign installation must be denied on {$op}.");
+            } catch (LogicException $e) {
+                if ($op === 'window') {
+                    self::assertInstanceOf(FeedAccessDenied::class, $e->getPrevious());
+                    self::assertSame('foreign_installation', $e->getPrevious()->getMessage());
+                }
             }
         }
         self::assertSame(0, $this->billiumFactCount($caller, 'fact-z8-sec'));
         self::assertSame(0, $this->receiptCount(self::WINDOW_SEC));
 
+        // Fail-closed when billable_feed_allowed_installations is empty (default config).
+        try {
+            $this->resolveRelay($this->bootDiApp($caller, allowedInstallations: []))->window(self::SPACE_UUID, self::WINDOW_SEC);
+            self::fail('Empty billable_feed_allowed_installations must fail closed.');
+        } catch (LogicException $e) {
+            self::assertInstanceOf(FeedAccessDenied::class, $e->getPrevious());
+            self::assertSame('foreign_installation', $e->getPrevious()->getMessage());
+        }
+
         // Legacy ACK without explicit billable_feed_ack_v2_stopped=true fails closed.
-        $unguardedLegacy = $this->makeAdapter($caller, $authorizer, ackMode: 'legacy', v2Stopped: false);
+        $unguardedLegacy = $this->resolveRelay($this->bootDiApp($caller, ackMode: 'legacy', v2Stopped: false));
         try {
             $unguardedLegacy->acknowledge($win, $lineObj, 'legacy-rcpt');
             self::fail('Legacy ACK must fail unless V2 writer is explicitly marked stopped.');
@@ -413,15 +441,14 @@ final class BillableFeedRelayQ13PostgresTest extends TestCase
         }
 
         // Legacy ACK even with v2Stopped=true still fails at PostgreSQL privilege check while UPDATE on trf_outbox is revoked (42501).
-        $revokedLegacy = $this->makeAdapter($caller, $authorizer, ackMode: 'legacy', v2Stopped: true);
+        $revokedLegacy = $this->resolveRelay($this->bootDiApp($caller, ackMode: 'legacy', v2Stopped: true));
         $this->assertSqlState('42501', static function () use ($revokedLegacy, $win, $lineObj): void {
             $revokedLegacy->acknowledge($win, $lineObj, 'legacy-rcpt');
         });
 
-        // Invalid ACK mode fails closed.
-        $badAck = $this->makeAdapter($caller, $authorizer, ackMode: 'invalid');
+        // Invalid ACK mode fails closed at DI resolution.
         try {
-            $badAck->acknowledge($win, $lineObj, 'rcpt');
+            $this->resolveRelay($this->bootDiApp($caller, ackMode: 'invalid'));
             self::fail('Invalid ACK mode must throw.');
         } catch (InvalidArgumentException) {
             // expected
@@ -671,42 +698,77 @@ final class BillableFeedRelayQ13PostgresTest extends TestCase
         return $metric->digest;
     }
 
-    private function makeAdapter(
+    /** @param list<string>|null $allowedInstallations */
+    private function bootDiApp(
         Caller $caller,
-        FeedScopeAuthorizer $authorizer,
         string $ackMode = 'v2',
         bool $v2Stopped = false,
-    ): BillableFeedRelayAdapter {
+        ?array $allowedInstallations = null,
+    ): Application {
+        $database = $this->requiredEnv('FLEXCRM_DB_CONTROL_DATABASE');
+        $app = new Application(dirname(__DIR__, 5).'/apps/central');
         $config = new ConfigRepository([
+            'packman' => ['schema' => ['auto_load_migrations' => false]],
+            'billium' => ['environment' => 'test', 'schema' => 'billing', 'connection' => 'billing'],
+            'saas_billing' => ['process_ref' => 'q13-relay'],
             'tariffler' => [
+                'connection' => 'control_plane',
+                'schema' => 'entitlements',
+                'auto_load_migrations' => false,
                 'space_id' => self::SPACE_UUID,
                 'billable_feed_reader' => 'v2',
                 'billable_feed_ack' => $ackMode,
                 'billable_feed_ack_v2_stopped' => $v2Stopped,
+                'billable_feed_allowed_installations' => $allowedInstallations ?? [self::INSTALLATION],
                 'seller_namespace' => 'flexcrm',
                 'seller_type' => 'seller',
                 'billium_source_namespace' => 'flexcrm',
                 'billium_source_type' => 'source',
             ],
+            'database' => [
+                'default' => 'control_plane',
+                'connections' => [
+                    'central' => ['driver' => 'pgsql', 'database' => $database, 'username' => 'cp_worker', 'prefix' => ''],
+                    'control_plane' => ['driver' => 'pgsql', 'database' => $database, 'username' => 'cp_worker', 'prefix' => ''],
+                    'control_plane::direct' => ['driver' => 'pgsql', 'database' => $database, 'username' => 'cp_worker', 'prefix' => ''],
+                    'billing' => ['driver' => 'pgsql', 'database' => $database, 'username' => 'cp_worker', 'prefix' => ''],
+                ],
+            ],
         ]);
+        $dbManager = $this->dbManager();
+        $app->instance('config', $config);
+        $app->instance(ConfigContract::class, $config);
+        $app->instance('db', $dbManager);
+        $app->instance(DatabaseManager::class, $dbManager);
+
         $closures = $this->createStub(BillableWindowClosure::class);
         $closures->method('close')->willReturn(null);
 
-        return new BillableFeedRelayAdapter(
-            $this->dbManager(),
-            $config,
-            new MockClock('2026-11-01T01:00:00Z'),
-            $this->callerContext($caller),
-            $this->makeFeed($authorizer),
-            $closures,
-            new Ed25519WindowClosureVerifier($this->dbManager(), new JcsCanonicalizer()),
+        $app->register(EntitlementsServiceProvider::class);
+        $app->register(SaasBillingServiceProvider::class);
+        $app->instance(ClockInterface::class, new MockClock('2026-11-01T01:00:00Z'));
+        $app->instance(CallerContext::class, $this->callerContext($caller));
+        $app->instance(BillableWindowClosure::class, $closures);
+        $app->instance(
+            BilliumUsageFactV2Ingester::class,
             (new ReflectionClass(BilliumUsageFactV2Ingester::class))->newInstanceWithoutConstructor(),
         );
+
+        Container::setInstance($app);
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($app);
+        Config::swap($config);
+        DB::swap($dbManager);
+
+        return $app;
     }
 
-    private function makeFeed(FeedScopeAuthorizer $authorizer): DatabaseBillableFeed
+    private function resolveRelay(Application $app): BillableFeedRelayAdapter
     {
-        return new DatabaseBillableFeed($this->streamStore(), $authorizer, evidence: null);
+        $relay = $app->make(UsageRelay::class);
+        self::assertInstanceOf(BillableFeedRelayAdapter::class, $relay);
+
+        return $relay;
     }
 
     private function streamStore(): StreamStore
@@ -736,21 +798,6 @@ final class BillableFeedRelayQ13PostgresTest extends TestCase
             $caller->environment,
             new Ref('flexcrm', 'source', self::SOURCE),
         );
-    }
-
-    private function allowOnly(string $allowedInstallation): FeedScopeAuthorizer
-    {
-        return new class($allowedInstallation) implements FeedScopeAuthorizer
-        {
-            public function __construct(private string $allowedInstallation) {}
-
-            public function authorize(FeedScope $scope): void
-            {
-                if ($scope->recipientRef !== $this->allowedInstallation) {
-                    throw new FeedAccessDenied('foreign_installation');
-                }
-            }
-        };
     }
 
     private function seedSpace(): void

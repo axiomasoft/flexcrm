@@ -450,6 +450,7 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
     private function caller(BillableWindow $window): Caller
     {
         $caller = $this->callers->current();
+        $this->assertAllowedInstallation($caller->installationRef);
         if ($window->seller?->externalId !== $caller->sellerRef || $window->environment !== $caller->environment
             || !in_array($window->billiumSource?->externalId, $caller->sourceAuthorities, true)
             || !in_array(self::OWNER, $caller->intentOwnerNamespaces, true)) {
@@ -457,6 +458,21 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
         }
 
         return $caller;
+    }
+
+    private function assertAllowedInstallation(string $installationRef): void
+    {
+        $allowed = $this->config->get('tariffler.billable_feed_allowed_installations', []);
+        if ($installationRef === '' || !is_array($allowed) || $allowed === []) {
+            throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.');
+        }
+        foreach ($allowed as $entry) {
+            if (is_string($entry) && $entry !== '' && hash_equals($entry, $installationRef)) {
+                return;
+            }
+        }
+
+        throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.');
     }
 
     private function central(): PostgresConnection

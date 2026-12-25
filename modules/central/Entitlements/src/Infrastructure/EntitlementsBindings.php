@@ -43,6 +43,7 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerSnapshotPolicy
 use FlexCrm\Modules\Entitlements\Infrastructure\Repositories\VerticalSlotChangeService;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmBillingRouteSupport;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmDeliveryEvidence;
+use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmFeedScopeAuthorizer;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerAuthorityVerifier;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\TarifflerAccountEntitlementSeeder;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\TarifflerCatalogRepository;
@@ -54,15 +55,21 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Foundation\Application;
 use Illuminate\Queue\Events\Looping;
+use InvalidArgumentException;
 use Packman\Plugins\Laravel\PluginsServiceProvider;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Tariffler\Core\Contracts\AuthorityVerifier;
 use Tariffler\Core\TarifflerServiceProvider;
+use Tariffler\Quotas\Contracts\BillableFeed;
+use Tariffler\Quotas\Contracts\BillableFeedV2;
 use Tariffler\Quotas\Contracts\BillingRouteSupport;
 use Tariffler\Quotas\Contracts\DeliveryEvidence;
+use Tariffler\Quotas\Contracts\FeedScopeAuthorizer;
 use Tariffler\Quotas\Contracts\UsageTransitionGuard;
+use Tariffler\Quotas\Delivery\DatabaseBillableFeed;
 use Tariffler\Quotas\QuotasServiceProvider;
+use Tariffler\Quotas\Storage\StreamStore;
 use Tariffler\Sponsorship\SponsorshipServiceProvider;
 use Throwable;
 
@@ -80,6 +87,27 @@ final class EntitlementsBindings
         $app->bind(AuthorityVerifier::class, FlexCrmTarifflerAuthorityVerifier::class);
         $app->singleton(BillingRouteSupport::class, FlexCrmBillingRouteSupport::class);
         $app->singleton(DeliveryEvidence::class, FlexCrmDeliveryEvidence::class);
+        $app->singleton(FeedScopeAuthorizer::class, FlexCrmFeedScopeAuthorizer::class);
+        $app->singleton(BillableFeedV2::class, static function (Application $c): DatabaseBillableFeed {
+            $ackMode = $c->make('config')->get('tariffler.billable_feed_ack', 'v2');
+            if ($ackMode !== 'v2' && $ackMode !== 'legacy') {
+                throw new InvalidArgumentException('Unsupported BillableFeed acknowledgement mode.');
+            }
+
+            return new DatabaseBillableFeed(
+                $c->make(StreamStore::class),
+                $c->make(FeedScopeAuthorizer::class),
+                $ackMode === 'legacy' ? $c->make(DeliveryEvidence::class) : null,
+            );
+        });
+        $app->singleton(BillableFeed::class, static function (Application $c): BillableFeed {
+            $feed = $c->make(BillableFeedV2::class);
+            if (!$feed instanceof BillableFeed) {
+                throw new InvalidArgumentException('BillableFeedV2 binding must implement BillableFeed.');
+            }
+
+            return $feed;
+        });
 
         self::bindPorts($app);
         self::bindContextual($app);
