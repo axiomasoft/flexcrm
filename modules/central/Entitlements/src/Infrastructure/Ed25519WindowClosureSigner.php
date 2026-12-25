@@ -14,10 +14,15 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmDeliveryEvidence;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\PostgresConnection;
+use Illuminate\Database\Query\JoinClause;
+use InvalidArgumentException;
 use LogicException;
 use RuntimeException;
 use SensitiveParameter;
+use Tariffler\Core\Data\Ref;
+use Tariffler\Quotas\Data\FeedScope;
 use Tariffler\Quotas\Data\WindowManifest;
+use Tariffler\Quotas\Delivery\DatabaseDeliveryEvidence;
 use Tariffler\Quotas\Delivery\SealWindow;
 use Tariffler\Quotas\Storage\StreamStore;
 
@@ -63,7 +68,29 @@ final readonly class Ed25519WindowClosureSigner implements BillableWindowClosure
         if ($now < $completeAt || $this->openDispatchingCount($db, $stream->starts_at, $stream->ends_at) !== 0) {
             return null;
         }
-        $manifest = $generation === null ? (new SealWindow($this->streams, $this->delivery))->seal($spaceId, $windowId)->manifest
+        $ackMode = $this->config->get('tariffler.billable_feed_ack', 'v2');
+        if ($ackMode !== 'v2' && $ackMode !== 'legacy') {
+            throw new InvalidArgumentException('Unsupported BillableFeed acknowledgement mode.');
+        }
+        $scope = new FeedScope(
+            $spaceId,
+            $installationRef,
+            new Ref(
+                (string) $this->config->get('tariffler.seller_namespace', 'flexcrm'),
+                (string) $this->config->get('tariffler.seller_type', 'seller'),
+                $sellerRef,
+            ),
+            $environment,
+            new Ref(
+                (string) $this->config->get('tariffler.billium_source_namespace', 'flexcrm'),
+                (string) $this->config->get('tariffler.billium_source_type', 'source'),
+                $sourceRef,
+            ),
+        );
+        $evidence = $ackMode === 'v2'
+            ? new DatabaseDeliveryEvidence($this->streams, $scope)
+            : $this->delivery;
+        $manifest = $generation === null ? (new SealWindow($this->streams, $evidence))->seal($spaceId, $windowId)->manifest
             : $this->historicalManifest($db, $spaceId, $windowId, $generation);
         if ($manifest === null || $this->openDispatchingCount($db, $stream->starts_at, $stream->ends_at) !== 0) {
             return null;
@@ -93,7 +120,13 @@ final readonly class Ed25519WindowClosureSigner implements BillableWindowClosure
             }
             $proof['empty_window_proof_digest'] = hash('sha256', "tariffler:empty-window:v1\0".$this->canonical($proof));
         } else {
-            $proof['facts_merkle_digest'] = $this->merkleDigest($db, $spaceId, $windowId, $manifest->outThrough);
+            $proof['facts_merkle_digest'] = $this->merkleDigest(
+                $db,
+                $spaceId,
+                $windowId,
+                $manifest->outThrough,
+                $ackMode === 'v2' ? $scope->digest() : null,
+            );
         }
 
         $key = $db->table('entitlements.cp_signing_keys')->useWritePdo()->where('purpose', 'billable_feed')
@@ -159,20 +192,39 @@ final readonly class Ed25519WindowClosureSigner implements BillableWindowClosure
             ->where('created_at', '>=', $start)->where('created_at', '<', $end)->count();
     }
 
-    private function merkleDigest(PostgresConnection $db, string $space, string $window, string $through): string
+    private function merkleDigest(PostgresConnection $db, string $space, string $window, string $through, ?string $scopeDigest = null): string
     {
         $position = BigInteger::zero();
         $branches = [];
-        $rows = $db->table('entitlements.trf_outbox')->useWritePdo()
-            ->where(['space_id' => $space, 'window_id' => $window])->where('out_seq', '<=', $through)
-            ->select(['out_seq', 'digest', 'ack_digest', 'ack_receipt', 'ack_conflicted'])->orderBy('out_seq')->cursor();
+        if ($scopeDigest !== null) {
+            $rows = $db->table('entitlements.trf_outbox as o')->useWritePdo()
+                ->leftJoin('entitlements.trf_delivery_receipts as r', static function (JoinClause $join) use ($scopeDigest): void {
+                    $join->on('r.space_id', '=', 'o.space_id')
+                        ->on('r.outbox_id', '=', 'o.id')
+                        ->where('r.scope_digest', '=', $scopeDigest);
+                })
+                ->where(['o.space_id' => $space, 'o.window_id' => $window])->where('o.out_seq', '<=', $through)
+                ->select([
+                    'o.out_seq',
+                    'o.digest',
+                    'r.committed_digest as ack_digest',
+                    'r.receipt_ref as ack_receipt',
+                    'r.conflicted as ack_conflicted',
+                ])
+                ->orderBy('o.out_seq')->cursor();
+        } else {
+            $rows = $db->table('entitlements.trf_outbox')->useWritePdo()
+                ->where(['space_id' => $space, 'window_id' => $window])->where('out_seq', '<=', $through)
+                ->select(['out_seq', 'digest', 'ack_digest', 'ack_receipt', 'ack_conflicted'])->orderBy('out_seq')->cursor();
+        }
         foreach ($rows as $row) {
             $position = $position->plus(1);
-            if ((string) $position !== (string) $row->out_seq || $row->ack_conflicted || $row->ack_receipt === null
-                || $row->ack_digest !== $row->digest || preg_match('/\A[0-9a-f]{64}\z/', $row->digest) !== 1) {
+            if ((string) $position !== (string) $row->out_seq || $row->ack_conflicted !== false || $row->ack_receipt === null
+                || !is_string($row->ack_digest) || !hash_equals((string) $row->digest, $row->ack_digest)
+                || preg_match('/\A[0-9a-f]{64}\z/', (string) $row->digest) !== 1) {
                 throw new LogicException('The sealed Tariffler outbox has a gap or a divergent receipt.');
             }
-            $node = hash('sha256', "\0".hex2bin($row->digest), true);
+            $node = hash('sha256', "\0".hex2bin((string) $row->digest), true);
             $level = 0;
             while (isset($branches[$level])) {
                 $node = hash('sha256', "\1".$branches[$level].$node, true);

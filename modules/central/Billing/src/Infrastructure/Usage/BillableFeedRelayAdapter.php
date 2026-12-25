@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Usage;
 
+use Billium\Contracts\Contracts\Codec;
 use Billium\Core\Contracts\Runtime\CallerContext;
 use Billium\Core\Data\Runtime\Caller;
+use Billium\Usage\Enums\CompletenessStatus;
 use Brick\Math\BigInteger;
 use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosure;
+use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
 use FlexCrm\Modules\Billing\Contracts\UsageRelay;
+use FlexCrm\Modules\Billing\Domain\WindowClosureAttestation;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
+use FlexCrm\Modules\Billing\Infrastructure\BilliumRlsSessionBridge;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\Query\Builder;
@@ -26,6 +32,7 @@ use Tariffler\Quotas\Data\BillableWindow;
 use Tariffler\Quotas\Data\FeedAcknowledgementRequest;
 use Tariffler\Quotas\Data\FeedBoundary;
 use Tariffler\Quotas\Data\FeedScope;
+use Tariffler\Quotas\Data\WindowManifest;
 use Tariffler\Quotas\Enums\FeedAckOutcome;
 use Tariffler\Quotas\Enums\FeedPositionStatus;
 use Tariffler\Quotas\Storage\StreamStore;
@@ -52,6 +59,7 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
         private Ed25519WindowClosureVerifier $verifier,
         private BilliumUsageFactV2Ingester $ingester,
         private ?BillableFeedV2 $feedV2 = null,
+        private ?RlsContextScope $rls = null,
     ) {}
 
     public function assertIdle(): void
@@ -119,7 +127,20 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
 
     public function completed(object $window): bool
     {
-        return $window->status === 'sealed' && $window->generation > 0 && $this->hasCursor($window, $window->generation, $window->outThrough);
+        if ($window->status !== 'sealed' || $window->generation <= 0) {
+            return false;
+        }
+        $caller = $this->caller($window);
+        $lastManifest = null;
+        for ($generation = 1; $generation <= $window->generation; $generation++) {
+            $manifest = $this->manifest($window, $caller, $generation);
+            if ($manifest === null || !$this->hasCursor($window, $caller, $generation, $manifest)) {
+                return false;
+            }
+            $lastManifest = $manifest;
+        }
+
+        return $lastManifest !== null && $lastManifest->outThrough === $window->outThrough;
     }
 
     public function position(object $window): string
@@ -250,8 +271,8 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
 
         // An older generation can have sealed before a worker crash and before a correction reopened the window.
         for ($generation = 1; $generation <= $current->generation; $generation++) {
-            $manifest = $this->feed->manifest($current, $generation) ?? throw new LogicException('Missing sealed Tariffler manifest.');
-            if (!$this->hasCursor($current, $generation, $manifest->outThrough)) {
+            $manifest = $this->manifest($current, $caller, $generation) ?? throw new LogicException('Missing sealed Tariffler manifest.');
+            if (!$this->hasCursor($current, $caller, $generation, $manifest)) {
                 break;
             }
         }
@@ -267,58 +288,264 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
         $source = $window->billiumSource->externalId;
         $proof = $this->verifier->verify($closure);
         $claims = $proof->claims;
+        $generation = $claims['generation'];
         $watermark = $claims['producer_seq_watermark'];
         $proof->assertDestination($window->spaceId, $window->id, $caller->installationRef, $caller->sellerRef, $caller->environment, $source);
         if (BigInteger::of($watermark)->isGreaterThan($position) || $position !== $this->position($window)) {
             throw new LogicException('The signed closure is ahead of the imported producer watermark.');
         }
-        $manifest = $this->feed->manifest($window, $claims['generation']);
+        $manifest = $this->manifest($window, $caller, $generation);
         if ($manifest === null || $manifest->digest !== $claims['manifest_digest'] || $manifest->priorDigest !== $claims['prior_manifest_digest']
             || $manifest->billsCount !== $claims['fact_count'] || $manifest->outThrough !== $watermark
             || $proof->rangeStart != $window->startsAt || $proof->rangeEnd != $window->endsAt || $proof->completeAt > $this->clock->now()) {
             throw new LogicException('The closure does not match the imported native window manifest.');
         }
 
-        $observationId = $this->ingester->observe($caller, $window, $proof, $closure);
+        // Re-read Billium observation state before sending so a confirmed observation after a crash is never re-submitted.
+        $unsignedClaims = $claims;
+        unset($unsignedClaims['key_id']);
+        $expectedBinding = (new Codec)->digest($unsignedClaims);
+        $existing = $this->findCommittedObservation($window, $caller, $generation, $manifest, $expectedBinding);
+        if ($existing !== null && $existing['complete']) {
+            return ['observation_id' => $existing['id'], 'generation' => $generation, 'watermark' => $watermark];
+        }
 
-        return ['observation_id' => $observationId, 'generation' => $claims['generation'], 'watermark' => $watermark];
+        if ($generation > 1) {
+            $priorManifest = $this->manifest($window, $caller, $generation - 1);
+            if ($priorManifest === null || $priorManifest->digest !== $manifest->priorDigest) {
+                throw new LogicException('The native manifest chain does not link to the predecessor generation.');
+            }
+            $priorObservation = $this->findCommittedObservation($window, $caller, $generation - 1, $priorManifest);
+            if ($priorObservation === null || !$priorObservation['complete']
+                || BigInteger::of($priorManifest->outThrough)->isGreaterThan($watermark)) {
+                throw new LogicException('Billium has not observed a continuous signed manifest chain.');
+            }
+        }
+
+        $observationId = $this->ingester->observe($caller, $window, $proof, $closure);
+        if ($observationId < 1) {
+            throw new LogicException('Billium did not return a confirmed window observation identifier.');
+        }
+        if ($existing !== null && $observationId !== $existing['id']) {
+            throw new LogicException('The replayed Billium observation differs from its committed observation identifier.');
+        }
+
+        return ['observation_id' => $observationId, 'generation' => $generation, 'watermark' => $watermark];
     }
 
     public function checkpoint(object $window, array $receipt): void
     {
         $this->assertIdle();
-        $identity = $this->cursorIdentity($window, $receipt['generation']);
-        $checkpoints = $this->checkpoints();
-        $values = ['watermark' => $receipt['watermark'], 'observation_id' => $receipt['observation_id']];
-        $checkpoints->insertOrIgnore($identity + $values);
-        if (!$checkpoints->where($identity + $values)->exists()) {
-            throw new LogicException('The relay checkpoint conflicts with its Billium observation.');
+        $caller = $this->caller($window);
+        $observationId = $receipt['observation_id'];
+        $generation = $receipt['generation'];
+        $watermark = $receipt['watermark'];
+        if ($observationId < 1
+            || $generation < 1
+            || preg_match('/\A(?:0|[1-9][0-9]{0,37})\z/', $watermark) !== 1) {
+            throw new InvalidArgumentException('Invalid relay checkpoint receipt.');
         }
+
+        $manifest = $this->manifest($window, $caller, $generation);
+        if ($manifest === null || $manifest->outThrough !== $watermark) {
+            throw new LogicException('The relay checkpoint does not match the native window manifest.');
+        }
+
+        if ($generation > 1) {
+            $priorManifest = $this->manifest($window, $caller, $generation - 1);
+            if ($priorManifest === null || $priorManifest->digest !== $manifest->priorDigest
+                || BigInteger::of($priorManifest->outThrough)->isGreaterThan($watermark)
+                || !$this->hasCursor($window, $caller, $generation - 1, $priorManifest)) {
+                throw new LogicException('The predecessor generation checkpoint is missing or mismatched.');
+            }
+        }
+
+        // Re-read the committed Billium observation and completeness row before advancing the local checkpoint.
+        $observed = $this->findCommittedObservation($window, $caller, $generation, $manifest);
+        if ($observed === null || !$observed['complete'] || $observed['id'] !== $observationId) {
+            throw new LogicException('The relay checkpoint requires a confirmed matching Billium observation.');
+        }
+
+        $identity = $this->cursorIdentity($window, $caller, $generation);
+        $values = ['watermark' => $watermark, 'observation_id' => $observationId];
+        $db = $this->central();
+        $db->transaction(static function () use ($db, $identity, $values): void {
+            $checkpoints = $db->table('entitlements.cp_billable_feed_checkpoints')->useWritePdo();
+            $checkpoints->insertOrIgnore($identity + $values);
+            $stored = $checkpoints->where($identity)->first(['watermark', 'observation_id']);
+            if ($stored === null || (string) $stored->watermark !== $values['watermark']
+                || (int) $stored->observation_id !== $values['observation_id']) {
+                throw new LogicException('The relay checkpoint conflicts with its Billium observation.');
+            }
+        });
     }
 
-    private function hasCursor(BillableWindow $window, int $generation, string $watermark): bool
+    private function hasCursor(BillableWindow $window, Caller $caller, int $generation, WindowManifest $manifest): bool
     {
-        $checkpoint = $this->checkpoints()->where($this->cursorIdentity($window, $generation))->first(['watermark']);
+        $checkpoint = $this->checkpoints()->where($this->cursorIdentity($window, $caller, $generation))->first(['watermark', 'observation_id']);
         if ($checkpoint === null) {
             return false;
         }
-        if ((string) $checkpoint->watermark !== $watermark) {
+        if ((string) $checkpoint->watermark !== $manifest->outThrough) {
             throw new LogicException('The native manifest watermark differs from the committed relay checkpoint.');
+        }
+        $observed = $this->findCommittedObservation($window, $caller, $generation, $manifest);
+        if ($observed === null || !$observed['complete'] || $observed['id'] !== (int) $checkpoint->observation_id) {
+            throw new LogicException('The committed relay checkpoint does not match a confirmed Billium observation.');
         }
 
         return true;
     }
 
     /** @return array<string, int|string> */
-    private function cursorIdentity(BillableWindow $window, int $generation): array
+    private function cursorIdentity(BillableWindow $window, Caller $caller, int $generation): array
     {
-        $caller = $this->caller($window);
-
         return [
             'installation_ref' => $caller->installationRef, 'seller_ref' => $caller->sellerRef,
             'environment' => $caller->environment, 'source_ref' => $window->billiumSource->externalId,
             'space_id' => $window->spaceId, 'window_id' => $window->id, 'generation' => $generation,
         ];
+    }
+
+    private function manifest(BillableWindow $window, Caller $caller, int $generation): ?WindowManifest
+    {
+        if ($this->readerMode() === self::READER_V2) {
+            $scope = $this->scope($window, $caller);
+            try {
+                return $this->requireFeedV2()->manifest($scope, $window->id, $generation);
+            } catch (FeedAccessDenied $denied) {
+                throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.', 0, $denied);
+            }
+        }
+
+        return $this->feed->manifest($window, $generation);
+    }
+
+    /** @return array{id: int, binding_digest: string, complete: bool}|null */
+    private function findCommittedObservation(
+        BillableWindow $window,
+        Caller $caller,
+        int $generation,
+        WindowManifest $manifest,
+        ?string $expectedBindingDigest = null,
+    ): ?array {
+        $source = $window->billiumSource->externalId;
+        $codec = new Codec;
+        $commandRef = $codec->digest([
+            $caller->installationRef, $caller->sellerRef, $caller->environment, $source, $window->spaceId, $window->id, $generation,
+        ]);
+
+        /** @var array{rows: list<object>, completeness: ?object} $snapshot */
+        $snapshot = $this->rlsScope($caller)->read(
+            $caller->installationRef,
+            $caller->sellerRef,
+            $caller->environment,
+            self::OWNER,
+            static function (Connection $db) use ($caller, $commandRef, $source): array {
+                $rows = $db->table('billing.billium_feed_observation_command')->useWritePdo()
+                    ->where(['installation_ref' => $caller->installationRef, 'command_ref' => $commandRef])
+                    ->orderBy('id')
+                    ->get(['id', 'binding_digest', 'intent_owner_namespace', 'disposition', 'payload'])
+                    ->all();
+                $received = null;
+                foreach ($rows as $row) {
+                    if ($row->disposition === 'received') {
+                        $received = $row;
+                        break;
+                    }
+                }
+                $completeness = null;
+                if ($received !== null) {
+                    $completeness = $db->table('billing.billium_usage_source_completeness')->useWritePdo()
+                        ->where([
+                            'seller_ref' => $caller->sellerRef,
+                            'environment' => $caller->environment,
+                            'source_ref' => $source,
+                            'evidence_seq' => (int) $received->id,
+                        ])
+                        ->first(['status', 'range_start_micros', 'range_end_micros', 'watermark_micros']);
+                }
+
+                return ['rows' => $rows, 'completeness' => $completeness];
+            },
+        );
+
+        if ($snapshot['rows'] === []) {
+            return null;
+        }
+        $receivedRows = array_values(array_filter(
+            $snapshot['rows'],
+            static fn (object $row): bool => $row->disposition === 'received',
+        ));
+        if (count($receivedRows) !== 1 || count($snapshot['rows']) !== 1) {
+            throw new LogicException('Billium has conflicting window observation evidence.');
+        }
+
+        $row = $receivedRows[0];
+        if ((string) $row->intent_owner_namespace !== self::OWNER) {
+            throw new LogicException('Billium window observation belongs to another owner namespace.');
+        }
+        $bindingDigest = (string) $row->binding_digest;
+        if ($expectedBindingDigest !== null && !hash_equals($expectedBindingDigest, $bindingDigest)) {
+            throw new LogicException('Billium window observation conflicts with the signed closure.');
+        }
+        $payload = json_decode((string) $row->payload, true, flags: JSON_THROW_ON_ERROR);
+        if (!is_array($payload) || !is_string($payload['payload_jcs'] ?? null)) {
+            throw new LogicException('Billium window observation payload is invalid.');
+        }
+        $signedClaims = json_decode($payload['payload_jcs'], true, flags: JSON_THROW_ON_ERROR);
+        if (!is_array($signedClaims)) {
+            throw new LogicException('Billium window observation payload is invalid.');
+        }
+        $proof = new WindowClosureAttestation($signedClaims);
+        $unsignedClaims = $signedClaims;
+        unset($unsignedClaims['key_id']);
+        $storedClaims = $payload;
+        unset($storedClaims['payload_jcs'], $storedClaims['signature_ed25519']);
+        $unsignedDigest = $codec->digest($unsignedClaims);
+        if (!hash_equals($bindingDigest, $unsignedDigest) || !hash_equals($unsignedDigest, $codec->digest($storedClaims))) {
+            throw new LogicException('Billium window observation payload conflicts with its binding digest.');
+        }
+        $proof->assertDestination($window->spaceId, $window->id, $caller->installationRef, $caller->sellerRef, $caller->environment, $source);
+        $claims = $proof->claims;
+        if ($claims['generation'] !== $generation
+            || $claims['manifest_digest'] !== $manifest->digest
+            || $claims['prior_manifest_digest'] !== $manifest->priorDigest
+            || $claims['fact_count'] !== $manifest->billsCount
+            || $claims['producer_seq_watermark'] !== $manifest->outThrough
+            || $proof->rangeStart != $window->startsAt
+            || $proof->rangeEnd != $window->endsAt) {
+            throw new LogicException('Billium window observation does not match the native window manifest.');
+        }
+
+        $complete = false;
+        $completeness = $snapshot['completeness'];
+        if ($completeness !== null) {
+            $expectedStart = (int) $proof->rangeStart->format('Uu');
+            $expectedEnd = (int) $proof->rangeEnd->format('Uu');
+            if ((string) $completeness->status !== CompletenessStatus::Complete->value
+                || (int) $completeness->range_start_micros !== $expectedStart
+                || (int) $completeness->range_end_micros !== $expectedEnd
+                || (int) $completeness->watermark_micros !== $expectedEnd) {
+                throw new LogicException('Billium source completeness evidence conflicts with the window observation.');
+            }
+            $complete = true;
+        }
+
+        return ['id' => (int) $row->id, 'binding_digest' => $bindingDigest, 'complete' => $complete];
+    }
+
+    private function rlsScope(Caller $caller): RlsContextScope
+    {
+        if ($this->rls !== null) {
+            return $this->rls;
+        }
+        $environment = $this->config->get('saas_billing.environment', $this->config->get('billium.environment', $caller->environment));
+        if (!is_string($environment) || ($environment !== 'test' && $environment !== 'live')) {
+            throw new LogicException('Billing requires an explicit test or live environment.');
+        }
+
+        return new BilliumRlsSessionBridge($this->databases, $this->callers, $environment);
     }
 
     private function checkpoints(): Builder
