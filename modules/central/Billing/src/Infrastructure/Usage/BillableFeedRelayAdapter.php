@@ -23,8 +23,10 @@ use Tariffler\Quotas\Contracts\BillableFeedV2;
 use Tariffler\Quotas\Contracts\FeedAccessDenied;
 use Tariffler\Quotas\Data\BillableLine;
 use Tariffler\Quotas\Data\BillableWindow;
+use Tariffler\Quotas\Data\FeedAcknowledgementRequest;
 use Tariffler\Quotas\Data\FeedBoundary;
 use Tariffler\Quotas\Data\FeedScope;
+use Tariffler\Quotas\Enums\FeedAckOutcome;
 use Tariffler\Quotas\Enums\FeedPositionStatus;
 use Tariffler\Quotas\Storage\StreamStore;
 
@@ -35,6 +37,10 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
     private const string READER_V2 = 'v2';
 
     private const string READER_LEGACY = 'legacy';
+
+    private const string ACK_V2 = 'v2';
+
+    private const string ACK_LEGACY = 'legacy';
 
     public function __construct(
         private DatabaseManager $databases,
@@ -177,8 +183,17 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
 
     public function ingest(object $window, object $line): string
     {
-        $this->caller($window);
+        $caller = $this->caller($window);
         $this->assertLine($window, $line);
+        if ($this->ackMode() === self::ACK_V2) {
+            $scope = $this->scope($window, $caller);
+            $verified = $this->verifySourceBeforeIngest($window, $scope, $line);
+            if ($verified['receipt'] !== null) {
+                return $verified['receipt'];
+            }
+
+            return $this->ingester->ingest($verified['line'], $window->billiumSource->externalId);
+        }
 
         return $this->ingester->ingest($line, $window->billiumSource->externalId);
     }
@@ -186,8 +201,36 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
     public function acknowledge(object $window, object $line, string $receipt): void
     {
         $this->assertIdle();
-        $this->caller($window);
+        $caller = $this->caller($window);
         $this->assertLine($window, $line);
+        if ($this->ackMode() === self::ACK_V2) {
+            $scope = $this->scope($window, $caller);
+            $request = new FeedAcknowledgementRequest($line->outboxId, $line->outSeq, $line->digest, $receipt);
+            try {
+                $result = $this->requireFeedV2()->acknowledge($scope, $this->boundary($window, $scope), $request);
+            } catch (FeedAccessDenied $denied) {
+                throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.', 0, $denied);
+            }
+            if ($result->outcome === FeedAckOutcome::LineNotFound) {
+                throw new LogicException('Tariffler source line is missing for acknowledgement.');
+            }
+            if ($result->outcome === FeedAckOutcome::Conflict) {
+                throw new LogicException(
+                    'Tariffler acknowledgement conflicts with its committed Billium receipt: '.($result->reason ?? 'delivery_conflict'),
+                );
+            }
+            if ($result->committedDigest === null || !hash_equals($line->digest, $result->committedDigest)
+                || $result->committedReceiptRef === null || !hash_equals($receipt, $result->committedReceiptRef)) {
+                throw new LogicException('Tariffler acknowledgement conflicts with its committed Billium receipt.');
+            }
+
+            return;
+        }
+
+        if ($this->config->get('tariffler.billable_feed_ack_v2_stopped', false) !== true) {
+            throw new LogicException('Legacy acknowledgement requires explicit confirmation that the V2 writer is stopped.');
+        }
+
         $query = $this->outbox($window)->where(['id' => $line->outboxId, 'out_seq' => $line->outSeq, 'digest' => $line->digest]);
         (clone $query)->whereNull('ack_receipt')->where('ack_conflicted', false)
             ->update(['ack_digest' => $line->digest, 'ack_receipt' => $receipt]);
@@ -291,6 +334,81 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
         }
 
         return $mode;
+    }
+
+    private function ackMode(): string
+    {
+        $mode = $this->config->get('tariffler.billable_feed_ack', self::ACK_V2);
+        if ($mode !== self::ACK_V2 && $mode !== self::ACK_LEGACY) {
+            throw new InvalidArgumentException('Unsupported BillableFeed acknowledgement mode.');
+        }
+
+        return $mode;
+    }
+
+    /** @return array{line: BillableLine, receipt: ?string} */
+    private function verifySourceBeforeIngest(BillableWindow $window, FeedScope $scope, BillableLine $line): array
+    {
+        if (BigInteger::of($line->outSeq)->isLessThanOrEqualTo(0)
+            || BigInteger::of($line->outSeq)->isGreaterThan($window->outThrough)
+            || !hash_equals(hash('sha256', $line->payload), $line->digest)) {
+            throw new LogicException('Tariffler source line does not match the authorized window state.');
+        }
+
+        $after = (string) BigInteger::of($line->outSeq)->minus(1);
+        try {
+            $page = $this->requireFeedV2()->readPage($scope, $this->boundary($window, $scope), $after, 1);
+        } catch (FeedAccessDenied $denied) {
+            throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.', 0, $denied);
+        }
+
+        $authoritative = $page->lines[0] ?? null;
+        if ($page->hasPhysicalGap() || $authoritative === null
+            || $authoritative->outboxId !== $line->outboxId
+            || $authoritative->outSeq !== $line->outSeq
+            || !hash_equals($authoritative->digest, $line->digest)
+            || !hash_equals($authoritative->payload, $line->payload)) {
+            throw new LogicException('Tariffler source line does not match the authorized window state.');
+        }
+
+        $db = $this->central();
+        $scopeDigest = $scope->digest();
+        $existing = $db->table('entitlements.trf_delivery_receipts')->useWritePdo()
+            ->where(['space_id' => $window->spaceId, 'scope_digest' => $scopeDigest, 'outbox_id' => $authoritative->outboxId])
+            ->first(['committed_digest', 'receipt_ref', 'conflicted', 'conflict_reason']);
+        if ($existing !== null) {
+            if ((bool) $existing->conflicted) {
+                throw new LogicException(
+                    'Tariffler has conflicting delivery evidence: '.($existing->conflict_reason ?? 'delivery_conflict'),
+                );
+            }
+            if ($existing->receipt_ref === null || !hash_equals((string) $existing->committed_digest, $authoritative->digest)) {
+                throw new LogicException('Tariffler has conflicting delivery evidence.');
+            }
+
+            return ['line' => $authoritative, 'receipt' => (string) $existing->receipt_ref];
+        }
+
+        if (BigInteger::of($authoritative->exportRevision)->isGreaterThan(1)) {
+            $predecessorRevision = (string) BigInteger::of($authoritative->exportRevision)->minus(1);
+            $predecessor = $this->outbox($window)
+                ->where('source_ref', $authoritative->source->key())
+                ->where('fact_id', $authoritative->factId)
+                ->where('export_revision', $predecessorRevision)
+                ->first(['id']);
+            if ($predecessor !== null) {
+                $predecessorAcked = $db->table('entitlements.trf_delivery_receipts')->useWritePdo()
+                    ->where(['space_id' => $window->spaceId, 'scope_digest' => $scopeDigest, 'outbox_id' => $predecessor->id])
+                    ->where('conflicted', false)
+                    ->whereNotNull('receipt_ref')
+                    ->exists();
+                if (!$predecessorAcked) {
+                    throw new LogicException('Tariffler predecessor revision is not acknowledged yet.');
+                }
+            }
+        }
+
+        return ['line' => $authoritative, 'receipt' => null];
     }
 
     private function requireFeedV2(): BillableFeedV2
