@@ -84,6 +84,9 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
 
         return function (stdClass $policy) use ($scope, $route, $prepared, $topup, $overdraft): ?stdClass {
             $db = $this->database->connection();
+            if ($db->transactionLevel() < 1) {
+                throw AiMeteringProblems::unavailable();
+            }
             // A host policy or route rejection must also undo Tariffler's hold and journal entry.
             return $db->transaction(function () use ($db, $scope, $route, $prepared, $topup, $overdraft, $policy): ?stdClass {
                 $receipt = $this->reserve->executePreparedReserve($db, $prepared);

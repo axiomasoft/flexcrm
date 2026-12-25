@@ -32,7 +32,8 @@ final readonly class OutputClampingCalculator
         int $audioInput, int $audioOutput, string $maxCredits, string $creditsPerUsd,
     ): array {
         $caps = $model->capabilities;
-        if ($reasoning === null || ($caps->supportsReasoning && !$caps->jointOutputAndReasoningCap && $caps->maxReasoningTokens === 0)
+        if ($reasoning === null || !$caps->supportsMaxOutputTokens
+            || ($caps->supportsReasoning && !$caps->jointOutputAndReasoningCap && $caps->maxReasoningTokens === 0)
             || ($audioInput + $audioOutput > 0 && !$caps->supportsAudio)
             || $prompt >= $caps->maxContextTokens || $caps->maxOutputTokens < 1 || $output < 1) {
             throw new UnprovableUpperBoundException('The model cannot prove the requested generation bounds.');
