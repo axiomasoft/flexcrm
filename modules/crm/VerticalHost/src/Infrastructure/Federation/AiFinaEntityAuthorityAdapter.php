@@ -39,9 +39,13 @@ final readonly class AiFinaEntityAuthorityAdapter
     ];
 
     public const int STATUTORY_RETENTION_DAYS_402FZ = 1825;
+    public const string REDACTED_BADGE_KIND = 'accounting_restricted';
+    public const string REDACTED_BADGE_LABEL = 'Доступ ограничен';
+    public const string REDACTED_UPDATED_AT_ISO = '1970-01-01T00:00:00Z';
 
     /**
      * @param ?Closure(OperationContext): list<string> $capabilitiesResolver
+     * @param ?Closure(OperationContext, string): bool $redactedStatusAuthorizer
      */
     public function __construct(
         private ExternalEntityLinkRepository $links,
@@ -49,6 +53,9 @@ final readonly class AiFinaEntityAuthorityAdapter
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
         private ?Closure $capabilitiesResolver = null,
         private AiFinaFederatedModule $federatedModule = new AiFinaFederatedModule(),
+        private ?string $poolOwnerContact = null,
+        private ?Closure $redactedStatusAuthorizer = null,
+        private bool $allowRedactedBadgeWithoutSeat = true,
     ) {}
 
     /**
@@ -141,8 +148,9 @@ final readonly class AiFinaEntityAuthorityAdapter
                 continue;
             }
 
-            // Anti-oracle ADR-N12: `aifina.posting_journal` has discussion_profile = null -> strict `not_found`
-            if ($link->externalEntityType === 'aifina.posting_journal') {
+            // Anti-oracle ADR-N12 / F1: posting journals and callers without redacted status permission
+            // receive the exact same `not_found` payload as missing or foreign-company targets.
+            if (! $this->canShowRedactedBadge($link, $ctx)) {
                 $results[$refKey] = [
                     'entity_ref' => $refKey,
                     'status' => 'not_found',
@@ -153,21 +161,27 @@ final readonly class AiFinaEntityAuthorityAdapter
                 continue;
             }
 
-            // `aifina.invoice` & `aifina.act_reconciliation` allow `RedactedEntityBadge` without seat (zero amount leak!)
+            // `aifina.invoice` & `aifina.act_reconciliation` may emit a minimal CRM status badge ONLY:
+            // no title, no doc number, no amount, no currency, no external status, and no deeplink.
+            $redactedSummary = [
+                'entity_ref' => $refKey,
+                'status' => self::REDACTED_BADGE_KIND,
+                'badge_kind' => self::REDACTED_BADGE_KIND,
+                'amount' => null,
+                'redacted' => true,
+            ];
+            if ($this->poolOwnerContact !== null && trim($this->poolOwnerContact) !== '') {
+                $redactedSummary['pool_owner_contact'] = trim($this->poolOwnerContact);
+            }
+
             $results[$refKey] = [
                 'entity_ref' => $refKey,
                 'status' => 'redacted_badge',
                 'visible' => true,
                 'redacted' => true,
-                'badge_kind' => 'accounting_restricted',
+                'badge_kind' => self::REDACTED_BADGE_KIND,
                 'amount' => null,
-                'summary' => [
-                    'entity_ref' => $refKey,
-                    'title' => sprintf('Документ учёта iFina #%s', $link->externalDocNumber),
-                    'badge_kind' => 'accounting_restricted',
-                    'amount' => null,
-                    'redacted' => true,
-                ],
+                'summary' => $redactedSummary,
             ];
         }
 
@@ -207,20 +221,21 @@ final readonly class AiFinaEntityAuthorityAdapter
                 continue;
             }
 
-            $updatedIso = $link->lastSyncedAt->format('Y-m-d\TH:i:s\Z');
             if (($resolved['redacted'] ?? false) === true) {
                 $items[$ref->toUrn()] = new EntitySummaryItem(
                     ref: $ref,
-                    title: sprintf('Документ учёта iFina #%s', $link->externalDocNumber),
+                    title: self::REDACTED_BADGE_LABEL,
                     subtitle: null,
                     statusBadge: null,
-                    updatedAtIso: $updatedIso,
+                    updatedAtIso: self::REDACTED_UPDATED_AT_ISO,
                     aclVersion: max(0, $ctx->policyEpoch),
                     redactedBadge: true,
                 );
 
                 continue;
             }
+
+            $updatedIso = $link->lastSyncedAt->format('Y-m-d\TH:i:s\Z');
 
             $summaryMap = is_array($resolved['summary'] ?? null) ? $resolved['summary'] : [];
             $amountText = array_key_exists('total_gross_minor', $summaryMap) && is_int($summaryMap['total_gross_minor'])
@@ -307,15 +322,20 @@ final readonly class AiFinaEntityAuthorityAdapter
         $effectiveCapabilities = $activeCapabilities !== []
             ? $activeCapabilities
             : ($this->capabilitiesResolver !== null ? ($this->capabilitiesResolver)($ctx) : []);
-        $canReadLedger = $ctx->hasLicensedAppSlot(AiFinaFederatedModule::TARIFF_SLOT)
-            && in_array('aifina.ledger.read', $effectiveCapabilities, true);
+        $hasSeat = $ctx->hasLicensedAppSlot(AiFinaFederatedModule::TARIFF_SLOT);
 
         $queryableShortRefs = [];
+        $allowedByUrn = [];
         foreach ($refs as $ref) {
-            if ($ref->type->value === 'aifina.posting_journal' && ! $canReadLedger) {
+            $typeKey = $ref->type->value;
+            $requiredPerm = $this->requiredPermissionForType($typeKey);
+            $authorized = $hasSeat && in_array($requiredPerm, $effectiveCapabilities, true);
+            $canExpose = $authorized || $this->canShowRedactedBadge($typeKey, $ctx);
+            $allowedByUrn[$ref->toUrn()] = $canExpose;
+            if (! $canExpose) {
                 continue;
             }
-            $queryableShortRefs[] = $ref->type->value.':'.$ref->id->value;
+            $queryableShortRefs[] = $typeKey.':'.$ref->id->value;
         }
 
         $found = $queryableShortRefs !== []
@@ -328,7 +348,7 @@ final readonly class AiFinaEntityAuthorityAdapter
 
         $map = [];
         foreach ($refs as $ref) {
-            if ($ref->type->value === 'aifina.posting_journal' && ! $canReadLedger) {
+            if (($allowedByUrn[$ref->toUrn()] ?? false) !== true) {
                 $map[$ref->toUrn()] = false;
 
                 continue;
@@ -373,6 +393,24 @@ final readonly class AiFinaEntityAuthorityAdapter
     public function canonicalizeSummary(array $payload): string
     {
         return $this->canonicalizer->canonicalizeValue($payload, true);
+    }
+
+    private function canShowRedactedBadge(ExternalEntityLink|string $typeOrLink, OperationContext $ctx): bool
+    {
+        $typeKey = $typeOrLink instanceof ExternalEntityLink ? $typeOrLink->externalEntityType : $typeOrLink;
+        if ($typeKey === 'aifina.posting_journal') {
+            return false;
+        }
+
+        if (! $this->allowRedactedBadgeWithoutSeat) {
+            return false;
+        }
+
+        if ($this->redactedStatusAuthorizer !== null) {
+            return ($this->redactedStatusAuthorizer)($ctx, $typeKey) === true;
+        }
+
+        return true;
     }
 
     private function requiredPermissionForType(string $typeKey): string
