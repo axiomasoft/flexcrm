@@ -162,6 +162,29 @@ final readonly class TarifflerCreditsRepository implements CreditReservations
         ];
     }
 
+    /** @return Closure(): bool */
+    public function prepareRelease(MeteringScope $scope, stdClass $row, string $key, ?string $evidence): Closure
+    {
+        $query = $this->scopes->query($scope);
+        $ref = $evidence === null ? null : new Ref('flexcrm', 'provider_no_effect', $evidence);
+        $attempt = $ref === null ? null : $row->dispatch_attempt;
+        $action = $ref === null ? DispatchReservation::RELEASE : DispatchReservation::NO_EFFECT;
+        $args = [$query, $row->id, $row->state_version, $row->fence, $attempt];
+        $identity = CommandIdentity::fromPayload($query->space, $this->scopes->source($scope), $action, $key,
+            DispatchReservation::input(...$args, noEffect: $ref));
+        $prepared = $this->authority->runCommand($scope, $identity,
+            fn (CommandIdentity $identity) => $this->dispatch->prepareRelease($identity, ...$args, noEffect: $ref));
+
+        return function () use ($prepared): bool {
+            $db = $this->database->connection();
+            if ($db->transactionLevel() < 1) {
+                throw AiMeteringProblems::unavailable();
+            }
+
+            return $this->accepted($this->dispatch->executePreparedDispatch($db, $prepared));
+        };
+    }
+
     public function release(MeteringScope $scope, stdClass $row, string $key, ?string $evidence): bool
     {
         $query = $this->scopes->query($scope);

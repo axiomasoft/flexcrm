@@ -53,25 +53,27 @@ final readonly class ReleaseCreditsAction
         }
 
         $hold = $this->credits->current($request->reservation());
+        $release = null;
         if (!in_array($hold->state, ['released', 'expired'], true)) {
             $request->deadline->statementTimeoutMs();
             $key = hash('sha256', $intent->external_effect_key.':'.$hold->fence);
-            if (!$this->credits->release($scope, $hold, $key, $evidence)) {
-                throw AiMeteringProblems::unavailable();
-            }
+            $release = $this->credits->prepareRelease($scope, $hold, $key, $evidence);
         }
 
-        return $this->ledger->transaction($scope, $attempt, $request->deadline, function () use ($request): MeteringResult {
+        return $this->ledger->transaction($scope, $attempt, $request->deadline, function () use ($request, $release): MeteringResult {
             $record = $this->reservation->require($request);
             $intent = $this->ledger->prepare($record, $request, 'release');
             if ($intent->state === 'succeeded') {
                 return new MeteringResult($intent->result, replayed: true);
             }
-            if ($record->state === 'release_pending') {
-                $this->ledger->update($record, 'released');
-            }
             if (!in_array($record->state, ['release_pending', 'released'], true)) {
                 throw AiMeteringProblems::conflict();
+            }
+            if ($release !== null && !$release()) {
+                throw AiMeteringProblems::unavailable();
+            }
+            if ($record->state === 'release_pending') {
+                $this->ledger->update($record, 'released');
             }
             $result = $this->released($record);
             $this->ledger->finish($intent, $result);
