@@ -58,7 +58,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         $jtiStore = [];
 
         $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
-        $ctx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting']);
+        $ctx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'wire', 'crm');
 
         $issueAction = new IssueSiblingLaunchTokenAction(
             ssoService: $sso,
@@ -939,7 +939,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         );
 
         // 1. Winner at 50/50 reads twice -> both succeed, counters & lease expiry strictly unchanged.
-        $winnerCtx = $this->makeContext($winnerId, ['plan:base', 'app:accounting']);
+        $winnerCtx = $this->makeContext($winnerId, ['plan:base', 'app:accounting'], 'wire', 'crm');
         $first = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $winnerCtx);
         $second = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $winnerCtx);
         self::assertNotSame($first->jti, $second->jti);
@@ -952,7 +952,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         $currentSeat['seat_allocation_id'] = '';
         $currentSeat['seat_holder_user_id'] = self::OWNER_ID;
         $currentSeat['is_account_owner'] = true;
-        $ownerCtx = $this->makeContext(self::OWNER_ID, ['plan:base']);
+        $ownerCtx = $this->makeContext(self::OWNER_ID, ['plan:base'], 'wire', 'crm');
         try {
             $_ = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $ownerCtx);
             self::fail('Expected exhausted pool to deny owner without personal seat.');
@@ -989,7 +989,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         $currentSeat['seat_allocation_id'] = $winnerSeatId;
         $currentSeat['capabilities'] = ['aifina.reconciliation.read'];
         $currentSeat['can_manage_pool'] = false;
-        $ownerWithSlotCtx = $this->makeContext(self::OWNER_ID, ['plan:base', 'app:accounting']);
+        $ownerWithSlotCtx = $this->makeContext(self::OWNER_ID, ['plan:base', 'app:accounting'], 'wire', 'crm');
         try {
             $_ = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $ownerWithSlotCtx);
             self::fail('Expected missing aifina.ledger.read to deny even owner with seat.');
@@ -1038,7 +1038,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         $currentSeat['seat_holder_user_id'] = $loserId;
         $currentSeat['app_seat_epoch'] = 7;
         $currentSeat['expected_app_seat_epoch'] = 7;
-        $loserCtx = $this->makeContext($loserId, ['plan:base', 'app:accounting']);
+        $loserCtx = $this->makeContext($loserId, ['plan:base', 'app:accounting'], 'wire', 'crm');
         $reacquired = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $loserCtx);
         self::assertSame(60, $reacquired->expiresInSeconds);
         self::assertCount($jtiCountAfterWinnerReads + 1, $jtiStore);
@@ -1054,7 +1054,7 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         $epochs = [];
         $jtiStore = [];
         $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
-        $ctx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting']);
+        $ctx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'wire', 'crm');
 
         $valid = static fn (): array => [
             'capabilities' => ['aifina.ledger.read'],
@@ -1157,6 +1157,109 @@ final class SiblingSsoDelegationServiceTest extends TestCase
             self::fail('Expected disabled replay journal to fail closed.');
         } catch (RuntimeException $e) {
             self::assertSame('replay_journal_unavailable', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function rejectsDirectBrowserF1LaunchAndRedeemAndInvalidLaunchWindows(): void
+    {
+        $now = new DateTimeImmutable('2026-12-16T10:00:00Z', new DateTimeZone('UTC'));
+        $issuer = Ed25519SiblingTokenIssuer::generateForTesting('ed25519:k1');
+        $installed = $this->makeInstalledAiFina(AppLifecycleState::Active, $now);
+        $epochs = [];
+        $jtiStore = [];
+        $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
+
+        $issueAction = new IssueSiblingLaunchTokenAction(
+            ssoService: $sso,
+            seatContextResolver: static fn (): array => [
+                'capabilities' => ['aifina.ledger.read'],
+                'seat_allocation_id' => self::SEAT_ALLOC_ID,
+                'seat_account_id' => self::ACCOUNT_ID,
+                'seat_holder_user_id' => self::ACCOUNTANT_ID,
+                'seat_expires_at' => '2026-12-16T11:00:00Z',
+                'rev_epoch' => 1,
+                'role_epoch' => 1,
+                'app_seat_epoch' => 6,
+                'expected_app_seat_epoch' => 6,
+                'expected_policy_epoch' => 17,
+                'seat_read_only_over_quota' => false,
+                'is_account_owner' => false,
+                'entitled_features' => [SiblingSsoDelegationService::FEATURE_AIFINA_FEDERATION],
+                'pool_occupancy' => [
+                    'pool_id' => '01960000-0000-7000-8000-000000005099',
+                    'owner_matches' => true,
+                    'granted' => '50',
+                    'used' => '1',
+                    'held' => '0',
+                    'active_count' => 1,
+                    'available' => '49',
+                    'consistent' => true,
+                    'active_allocation_ids' => [self::SEAT_ALLOC_ID],
+                ],
+            ],
+            clock: static fn (): DateTimeImmutable => $now,
+        );
+
+        $restCtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], 'rest');
+        try {
+            $_ = $issueAction->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $restCtx);
+            self::fail('Expected direct REST launch ticket issuance for F1 to be closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('auth.sibling_direct_browser_launch_forbidden', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+        self::assertSame([], $jtiStore);
+
+        $redeemAction = new RedeemSiblingLaunchTokenAction($sso);
+        try {
+            $_ = $redeemAction->execute(
+                new RedeemSiblingLaunchTokenInput('dummy', SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE, 'nonce'),
+                $restCtx,
+            );
+            self::fail('Expected direct REST redeem to be closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('auth.sibling_direct_browser_redeem_forbidden', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+
+        // Launch token with TTL 61s, future iat (+6s), or zero TTL rejected BEFORE consuming JTI.
+        foreach ([
+            'ttl_61s' => [$now->getTimestamp(), $now->getTimestamp() + 61],
+            'future_iat_plus_6' => [$now->getTimestamp() + 6, $now->getTimestamp() + 66],
+            'zero_ttl' => [$now->getTimestamp(), $now->getTimestamp()],
+        ] as $case => [$iat, $exp]) {
+            $jti = UuidV7::generate();
+            $nonce = 'win-nonce-'.$case;
+            $jtiKey = SiblingSsoDelegationService::jtiRedisKey(self::ACCOUNT_ID, $jti);
+            $jtiStore[$jtiKey] = $nonce;
+            $badToken = $issuer->issueLaunchToken([
+                'iss' => Ed25519SiblingTokenIssuer::ISSUER,
+                'sub' => self::ACCOUNTANT_ID,
+                'aud' => SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+                'jti' => $jti,
+                'nonce' => $nonce,
+                'iat' => $iat,
+                'exp' => $exp,
+                'flexcrm_launch' => [
+                    'account_id' => self::ACCOUNT_ID,
+                    'installed_app_id' => $installed->id,
+                    'app_slug' => 'aifina',
+                    'active_company_id' => self::COMPANY_ID,
+                    'visible_company_ids' => [self::COMPANY_ID],
+                    'active_role_id' => self::ROLE_ID,
+                    'app_grant_epoch' => 1,
+                    'candidate_scopes' => ['aifina.ledger.read'],
+                ],
+            ]);
+            try {
+                $_ = $sso->redeemLaunchToken($badToken, SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE, $nonce, self::ACCOUNT_ID);
+                self::fail(sprintf('Expected launch window case "%s" to fail closed.', $case));
+            } catch (DomainProblem $e) {
+                self::assertSame(401, $e->httpStatus(), $case);
+            }
+            self::assertArrayHasKey($jtiKey, $jtiStore, sprintf('Case "%s" must not burn JTI.', $case));
+            unset($jtiStore[$jtiKey]);
         }
     }
 

@@ -74,10 +74,14 @@ final readonly class IssueSiblingLaunchTokenAction
      * } $seatContextResolver
      * @param ?Closure(): DateTimeImmutable $clock
      */
+    /**
+     * @param bool $allowDirectBrowserF1Launch Must remain false for F1; direct browser launch tickets are forbidden.
+     */
     public function __construct(
         private SiblingSsoDelegationService $ssoService,
         private ?Closure $seatContextResolver = null,
         private ?Closure $clock = null,
+        private bool $allowDirectBrowserF1Launch = false,
     ) {}
 
     #[\NoDiscard]
@@ -99,6 +103,16 @@ final readonly class IssueSiblingLaunchTokenAction
                 errorCode: 'auth.sibling_audience_override_forbidden',
                 detail: 'REST callers are forbidden from overriding RFC 8707 sibling audience.',
                 context: ['audience' => $input->audienceOverride, 'channel' => $ctx->channel],
+                httpStatusOverride: 403,
+            );
+        }
+
+        if (! $this->allowDirectBrowserF1Launch && $ctx->channel === 'rest' && $input->appSlug === 'aifina') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'auth.sibling_direct_browser_launch_forbidden',
+                detail: 'Direct browser launch ticket issuance is closed for F1; use the server-side sibling launch adapter.',
+                context: ['app_slug' => $input->appSlug, 'channel' => $ctx->channel],
                 httpStatusOverride: 403,
             );
         }

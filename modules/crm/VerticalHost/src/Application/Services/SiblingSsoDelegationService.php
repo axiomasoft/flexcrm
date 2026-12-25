@@ -35,6 +35,7 @@ final readonly class SiblingSsoDelegationService
 {
     public const int LAUNCH_TOKEN_TTL_SECONDS = 60;
     public const int OBO_ACCESS_TOKEN_TTL_SECONDS = 900;
+    public const int CLOCK_SKEW_SECONDS = 5;
     public const string DEFAULT_AIFINA_AUDIENCE = 'https://aifina.internal.flex1.ru';
     public const string MCP_AIFINA_AUDIENCE = 'https://aifina.internal.flex1.ru/mcp';
     public const string TARIFF_SLOT_ACCOUNTING = 'app:accounting';
@@ -238,6 +239,24 @@ final readonly class SiblingSsoDelegationService
         $nowUnix = $now->getTimestamp();
 
         $verified = $this->tokenIssuer->verifyLaunchToken($launchToken, $expectedAudience, $nowUnix);
+        $iat = $verified['iat'] ?? null;
+        $exp = $verified['exp'] ?? null;
+        if (
+            ! is_int($iat)
+            || ! is_int($exp)
+            || ($exp - $iat) < 1
+            || ($exp - $iat) > self::LAUNCH_TOKEN_TTL_SECONDS
+            || $nowUnix < ($iat - self::CLOCK_SKEW_SECONDS)
+            || $nowUnix >= $exp
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_launch_window_invalid',
+                detail: 'Sibling launch token TTL or validity window is outside the 60s contract.',
+                httpStatusOverride: 401,
+            );
+        }
+
         $jti = (string) ($verified['jti'] ?? '');
         $tokenNonce = (string) ($verified['nonce'] ?? '');
         $actorUserId = (string) ($verified['sub'] ?? '');

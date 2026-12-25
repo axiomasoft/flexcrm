@@ -34,6 +34,16 @@ final readonly class RedeemSiblingLaunchTokenAction
     #[\NoDiscard]
     public function execute(RedeemSiblingLaunchTokenInput $input, OperationContext $ctx): RedeemSiblingLaunchTokenOutput
     {
+        if ($ctx->channel === 'rest') {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'auth.sibling_direct_browser_redeem_forbidden',
+                detail: 'Sibling launch_token redemption is strictly server-side and forbidden on REST channel.',
+                context: ['channel' => $ctx->channel],
+                httpStatusOverride: 403,
+            );
+        }
+
         $redeemed = $this->ssoService->redeemLaunchToken(
             launchToken: $input->launchToken,
             expectedAudience: $input->expectedAudience,
