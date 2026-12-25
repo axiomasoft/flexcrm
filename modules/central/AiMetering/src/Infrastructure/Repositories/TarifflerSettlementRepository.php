@@ -61,7 +61,14 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
         $prepared = $this->authority->runCommand($scope, $id,
             fn (CommandIdentity $id) => $this->settle->prepareCommit($id, $query, $row->id, $fact));
 
-        return fn (): array => $this->confirmed($this->settle->executePreparedCommit($db, $prepared));
+        return function () use ($prepared): array {
+            $db = $this->database->connection();
+            if ($db->transactionLevel() < 1) {
+                throw AiMeteringProblems::unavailable();
+            }
+
+            return $this->confirmed($this->settle->executePreparedCommit($db, $prepared));
+        };
     }
 
     public function prepareRefund(MeteringScope $scope, stdClass $row, stdClass $intent): Closure
@@ -79,7 +86,12 @@ final readonly class TarifflerSettlementRepository implements CreditSettlement
             throw AiMeteringProblems::unavailable();
         }
 
-        return function () use ($db, $row, $id, $query, $fact, $reason, $proof): array {
+        return function () use ($row, $id, $query, $fact, $reason, $proof): array {
+            $db = $this->database->connection();
+            if ($db->transactionLevel() < 1) {
+                throw AiMeteringProblems::unavailable();
+            }
+
             $receipt = $this->journal->runInTransaction($db, $id, function (PostgresConnection $tx) use (
                 $row, $id, $query, $fact, $reason, $proof,
             ): CommandEffect {
