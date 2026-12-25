@@ -70,13 +70,30 @@ final class SiblingSsoDelegationServiceTest extends TestCase
                     'aifina.payments.draft',
                 ],
                 'seat_allocation_id' => self::SEAT_ALLOC_ID,
+                'seat_account_id' => self::ACCOUNT_ID,
+                'seat_holder_user_id' => self::ACCOUNTANT_ID,
+                'seat_expires_at' => '2026-12-04T10:00:00Z',
                 'rev_epoch' => 5,
                 'role_epoch' => 12,
                 'app_seat_epoch' => 64,
+                'expected_app_seat_epoch' => 64,
+                'expected_policy_epoch' => 17,
                 'seat_read_only_over_quota' => false,
                 'is_account_owner' => false,
                 'entitled_features' => [SiblingSsoDelegationService::FEATURE_AIFINA_FEDERATION],
+                'pool_occupancy' => [
+                    'pool_id' => '01960000-0000-7000-8000-000000005001',
+                    'owner_matches' => true,
+                    'granted' => '50',
+                    'used' => '1',
+                    'held' => '0',
+                    'active_count' => 1,
+                    'available' => '49',
+                    'consistent' => true,
+                    'active_allocation_ids' => [self::SEAT_ALLOC_ID],
+                ],
             ],
+            clock: static fn (): DateTimeImmutable => $now,
         );
 
         $launched = $issueAction->execute(
@@ -507,13 +524,30 @@ final class SiblingSsoDelegationServiceTest extends TestCase
             seatContextResolver: static fn (): array => [
                 'capabilities' => ['aifina.ledger.read'],
                 'seat_allocation_id' => self::SEAT_ALLOC_ID,
+                'seat_account_id' => self::ACCOUNT_ID,
+                'seat_holder_user_id' => self::ACCOUNTANT_ID,
+                'seat_expires_at' => '2026-12-04T10:00:00Z',
                 'rev_epoch' => 1,
                 'role_epoch' => 1,
                 'app_seat_epoch' => 1,
+                'expected_app_seat_epoch' => 1,
+                'expected_policy_epoch' => 17,
                 'seat_read_only_over_quota' => false,
                 'is_account_owner' => false,
                 'entitled_features' => [SiblingSsoDelegationService::FEATURE_AIFINA_FEDERATION],
+                'pool_occupancy' => [
+                    'pool_id' => '01960000-0000-7000-8000-000000005001',
+                    'owner_matches' => true,
+                    'granted' => '50',
+                    'used' => '1',
+                    'held' => '0',
+                    'active_count' => 1,
+                    'available' => '49',
+                    'consistent' => true,
+                    'active_allocation_ids' => [self::SEAT_ALLOC_ID],
+                ],
             ],
+            clock: static fn (): DateTimeImmutable => $now,
         );
 
         // 2. REST caller attempting RFC 8707 audience injection (`.../mcp` or external URL) MUST fail with 403!
@@ -821,6 +855,308 @@ final class SiblingSsoDelegationServiceTest extends TestCase
             self::assertSame('vertical_host.external_io_inside_tx_forbidden', $e->errorCode);
         } finally {
             $dbGuardStub->rollBack();
+        }
+    }
+
+    #[Test]
+    public function z257EnforcesS09SeatOccupancyOwnerFeatureCapabilityAndReadOnlyCounters(): void
+    {
+        $now = new DateTimeImmutable('2026-12-16T10:00:00Z', new DateTimeZone('UTC'));
+        $expiresAt = '2026-12-16T11:00:00Z';
+        $poolId = '01960000-0000-7000-8000-000000005050';
+        $winnerId = self::ACCOUNTANT_ID;
+        $loserId = '01960000-0000-7000-8000-000000000778';
+        $winnerSeatId = '01960000-0000-7000-8000-000000008850';
+        $newWinnerSeatId = '01960000-0000-7000-8000-000000008851';
+
+        $issuer = Ed25519SiblingTokenIssuer::generateForTesting();
+        $installed = $this->makeInstalledAiFina(AppLifecycleState::Active, $now);
+        $epochs = [];
+        $jtiStore = [];
+        $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
+
+        // Build 49 existing active allocations in the S09 pool.
+        $baseAllocations = [];
+        for ($i = 1; $i <= 49; ++$i) {
+            $baseAllocations[] = sprintf('01960000-0000-7000-8000-0000000070%02d', $i);
+        }
+
+        // Mutable fixture modeling S09 state (only mutated explicitly between assertions to simulate S09 commands).
+        $poolState = [
+            'pool_id' => $poolId,
+            'owner_matches' => true,
+            'granted' => '50',
+            'used' => '50',
+            'held' => '0',
+            'active_count' => 50,
+            'available' => '0',
+            'consistent' => true,
+            'active_allocation_ids' => [...$baseAllocations, $winnerSeatId],
+            'expires_at' => $expiresAt,
+        ];
+        $currentSeat = [
+            'seat_allocation_id' => $winnerSeatId,
+            'seat_account_id' => self::ACCOUNT_ID,
+            'seat_holder_user_id' => $winnerId,
+            'seat_expires_at' => $expiresAt,
+            'app_seat_epoch' => 6,
+            'expected_app_seat_epoch' => 6,
+            'expected_policy_epoch' => 17,
+            'capabilities' => ['aifina.ledger.read', 'aifina.reconciliation.read'],
+            'entitled_features' => [SiblingSsoDelegationService::FEATURE_AIFINA_FEDERATION],
+            'is_account_owner' => false,
+            'can_manage_pool' => false,
+            'pool_owner_contact' => 'pool-owner@example.invalid',
+        ];
+        $beforePool = $poolState;
+        $beforeExpiry = $currentSeat['seat_expires_at'];
+
+        $action = new IssueSiblingLaunchTokenAction(
+            ssoService: $sso,
+            seatContextResolver: static function (OperationContext $ctx) use (&$poolState, &$currentSeat): array {
+                return [
+                    'capabilities' => $currentSeat['capabilities'],
+                    'seat_allocation_id' => $currentSeat['seat_allocation_id'],
+                    'seat_account_id' => $currentSeat['seat_account_id'],
+                    'seat_holder_user_id' => $currentSeat['seat_holder_user_id'],
+                    'seat_expires_at' => $currentSeat['seat_expires_at'],
+                    'rev_epoch' => 1,
+                    'role_epoch' => 1,
+                    'app_seat_epoch' => $currentSeat['app_seat_epoch'],
+                    'expected_app_seat_epoch' => $currentSeat['expected_app_seat_epoch'],
+                    'expected_policy_epoch' => $currentSeat['expected_policy_epoch'],
+                    'seat_active_company_id' => self::COMPANY_ID,
+                    'seat_active_role_id' => self::ROLE_ID,
+                    'seat_read_only_over_quota' => false,
+                    'is_account_owner' => $currentSeat['is_account_owner'],
+                    'entitled_features' => $currentSeat['entitled_features'],
+                    'pool_owner_contact' => $currentSeat['pool_owner_contact'],
+                    'can_manage_pool' => $currentSeat['can_manage_pool'],
+                    'pool_occupancy' => $poolState,
+                ];
+            },
+            clock: static fn (): DateTimeImmutable => $now,
+        );
+
+        // 1. Winner at 50/50 reads twice -> both succeed, counters & lease expiry strictly unchanged.
+        $winnerCtx = $this->makeContext($winnerId, ['plan:base', 'app:accounting']);
+        $first = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $winnerCtx);
+        $second = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $winnerCtx);
+        self::assertNotSame($first->jti, $second->jti);
+        self::assertSame($beforePool, $poolState);
+        self::assertSame($beforeExpiry, $currentSeat['seat_expires_at']);
+        $jtiCountAfterWinnerReads = count($jtiStore);
+        self::assertSame(2, $jtiCountAfterWinnerReads);
+
+        // 2. Account owner WITHOUT personal seat at 50/50 -> denied with contact, zero pool composition leak, zero JTI.
+        $currentSeat['seat_allocation_id'] = '';
+        $currentSeat['seat_holder_user_id'] = self::OWNER_ID;
+        $currentSeat['is_account_owner'] = true;
+        $ownerCtx = $this->makeContext(self::OWNER_ID, ['plan:base']);
+        try {
+            $_ = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $ownerCtx);
+            self::fail('Expected exhausted pool to deny owner without personal seat.');
+        } catch (DomainProblem $e) {
+            self::assertSame('entitlements.seat_capacity_exhausted', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('seat_capacity_exhausted', $e->context['status'] ?? null);
+            self::assertSame('pool-owner@example.invalid', $e->context['pool_owner_contact'] ?? null);
+            self::assertArrayNotHasKey('pool_management', $e->context);
+            self::assertArrayNotHasKey('active_allocation_ids', $e->context);
+            self::assertArrayNotHasKey('amount', $e->context);
+        }
+        self::assertCount($jtiCountAfterWinnerReads, $jtiStore);
+
+        // 3. Authorized pool manager gets pool composition, expiry, and release path on exhaustion.
+        $currentSeat['can_manage_pool'] = true;
+        try {
+            $_ = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $ownerCtx);
+            self::fail('Expected exhausted pool denial for manager without personal seat.');
+        } catch (DomainProblem $e) {
+            self::assertSame('entitlements.seat_capacity_exhausted', $e->errorCode);
+            self::assertSame($poolId, $e->context['pool_management']['pool_id'] ?? null);
+            self::assertSame('50', $e->context['pool_management']['granted'] ?? null);
+            self::assertSame('50', $e->context['pool_management']['used'] ?? null);
+            self::assertSame('0', $e->context['pool_management']['available'] ?? null);
+            self::assertSame($expiresAt, $e->context['pool_management']['expires_at'] ?? null);
+            self::assertSame(
+                IssueSiblingLaunchTokenAction::DEFAULT_POOL_RELEASE_PATH,
+                $e->context['pool_management']['release_path'] ?? null,
+            );
+        }
+
+        // 4. Owner WITH seat but WITHOUT aifina.ledger.read -> 403 denied, zero JTI.
+        $currentSeat['seat_allocation_id'] = $winnerSeatId;
+        $currentSeat['capabilities'] = ['aifina.reconciliation.read'];
+        $currentSeat['can_manage_pool'] = false;
+        $ownerWithSlotCtx = $this->makeContext(self::OWNER_ID, ['plan:base', 'app:accounting']);
+        try {
+            $_ = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $ownerWithSlotCtx);
+            self::fail('Expected missing aifina.ledger.read to deny even owner with seat.');
+        } catch (DomainProblem $e) {
+            self::assertSame('access.missing_sibling_capability', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('missing_capability', $e->context['status'] ?? null);
+        }
+        self::assertCount($jtiCountAfterWinnerReads, $jtiStore);
+
+        // 5. Missing entitlement feature even with owner + seat + aifina.ledger.read -> 403 denied, zero JTI.
+        $currentSeat['capabilities'] = ['aifina.ledger.read'];
+        $currentSeat['entitled_features'] = [];
+        try {
+            $_ = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $ownerWithSlotCtx);
+            self::fail('Expected missing federation feature to deny even owner.');
+        } catch (DomainProblem $e) {
+            self::assertSame('entitlements.feature_required', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('feature_required', $e->context['status'] ?? null);
+        }
+        self::assertCount($jtiCountAfterWinnerReads, $jtiStore);
+
+        // 6. Release winner seat (50 -> 49): old seat_allocation_id fails closed; new acquire (49 -> 50) at s6=7 succeeds.
+        $currentSeat['entitled_features'] = [SiblingSsoDelegationService::FEATURE_AIFINA_FEDERATION];
+        $currentSeat['is_account_owner'] = false;
+        $currentSeat['seat_holder_user_id'] = $winnerId;
+        $poolState['used'] = '49';
+        $poolState['active_count'] = 49;
+        $poolState['available'] = '1';
+        $poolState['active_allocation_ids'] = $baseAllocations;
+        try {
+            $_ = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $winnerCtx);
+            self::fail('Expected released seat allocation to fail closed.');
+        } catch (DomainProblem $e) {
+            self::assertSame('entitlements.app_seat_required', $e->errorCode);
+            self::assertSame(403, $e->httpStatus());
+        }
+        self::assertCount($jtiCountAfterWinnerReads, $jtiStore);
+
+        $poolState['used'] = '50';
+        $poolState['active_count'] = 50;
+        $poolState['available'] = '0';
+        $poolState['active_allocation_ids'] = [...$baseAllocations, $newWinnerSeatId];
+        $currentSeat['seat_allocation_id'] = $newWinnerSeatId;
+        $currentSeat['seat_holder_user_id'] = $loserId;
+        $currentSeat['app_seat_epoch'] = 7;
+        $currentSeat['expected_app_seat_epoch'] = 7;
+        $loserCtx = $this->makeContext($loserId, ['plan:base', 'app:accounting']);
+        $reacquired = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $loserCtx);
+        self::assertSame(60, $reacquired->expiresInSeconds);
+        self::assertCount($jtiCountAfterWinnerReads + 1, $jtiStore);
+    }
+
+    #[Test]
+    public function z259FailsClosedOnUnknownPoolDriftOwnerExpiryVersionEpochKeyRotationAndDisabledReplay(): void
+    {
+        $now = new DateTimeImmutable('2026-12-16T10:00:00Z', new DateTimeZone('UTC'));
+        $issuer = Ed25519SiblingTokenIssuer::generateForTesting('ed25519:k1');
+        $rotatedIssuer = Ed25519SiblingTokenIssuer::generateForTesting('ed25519:k2');
+        $installed = $this->makeInstalledAiFina(AppLifecycleState::Active, $now);
+        $epochs = [];
+        $jtiStore = [];
+        $sso = $this->makeSsoService($installed, $issuer, $now, $epochs, $jtiStore);
+        $ctx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting']);
+
+        $valid = static fn (): array => [
+            'capabilities' => ['aifina.ledger.read'],
+            'seat_allocation_id' => self::SEAT_ALLOC_ID,
+            'seat_account_id' => self::ACCOUNT_ID,
+            'seat_holder_user_id' => self::ACCOUNTANT_ID,
+            'seat_expires_at' => '2026-12-16T11:00:00Z',
+            'rev_epoch' => 1,
+            'role_epoch' => 1,
+            'app_seat_epoch' => 6,
+            'expected_app_seat_epoch' => 6,
+            'expected_policy_epoch' => 17,
+            'seat_read_only_over_quota' => false,
+            'is_account_owner' => false,
+            'entitled_features' => [SiblingSsoDelegationService::FEATURE_AIFINA_FEDERATION],
+            'pool_occupancy' => [
+                'pool_id' => '01960000-0000-7000-8000-000000005099',
+                'owner_matches' => true,
+                'granted' => '50',
+                'used' => '1',
+                'held' => '0',
+                'active_count' => 1,
+                'available' => '49',
+                'consistent' => true,
+                'active_allocation_ids' => [self::SEAT_ALLOC_ID],
+            ],
+        ];
+
+        $cases = [
+            'missing_pool' => [static function (array $r): array { unset($r['pool_occupancy']); return $r; }, 'entitlements.seat_pool_unknown', 503],
+            'wrong_pool_owner' => [static function (array $r): array { $r['pool_occupancy']['owner_matches'] = false; return $r; }, 'entitlements.seat_pool_owner_mismatch', 403],
+            'drifted_counter' => [static function (array $r): array { $r['pool_occupancy']['used'] = '2'; $r['pool_occupancy']['available'] = '48'; return $r; }, 'entitlements.seat_pool_inconsistent', 503],
+            'forged_available' => [static function (array $r): array { $r['pool_occupancy']['available'] = '50'; return $r; }, 'entitlements.seat_pool_inconsistent', 503],
+            'seat_holder_mismatch' => [static function (array $r): array { $r['seat_holder_user_id'] = self::OWNER_ID; return $r; }, 'entitlements.seat_owner_mismatch', 403],
+            'seat_account_mismatch' => [static function (array $r): array { $r['seat_account_id'] = self::FOREIGN_ACCOUNT_ID; return $r; }, 'entitlements.seat_owner_mismatch', 403],
+            'expired_seat' => [static function (array $r): array { $r['seat_expires_at'] = '2026-12-16T10:00:00Z'; return $r; }, 'entitlements.app_seat_expired', 403],
+            'missing_expiry' => [static function (array $r): array { unset($r['seat_expires_at']); return $r; }, 'entitlements.app_seat_expired', 403],
+            'stale_s6_epoch' => [static function (array $r): array { $r['app_seat_epoch'] = 5; $r['expected_app_seat_epoch'] = 6; return $r; }, 'entitlements.app_seat_epoch_mismatch', 409],
+            'unknown_s6_epoch' => [static function (array $r): array { unset($r['expected_app_seat_epoch']); return $r; }, 'entitlements.app_seat_epoch_mismatch', 409],
+            'crm_policy_epoch_c4_to_c5' => [static function (array $r): array { $r['expected_policy_epoch'] = 18; return $r; }, 'entitlements.policy_epoch_mismatch', 409],
+        ];
+
+        foreach ($cases as $name => [$mutator, $expectedCode, $expectedStatus]) {
+            $action = new IssueSiblingLaunchTokenAction(
+                ssoService: $sso,
+                seatContextResolver: static fn (): array => $mutator($valid()),
+                clock: static fn (): DateTimeImmutable => $now,
+            );
+            try {
+                $_ = $action->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $ctx);
+                self::fail(sprintf('Expected Z259 case "%s" to fail closed.', $name));
+            } catch (DomainProblem $e) {
+                self::assertSame($expectedCode, $e->errorCode, $name);
+                self::assertSame($expectedStatus, $e->httpStatus(), $name);
+            }
+            self::assertSame([], $jtiStore, sprintf('Case "%s" must store zero JTI entries.', $name));
+        }
+
+        // Valid launch succeeds under key k1, fails verification after key rotation to k2.
+        $goodAction = new IssueSiblingLaunchTokenAction(
+            ssoService: $sso,
+            seatContextResolver: static fn (): array => $valid(),
+            clock: static fn (): DateTimeImmutable => $now,
+        );
+        $issued = $goodAction->execute(new IssueSiblingLaunchTokenInput('aifina', 'aifina_deal_postings_tab'), $ctx);
+        try {
+            $_ = $rotatedIssuer->verifyLaunchToken($issued->launchToken, SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE, $now->getTimestamp());
+            self::fail('Expected rotated Ed25519 key to reject token signed by previous key.');
+        } catch (DomainProblem $e) {
+            self::assertSame('auth.sibling_token_bad_signature', $e->errorCode);
+            self::assertSame(401, $e->httpStatus());
+        }
+
+        // Disabled replay journal fails closed on redeem without issuing OBO token.
+        $disabledReplaySso = new SiblingSsoDelegationService(
+            installedApps: new readonly class($installed) implements InstalledAppRepository {
+                public function __construct(private InstalledApp $app) {}
+                public function findBySlug(string $accountId, string $slug): ?InstalledApp { return $this->app; }
+                public function findByAppCode(string $accountId, string $appCode): ?InstalledApp { return $this->app; }
+                public function listForAccount(string $accountId): array { return [$this->app]; }
+                public function save(InstalledApp $app): void {}
+                public function appendLifecycleEvent(AppLifecycleEvent $event): void {}
+            },
+            tokenIssuer: $issuer,
+            tariffGate: $sso->tariffGate(),
+            grantEpochReader: static fn (): int => 1,
+            grantEpochIncrementer: static fn (): int => 2,
+            launchJtiStore: static function (): void {},
+            launchJtiAtomicConsumer: static function (): ?string { throw new RuntimeException('replay_journal_unavailable'); },
+            revocationWebhookSender: static fn (ExternalSessionRevokedV1 $ev): array => ['delivery_id' => 'd', 'delivered' => true],
+            clock: static fn (): DateTimeImmutable => $now,
+        );
+        try {
+            $_ = $disabledReplaySso->redeemLaunchToken(
+                $issued->launchToken,
+                SiblingSsoDelegationService::DEFAULT_AIFINA_AUDIENCE,
+                $issued->nonce,
+                self::ACCOUNT_ID,
+            );
+            self::fail('Expected disabled replay journal to fail closed.');
+        } catch (RuntimeException $e) {
+            self::assertSame('replay_journal_unavailable', $e->getMessage());
         }
     }
 
