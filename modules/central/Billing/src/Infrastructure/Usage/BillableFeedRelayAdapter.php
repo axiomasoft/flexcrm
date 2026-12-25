@@ -17,14 +17,24 @@ use Illuminate\Database\Query\Builder;
 use InvalidArgumentException;
 use LogicException;
 use Psr\Clock\ClockInterface;
+use Tariffler\Core\Data\Ref;
 use Tariffler\Quotas\Contracts\BillableFeed;
+use Tariffler\Quotas\Contracts\BillableFeedV2;
+use Tariffler\Quotas\Contracts\FeedAccessDenied;
 use Tariffler\Quotas\Data\BillableLine;
 use Tariffler\Quotas\Data\BillableWindow;
+use Tariffler\Quotas\Data\FeedBoundary;
+use Tariffler\Quotas\Data\FeedScope;
+use Tariffler\Quotas\Enums\FeedPositionStatus;
 use Tariffler\Quotas\Storage\StreamStore;
 
 final readonly class BillableFeedRelayAdapter implements UsageRelay
 {
     private const string OWNER = 'saas-billing';
+
+    private const string READER_V2 = 'v2';
+
+    private const string READER_LEGACY = 'legacy';
 
     public function __construct(
         private DatabaseManager $databases,
@@ -35,6 +45,7 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
         private BillableWindowClosure $closures,
         private Ed25519WindowClosureVerifier $verifier,
         private BilliumUsageFactV2Ingester $ingester,
+        private ?BillableFeedV2 $feedV2 = null,
     ) {}
 
     public function assertIdle(): void
@@ -49,6 +60,44 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
             throw new InvalidArgumentException('Billable window is outside the configured Tariffler space.');
         }
         $db = $this->central();
+        if ($this->readerMode() === self::READER_V2) {
+            $caller = $this->callers->current();
+            if (!in_array(self::OWNER, $caller->intentOwnerNamespaces, true)) {
+                throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.');
+            }
+            $feedV2 = $this->requireFeedV2();
+            $seller = new Ref(
+                (string) $this->config->get('tariffler.seller_namespace', 'flexcrm'),
+                (string) $this->config->get('tariffler.seller_type', 'seller'),
+                $caller->sellerRef,
+            );
+            $sourceNamespace = (string) $this->config->get('tariffler.billium_source_namespace', 'flexcrm');
+            $sourceType = (string) $this->config->get('tariffler.billium_source_type', 'source');
+            $lastDenied = null;
+            foreach ($caller->sourceAuthorities as $sourceAuthority) {
+                if ($sourceAuthority === '') {
+                    continue;
+                }
+                $scope = new FeedScope(
+                    $spaceId,
+                    $caller->installationRef,
+                    $seller,
+                    $caller->environment,
+                    new Ref($sourceNamespace, $sourceType, $sourceAuthority),
+                );
+                try {
+                    $boundary = $feedV2->openWindow($scope, $windowId);
+                } catch (FeedAccessDenied $denied) {
+                    $lastDenied = $denied;
+                    continue;
+                }
+                $this->caller($boundary->window);
+
+                return $boundary->window;
+            }
+            throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.', 0, $lastDenied);
+        }
+
         $through = $db->table('entitlements.trf_outbox_sequences')->select('out_through')
             ->whereColumn('space_id', 'w.space_id')->whereColumn('window_id', 'w.id');
         $row = $db->table('entitlements.trf_stream_windows as w')->useWritePdo()
@@ -69,6 +118,21 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
 
     public function position(object $window): string
     {
+        if ($this->readerMode() === self::READER_V2) {
+            $caller = $this->caller($window);
+            $scope = $this->scope($window, $caller);
+            try {
+                $position = $this->requireFeedV2()->position($scope, $this->boundary($window, $scope));
+            } catch (FeedAccessDenied $denied) {
+                throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.', 0, $denied);
+            }
+            if ($position->status === FeedPositionStatus::Conflict) {
+                throw new LogicException('Tariffler has conflicting delivery evidence.');
+            }
+
+            return $position->confirmedThrough;
+        }
+
         $row = $this->outbox($window)->where('out_seq', '<=', $window->outThrough)
             ->where(static fn (Builder $query) => $query->whereNull('ack_receipt')->orWhere('ack_conflicted', true)
                 ->orWhereRaw('ack_digest IS DISTINCT FROM digest'))
@@ -82,7 +146,24 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
 
     public function poll(object $window, string $after): array
     {
-        $this->caller($window);
+        $caller = $this->caller($window);
+        if ($this->readerMode() === self::READER_V2) {
+            $scope = $this->scope($window, $caller);
+            try {
+                $page = $this->requireFeedV2()->readPage($scope, $this->boundary($window, $scope), $after, BillableFeedV2::MAX_PAGE_LIMIT);
+            } catch (FeedAccessDenied $denied) {
+                throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.', 0, $denied);
+            }
+            if ($page->hasPhysicalGap() && $page->lines === []) {
+                throw new LogicException('The Tariffler feed has a producer sequence gap.');
+            }
+
+            return array_map(
+                static fn (BillableLine $line): array => ['sequence' => $line->outSeq, 'line' => $line],
+                $page->lines,
+            );
+        }
+
         $page = [];
         foreach ($this->feed->readAfter($window, $after, 100) as $line) {
             if (BigInteger::of($line->outSeq)->isGreaterThan($window->outThrough)) {
@@ -200,6 +281,52 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
     private function checkpoints(): Builder
     {
         return $this->central()->table('entitlements.cp_billable_feed_checkpoints')->useWritePdo();
+    }
+
+    private function readerMode(): string
+    {
+        $mode = $this->config->get('tariffler.billable_feed_reader', self::READER_V2);
+        if ($mode !== self::READER_V2 && $mode !== self::READER_LEGACY) {
+            throw new InvalidArgumentException('Unsupported BillableFeed reader mode.');
+        }
+
+        return $mode;
+    }
+
+    private function requireFeedV2(): BillableFeedV2
+    {
+        $feedV2 = $this->feedV2 ?? ($this->feed instanceof BillableFeedV2 ? $this->feed : null);
+        if ($feedV2 === null) {
+            throw new LogicException('BillableFeedV2 reader is required.');
+        }
+
+        return $feedV2;
+    }
+
+    private function scope(BillableWindow $window, Caller $caller): FeedScope
+    {
+        if ($window->seller === null || $window->billiumSource === null) {
+            throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.');
+        }
+
+        return new FeedScope(
+            $window->spaceId,
+            $caller->installationRef,
+            $window->seller,
+            $caller->environment,
+            $window->billiumSource,
+        );
+    }
+
+    private function boundary(BillableWindow $window, FeedScope $scope): FeedBoundary
+    {
+        return new FeedBoundary(
+            $window,
+            $scope->digest(),
+            $window->outThrough,
+            $window->generation,
+            $window->status,
+        );
     }
 
     private function caller(BillableWindow $window): Caller

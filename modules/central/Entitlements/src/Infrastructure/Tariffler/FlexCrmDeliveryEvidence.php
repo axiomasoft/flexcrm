@@ -23,7 +23,7 @@ final readonly class FlexCrmDeliveryEvidence implements DeliveryEvidence
 
     public function acknowledged(BillableWindow $window, mixed $through): DeliveryAcknowledgement
     {
-        $db = $this->database->verified();
+        $db = $this->database->verifiedControlPlane(direct: true);
         if ($db->transactionLevel() === 0) {
             throw new LogicException('Delivery evidence requires the sealing transaction.');
         }
