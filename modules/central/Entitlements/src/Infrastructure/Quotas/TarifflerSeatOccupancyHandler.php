@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Quotas;
 
+use DateTimeImmutable;
 use FlexChassis\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Str;
+use stdClass;
 use Tariffler\Core\Contracts\AuthorityVerifier;
 use Tariffler\Core\Data\AccessQuery;
 use Tariffler\Core\Data\AuthorityProof;
+use Tariffler\Core\Data\CanonicalJson;
+use Tariffler\Core\Data\CommandEffect;
 use Tariffler\Core\Data\CommandIdentity;
 use Tariffler\Core\Data\CommandReceipt;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Core\Database\CentralConnection;
-use Tariffler\Core\Enums\CommandResultCode;
+use Tariffler\Core\Storage\CatalogStore;
+use Tariffler\Core\Storage\CommandJournal;
 use Tariffler\Quotas\Enums\PoolMode;
 use Tariffler\Quotas\Meters\SeatOccupancy;
 use Tariffler\Quotas\Storage\QuotaStore;
@@ -53,6 +59,10 @@ final readonly class TarifflerSeatOccupancyHandler
         if (CentralConnection::database() !== $db || $db->transactionLevel() !== 0) {
             throw new WireError('control_plane_unavailable', 503, 'Seat changes require the verified control connection in Tx0.', true);
         }
+
+        $pool = UsageStore::uuid($pool);
+        $seat = $allocation === null ? null : UsageStore::uuid($allocation);
+
         if (!self::poolMatches($db, $identity->space->externalId, $accountQuery->beneficiary, self::METRIC, $pool, PoolMode::Seats)) {
             throw new WireError('control_plane_unavailable', 503, 'The account seat pool is unavailable.', true);
         }
@@ -74,20 +84,204 @@ final readonly class TarifflerSeatOccupancyHandler
                 return new AuthorityProof($action, $query->actor, $query->beneficiary, $query->serviceContext, $operationKey, $evidence);
             }
         };
-        $occupancy = new SeatOccupancy($this->usage, $this->quotas, $adapter);
-        $result = $allocation === null
-            ? $occupancy->acquireSeat($identity, $holderQuery, $pool)
-            : $occupancy->releaseSeat($identity, $holderQuery, $pool, $allocation);
 
-        if ($allocation === null && $result->resultCode === CommandResultCode::Succeeded
-            && !$db->table('entitlements.trf_seat_allocations')->useWritePdo()->where([
-                'space_id' => $identity->space->externalId, 'pool_id' => $pool,
-                'id' => $result->resultRef, 'acquire_key' => $identity->operationKey,
-            ])->whereNull('released_at')->exists()) {
-            throw new WireError('seat_already_allocated', 409, 'The seat belongs to a different acquisition command.');
+        $action = $seat === null ? SeatOccupancy::ACQUIRE : SeatOccupancy::RELEASE;
+        $proof = $this->usage->authorizeRevision($adapter, $identity, $holderQuery, $action, SeatOccupancy::input($holderQuery, $pool, $seat));
+        if ($proof instanceof CommandReceipt) {
+            return $proof;
         }
 
-        return $result;
+        return $this->usage->runRevision(
+            $identity,
+            $holderQuery,
+            $proof,
+            static function (): void {},
+            fn (PostgresConnection $tx): CommandEffect => $this->changeLocked($tx, $identity, $accountQuery, $holderQuery, $pool, $seat),
+        );
+    }
+
+    /**
+     * Read-only occupancy snapshot for reconciliation and read paths (F1).
+     * Never creates allocations, leases, or movements.
+     *
+     * @return array{
+     *     pool_id: string,
+     *     owner_matches: bool,
+     *     granted: ?string,
+     *     used: ?string,
+     *     held: ?string,
+     *     active_count: int,
+     *     available: ?string,
+     *     consistent: bool,
+     *     active_allocation_ids: list<string>
+     * }
+     */
+    public function inspectOccupancy(
+        PostgresConnection $db,
+        string $space,
+        Ref $account,
+        string $pool,
+    ): array {
+        $space = UsageStore::uuid($space);
+        $pool = UsageStore::uuid($pool);
+        $ownerMatches = self::poolMatches($db, $space, $account, self::METRIC, $pool, PoolMode::Seats);
+        $balance = $this->quotas->balance($db, $space, $pool);
+        $activeIds = array_values(array_map(
+            static fn (mixed $id): string => (string) $id,
+            $this->usage->table($db, 'entitlements.trf_seat_allocations', $space)
+                ->where('pool_id', $pool)
+                ->whereNull('released_at')
+                ->orderBy('acquired_at')
+                ->orderBy('id')
+                ->pluck('id')
+                ->all(),
+        ));
+        $activeCount = count($activeIds);
+        $granted = ($balance !== null && $balance->mode === PoolMode::Seats->value) ? $balance->granted : null;
+        $used = ($balance !== null && $balance->mode === PoolMode::Seats->value) ? $balance->used : null;
+        $held = ($balance !== null && $balance->mode === PoolMode::Seats->value) ? $balance->held : null;
+        $available = null;
+        if ($granted !== null && $used !== null && $held !== null) {
+            $remaining = bcsub($granted, bcadd($used, $held, 0), 0);
+            $available = bccomp($remaining, '0', 0) < 0 ? '0' : $remaining;
+        }
+
+        return [
+            'pool_id' => $pool,
+            'owner_matches' => $ownerMatches,
+            'granted' => $granted,
+            'used' => $used,
+            'held' => $held,
+            'active_count' => $activeCount,
+            'available' => $available,
+            'consistent' => $ownerMatches
+                && $granted !== null
+                && $used !== null
+                && $held !== null
+                && bccomp($used, (string) $activeCount, 0) === 0,
+            'active_allocation_ids' => $activeIds,
+        ];
+    }
+
+    private function changeLocked(
+        PostgresConnection $db,
+        CommandIdentity $identity,
+        AccessQuery $accountQuery,
+        AccessQuery $holderQuery,
+        string $pool,
+        ?string $seat,
+    ): CommandEffect {
+        $space = $identity->space->externalId;
+        $balance = $this->quotas->lockPools($db, $space, [$pool])[$pool] ?? null;
+        if (
+            $balance === null
+            || $balance->mode !== PoolMode::Seats->value
+            || $balance->granted === null
+            || !self::poolMatches($db, $space, $accountQuery->beneficiary, self::METRIC, $pool, PoolMode::Seats)
+        ) {
+            return UsageStore::reject('seat_pool_unavailable');
+        }
+
+        $allocations = $this->usage->table($db, 'entitlements.trf_seat_allocations', $space)->where('pool_id', $pool);
+        $member = $holderQuery->beneficiary->key();
+        $at = CatalogStore::timestamp(CommandJournal::now($db));
+
+        if ($seat === null) {
+            $activeCount = (string) (clone $allocations)->whereNull('released_at')->count();
+            if (bccomp($balance->used, $activeCount, 0) !== 0) {
+                throw new WireError(
+                    'seat_pool_inconsistent',
+                    503,
+                    'The seat pool counter does not match active allocations; reconcile before new assignments.',
+                    true,
+                );
+            }
+
+            /** @var (stdClass&object{id: string, acquired_at: string, acquire_key: string})|null $active */
+            $active = (clone $allocations)
+                ->where('member_ref', $member)
+                ->whereNull('released_at')
+                ->first(['id', 'acquired_at', 'acquire_key']);
+            if ($active !== null) {
+                if ($active->acquire_key === $identity->operationKey) {
+                    return new CommandEffect(
+                        ref: $active->id,
+                        body: ['acquired_at' => CatalogStore::timestamp(new DateTimeImmutable($active->acquired_at))],
+                    );
+                }
+
+                throw new WireError('seat_already_allocated', 409, 'The seat belongs to a different acquisition command.');
+            }
+
+            if (bccomp(bcadd($balance->used, $balance->held, 0), $balance->granted, 0) >= 0) {
+                return UsageStore::reject('seat_capacity_exhausted');
+            }
+
+            $newSeat = (string) Str::uuid();
+            $db->table('entitlements.trf_seat_allocations')->insert([
+                'space_id' => $space,
+                'id' => $newSeat,
+                'pool_id' => $pool,
+                'member_ref' => $member,
+                'acquired_at' => $at,
+                'acquire_key' => $identity->operationKey,
+            ]);
+            $this->movement($db, $identity, $pool, $newSeat, $at, 1);
+
+            return new CommandEffect(ref: $newSeat, body: ['acquired_at' => $at]);
+        }
+
+        /** @var (stdClass&object{released_at: ?string})|null $existing */
+        $existing = (clone $allocations)
+            ->where('id', $seat)
+            ->where('member_ref', $member)
+            ->first(['released_at']);
+        if ($existing === null) {
+            return UsageStore::reject('seat_unavailable');
+        }
+        if ($existing->released_at !== null) {
+            return new CommandEffect(
+                ref: $seat,
+                body: ['released_at' => CatalogStore::timestamp(new DateTimeImmutable($existing->released_at))],
+            );
+        }
+
+        $updated = (clone $allocations)
+            ->where('id', $seat)
+            ->where('member_ref', $member)
+            ->whereNull('released_at')
+            ->update(['released_at' => $at, 'release_key' => $identity->operationKey]);
+        if ($updated !== 1) {
+            throw new WireError('command_in_progress', 409, 'The seat allocation changed before release.', true, 1);
+        }
+
+        $this->movement($db, $identity, $pool, $seat, $at, -1);
+
+        return new CommandEffect(ref: $seat, body: ['released_at' => $at]);
+    }
+
+    private function movement(
+        PostgresConnection $db,
+        CommandIdentity $identity,
+        string $pool,
+        string $seat,
+        string $at,
+        int $delta,
+    ): void {
+        $space = $identity->space->externalId;
+        $db->table('trf_movements')->insert([
+            'space_id' => $space,
+            'effect_key' => CanonicalJson::commandDigest([$identity->kind, $seat]),
+            'kind' => $identity->kind,
+            'source_ref' => $identity->source->key(),
+            'pool_id' => $pool,
+            'seat_id' => $seat,
+            'delta_used' => $delta,
+            'effective_at' => $at,
+        ]);
+        $this->quotas->query($db, 'trf_pool_balances', $space)
+            ->where('pool_id', $pool)
+            ->increment('used', $delta);
     }
 
     /** Older removal intents identify a holder and predate a specific allocation reference. */
