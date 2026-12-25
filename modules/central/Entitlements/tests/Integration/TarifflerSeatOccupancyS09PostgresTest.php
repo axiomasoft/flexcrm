@@ -8,9 +8,17 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexChassis\Wire\WireError;
+use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
+use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
+use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Quotas\TarifflerSeatOccupancyHandler;
+use FlexCrm\Modules\Entitlements\Infrastructure\Repositories\TarifflerSeatQuotaRepository;
+use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\SnapshotAuthorityGrants;
 use Illuminate\Config\Repository as ConfigRepository;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\PostgresConnection;
+use Illuminate\Events\Dispatcher;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +27,7 @@ use PDO;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use stdClass;
 use Tariffler\Core\Access\AuthorityHeads;
 use Tariffler\Core\Contracts\AuthorityVerifier;
 use Tariffler\Core\Data\AccessQuery;
@@ -137,6 +146,8 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
 
         $winnerHolder = (string) $winners[0]['holder'];
         $winnerSeatId = (string) $winners[0]['ref'];
+        $winnerOpKey = (string) $winners[0]['op_key'];
+        $loserOpKey = (string) $losers[0]['op_key'];
         self::assertNotSame('', $winnerSeatId);
 
         $handler = $this->makeHandler();
@@ -200,11 +211,12 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
         self::assertSame($winnerSeatId, $lateFresh->resultRef);
 
         // Wrong holder attempting to release newSeatId is rejected.
-        $wrongHolderRelease = $this->runRelease($handler, $db, $space, $account, $actor, $pool, UuidV7::generate(), $newSeatId, UuidV7::generate());
+        $wrongHolderReleaseKey = UuidV7::generate();
+        $wrongHolderRelease = $this->runRelease($handler, $db, $space, $account, $actor, $pool, UuidV7::generate(), $newSeatId, $wrongHolderReleaseKey);
         self::assertSame(CommandResultCode::Rejected, $wrongHolderRelease->resultCode);
         self::assertSame('seat_unavailable', $wrongHolderRelease->resultBody['reason'] ?? null);
 
-        // Verify final state = 50, newSeatId still active, and F1 read-only x2 creates zero side effects.
+        // Verify final state = 50, newSeatId still active, and repeated read-only inspection creates zero side effects.
         $allocCountBeforeF1 = $db->table('entitlements.trf_seat_allocations')->where('pool_id', $pool)->count();
         $moveCountBeforeF1 = $db->table('entitlements.trf_movements')->where('pool_id', $pool)->count();
         $cmdCountBeforeF1 = $db->table('entitlements.trf_commands')->where('space_id', $space->externalId)->count();
@@ -224,7 +236,107 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
         self::assertSame($moveCountBeforeF1, $db->table('entitlements.trf_movements')->where('pool_id', $pool)->count());
         self::assertSame($cmdCountBeforeF1, $db->table('entitlements.trf_commands')->where('space_id', $space->externalId)->count());
 
-        // Journal & movements reconciliation: net delta of movements equals active count and balance.used (50).
+        // 1) Reconcile entitlements.trf_commands for every Y7 step.
+        /** @var list<stdClass&object{command_kind: string, operation_key: string, result_code: string, result_ref: ?string, result_body: string}> $cmdRows */
+        $cmdRows = $db->table('entitlements.trf_commands')
+            ->where('space_id', $space->externalId)
+            ->orderBy('recorded_at')
+            ->orderBy('operation_key')
+            ->get(['command_kind', 'operation_key', 'result_code', 'result_ref', 'result_body'])
+            ->all();
+        $commandsByKey = [];
+        foreach ($cmdRows as $row) {
+            /** @var array<string, mixed> $decodedBody */
+            $decodedBody = json_decode($row->result_body, true, flags: JSON_THROW_ON_ERROR);
+            $commandsByKey[$row->operation_key] = [
+                'kind' => $row->command_kind,
+                'code' => $row->result_code,
+                'ref' => $row->result_ref,
+                'body' => $decodedBody,
+            ];
+        }
+
+        self::assertCount(7, $commandsByKey, 'Y7 must record exactly 7 distinct commands in trf_commands.');
+        self::assertSame(SeatOccupancy::ACQUIRE, $commandsByKey[$winnerOpKey]['kind']);
+        self::assertSame('succeeded', $commandsByKey[$winnerOpKey]['code']);
+        self::assertSame($winnerSeatId, $commandsByKey[$winnerOpKey]['ref']);
+
+        self::assertSame(SeatOccupancy::ACQUIRE, $commandsByKey[$loserOpKey]['kind']);
+        self::assertSame('rejected', $commandsByKey[$loserOpKey]['code']);
+        self::assertNull($commandsByKey[$loserOpKey]['ref']);
+        self::assertSame('seat_capacity_exhausted', $commandsByKey[$loserOpKey]['body']['reason'] ?? null);
+
+        self::assertSame(SeatOccupancy::RELEASE, $commandsByKey[$releaseKey1]['kind']);
+        self::assertSame('succeeded', $commandsByKey[$releaseKey1]['code']);
+        self::assertSame($winnerSeatId, $commandsByKey[$releaseKey1]['ref']);
+
+        self::assertSame(SeatOccupancy::RELEASE, $commandsByKey[$releaseKey2]['kind']);
+        self::assertSame('succeeded', $commandsByKey[$releaseKey2]['code']);
+        self::assertSame($winnerSeatId, $commandsByKey[$releaseKey2]['ref']);
+
+        self::assertSame(SeatOccupancy::ACQUIRE, $commandsByKey[$newAcquireKey]['kind']);
+        self::assertSame('succeeded', $commandsByKey[$newAcquireKey]['code']);
+        self::assertSame($newSeatId, $commandsByKey[$newAcquireKey]['ref']);
+
+        self::assertSame(SeatOccupancy::RELEASE, $commandsByKey[$lateFreshKey]['kind']);
+        self::assertSame('succeeded', $commandsByKey[$lateFreshKey]['code']);
+        self::assertSame($winnerSeatId, $commandsByKey[$lateFreshKey]['ref']);
+
+        self::assertSame(SeatOccupancy::RELEASE, $commandsByKey[$wrongHolderReleaseKey]['kind']);
+        self::assertSame('rejected', $commandsByKey[$wrongHolderReleaseKey]['code']);
+        self::assertNull($commandsByKey[$wrongHolderReleaseKey]['ref']);
+        self::assertSame('seat_unavailable', $commandsByKey[$wrongHolderReleaseKey]['body']['reason'] ?? null);
+
+        // 2) Reconcile live DB rows in entitlements.trf_seat_allocations with an independent snapshot computed from those rows.
+        $observedAt = CommandJournal::now($db);
+        /** @var list<stdClass&object{id: string, space_id: string, pool_id: string, member_ref: string, acquired_at: string, released_at: ?string}> $allAllocRows */
+        $allAllocRows = $db->table('entitlements.trf_seat_allocations')
+            ->where('space_id', $space->externalId)
+            ->where('pool_id', $pool)
+            ->orderBy('acquired_at')
+            ->orderBy('id')
+            ->get(['id', 'space_id', 'pool_id', 'member_ref', 'acquired_at', 'released_at'])
+            ->all();
+        self::assertCount(51, $allAllocRows, 'Y7 pool must hold 49 seeded + 1 released winner + 1 active new seat = 51 rows.');
+
+        $liveActiveIds = [];
+        $liveReleasedIds = [];
+        $liveExport = [];
+        foreach ($allAllocRows as $allocRow) {
+            $acquiredAt = new DateTimeImmutable($allocRow->acquired_at);
+            $releasedAt = $allocRow->released_at !== null ? new DateTimeImmutable($allocRow->released_at) : null;
+            if ($acquiredAt <= $observedAt && ($releasedAt === null || $releasedAt > $observedAt)) {
+                $liveActiveIds[] = $allocRow->id;
+            } elseif ($releasedAt !== null && $releasedAt <= $observedAt) {
+                $liveReleasedIds[] = $allocRow->id;
+            }
+            $liveExport[] = [
+                'id' => $allocRow->id,
+                'space_id' => $allocRow->space_id,
+                'pool_id' => $allocRow->pool_id,
+                'member_ref' => $allocRow->member_ref,
+                'acquired_at' => $allocRow->acquired_at,
+                'released_at' => $allocRow->released_at,
+            ];
+        }
+
+        self::assertCount(50, $liveActiveIds);
+        self::assertSame([$winnerSeatId], $liveReleasedIds);
+        self::assertSame($f1Read1['active_allocation_ids'], $liveActiveIds);
+        self::assertSame(0, max(0, 50 - count($liveActiveIds)));
+
+        $exportPath = getenv('S09_LIVE_Y7_ROWS_OUT');
+        if (is_string($exportPath) && $exportPath !== '') {
+            file_put_contents($exportPath, json_encode([
+                'space_id' => $space->externalId,
+                'pool_id' => $pool,
+                'limit' => 50,
+                'observed_at' => $observedAt->format('Y-m-d\TH:i:s.u\Z'),
+                'rows' => $liveExport,
+            ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+        }
+
+        // 3) Journal & movements reconciliation: net delta of movements equals active count and balance.used (50).
         $netDelta = (string) $db->table('entitlements.trf_movements')
             ->where('space_id', $space->externalId)
             ->where('pool_id', $pool)
@@ -243,6 +355,18 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
 
         $handler = $this->makeHandler();
 
+        // Foreign-account inspectOccupancy MUST fail closed without leaking balance or allocation IDs (S09-01).
+        $foreignInspection = $handler->inspectOccupancy($db, $space->externalId, $otherAccount, $pool);
+        self::assertSame($pool, $foreignInspection['pool_id']);
+        self::assertFalse($foreignInspection['owner_matches']);
+        self::assertFalse($foreignInspection['consistent']);
+        self::assertNull($foreignInspection['granted']);
+        self::assertNull($foreignInspection['used']);
+        self::assertNull($foreignInspection['held']);
+        self::assertNull($foreignInspection['available']);
+        self::assertSame(0, $foreignInspection['active_count']);
+        self::assertSame([], $foreignInspection['active_allocation_ids']);
+
         // Wrong owner rejected fail-closed with 503 control_plane_unavailable.
         try {
             $this->runAcquire($handler, $db, $space, $otherAccount, $actor, $pool, UuidV7::generate(), UuidV7::generate());
@@ -251,6 +375,54 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
             self::assertSame('control_plane_unavailable', $error->errorCode);
             self::assertSame(503, $error->status);
         }
+
+        // In-TX owner swap between pre-TX poolMatches() and lockPools() is caught atomically inside changeLocked().
+        $swapOpKey = UuidV7::generate();
+        $swapHolder = UuidV7::generate();
+        $baseVerifier = $this->makeVerifier($db);
+        $directForSwap = $this->directDb;
+        self::assertNotNull($directForSwap);
+        $swappingVerifier = new class ($baseVerifier, $directForSwap, $space->externalId, $pool, $otherAccount) implements AuthorityVerifier {
+            private bool $swapped = false;
+
+            public function __construct(
+                private readonly AuthorityVerifier $delegate,
+                private readonly PostgresConnection $direct,
+                private readonly string $spaceId,
+                private readonly string $poolId,
+                private readonly Ref $newOwner,
+            ) {}
+
+            public function verify(AccessQuery $query, string $action, ?string $operationKey = null): AuthorityProof
+            {
+                if (!$this->swapped) {
+                    $this->swapped = true;
+                    $this->direct->table('entitlements.trf_pools')
+                        ->where('space_id', $this->spaceId)
+                        ->where('id', $this->poolId)
+                        ->update(['owner_ref' => $this->newOwner->key()]);
+                }
+
+                return $this->delegate->verify($query, $action, $operationKey);
+            }
+        };
+        $quotas = new QuotaStore();
+        $swapHandler = new TarifflerSeatOccupancyHandler($swappingVerifier, new UsageStore($quotas, new AuthorityHeads(), new CommandJournal()), $quotas);
+        $swapReceipt = $this->runAcquire($swapHandler, $db, $space, $account, $actor, $pool, $swapHolder, $swapOpKey);
+        self::assertSame(CommandResultCode::Rejected, $swapReceipt->resultCode);
+        self::assertSame('seat_pool_unavailable', $swapReceipt->resultBody['reason'] ?? null);
+
+        // Restore original owner for remaining assertions.
+        $db->table('entitlements.trf_pools')
+            ->where('space_id', $space->externalId)
+            ->where('id', $pool)
+            ->update(['owner_ref' => $account->key()]);
+
+        // Zero-granted pool boundary: granted=0 rejects with seat_capacity_exhausted.
+        $zeroPool = $this->seedSeatPool($db, $space, $account, granted: 0, initialActive: 0, createSpace: false);
+        $zeroReceipt = $this->runAcquire($handler, $db, $space, $account, $actor, $zeroPool, UuidV7::generate(), UuidV7::generate());
+        self::assertSame(CommandResultCode::Rejected, $zeroReceipt->resultCode);
+        self::assertSame('seat_capacity_exhausted', $zeroReceipt->resultBody['reason'] ?? null);
 
         // Introduce counter drift (used=48 while 49 active rows exist) -> new assignments MUST stop.
         $db->table('entitlements.trf_pool_balances')
@@ -425,6 +597,233 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
         self::assertNotContains($seatId, $afterRollback['active_allocation_ids']);
     }
 
+    public function test_inspect_occupancy_uses_repeatable_read_readonly_snapshot_without_torn_reads(): void
+    {
+        $db = $this->requireDb();
+        $space = new Ref('tariffler', 'space', self::SPACE_ID);
+        $account = new Ref('flexcrm', 'account', self::ACCOUNT_ID);
+        $actor = new Ref('flexcrm', 'service', 'provisioning');
+        $pool = $this->seedSeatPool($db, $space, $account, granted: 50, initialActive: 49);
+
+        $handler = $this->makeHandler();
+
+        // 1) In Tx0, inspectOccupancy() must open a REPEATABLE READ READ ONLY transaction before reading.
+        $dispatcher = new Dispatcher();
+        $executedSql = [];
+        $dispatcher->listen(QueryExecuted::class, static function (QueryExecuted $event) use (&$executedSql): void {
+            $executedSql[] = $event->sql;
+        });
+        $db->setEventDispatcher($dispatcher);
+
+        $tx0Snapshot = $handler->inspectOccupancy($db, $space->externalId, $account, $pool);
+        self::assertTrue($tx0Snapshot['consistent']);
+        self::assertSame('49', $tx0Snapshot['used']);
+        self::assertSame(49, $tx0Snapshot['active_count']);
+        self::assertNotEmpty($executedSql);
+        self::assertSame('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY', $executedSql[0]);
+
+        // 2) Concurrent commit between snapshot establishment and inspectOccupancy() must never produce a torn read.
+        $readerPdo = new PDO($this->dsn, $this->dbUser, $this->dbPassword, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]);
+        $readerPdo->exec('SET search_path TO entitlements, public');
+        $readerConn = new PostgresConnection($readerPdo, $this->dbName);
+
+        $readerConn->beginTransaction();
+        try {
+            $readerConn->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+            self::assertSame('repeatable read', (string) $readerConn->scalar("SELECT pg_catalog.current_setting('transaction_isolation')", [], false));
+            self::assertSame('on', (string) $readerConn->scalar("SELECT pg_catalog.current_setting('transaction_read_only')", [], false));
+
+            // Commit a 50th seat on the main connection while readerConn holds its REPEATABLE READ READ ONLY snapshot.
+            $committed = $this->runAcquire($handler, $db, $space, $account, $actor, $pool, UuidV7::generate(), UuidV7::generate());
+            self::assertSame(CommandResultCode::Succeeded, $committed->resultCode);
+
+            // readerConn MUST observe a consistent pre-commit snapshot (49/49, consistent=true) with zero writes.
+            $snapshotDuringConcurrentWrite = $handler->inspectOccupancy($readerConn, $space->externalId, $account, $pool);
+            self::assertTrue($snapshotDuringConcurrentWrite['owner_matches']);
+            self::assertTrue($snapshotDuringConcurrentWrite['consistent']);
+            self::assertSame('49', $snapshotDuringConcurrentWrite['used']);
+            self::assertSame(49, $snapshotDuringConcurrentWrite['active_count']);
+            self::assertSame('1', $snapshotDuringConcurrentWrite['available']);
+        } finally {
+            $readerConn->commit();
+        }
+
+        // After closing the old snapshot, a fresh Tx0 inspectOccupancy() sees the committed 50/50 state.
+        $afterCommit = $handler->inspectOccupancy($db, $space->externalId, $account, $pool);
+        self::assertTrue($afterCommit['consistent']);
+        self::assertSame('50', $afterCommit['used']);
+        self::assertSame(50, $afterCommit['active_count']);
+        self::assertSame('0', $afterCommit['available']);
+    }
+
+    public function test_flex_consumer_seat_quota_repository_and_cp_runtime_legacy_late_release_and_readonly_path(): void
+    {
+        $db = $this->requireDb();
+        $space = new Ref('tariffler', 'space', self::SPACE_ID);
+        $account = new Ref('flexcrm', 'account', self::ACCOUNT_ID);
+        $pool = $this->seedSeatPool($db, $space, $account, granted: 50, initialActive: 49);
+
+        // Provision least-privilege cp_runtime role and CentralDatabase regclass prerequisites.
+        $pdo = $db->getPdo();
+        $pdo->exec(<<<'SQL'
+            CREATE SCHEMA IF NOT EXISTS provisioning;
+            CREATE SCHEMA IF NOT EXISTS identity;
+            CREATE SCHEMA IF NOT EXISTS billing;
+            CREATE SCHEMA IF NOT EXISTS ai_metering;
+            CREATE SCHEMA IF NOT EXISTS integration;
+            CREATE SCHEMA IF NOT EXISTS ext;
+            CREATE TABLE IF NOT EXISTS entitlements.trf_plan_versions (id uuid PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS entitlements.trf_stream_windows (id uuid PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS entitlements.trf_reservations (id uuid PRIMARY KEY);
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cp_runtime') THEN
+                    CREATE ROLE cp_runtime LOGIN PASSWORD 'cp_runtime_s09_test' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+                ELSE
+                    ALTER ROLE cp_runtime WITH LOGIN PASSWORD 'cp_runtime_s09_test' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+                END IF;
+            END
+            $$;
+            GRANT USAGE ON SCHEMA entitlements, provisioning, identity, billing, ai_metering, integration, ext TO cp_runtime;
+            GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA entitlements TO cp_runtime;
+            SQL);
+
+        $searchPath = 'provisioning, identity, entitlements, billing, ai_metering, integration, ext, pg_temp';
+        $cpMainPdo = new PDO($this->dsn, 'cp_runtime', 'cp_runtime_s09_test', [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]);
+        $cpMainPdo->exec("SET search_path TO {$searchPath}");
+        $cpMain = new PostgresConnection($cpMainPdo, $this->dbName, '', ['username' => 'cp_runtime']);
+
+        $cpDirectPdo = new PDO($this->dsn, 'cp_runtime', 'cp_runtime_s09_test', [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]);
+        $cpDirectPdo->exec("SET search_path TO {$searchPath}");
+        $cpDirect = new PostgresConnection($cpDirectPdo, $this->dbName, '', ['username' => 'cp_runtime']);
+
+        $container = new Application();
+        $config = new ConfigRepository([
+            'tariffler' => [
+                'connection' => 'control_plane',
+                'space_id' => self::SPACE_ID,
+                'digest_version' => 1,
+                'lock_timeout_ms' => 2000,
+                'retry' => ['max_attempts' => 3, 'backoff_ms' => 25],
+            ],
+        ]);
+        $container->instance('config', $config);
+
+        $manager = $this->createMock(DatabaseManager::class);
+        $manager->method('connection')->willReturnCallback(
+            static fn (?string $name = null): PostgresConnection => ($name !== null && str_ends_with($name, '::direct')) ? $cpDirect : $cpMain,
+        );
+        $container->instance('db', $manager);
+
+        Facade::clearResolvedInstances();
+        Facade::setFacadeApplication($container);
+        Config::swap($config);
+        DB::swap($manager);
+
+        $authority = new AuthorityContext();
+        $verifier = new class ($authority) implements AuthorityVerifier {
+            public function __construct(private readonly AuthorityContext $authority) {}
+
+            public function verify(AccessQuery $query, string $action, ?string $operationKey = null): AuthorityProof
+            {
+                $grant = $this->authority->current();
+                if ($grant === null) {
+                    throw new RuntimeException('Missing AuthorityGrant in AuthorityContext.');
+                }
+                $evidence = new AuthorityEvidence(
+                    authorityRef: new Ref('flexcrm', 'authority', 'global_identity'),
+                    streamScopeRef: $query->beneficiary,
+                    subjectScopeRef: $query->actor,
+                    expectedEpoch: $grant->authorityEpoch,
+                    minimumSourceSeq: $grant->sourceSequence,
+                    checkedAt: $grant->checkedAt,
+                    validUntil: $grant->expiresAt,
+                    scope: $action,
+                    outcome: EvidenceOutcome::Allow,
+                    digest: $grant->digest,
+                );
+
+                return new AuthorityProof($action, $query->actor, $query->beneficiary, $query->serviceContext, $operationKey, [$evidence]);
+            }
+        };
+
+        $quotas = new QuotaStore();
+        $handler = new TarifflerSeatOccupancyHandler($verifier, new UsageStore($quotas, new AuthorityHeads(), new CommandJournal()), $quotas);
+        $centralDb = new CentralDatabase($manager);
+        $repo = new TarifflerSeatQuotaRepository($centralDb, new SnapshotAuthorityGrants($centralDb, $config), $authority, $handler);
+        $deadline = new class implements DeadlineClock {
+            public function statementTimeoutMs(): int
+            {
+                return 2000;
+            }
+        };
+
+        $holder = UuidV7::generate();
+        $firstAcq = $repo->acquire(self::ACCOUNT_ID, 'crm', UuidV7::generate(), UuidV7::generate(), $holder, $deadline);
+        self::assertFalse($firstAcq->replayed);
+        self::assertIsString($firstAcq->data['allocation_ref'] ?? null);
+        $firstSeatId = $firstAcq->data['allocation_ref'];
+
+        // Release via real consumer TarifflerSeatQuotaRepository with allocationRef=null (exercises legacyReleaseRef under cp_runtime).
+        $releaseKey1 = UuidV7::generate();
+        $firstRelOp = UuidV7::generate();
+        $firstRel = $repo->release(self::ACCOUNT_ID, 'crm', $firstRelOp, $releaseKey1, $holder, null, $deadline);
+        self::assertFalse($firstRel->replayed);
+        self::assertSame($firstSeatId, $firstRel->data['allocation_ref'] ?? null);
+
+        // Sleep 3ms so the new acquisition's acquired_at is strictly after an earlier operation UUID timestamp.
+        usleep(3000);
+        $staleOpBeforeReacquire = UuidV7::generate();
+        usleep(3000);
+
+        // Re-acquire the 50th seat -> brand new allocation ID.
+        $secondAcq = $repo->acquire(self::ACCOUNT_ID, 'crm', UuidV7::generate(), UuidV7::generate(), $holder, $deadline);
+        self::assertFalse($secondAcq->replayed);
+        self::assertIsString($secondAcq->data['allocation_ref'] ?? null);
+        self::assertNotSame($firstSeatId, $secondAcq->data['allocation_ref']);
+        $secondSeatId = $secondAcq->data['allocation_ref'];
+
+        // Late release via legacyReleaseRef with replayed key resolves to $firstSeatId and leaves $secondSeatId active.
+        $lateReplay = $repo->release(self::ACCOUNT_ID, 'crm', $firstRelOp, $releaseKey1, $holder, null, $deadline);
+        self::assertTrue($lateReplay->replayed);
+        self::assertSame($firstSeatId, $lateReplay->data['allocation_ref'] ?? null);
+
+        // Late release via legacyReleaseRef with a fresh key and pre-reacquire operation UUID fails closed (404) without touching $secondSeatId.
+        try {
+            $repo->release(self::ACCOUNT_ID, 'crm', $staleOpBeforeReacquire, UuidV7::generate(), $holder, null, $deadline);
+            self::fail('Expected 404 allocation_not_found for stale legacy release predating the new acquisition.');
+        } catch (WireError $error) {
+            self::assertSame('allocation_not_found', $error->errorCode);
+            self::assertSame(404, $error->status);
+        }
+
+        // Real Flex read-only path under cp_runtime (pool() + inspectOccupancy() x2): 0 mutations, $secondSeatId still active.
+        $allocBefore = $cpMain->table('entitlements.trf_seat_allocations')->where('pool_id', $pool)->count();
+        $moveBefore = $cpMain->table('entitlements.trf_movements')->where('pool_id', $pool)->count();
+        $cmdBefore = $cpMain->table('entitlements.trf_commands')->where('space_id', $space->externalId)->count();
+
+        $resolvedPool = TarifflerSeatOccupancyHandler::pool($cpMain, self::SPACE_ID, $account, TarifflerSeatOccupancyHandler::METRIC, PoolMode::Seats);
+        self::assertSame($pool, $resolvedPool);
+        $read1 = $handler->inspectOccupancy($cpMain, self::SPACE_ID, $account, $resolvedPool);
+        $read2 = $handler->inspectOccupancy($cpMain, self::SPACE_ID, $account, $resolvedPool);
+        self::assertSame($read1, $read2);
+        self::assertTrue($read1['consistent']);
+        self::assertSame('50', $read1['used']);
+        self::assertSame(50, $read1['active_count']);
+        self::assertContains($secondSeatId, $read1['active_allocation_ids']);
+        self::assertNotContains($firstSeatId, $read1['active_allocation_ids']);
+
+        self::assertSame($allocBefore, $cpMain->table('entitlements.trf_seat_allocations')->where('pool_id', $pool)->count());
+        self::assertSame($moveBefore, $cpMain->table('entitlements.trf_movements')->where('pool_id', $pool)->count());
+        self::assertSame($cmdBefore, $cpMain->table('entitlements.trf_commands')->where('space_id', $space->externalId)->count());
+    }
+
     /**
      * @param  list<callable(): array<string, mixed>>  $workers
      * @return list<array<string, mixed>>
@@ -456,10 +855,12 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
                     fclose($inherited);
                 }
                 try {
+                    // Connect BEFORE waiting on the barrier so both children hit lockPools() simultaneously.
+                    $this->connectAndBindFacades();
+                    fwrite($pair[1], 'R');
                     if (fread($pair[1], 1) !== '1') {
                         throw new RuntimeException('Start barrier closed.');
                     }
-                    $this->connectAndBindFacades();
                     $payload = $worker();
                 } catch (Throwable $error) {
                     $payload = ['code' => 'error', 'reason' => $error->getMessage()];
@@ -477,6 +878,12 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
             $pids[] = $pid;
         }
 
+        // Wait until every worker has established its PostgreSQL connection before releasing the barrier.
+        foreach ($sockets as $socket) {
+            if (fread($socket, 1) !== 'R') {
+                throw new RuntimeException('Worker failed before reaching start barrier.');
+            }
+        }
         foreach ($sockets as $socket) {
             fwrite($socket, '1');
         }
@@ -499,7 +906,7 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
         return $results;
     }
 
-    /** @return array{holder: string, code: string, reason: ?string, ref: ?string} */
+    /** @return array{holder: string, op_key: string, code: string, reason: ?string, ref: ?string} */
     private function workerAcquire(
         Ref $space,
         Ref $account,
@@ -514,6 +921,7 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
 
         return [
             'holder' => $holder,
+            'op_key' => $operationKey,
             'code' => $receipt->resultCode->value,
             'reason' => is_string($receipt->resultBody['reason'] ?? null) ? $receipt->resultBody['reason'] : null,
             'ref' => $receipt->resultRef,
@@ -619,64 +1027,75 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
         Ref $account,
         int $granted,
         int $initialActive,
+        bool $createSpace = true,
     ): string {
         $meterId = UuidV7::generate();
         $poolId = UuidV7::generate();
         $now = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');
 
-        $db->table('entitlements.trf_spaces')->insert([
-            'id' => $space->externalId,
-            'seller_namespace' => 'flexcrm',
-            'seller_type' => 'seller',
-            'seller_external_id' => 'default',
-            'environment' => 'test',
-            'namespace' => 'flexcrm',
-            'space_key' => 'flex-s09-'.substr(UuidV7::generate(), 0, 8),
-            'policy_epoch' => 1,
-        ]);
+        if ($createSpace) {
+            $db->table('entitlements.trf_spaces')->insert([
+                'id' => $space->externalId,
+                'seller_namespace' => 'flexcrm',
+                'seller_type' => 'seller',
+                'seller_external_id' => 'default',
+                'environment' => 'test',
+                'namespace' => 'flexcrm',
+                'space_key' => 'flex-s09-'.substr(UuidV7::generate(), 0, 8),
+                'policy_epoch' => 1,
+            ]);
 
-        $authority = new Ref('flexcrm', 'authority', 'global_identity');
-        $actorRef = new Ref('flexcrm', 'service', 'provisioning');
-        $db->table('entitlements.trf_authority_heads')->insert([
-            [
-                'space_id' => $space->externalId,
-                'authority_ref' => $authority->key(),
-                'stream_scope_ref' => $account->key(),
-                'head_kind' => AuthorityHeadKind::Stream->value,
-                'scope_key' => '*',
-                'epoch' => 1,
-                'observed_through' => 1,
-                'blocked' => false,
-                'stream_gap' => false,
-                'proof_policy_version' => '1',
-            ],
-            [
-                'space_id' => $space->externalId,
-                'authority_ref' => $authority->key(),
-                'stream_scope_ref' => $account->key(),
-                'head_kind' => AuthorityHeadKind::Subject->value,
-                'scope_key' => $actorRef->key(),
-                'epoch' => 1,
-                'observed_through' => 1,
-                'blocked' => false,
-                'stream_gap' => false,
-                'proof_policy_version' => '1',
-            ],
-        ]);
+            $authority = new Ref('flexcrm', 'authority', 'global_identity');
+            $actorRef = new Ref('flexcrm', 'service', 'provisioning');
+            $db->table('entitlements.trf_authority_heads')->insert([
+                [
+                    'space_id' => $space->externalId,
+                    'authority_ref' => $authority->key(),
+                    'stream_scope_ref' => $account->key(),
+                    'head_kind' => AuthorityHeadKind::Stream->value,
+                    'scope_key' => '*',
+                    'epoch' => 1,
+                    'observed_through' => 1,
+                    'blocked' => false,
+                    'stream_gap' => false,
+                    'proof_policy_version' => '1',
+                ],
+                [
+                    'space_id' => $space->externalId,
+                    'authority_ref' => $authority->key(),
+                    'stream_scope_ref' => $account->key(),
+                    'head_kind' => AuthorityHeadKind::Subject->value,
+                    'scope_key' => $actorRef->key(),
+                    'epoch' => 1,
+                    'observed_through' => 1,
+                    'blocked' => false,
+                    'stream_gap' => false,
+                    'proof_policy_version' => '1',
+                ],
+            ]);
+        }
 
-        $db->table('entitlements.trf_meters')->insert([
-            'space_id' => $space->externalId,
-            'id' => $meterId,
-            'meter_key' => TarifflerSeatOccupancyHandler::METRIC,
-            'version' => '1',
-            'unit' => 'seat',
-            'scale' => 0,
-            'aggregation' => 'seat_occupancy',
-            'dimension_schema' => '{}',
-            'handler_id' => 'flexcrm.seats',
-            'handler_version' => '1',
-            'digest' => hash('sha256', 'meter:'.$meterId),
-        ]);
+        $existingMeterId = $db->table('entitlements.trf_meters')
+            ->where('space_id', $space->externalId)
+            ->where('meter_key', TarifflerSeatOccupancyHandler::METRIC)
+            ->value('id');
+        if (is_string($existingMeterId) && $existingMeterId !== '') {
+            $meterId = $existingMeterId;
+        } else {
+            $db->table('entitlements.trf_meters')->insert([
+                'space_id' => $space->externalId,
+                'id' => $meterId,
+                'meter_key' => TarifflerSeatOccupancyHandler::METRIC,
+                'version' => '1',
+                'unit' => 'seat',
+                'scale' => 0,
+                'aggregation' => 'seat_occupancy',
+                'dimension_schema' => '{}',
+                'handler_id' => 'flexcrm.seats',
+                'handler_version' => '1',
+                'digest' => hash('sha256', 'meter:'.$meterId),
+            ]);
+        }
 
         $db->table('entitlements.trf_pools')->insert([
             'space_id' => $space->externalId,

@@ -124,7 +124,66 @@ final readonly class TarifflerSeatOccupancyHandler
     ): array {
         $space = UsageStore::uuid($space);
         $pool = UsageStore::uuid($pool);
+
+        if ($db->transactionLevel() > 0) {
+            return $this->inspectOccupancyInTransaction($db, $space, $account, $pool);
+        }
+
+        /** @var array{
+         *     pool_id: string,
+         *     owner_matches: bool,
+         *     granted: ?string,
+         *     used: ?string,
+         *     held: ?string,
+         *     active_count: int,
+         *     available: ?string,
+         *     consistent: bool,
+         *     active_allocation_ids: list<string>
+         * } $snapshot
+         */
+        $snapshot = $db->transaction(function () use ($db, $space, $account, $pool): array {
+            $db->statement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+
+            return $this->inspectOccupancyInTransaction($db, $space, $account, $pool);
+        });
+
+        return $snapshot;
+    }
+
+    /**
+     * @return array{
+     *     pool_id: string,
+     *     owner_matches: bool,
+     *     granted: ?string,
+     *     used: ?string,
+     *     held: ?string,
+     *     active_count: int,
+     *     available: ?string,
+     *     consistent: bool,
+     *     active_allocation_ids: list<string>
+     * }
+     */
+    private function inspectOccupancyInTransaction(
+        PostgresConnection $db,
+        string $space,
+        Ref $account,
+        string $pool,
+    ): array {
         $ownerMatches = self::poolMatches($db, $space, $account, self::METRIC, $pool, PoolMode::Seats);
+        if (!$ownerMatches) {
+            return [
+                'pool_id' => $pool,
+                'owner_matches' => false,
+                'granted' => null,
+                'used' => null,
+                'held' => null,
+                'active_count' => 0,
+                'available' => null,
+                'consistent' => false,
+                'active_allocation_ids' => [],
+            ];
+        }
+
         $balance = $this->quotas->balance($db, $space, $pool);
         $activeIds = array_values(array_map(
             static fn (mixed $id): string => (string) $id,
@@ -148,14 +207,13 @@ final readonly class TarifflerSeatOccupancyHandler
 
         return [
             'pool_id' => $pool,
-            'owner_matches' => $ownerMatches,
+            'owner_matches' => true,
             'granted' => $granted,
             'used' => $used,
             'held' => $held,
             'active_count' => $activeCount,
             'available' => $available,
-            'consistent' => $ownerMatches
-                && $granted !== null
+            'consistent' => $granted !== null
                 && $used !== null
                 && $held !== null
                 && bccomp($used, (string) $activeCount, 0) === 0,
@@ -269,7 +327,7 @@ final readonly class TarifflerSeatOccupancyHandler
         int $delta,
     ): void {
         $space = $identity->space->externalId;
-        $db->table('trf_movements')->insert([
+        $db->table('entitlements.trf_movements')->insert([
             'space_id' => $space,
             'effect_key' => CanonicalJson::commandDigest([$identity->kind, $seat]),
             'kind' => $identity->kind,
