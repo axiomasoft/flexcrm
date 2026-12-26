@@ -1,0 +1,1033 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\VerticalHost\Application\Services;
+
+use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
+use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\SiblingF3WriteAdmissionGuard;
+use Illuminate\Database\ConnectionInterface;
+use JsonException;
+use Throwable;
+
+/**
+ * C50a — Fenced delivery worker for v2 draft intents (`commerce.invoice.create_draft.v2`).
+ *
+ * Guarantees (`S01`, `S02`, `S04`, `S06`, `S08`, `S09`, `Z289`, `Z290`, `Z292`):
+ * 1. Claims work inside a short DB transaction with monotonic `fence_token`, `lease_owner_id`,
+ *    and explicit `locked_until` deadline, committing BEFORE any external I/O (`S04`).
+ * 2. Before every external write call, verifies: F3 delivery enabled, active lease, company scope,
+ *    assignment/mapping/policy/seat epochs, revocation status, leader mode + delegation, and
+ *    canonical `h4` (`JCS(document)` SHA-256) integrity.
+ * 3. Any expired `in_flight` lease escalates to `uncertain`/`unknown` (`requires_reconciliation = true`);
+ *    the new owner NEVER blindly re-sends a second create-draft command.
+ * 4. Late responses from a stale worker (after lease expiry or fence takeover) are rejected by
+ *    `integration.aifina_apply_draft_fenced_outcome_v2` with zero local state mutations.
+ * 5. Delayed responses arriving after company switch (`A -> B -> A`) or policy/grant revocation
+ *    (`p7 -> p9`) are suppressed; only a fresh read under current rights surfaces the outcome.
+ */
+final readonly class DraftIntentFencedDeliveryService
+{
+    public const int DEFAULT_LEASE_SECONDS = 30;
+
+    /**
+     * @param ?Closure(): DateTimeImmutable $clock
+     */
+    public function __construct(
+        private ConnectionInterface $db,
+        private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
+        private ?Closure $clock = null,
+    ) {}
+
+    /**
+     * Claims a batch of v2 draft intents inside a short DB transaction (`FOR UPDATE SKIP LOCKED`)
+     * and returns the claimed leases with monotonic `fence_token` and `locked_until`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    #[\NoDiscard]
+    public function claimBatchWithLease(
+        string $accountId,
+        string $companyId,
+        string $workerId,
+        int $limit = 10,
+        int $leaseSeconds = self::DEFAULT_LEASE_SECONDS,
+    ): array {
+        if ($leaseSeconds < 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'commerce.invalid_lease_seconds',
+                detail: 'Lease duration must be at least 1 second.',
+                httpStatusOverride: 422,
+            );
+        }
+
+        $boundedLimit = max(1, min(100, $limit));
+
+        return $this->db->transaction(function () use ($accountId, $companyId, $workerId, $boundedLimit, $leaseSeconds): array {
+            $now = $this->nowUtc();
+            $nowIso = $now->format('Y-m-d\TH:i:s.u\Z');
+            $leaseIso = $now->modify(sprintf('+%d seconds', $leaseSeconds))->format('Y-m-d\TH:i:s.u\Z');
+
+            $rows = $this->db->select(
+                <<<'SQL'
+                    SELECT * FROM integration.aifina_claim_draft_intents_v2(
+                        ?::uuid, ?::uuid, ?, ?::timestamptz, ?::timestamptz, ?::integer
+                    )
+                    SQL,
+                [$accountId, $companyId, $workerId, $nowIso, $leaseIso, $boundedLimit],
+            );
+
+            $claimed = [];
+            foreach ($rows as $row) {
+                $arr = (array) $row;
+                $claimed[] = [
+                    'id' => (string) ($arr['id'] ?? ''),
+                    'account_id' => (string) ($arr['account_id'] ?? $accountId),
+                    'company_id' => (string) ($arr['company_id'] ?? $companyId),
+                    'operation_id' => (string) ($arr['operation_id'] ?? ''),
+                    'basis_key_sha256' => trim((string) ($arr['basis_key_sha256'] ?? '')),
+                    'attempt_key' => trim((string) ($arr['attempt_key'] ?? '')),
+                    'payload_jcs' => is_string($arr['payload_jcs'] ?? null)
+                        ? $arr['payload_jcs']
+                        : json_encode($arr['payload_jcs'] ?? [], JSON_THROW_ON_ERROR),
+                    'payload_jcs_sha256' => trim((string) ($arr['payload_jcs_sha256'] ?? '')),
+                    'snapshot_revision' => (int) ($arr['snapshot_revision'] ?? 1),
+                    'leader_mode' => (string) ($arr['leader_mode'] ?? ''),
+                    'delegation_ref' => isset($arr['delegation_ref']) && is_string($arr['delegation_ref'])
+                        ? $arr['delegation_ref']
+                        : null,
+                    'admission_crm_policy_epoch' => isset($arr['admission_crm_policy_epoch']) ? (int) $arr['admission_crm_policy_epoch'] : null,
+                    'admission_aifina_policy_epoch' => isset($arr['admission_aifina_policy_epoch']) ? (int) $arr['admission_aifina_policy_epoch'] : null,
+                    'admission_mapping_version' => isset($arr['admission_mapping_version']) ? (int) $arr['admission_mapping_version'] : null,
+                    'admission_assignment_epoch' => isset($arr['admission_assignment_epoch']) ? (int) $arr['admission_assignment_epoch'] : null,
+                    'admission_app_seat_epoch' => isset($arr['admission_app_seat_epoch']) ? (int) $arr['admission_app_seat_epoch'] : null,
+                    'prior_delivery_state' => (string) ($arr['prior_delivery_state'] ?? 'pending'),
+                    'delivery_state' => (string) ($arr['delivery_state'] ?? 'in_flight'),
+                    'fence_token' => (int) ($arr['fence_token'] ?? 1),
+                    'lease_owner_id' => (string) ($arr['lease_owner_id'] ?? $workerId),
+                    'locked_until' => (string) ($arr['locked_until'] ?? $leaseIso),
+                    'attempt_count' => (int) ($arr['attempt_count'] ?? 1),
+                    'cursor_seq' => (int) ($arr['cursor_seq'] ?? 0),
+                    'requires_reconciliation' => (bool) ($arr['requires_reconciliation'] ?? false),
+                ];
+            }
+
+            return $claimed;
+        });
+    }
+
+    /**
+     * Executes fenced delivery for a single already-claimed v2 draft intent strictly OUTSIDE
+     * any database transaction (`S04`).
+     *
+     * @param array<string, mixed> $claimed Row returned by `claimBatchWithLease()`.
+     * @param Closure(array<string, mixed>): array<string, mixed> $externalSender Remote writer adapter (called ONLY when all pre-dispatch checks pass and `requires_reconciliation === false`).
+     * @param ?Closure(array<string, mixed>): array<string, mixed> $reconciler Remote status reader by `k4` (C49b); called ONLY when `requires_reconciliation === true` and `reconciliationEnabled === true`.
+     * @param ?Closure(): DraftDeliveryContext $postResponseContextResolver Optional fresh runtime context check after remote I/O returns (models `p7 -> p9` revocation or `A -> B -> A` company switch during in-flight I/O).
+     * @return array<string, mixed>
+     */
+    #[\NoDiscard]
+    public function deliverClaimedIntent(
+        array $claimed,
+        DraftDeliveryContext $context,
+        Closure $externalSender,
+        ?Closure $reconciler = null,
+        ?Closure $postResponseContextResolver = null,
+    ): array {
+        $this->assertNoOpenTransaction('before pre-dispatch checks');
+
+        $intentId = (string) ($claimed['id'] ?? '');
+        $operationId = (string) ($claimed['operation_id'] ?? '');
+        $attemptKey = trim((string) ($claimed['attempt_key'] ?? ''));
+        $storedH4 = trim((string) ($claimed['payload_jcs_sha256'] ?? ''));
+        $fenceToken = (int) ($claimed['fence_token'] ?? 0);
+        $priorState = (string) ($claimed['prior_delivery_state'] ?? 'pending');
+        $requiresReconciliation = (bool) ($claimed['requires_reconciliation'] ?? false)
+            || (string) ($claimed['delivery_state'] ?? '') === 'uncertain';
+        $versions = $context->versions();
+
+        // 1. Pre-dispatch validation of lease, F3 toggle, assignment, mode, revocation, and h4.
+        $preCheckFailure = $this->evaluatePreDispatchGuard($claimed, $context, $requiresReconciliation);
+        if ($preCheckFailure !== null) {
+            $nextDeliveryState = $requiresReconciliation ? 'uncertain' : 'pending';
+            $nextLinkState = $requiresReconciliation ? 'unknown' : 'ready';
+            $release = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $fenceToken,
+                nextDeliveryState: $nextDeliveryState,
+                nextLinkState: $nextLinkState,
+                preDispatchAborted: ! $requiresReconciliation,
+                targetDocId: null,
+                cmdReceiptId: null,
+                errorCode: $preCheckFailure['problem']->errorCode,
+            );
+
+            $envelope = SiblingF3WriteAdmissionGuard::buildRefusalEnvelope(
+                $preCheckFailure['problem'],
+                $versions,
+                $context->backRoute,
+                $preCheckFailure['next_action'],
+            );
+            $envelope['intent_id'] = $intentId;
+            $envelope['operation_id'] = $operationId;
+            $envelope['attempt_key'] = $attemptKey;
+            $envelope['fence_token'] = $fenceToken;
+            $envelope['lease_released'] = $release['applied'];
+            $envelope['rejection_reason'] = $release['rejection_reason'];
+            $envelope['delivery_state'] = $release['current_delivery_state'] ?? $nextDeliveryState;
+            $envelope['link_state'] = $release['current_link_state'] ?? $nextLinkState;
+            $envelope['effects'] = [
+                'write_requests' => 0,
+                'reconcile_reads' => 0,
+                'intents_created' => 0,
+                'drafts_created' => 0,
+                'links_reconciled' => 0,
+                'dispatches_sent' => 0,
+                'state_mutated' => $release['applied'] ? 1 : 0,
+            ];
+
+            return $envelope;
+        }
+
+        // 2. If outcome is uncertain (e.g. recovered from expired lease), NEVER send a second write command!
+        if ($requiresReconciliation) {
+            return $this->reconcileUncertainIntent(
+                claimed: $claimed,
+                context: $context,
+                reconciler: $reconciler,
+                postResponseContextResolver: $postResponseContextResolver,
+            );
+        }
+
+        // 3. Invoke external writer strictly outside any DB transaction (`S04`).
+        $this->assertNoOpenTransaction('before external draft write call');
+
+        $dispatchPayload = [
+            'intent_id' => $intentId,
+            'operation_id' => $operationId,
+            'basis_key_sha256' => (string) ($claimed['basis_key_sha256'] ?? ''),
+            'attempt_key' => $attemptKey,
+            'body_digest_sha256' => $storedH4,
+            'snapshot_revision' => (int) ($claimed['snapshot_revision'] ?? 1),
+            'leader_mode' => (string) ($claimed['leader_mode'] ?? ''),
+            'delegation_ref' => $claimed['delegation_ref'] ?? null,
+            'fence_token' => $fenceToken,
+            'worker_id' => $context->workerId,
+            'locked_until' => (string) ($claimed['locked_until'] ?? ''),
+            'payload_jcs' => (string) ($claimed['payload_jcs'] ?? ''),
+            'versions' => $versions,
+        ];
+
+        try {
+            $response = $externalSender($dispatchPayload);
+        } catch (Throwable $e) {
+            // Lost response / network timeout: retain `uncertain`/`unknown` only if still active owner.
+            $fenced = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $fenceToken,
+                nextDeliveryState: 'uncertain',
+                nextLinkState: 'unknown',
+                preDispatchAborted: false,
+                targetDocId: null,
+                cmdReceiptId: null,
+                errorCode: 'commerce.delivery_outcome_uncertain',
+            );
+
+            return [
+                'allowed' => false,
+                'outcome' => $fenced['applied'] ? 'uncertain_held' : 'stale_worker_rejected',
+                'stale_owner' => ! $fenced['applied'],
+                'rejection_reason' => $fenced['rejection_reason'],
+                'error_code' => $fenced['applied'] ? 'commerce.delivery_outcome_uncertain' : 'commerce.delivery_stale_owner_rejected',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $fenceToken,
+                'current_fence_token' => $fenced['current_fence_token'],
+                'delivery_state' => $fenced['current_delivery_state'],
+                'link_state' => $fenced['current_link_state'],
+                'next_action' => 'reconcile_via_current_writer',
+                'back_route' => $context->backRoute,
+                'versions' => $versions,
+                'effects' => [
+                    'write_requests' => 1,
+                    'reconcile_reads' => 0,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 1,
+                    'state_mutated' => $fenced['applied'] ? 1 : 0,
+                ],
+            ];
+        }
+
+        // 4. Re-check runtime context after remote I/O (Z292: company switch A->B->A or p7->p9 revocation).
+        $postContext = $postResponseContextResolver !== null ? $postResponseContextResolver() : $context;
+        $suppressionReason = $this->detectPostResponseContextDrift($context, $postContext);
+        if ($suppressionReason !== null) {
+            return [
+                'allowed' => false,
+                'outcome' => 'response_suppressed_context_changed',
+                'stale_owner' => true,
+                'response_hidden' => true,
+                'rejection_reason' => $suppressionReason,
+                'error_code' => 'commerce.delivery_response_suppressed',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $fenceToken,
+                'next_action' => 'fresh_read_in_active_scope',
+                'back_route' => $postContext->backRoute,
+                'versions' => $postContext->versions(),
+                'effects' => [
+                    'write_requests' => 1,
+                    'reconcile_reads' => 0,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 1,
+                    'state_mutated' => 0,
+                ],
+            ];
+        }
+
+        // 5. Apply remote outcome strictly under active fence_token + lease_owner_id + locked_until > now.
+        return $this->commitVerifiedRemoteOutcome(
+            claimed: $claimed,
+            context: $postContext,
+            response: $response,
+            writeRequestsCount: 1,
+            reconcileReadsCount: 0,
+        );
+    }
+
+    /**
+     * Fenced DB outcome update via `integration.aifina_apply_draft_fenced_outcome_v2`.
+     *
+     * @return array{
+     *   applied: bool,
+     *   rejection_reason: ?string,
+     *   current_fence_token: ?int,
+     *   current_delivery_state: ?string,
+     *   current_link_state: ?string,
+     *   target_doc_id: ?string,
+     *   cmd_receipt_id: ?string
+     * }
+     */
+    #[\NoDiscard]
+    public function applyFencedOutcome(
+        string $accountId,
+        string $companyId,
+        string $intentId,
+        string $workerId,
+        int $expectedFenceToken,
+        string $nextDeliveryState,
+        string $nextLinkState,
+        bool $preDispatchAborted,
+        ?string $targetDocId,
+        ?string $cmdReceiptId,
+        ?string $errorCode,
+    ): array {
+        $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
+
+        $rows = $this->db->select(
+            <<<'SQL'
+                SELECT * FROM integration.aifina_apply_draft_fenced_outcome_v2(
+                    ?::uuid, ?::uuid, ?::uuid, ?, ?::bigint, ?, ?, ?::boolean, ?, ?, ?, ?::timestamptz
+                )
+                SQL,
+            [
+                $accountId,
+                $companyId,
+                $intentId,
+                $workerId,
+                $expectedFenceToken,
+                $nextDeliveryState,
+                $nextLinkState,
+                $preDispatchAborted ? 'true' : 'false',
+                $targetDocId,
+                $cmdReceiptId,
+                $errorCode,
+                $nowIso,
+            ],
+        );
+
+        $row = (array) ($rows[0] ?? []);
+
+        return [
+            'applied' => (bool) ($row['applied'] ?? false),
+            'rejection_reason' => isset($row['rejection_reason']) && is_string($row['rejection_reason']) ? $row['rejection_reason'] : null,
+            'current_fence_token' => isset($row['current_fence_token']) ? (int) $row['current_fence_token'] : null,
+            'current_delivery_state' => isset($row['current_delivery_state']) && is_string($row['current_delivery_state']) ? $row['current_delivery_state'] : null,
+            'current_link_state' => isset($row['current_link_state']) && is_string($row['current_link_state']) ? $row['current_link_state'] : null,
+            'target_doc_id' => isset($row['target_doc_id']) && is_string($row['target_doc_id']) ? $row['target_doc_id'] : null,
+            'cmd_receipt_id' => isset($row['cmd_receipt_id']) && is_string($row['cmd_receipt_id']) ? $row['cmd_receipt_id'] : null,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $claimed
+     * @param ?Closure(array<string, mixed>): array<string, mixed> $reconciler
+     * @param ?Closure(): DraftDeliveryContext $postResponseContextResolver
+     * @return array<string, mixed>
+     */
+    private function reconcileUncertainIntent(
+        array $claimed,
+        DraftDeliveryContext $context,
+        ?Closure $reconciler,
+        ?Closure $postResponseContextResolver,
+    ): array {
+        $intentId = (string) ($claimed['id'] ?? '');
+        $operationId = (string) ($claimed['operation_id'] ?? '');
+        $attemptKey = trim((string) ($claimed['attempt_key'] ?? ''));
+        $storedH4 = trim((string) ($claimed['payload_jcs_sha256'] ?? ''));
+        $fenceToken = (int) ($claimed['fence_token'] ?? 0);
+        $versions = $context->versions();
+
+        if (! $context->reconciliationEnabled || $reconciler === null) {
+            $fenced = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $fenceToken,
+                nextDeliveryState: 'uncertain',
+                nextLinkState: 'unknown',
+                preDispatchAborted: false,
+                targetDocId: null,
+                cmdReceiptId: null,
+                errorCode: 'commerce.reconciliation_unavailable',
+            );
+
+            return [
+                'allowed' => false,
+                'outcome' => 'uncertain_held',
+                'stale_owner' => ! $fenced['applied'],
+                'rejection_reason' => $fenced['rejection_reason'],
+                'error_code' => 'commerce.reconciliation_unavailable',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $fenceToken,
+                'current_fence_token' => $fenced['current_fence_token'],
+                'delivery_state' => $fenced['current_delivery_state'] ?? 'uncertain',
+                'link_state' => $fenced['current_link_state'] ?? 'unknown',
+                'next_action' => 'check_result_when_reader_available',
+                'back_route' => $context->backRoute,
+                'versions' => $versions,
+                'effects' => [
+                    'write_requests' => 0,
+                    'reconcile_reads' => 0,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 0,
+                    'state_mutated' => $fenced['applied'] ? 1 : 0,
+                ],
+            ];
+        }
+
+        $this->assertNoOpenTransaction('before external reconciliation read');
+
+        try {
+            $readResult = $reconciler([
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'basis_key_sha256' => (string) ($claimed['basis_key_sha256'] ?? ''),
+                'attempt_key' => $attemptKey,
+                'expected_h4' => $storedH4,
+                'company_id' => $context->companyId,
+                'worker_id' => $context->workerId,
+                'fence_token' => $fenceToken,
+                'versions' => $versions,
+            ]);
+        } catch (Throwable) {
+            $fenced = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $fenceToken,
+                nextDeliveryState: 'uncertain',
+                nextLinkState: 'unknown',
+                preDispatchAborted: false,
+                targetDocId: null,
+                cmdReceiptId: null,
+                errorCode: 'commerce.reconciliation_read_failed',
+            );
+
+            return [
+                'allowed' => false,
+                'outcome' => 'uncertain_held',
+                'stale_owner' => ! $fenced['applied'],
+                'rejection_reason' => $fenced['rejection_reason'],
+                'error_code' => 'commerce.reconciliation_read_failed',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $fenceToken,
+                'current_fence_token' => $fenced['current_fence_token'],
+                'delivery_state' => $fenced['current_delivery_state'] ?? 'uncertain',
+                'link_state' => $fenced['current_link_state'] ?? 'unknown',
+                'next_action' => 'retry_reconcile_read',
+                'back_route' => $context->backRoute,
+                'versions' => $versions,
+                'effects' => [
+                    'write_requests' => 0,
+                    'reconcile_reads' => 1,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 0,
+                    'state_mutated' => $fenced['applied'] ? 1 : 0,
+                ],
+            ];
+        }
+
+        $postContext = $postResponseContextResolver !== null ? $postResponseContextResolver() : $context;
+        $suppressionReason = $this->detectPostResponseContextDrift($context, $postContext);
+        if ($suppressionReason !== null) {
+            return [
+                'allowed' => false,
+                'outcome' => 'response_suppressed_context_changed',
+                'stale_owner' => true,
+                'response_hidden' => true,
+                'rejection_reason' => $suppressionReason,
+                'error_code' => 'commerce.delivery_response_suppressed',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $fenceToken,
+                'next_action' => 'fresh_read_in_active_scope',
+                'back_route' => $postContext->backRoute,
+                'versions' => $postContext->versions(),
+                'effects' => [
+                    'write_requests' => 0,
+                    'reconcile_reads' => 1,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 0,
+                    'state_mutated' => 0,
+                ],
+            ];
+        }
+
+        return $this->commitVerifiedRemoteOutcome(
+            claimed: $claimed,
+            context: $postContext,
+            response: $readResult,
+            writeRequestsCount: 0,
+            reconcileReadsCount: 1,
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $claimed
+     * @param array<string, mixed> $response
+     * @return array<string, mixed>
+     */
+    private function commitVerifiedRemoteOutcome(
+        array $claimed,
+        DraftDeliveryContext $context,
+        array $response,
+        int $writeRequestsCount,
+        int $reconcileReadsCount,
+    ): array {
+        $intentId = (string) ($claimed['id'] ?? '');
+        $operationId = (string) ($claimed['operation_id'] ?? '');
+        $attemptKey = trim((string) ($claimed['attempt_key'] ?? ''));
+        $storedH4 = trim((string) ($claimed['payload_jcs_sha256'] ?? ''));
+        $fenceToken = (int) ($claimed['fence_token'] ?? 0);
+        $versions = $context->versions();
+
+        $status = (string) ($response['status'] ?? 'unknown');
+        $returnedH4 = isset($response['body_digest_sha256']) && is_string($response['body_digest_sha256'])
+            ? trim($response['body_digest_sha256'])
+            : '';
+        $returnedAttemptKey = isset($response['attempt_key']) && is_string($response['attempt_key'])
+            ? trim($response['attempt_key'])
+            : $attemptKey;
+        $targetDocId = isset($response['invoice_id']) && is_string($response['invoice_id']) && trim($response['invoice_id']) !== ''
+            ? trim($response['invoice_id'])
+            : null;
+        $cmdReceiptId = isset($response['cmd_receipt_id']) && is_string($response['cmd_receipt_id']) && trim($response['cmd_receipt_id']) !== ''
+            ? trim($response['cmd_receipt_id'])
+            : null;
+
+        if ($status === 'confirmed' || $status === 'found') {
+            if (
+                $targetDocId === null
+                || $cmdReceiptId === null
+                || ! hash_equals($attemptKey, $returnedAttemptKey)
+                || ($returnedH4 === '' || ! hash_equals($storedH4, $returnedH4))
+            ) {
+                $fenced = $this->applyFencedOutcome(
+                    accountId: $context->accountId,
+                    companyId: $context->companyId,
+                    intentId: $intentId,
+                    workerId: $context->workerId,
+                    expectedFenceToken: $fenceToken,
+                    nextDeliveryState: 'discrepancy_flagged',
+                    nextLinkState: 'conflict',
+                    preDispatchAborted: false,
+                    targetDocId: null,
+                    cmdReceiptId: null,
+                    errorCode: 'commerce.receipt_verification_mismatch',
+                );
+
+                return [
+                    'allowed' => false,
+                    'outcome' => $fenced['applied'] ? 'conflict_flagged' : 'stale_worker_rejected',
+                    'stale_owner' => ! $fenced['applied'],
+                    'rejection_reason' => $fenced['rejection_reason'],
+                    'error_code' => $fenced['applied'] ? 'commerce.receipt_verification_mismatch' : 'commerce.delivery_stale_owner_rejected',
+                    'intent_id' => $intentId,
+                    'operation_id' => $operationId,
+                    'attempt_key' => $attemptKey,
+                    'fence_token' => $fenceToken,
+                    'current_fence_token' => $fenced['current_fence_token'],
+                    'delivery_state' => $fenced['current_delivery_state'],
+                    'link_state' => $fenced['current_link_state'],
+                    'next_action' => 'compare_receipt_with_author',
+                    'back_route' => $context->backRoute,
+                    'versions' => $versions,
+                    'effects' => [
+                        'write_requests' => $writeRequestsCount,
+                        'reconcile_reads' => $reconcileReadsCount,
+                        'drafts_created' => 0,
+                        'links_reconciled' => 0,
+                        'dispatches_sent' => $writeRequestsCount,
+                        'state_mutated' => $fenced['applied'] ? 1 : 0,
+                    ],
+                ];
+            }
+
+            $fenced = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $fenceToken,
+                nextDeliveryState: 'posted_confirmed',
+                nextLinkState: 'reconciled',
+                preDispatchAborted: false,
+                targetDocId: $targetDocId,
+                cmdReceiptId: $cmdReceiptId,
+                errorCode: null,
+            );
+
+            return [
+                'allowed' => $fenced['applied'],
+                'outcome' => $fenced['applied'] ? 'reconciled' : 'stale_worker_rejected',
+                'stale_owner' => ! $fenced['applied'],
+                'rejection_reason' => $fenced['rejection_reason'],
+                'error_code' => $fenced['applied'] ? null : 'commerce.delivery_stale_owner_rejected',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'body_digest_sha256' => $storedH4,
+                'fence_token' => $fenceToken,
+                'current_fence_token' => $fenced['current_fence_token'],
+                'delivery_state' => $fenced['current_delivery_state'],
+                'link_state' => $fenced['current_link_state'],
+                'target_doc_id' => $fenced['target_doc_id'],
+                'cmd_receipt_id' => $fenced['cmd_receipt_id'],
+                'next_action' => $fenced['applied'] ? 'open_draft' : 'reconcile_via_current_writer',
+                'back_route' => $context->backRoute,
+                'versions' => $versions,
+                'effects' => [
+                    'write_requests' => $writeRequestsCount,
+                    'reconcile_reads' => $reconcileReadsCount,
+                    'drafts_created' => $fenced['applied'] && $writeRequestsCount > 0 ? 1 : 0,
+                    'links_reconciled' => $fenced['applied'] ? 1 : 0,
+                    'dispatches_sent' => $writeRequestsCount,
+                    'state_mutated' => $fenced['applied'] ? 1 : 0,
+                ],
+            ];
+        }
+
+        if ($status === 'conflict') {
+            $fenced = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $fenceToken,
+                nextDeliveryState: 'discrepancy_flagged',
+                nextLinkState: 'conflict',
+                preDispatchAborted: false,
+                targetDocId: null,
+                cmdReceiptId: null,
+                errorCode: 'commerce.remote_conflict',
+            );
+
+            return [
+                'allowed' => false,
+                'outcome' => $fenced['applied'] ? 'conflict_flagged' : 'stale_worker_rejected',
+                'stale_owner' => ! $fenced['applied'],
+                'rejection_reason' => $fenced['rejection_reason'],
+                'error_code' => $fenced['applied'] ? 'commerce.remote_conflict' : 'commerce.delivery_stale_owner_rejected',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $fenceToken,
+                'current_fence_token' => $fenced['current_fence_token'],
+                'delivery_state' => $fenced['current_delivery_state'],
+                'link_state' => $fenced['current_link_state'],
+                'next_action' => 'compare_revisions_and_confirm',
+                'back_route' => $context->backRoute,
+                'versions' => $versions,
+                'effects' => [
+                    'write_requests' => $writeRequestsCount,
+                    'reconcile_reads' => $reconcileReadsCount,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => $writeRequestsCount,
+                    'state_mutated' => $fenced['applied'] ? 1 : 0,
+                ],
+            ];
+        }
+
+        // `pending`, `unknown`, `not_found_404`, `timeout`, or any unrecognized status: retain `uncertain` without blind retry!
+        $fenced = $this->applyFencedOutcome(
+            accountId: $context->accountId,
+            companyId: $context->companyId,
+            intentId: $intentId,
+            workerId: $context->workerId,
+            expectedFenceToken: $fenceToken,
+            nextDeliveryState: 'uncertain',
+            nextLinkState: 'unknown',
+            preDispatchAborted: false,
+            targetDocId: null,
+            cmdReceiptId: null,
+            errorCode: 'commerce.delivery_outcome_uncertain',
+        );
+
+        return [
+            'allowed' => false,
+            'outcome' => $fenced['applied'] ? 'uncertain_held' : 'stale_worker_rejected',
+            'stale_owner' => ! $fenced['applied'],
+            'rejection_reason' => $fenced['rejection_reason'],
+            'error_code' => $fenced['applied'] ? 'commerce.delivery_outcome_uncertain' : 'commerce.delivery_stale_owner_rejected',
+            'intent_id' => $intentId,
+            'operation_id' => $operationId,
+            'attempt_key' => $attemptKey,
+            'fence_token' => $fenceToken,
+            'current_fence_token' => $fenced['current_fence_token'],
+            'delivery_state' => $fenced['current_delivery_state'],
+            'link_state' => $fenced['current_link_state'],
+            'next_action' => 'reconcile_via_current_writer',
+            'back_route' => $context->backRoute,
+            'versions' => $versions,
+            'effects' => [
+                'write_requests' => $writeRequestsCount,
+                'reconcile_reads' => $reconcileReadsCount,
+                'drafts_created' => 0,
+                'links_reconciled' => 0,
+                'dispatches_sent' => $writeRequestsCount,
+                'state_mutated' => $fenced['applied'] ? 1 : 0,
+            ],
+        ];
+    }
+
+    /**
+     * Evaluates all C50a pre-dispatch invariants before any external call.
+     *
+     * @param array<string, mixed> $claimed
+     * @return ?array{problem: DomainProblem, next_action: string}
+     */
+    private function evaluatePreDispatchGuard(
+        array $claimed,
+        DraftDeliveryContext $context,
+        bool $requiresReconciliation,
+    ): ?array {
+        // 1. Active lease still valid right now.
+        $lockedUntilRaw = (string) ($claimed['locked_until'] ?? '');
+        if ($lockedUntilRaw === '' || $this->nowUtc() >= new DateTimeImmutable($lockedUntilRaw)) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'commerce.delivery_lease_expired',
+                    detail: 'Worker delivery lease expired before external call; zero requests sent.',
+                    httpStatusOverride: 409,
+                ),
+                'next_action' => 'reconcile_via_current_writer',
+            ];
+        }
+
+        if ((string) ($claimed['lease_owner_id'] ?? '') !== $context->workerId) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'commerce.delivery_owner_mismatch',
+                    detail: 'Claimed lease belongs to another worker; zero requests sent.',
+                    httpStatusOverride: 409,
+                ),
+                'next_action' => 'reconcile_via_current_writer',
+            ];
+        }
+
+        // 2. Scope match (company switch A -> B blocks dispatch for A).
+        if ((string) ($claimed['account_id'] ?? '') !== $context->accountId || (string) ($claimed['company_id'] ?? '') !== $context->companyId) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'commerce.delivery_company_mismatch',
+                    detail: 'Active company scope does not match claimed intent company.',
+                    httpStatusOverride: 403,
+                ),
+                'next_action' => 'return_to_origin_company',
+            ];
+        }
+
+        // 3. F3 disabled stops all new outbound write dispatches (`Z295` / `C50a`).
+        //    Note: reconciliation reads for already-sent uncertain intents may still run when explicitly enabled.
+        if (! $requiresReconciliation && ! $context->f3DeliveryEnabled) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::PreconditionFailed,
+                    errorCode: 'commerce.f3_delivery_disabled',
+                    detail: 'F3 draft delivery is disabled; pending intent remains paused with zero outbound writes.',
+                    httpStatusOverride: 409,
+                ),
+                'next_action' => 'enable_f3_or_reconcile',
+            ];
+        }
+
+        // 4. Revocation check (`Z292`: grant / session / delegation revoked).
+        if ($context->grantRevoked || $context->sessionRevoked) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'commerce.delivery_grant_revoked',
+                    detail: 'Write grant or session has been revoked; outbound call blocked while o4 remains for reconciliation.',
+                    httpStatusOverride: 403,
+                ),
+                'next_action' => 'reauthorize_in_active_company',
+            ];
+        }
+
+        // 5. Assignment, mapping (`m3`), policy (`p7`), and seat (`s6`) freshness checks.
+        $admittedAssignment = $claimed['admission_assignment_epoch'] ?? null;
+        if ($admittedAssignment !== null && (int) $admittedAssignment !== $context->assignmentEpoch) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'commerce.delivery_assignment_changed',
+                    detail: 'Company/tenant assignment epoch changed since intent reservation.',
+                    httpStatusOverride: 409,
+                ),
+                'next_action' => 'reconcile_after_assignment_check',
+            ];
+        }
+
+        $admittedMapping = $claimed['admission_mapping_version'] ?? null;
+        if ($admittedMapping !== null && (int) $admittedMapping !== $context->mappingVersion) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'commerce.delivery_mapping_changed',
+                    detail: 'Mapping version m3 changed since intent reservation.',
+                    httpStatusOverride: 409,
+                ),
+                'next_action' => 'reconcile_after_mapping_check',
+            ];
+        }
+
+        $admittedCrmPolicy = $claimed['admission_crm_policy_epoch'] ?? null;
+        $admittedAifinaPolicy = $claimed['admission_aifina_policy_epoch'] ?? null;
+        $policyMismatch = $requiresReconciliation
+            ? (
+                ($admittedCrmPolicy !== null && $context->crmPolicyEpoch < (int) $admittedCrmPolicy)
+                || ($admittedAifinaPolicy !== null && $context->aifinaPolicyEpoch < (int) $admittedAifinaPolicy)
+            )
+            : (
+                ($admittedCrmPolicy !== null && (int) $admittedCrmPolicy !== $context->crmPolicyEpoch)
+                || ($admittedAifinaPolicy !== null && (int) $admittedAifinaPolicy !== $context->aifinaPolicyEpoch)
+            );
+        if ($policyMismatch) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'commerce.delivery_policy_epoch_stale',
+                    detail: 'Policy epoch changed since intent reservation; re-admission required.',
+                    httpStatusOverride: 403,
+                ),
+                'next_action' => 'reauthorize_in_active_company',
+            ];
+        }
+
+        $admittedSeatEpoch = $claimed['admission_app_seat_epoch'] ?? null;
+        if (
+            ! $requiresReconciliation
+            && (
+                ! $context->aifinaLeaseConfirmed
+                || $context->seatReadOnlyOverQuota
+                || ($admittedSeatEpoch !== null && (int) $admittedSeatEpoch !== $context->appSeatEpoch)
+            )
+        ) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'commerce.delivery_seat_unavailable',
+                    detail: 'Aifina seat lease s6 is unconfirmed, over-quota, or stale; waiting does not free a seat.',
+                    httpStatusOverride: 403,
+                ),
+                'next_action' => 'wait_confirmed_seat_release',
+            ];
+        }
+
+        // 6. Leader mode & delegation check (`режим`).
+        $intentLeaderMode = (string) ($claimed['leader_mode'] ?? '');
+        if (
+            ! in_array($context->configuredLeaderMode, ['command', 'event'], true)
+            || $intentLeaderMode !== $context->configuredLeaderMode
+        ) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::PreconditionFailed,
+                    errorCode: 'commerce.delivery_mode_mismatch',
+                    detail: sprintf(
+                        'Claimed intent leader_mode "%s" does not match configured mode "%s".',
+                        $intentLeaderMode,
+                        $context->configuredLeaderMode,
+                    ),
+                    httpStatusOverride: 409,
+                ),
+                'next_action' => 'reconcile_existing_attempt',
+            ];
+        }
+
+        if ($intentLeaderMode === 'event') {
+            $delegationRef = is_string($claimed['delegation_ref'] ?? null) ? trim($claimed['delegation_ref']) : '';
+            if (! $context->backgroundDelegationApproved || $context->delegationRevoked || $delegationRef === '') {
+                return [
+                    'problem' => new DomainProblem(
+                        category: ProblemCategory::Authorization,
+                        errorCode: 'commerce.delivery_delegation_invalid',
+                        detail: 'Background event delivery requires active approved delegation.',
+                        httpStatusOverride: 403,
+                    ),
+                    'next_action' => 'reauthorize_delegation',
+                ];
+            }
+        }
+
+        // 7. Strict `h4` integrity check over canonicalized `payload_jcs` (`S02`).
+        $rawPayload = (string) ($claimed['payload_jcs'] ?? '');
+        $storedH4 = trim((string) ($claimed['payload_jcs_sha256'] ?? ''));
+        $storedAttemptKey = trim((string) ($claimed['attempt_key'] ?? ''));
+        $storedOperationId = trim((string) ($claimed['operation_id'] ?? ''));
+        $storedBasisKey = trim((string) ($claimed['basis_key_sha256'] ?? ''));
+
+        try {
+            $canonicalPayload = $this->canonicalizer->canonicalize($rawPayload, true);
+            /** @var mixed $decoded */
+            $decoded = json_decode($canonicalPayload, true, 64, JSON_THROW_ON_ERROR);
+        } catch (DuplicateJsonKeyException|JsonException) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'commerce.delivery_payload_corrupted',
+                    detail: 'Stored payload_jcs failed strict RFC 8785 validation.',
+                    httpStatusOverride: 422,
+                ),
+                'next_action' => 'inspect_intent_integrity',
+            ];
+        }
+
+        if (! is_array($decoded) || ! is_array($decoded['document'] ?? null) || ! is_array($decoded['attempt'] ?? null)) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'commerce.delivery_payload_corrupted',
+                    detail: 'Stored payload_jcs is missing required attempt or document section.',
+                    httpStatusOverride: 422,
+                ),
+                'next_action' => 'inspect_intent_integrity',
+            ];
+        }
+
+        $computedH4 = hash('sha256', $this->canonicalizer->canonicalizeValue($decoded['document'], true));
+        $payloadH4 = is_string($decoded['attempt']['bodyDigestSha256'] ?? null) ? trim($decoded['attempt']['bodyDigestSha256']) : '';
+        $payloadAttemptKey = is_string($decoded['attempt']['attemptKey'] ?? null) ? trim($decoded['attempt']['attemptKey']) : '';
+        $payloadOpId = is_string($decoded['attempt']['operationId'] ?? null) ? trim($decoded['attempt']['operationId']) : '';
+        $payloadBasisKey = is_string($decoded['basisKeySha256'] ?? null) ? trim($decoded['basisKeySha256']) : null;
+
+        if (
+            $storedH4 === ''
+            || ! hash_equals($storedH4, $computedH4)
+            || ! hash_equals($storedH4, $payloadH4)
+            || ! hash_equals($storedAttemptKey, $payloadAttemptKey)
+            || ! hash_equals($storedOperationId, $payloadOpId)
+            || ($payloadBasisKey !== null && $storedBasisKey !== '' && ! hash_equals($storedBasisKey, $payloadBasisKey))
+        ) {
+            return [
+                'problem' => new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'commerce.delivery_h4_mismatch',
+                    detail: 'Pre-dispatch h4/k4/o4 integrity check failed; outbound write blocked.',
+                    httpStatusOverride: 409,
+                ),
+                'next_action' => 'inspect_intent_integrity',
+            ];
+        }
+
+        return null;
+    }
+
+    private function detectPostResponseContextDrift(
+        DraftDeliveryContext $before,
+        DraftDeliveryContext $after,
+    ): ?string {
+        if ($after->accountId !== $before->accountId || $after->companyId !== $before->companyId) {
+            return 'company_context_switched';
+        }
+        if ($after->grantRevoked || $after->sessionRevoked) {
+            return 'grant_or_session_revoked';
+        }
+        if (
+            $after->crmPolicyEpoch !== $before->crmPolicyEpoch
+            || $after->aifinaPolicyEpoch !== $before->aifinaPolicyEpoch
+            || $after->appGrantEpoch !== $before->appGrantEpoch
+            || $after->roleEpoch !== $before->roleEpoch
+        ) {
+            return 'policy_or_grant_epoch_changed';
+        }
+        if ($after->assignmentEpoch !== $before->assignmentEpoch || $after->mappingVersion !== $before->mappingVersion) {
+            return 'assignment_or_mapping_changed';
+        }
+
+        return null;
+    }
+
+    private function assertNoOpenTransaction(string $stage): void
+    {
+        if ($this->db->transactionLevel() > 0) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'vertical_host.external_io_inside_tx_forbidden',
+                detail: sprintf('S04 violation: DraftIntentFencedDeliveryService must not hold an open DB transaction %s.', $stage),
+                httpStatusOverride: 500,
+            );
+        }
+    }
+
+    private function nowUtc(): DateTimeImmutable
+    {
+        if ($this->clock !== null) {
+            return ($this->clock)()->setTimezone(new DateTimeZone('UTC'));
+        }
+
+        return new DateTimeImmutable('now', new DateTimeZone('UTC'));
+    }
+}
