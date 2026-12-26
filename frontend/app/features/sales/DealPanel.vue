@@ -21,6 +21,7 @@ import {
   type HostInvoiceRoute,
 } from '~/core/navigation/verticals'
 import { useSessionStore } from '~/stores/session.store'
+import type { F1ReadActionHost } from '~/features/aifina/f1ReadActionReceiver'
 import ActivityTimeline, { type DealTimelineEntry } from './ActivityTimeline.vue'
 import ClientPicker, { emptyClientPickerValue, formatMinorAmount, newSalesIdempotencyKey, type SalesApi } from './ClientPicker.vue'
 import NextActivity from './NextActivity.vue'
@@ -100,6 +101,8 @@ export interface DealInvoiceLinkItem {
   status?: string
   revision?: string
   snapshot?: string
+  balanceMinor?: string | number
+  currency?: string
   allowedActions?: readonly string[]
 }
 
@@ -198,6 +201,9 @@ const props = withDefaults(
     f1ClientGeneration?: number
     f1ReturnKey?: string | null
     f1PdfLoader?: F1InvoicePdfLoader
+    f1ReadActionHost?: F1ReadActionHost
+    f1InvoicesTabLabel?: string
+    f1FilterLabel?: string | null
   }>(),
   {
     amountRedacted: false,
@@ -237,6 +243,9 @@ const props = withDefaults(
     f1ClientGeneration: undefined,
     f1ReturnKey: null,
     f1PdfLoader: undefined,
+    f1ReadActionHost: undefined,
+    f1InvoicesTabLabel: 'Счета',
+    f1FilterLabel: null,
   },
 )
 
@@ -321,6 +330,195 @@ const isF1ModuleEnabled = computed(() =>
     ? props.f1InvoiceModuleInstalled
     : routeInstalled(AIFINA_HOST_INVOICES_PREFIX),
 )
+
+type F1InvoiceListState = 'idle' | 'loading' | 'ready' | 'empty' | 'forbidden' | 'unavailable' | 'conflict' | 'error'
+
+const f1LoadedRows = ref<DealInvoiceLinkItem[]>([])
+const f1NextCursor = ref<string | null>(null)
+const f1ListState = ref<F1InvoiceListState>('idle')
+const f1ListError = ref<string | null>(null)
+let f1ListSeq = 0
+let f1ListAbortController: AbortController | null = null
+const f1SeenCursors = new Set<string>()
+
+const displayInvoiceRows = computed<readonly DealInvoiceLinkItem[]>(() =>
+  props.f1ReadActionHost ? f1LoadedRows.value : props.f1InvoiceRows,
+)
+
+function clearF1LoadedList(nextState: F1InvoiceListState = 'idle', message: string | null = null): void {
+  ++f1ListSeq
+  if (f1ListAbortController) {
+    f1ListAbortController.abort()
+    f1ListAbortController = null
+  }
+  f1LoadedRows.value = []
+  f1NextCursor.value = null
+  f1SeenCursors.clear()
+  f1ListState.value = nextState
+  f1ListError.value = message
+}
+
+function normalizeC28InvoiceRow(raw: unknown): DealInvoiceLinkItem | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const invoiceId = typeof r.invoiceId === 'string' ? r.invoiceId.trim() : ''
+  const number = typeof r.number === 'string' ? r.number.trim() : ''
+  if (!invoiceId || !/^[A-Za-z0-9_-]{1,128}$/.test(invoiceId) || !number) return null
+  const balanceObj = r.balance && typeof r.balance === 'object' ? (r.balance as Record<string, unknown>) : null
+  const balanceMinor =
+    balanceObj && (typeof balanceObj.minor === 'string' || typeof balanceObj.minor === 'number')
+      ? balanceObj.minor
+      : typeof r.balanceMinor === 'string' || typeof r.balanceMinor === 'number'
+        ? r.balanceMinor
+        : undefined
+  const currency =
+    balanceObj && typeof balanceObj.currency === 'string'
+      ? balanceObj.currency
+      : typeof r.currency === 'string'
+        ? r.currency
+        : undefined
+  const allowedActions = Array.isArray(r.allowedActions)
+    ? r.allowedActions.filter((a): a is string => typeof a === 'string')
+    : undefined
+  return {
+    invoiceId,
+    number,
+    ...(typeof r.date === 'string' ? { date: r.date } : {}),
+    ...(typeof r.status === 'string' ? { status: r.status } : {}),
+    ...(typeof r.revision === 'string' ? { revision: r.revision } : {}),
+    ...(typeof r.snapshot === 'string' ? { snapshot: r.snapshot } : {}),
+    ...(balanceMinor !== undefined ? { balanceMinor } : {}),
+    ...(currency !== undefined ? { currency } : {}),
+    ...(allowedActions !== undefined ? { allowedActions } : {}),
+  }
+}
+
+function extractC28ListPayload(data: unknown): { items: DealInvoiceLinkItem[]; nextCursor: string | null } {
+  if (!data || typeof data !== 'object') return { items: [], nextCursor: null }
+  const root = data as Record<string, unknown>
+  const container =
+    root.data && typeof root.data === 'object' && !Array.isArray(root.data)
+      ? (root.data as Record<string, unknown>)
+      : root
+  const rawList = Array.isArray(container.invoices)
+    ? container.invoices
+    : Array.isArray(container.rows)
+      ? container.rows
+      : []
+  const items: DealInvoiceLinkItem[] = []
+  for (const raw of rawList) {
+    const normalized = normalizeC28InvoiceRow(raw)
+    if (normalized) items.push(normalized)
+  }
+  const nextCursor =
+    typeof container.nextCursor === 'string' && container.nextCursor.trim().length > 0
+      ? container.nextCursor.trim()
+      : null
+  return { items, nextCursor }
+}
+
+async function loadDealInvoicesViaC28(options: { cursor?: string; append?: boolean } = {}): Promise<boolean> {
+  if (!props.f1ReadActionHost) return false
+  if (props.forbidden || !props.deal || !isF1ModuleEnabled.value) {
+    clearF1LoadedList('unavailable', 'Список счетов недоступен для текущей сделки или роли.')
+    clearPdfViewer('idle', null)
+    return false
+  }
+  const cursor = options.cursor?.trim() || undefined
+  const append = Boolean(options.append && cursor)
+  if (append && cursor && f1SeenCursors.has(cursor)) {
+    f1ListState.value = 'conflict'
+    f1ListError.value = 'Повтор курсора списка счетов. Повторите загрузку с начала.'
+    emit('f1NavigationBlocked', { reason: 'repeated_cursor', eventName: 'invoice-list' })
+    return false
+  }
+  if (!append) {
+    clearF1LoadedList('loading', null)
+  } else {
+    f1ListState.value = 'loading'
+    f1ListError.value = null
+  }
+  const seq = ++f1ListSeq
+  const dealId = props.deal.id
+  const activeGeneration = currentF1Generation()
+  const expectedCompany = session.activeCompanyId
+  const expectedRole = session.activeRoleId
+  const scopeKey = JSON.stringify([
+    session.activeAccountId,
+    session.activeCompanyId,
+    session.activeRoleId,
+    session.sessionEpoch,
+    session.contextEpoch,
+  ])
+  if (f1ListAbortController) f1ListAbortController.abort()
+  const controller = new AbortController()
+  f1ListAbortController = controller
+  if (cursor) f1SeenCursors.add(cursor)
+
+  const res = await props.f1ReadActionHost.dispatch(
+    {
+      callId: `deal-invoices-${dealId}-${activeGeneration}-${seq}`,
+      generation: activeGeneration,
+      scopeKey,
+      receiver: 'form',
+      operation: 'invoice.list',
+      dealUuid: dealId,
+      ...(cursor ? { cursor } : {}),
+      limit: 50,
+    },
+    { signal: controller.signal },
+  )
+  if (
+    seq !== f1ListSeq ||
+    controller.signal.aborted ||
+    props.deal?.id !== dealId ||
+    currentF1Generation() !== activeGeneration ||
+    session.activeCompanyId !== expectedCompany ||
+    session.activeRoleId !== expectedRole ||
+    !res
+  ) {
+    return false
+  }
+  if (res.status === 'ok') {
+    const parsed = extractC28ListPayload(res.data)
+    if (append) {
+      const existingIds = new Set(f1LoadedRows.value.map((r) => r.invoiceId))
+      f1LoadedRows.value = [
+        ...f1LoadedRows.value,
+        ...parsed.items.filter((r) => !existingIds.has(r.invoiceId)),
+      ]
+    } else {
+      f1LoadedRows.value = parsed.items
+    }
+    f1NextCursor.value = parsed.nextCursor
+    f1ListState.value = f1LoadedRows.value.length > 0 ? 'ready' : 'empty'
+    f1ListError.value = null
+    return true
+  }
+  if (res.status === 'receiver_unavailable') {
+    clearPdfViewer('idle', null)
+    clearF1LoadedList('unavailable', res.message || 'Получатель чтения отключён. Возврат к сделке.')
+    emit('f1NavigationBlocked', { reason: 'receiver_unavailable', eventName: 'invoice-list' })
+    return false
+  }
+  if (res.status === 'error' && (res.httpStatus === 401 || res.httpStatus === 403)) {
+    clearPdfViewer('idle', null)
+    clearF1LoadedList('forbidden', 'Нет прав для просмотра счетов. Обратитесь к администратору.')
+    emit('f1NavigationBlocked', { reason: 'invoice_list_forbidden', eventName: 'invoice-list' })
+    return false
+  }
+  if (res.status === 'error' && res.httpStatus === 409) {
+    clearPdfViewer('idle', null)
+    clearF1LoadedList('conflict', 'Конфликт версий списка счетов. Повторите загрузку с начала.')
+    return false
+  }
+  if (res.status === 'cancelled') {
+    return false
+  }
+  clearPdfViewer('idle', null)
+  clearF1LoadedList('error', res.message || 'Не удалось загрузить список счетов.')
+  return false
+}
 
 function currentF1Scope(): F1ScopeDescriptor {
   return {
@@ -735,7 +933,7 @@ async function openInvoicePdf(options: {
       'Некорректный идентификатор счёта. Вернитесь к списку.',
     )
   }
-  const row = props.f1InvoiceRows.find((item) => item.invoiceId === options.invoiceId)
+  const row = displayInvoiceRows.value.find((item) => item.invoiceId === options.invoiceId)
   if (!row) {
     return rejectPdfAccess(
       'unavailable',
@@ -885,11 +1083,28 @@ function resetAllLocalState(deal: DealRecord | null) {
   lostIdempotencyKey.value = null
   closeIdempotencyKey.value = null
   f1BlockedNotice.value = null
+  clearF1LoadedList('idle', null)
   clearPdfViewer('idle', null)
   lastPdfInvoiceId = null
   mobileTab.value = 'data'
   syncFieldsFromDeal(deal)
 }
+
+watch(
+  isF1ModuleEnabled,
+  (enabled) => {
+    if (!enabled) {
+      clearF1LoadedList('idle', null)
+      clearPdfViewer('idle', null)
+      lastPdfInvoiceId = null
+      f1BlockedNotice.value = null
+      return
+    }
+    if (props.f1ReadActionHost && props.deal && !props.forbidden) {
+      void loadDealInvoicesViaC28()
+    }
+  },
+)
 
 watch(
   () => props.deal,
@@ -923,6 +1138,15 @@ watch(
   () => {
     resetAllLocalState(null)
   },
+)
+
+watch(
+  () => [props.deal?.id, props.f1ReadActionHost, currentF1Generation()] as const,
+  ([dealId, host]) => {
+    if (!host || !dealId || props.forbidden || !isF1ModuleEnabled.value) return
+    void loadDealInvoicesViaC28()
+  },
+  { immediate: true },
 )
 
 const orderedStages = computed(() =>
@@ -1071,6 +1295,8 @@ defineExpose({
   openInvoicePdf,
   closeInvoicePdf,
   abortInvoicePdf,
+  loadDealInvoicesViaC28,
+  f1ListState: computed(() => f1ListState.value),
   pdfViewerState: computed(() => ({
     state: pdfState.value,
     invoiceId: pdfInvoiceId.value,
@@ -1181,8 +1407,17 @@ function onHostReturnToDeal(event: Event) {
   handleF1ReturnToDealEvent(event)
 }
 
+function onPageShow(event: PageTransitionEvent) {
+  if (!event.persisted) return
+  clearPdfViewer('idle', null)
+  if (props.f1ReadActionHost && props.deal && !props.forbidden && isF1ModuleEnabled.value) {
+    void loadDealInvoicesViaC28()
+  }
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('pageshow', onPageShow)
   if (f1HostRef.value) {
     f1HostRef.value.addEventListener('aifina:open-invoice', onHostOpenInvoice)
     f1HostRef.value.addEventListener('aifina:open-full-ledger', handleF1BlockedLedgerEvent)
@@ -1196,9 +1431,11 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  clearF1LoadedList('idle', null)
   clearPdfViewer('idle', null)
   lastPdfInvoiceId = null
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('pageshow', onPageShow)
   if (f1HostRef.value) {
     f1HostRef.value.removeEventListener('aifina:open-invoice', onHostOpenInvoice)
     f1HostRef.value.removeEventListener('aifina:open-full-ledger', handleF1BlockedLedgerEvent)
@@ -1485,15 +1722,45 @@ onBeforeUnmount(() => {
             :title="f1BlockedNotice"
             data-testid="deal-f1-blocked-notice"
           />
+          <div
+            v-if="isF1ModuleEnabled"
+            class="deal-f1-invoices-tab-bar"
+            data-testid="deal-f1-invoices-tab"
+            data-placement-id="aifina_deal_postings_tab"
+          >
+            <FxFlex justify="space-between" align="center" gap="xs" wrap>
+              <nav aria-label="Путь вкладки счетов" class="deal-f1-breadcrumbs" data-testid="deal-f1-breadcrumbs">
+                <span>Сделка</span><span aria-hidden="true"> / </span><span>{{ f1InvoicesTabLabel }}</span>
+                <span v-if="f1FilterLabel" class="deal-f1-filter-label" data-testid="deal-f1-filter-label">
+                  · {{ f1FilterLabel }}
+                </span>
+              </nav>
+              <FxButton
+                v-if="f1ReadActionHost"
+                size="tiny"
+                quaternary
+                data-testid="deal-f1-refresh-btn"
+                @click="loadDealInvoicesViaC28()"
+              >
+                Обновить
+              </FxButton>
+            </FxFlex>
+          </div>
+          <FxAlert
+            v-if="isF1ModuleEnabled && f1ListError"
+            :type="f1ListState === 'forbidden' ? 'error' : 'warning'"
+            :title="f1ListError"
+            :data-testid="f1ListState === 'forbidden' ? 'deal-f1-invoices-forbidden' : 'deal-f1-invoices-error'"
+          />
           <ul
-            v-if="isF1ModuleEnabled && f1InvoiceRows.length > 0"
+            v-if="isF1ModuleEnabled && displayInvoiceRows.length > 0"
             ref="f1ListRef"
             tabindex="-1"
             class="deal-f1-invoices"
             data-testid="deal-f1-invoices-list"
             aria-label="Связанные счета"
           >
-            <li v-for="inv in f1InvoiceRows" :key="inv.invoiceId">
+            <li v-for="inv in displayInvoiceRows" :key="inv.invoiceId">
               <button
                 type="button"
                 class="deal-f1-invoice-btn"
@@ -1505,7 +1772,7 @@ onBeforeUnmount(() => {
                   )
                 "
               >
-                №{{ inv.number }}<span v-if="inv.date"> от {{ inv.date }}</span>
+                №{{ inv.number }}<span v-if="inv.date"> от {{ inv.date }}</span><span v-if="inv.balanceMinor !== undefined"> · {{ inv.balanceMinor }} {{ inv.currency === 'RUB' ? 'копеек' : (inv.currency ?? 'minor') }} к оплате</span>
               </button>
               <button
                 v-if="canOpenInvoicePdf(inv)"
@@ -1535,6 +1802,15 @@ onBeforeUnmount(() => {
           >
             <FxText size="xs" muted>Счёт недоступен в текущем списке.</FxText>
           </div>
+          <FxButton
+            v-if="isF1ModuleEnabled && f1ReadActionHost && f1NextCursor"
+            size="small"
+            secondary
+            data-testid="deal-f1-load-more"
+            @click="loadDealInvoicesViaC28({ cursor: f1NextCursor, append: true })"
+          >
+            Загрузить ещё
+          </FxButton>
           <div
             v-if="isF1ModuleEnabled && pdfState !== 'idle'"
             class="deal-f1-pdf-panel"
