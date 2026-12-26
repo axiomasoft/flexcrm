@@ -201,6 +201,46 @@ final readonly class CommerceFinanceDocumentBridge
     }
 
     /**
+     * Resolves an incoming `core.finance.document_ready.v1` event (full or short v1 format)
+     * strictly against an authoritative Commerce snapshot (`C44b`, `Z287`, `Z288`).
+     */
+    #[\NoDiscard]
+    public function resolveDraftBasisFromEvent(
+        \FlexChassis\Kernel\Events\EventEnvelope $envelope,
+        AuthoritativeInvoiceSnapshotSource $source,
+        string $accountId,
+        string $companyId,
+        string $installationId,
+        string $environment,
+        string $tenantOrgId,
+        string $externalSystem,
+        string $settlementPartId,
+        string $operationId,
+        ?string $expectedDealId = null,
+        ?string $existingAttemptKey = null,
+        string $targetKind = 'commercial_invoice_draft',
+    ): EventResolutionResult {
+        return (new FinanceDocumentEventAdapter(
+            snapshotSource: $source,
+            basisResolver: new CommerceDraftBasisResolver($this->canonicalizer),
+            canonicalizer: $this->canonicalizer,
+        ))->resolveFromEnvelope(
+            envelope: $envelope,
+            accountId: $accountId,
+            companyId: $companyId,
+            installationId: $installationId,
+            environment: $environment,
+            tenantOrgId: $tenantOrgId,
+            externalSystem: $externalSystem,
+            settlementPartId: $settlementPartId,
+            operationId: $operationId,
+            expectedDealId: $expectedDealId,
+            existingAttemptKey: $existingAttemptKey,
+            targetKind: $targetKind,
+        );
+    }
+
+    /**
      * Builds and writes `core.finance.document_ready.v1` into the transactional Outbox (`S05`).
      */
     #[\NoDiscard]
