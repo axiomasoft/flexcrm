@@ -20,6 +20,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
+use Tenant\Data\Context\ExtensionRef;
 use Tenant\Data\Context\IsolationIdentity;
 use Tenant\Data\Context\ProfileRef;
 use Tenant\Data\Context\Purpose;
@@ -28,6 +29,7 @@ use Tenant\Data\Verification\BindingExpectation;
 use Tenant\Enums\ContextKind;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Exceptions\Context\ContextUnavailable;
+use Tenant\Exceptions\Context\UnsupportedExtension;
 use Tenant\Exceptions\Verification\BindingMismatch;
 use Tenant\Exceptions\Verification\StaleIncarnation;
 use Tenant\Exceptions\Verification\StaleRoute;
@@ -238,13 +240,25 @@ final class CellTenantRuntimeFactoryAssignmentTest extends TestCase
             self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         }
 
-        // Single-field mutations on current assignment state (revoked, ambiguous, expired, unavailable).
+        // Single-field mutations on current assignment state (revoked, ambiguous, expired, unavailable, malformed flags, validity window).
         $assignmentMutations = [
             'assignment_unavailable' => [null, ContextUnavailable::class],
             'assignment_revoked' => [array_merge($assignment, ['revoked' => true]), ContextDenied::class],
+            'assignment_revoked_int_1' => [array_merge($assignment, ['revoked' => 1]), ContextDenied::class],
+            'assignment_revoked_str_true' => [array_merge($assignment, ['revoked' => 'true']), ContextDenied::class],
+            'assignment_revoked_null' => [array_merge($assignment, ['revoked' => null]), ContextDenied::class],
             'assignment_inactive' => [array_merge($assignment, ['active' => false]), ContextDenied::class],
+            'assignment_active_int_0' => [array_merge($assignment, ['active' => 0]), ContextDenied::class],
+            'assignment_active_str_false' => [array_merge($assignment, ['active' => 'false']), ContextDenied::class],
+            'assignment_active_null' => [array_merge($assignment, ['active' => null]), ContextDenied::class],
             'assignment_ambiguous' => [array_merge($assignment, ['ambiguous' => true]), ContextDenied::class],
+            'assignment_ambiguous_int_1' => [array_merge($assignment, ['ambiguous' => 1]), ContextDenied::class],
+            'assignment_ambiguous_str_true' => [array_merge($assignment, ['ambiguous' => 'true']), ContextDenied::class],
+            'assignment_ambiguous_null' => [array_merge($assignment, ['ambiguous' => null]), ContextDenied::class],
+            'assignment_not_yet_valid' => [array_merge($assignment, ['valid_from' => $now + 1]), ContextDenied::class],
+            'assignment_valid_from_non_int' => [array_merge($assignment, ['valid_from' => (string) $now]), ContextDenied::class],
             'assignment_expired' => [array_merge($assignment, ['valid_until' => $now]), ContextDenied::class],
+            'assignment_valid_until_non_int' => [array_merge($assignment, ['valid_until' => (string) ($now + 300)]), ContextDenied::class],
         ];
 
         $baseAssignment = $assignment;
@@ -263,6 +277,19 @@ final class CellTenantRuntimeFactoryAssignmentTest extends TestCase
             self::assertSame(ContextKind::Missing, $runtime->current()->kind);
         }
 
+        // Exact validity boundaries (valid_from === now, valid_until === now + 1, explicit clean booleans) succeed.
+        $assignment = array_merge($baseAssignment, [
+            'revoked' => false,
+            'active' => true,
+            'ambiguous' => false,
+            'valid_from' => $now,
+            'valid_until' => $now + 1,
+        ]);
+        $runtime->run($validSelection, new Purpose('tenant:http'), static function () use (&$entered): void {
+            $entered++;
+        });
+        self::assertSame(2, $entered);
+
         // Retry after refusal with refreshed assignment version 13 succeeds.
         $assignment = array_merge($baseAssignment, ['binding_version' => '13']);
         $refreshedSelection = CellTenantRuntimeFactory::withOrgLink(
@@ -274,8 +301,64 @@ final class CellTenantRuntimeFactoryAssignmentTest extends TestCase
         $runtime->run($refreshedSelection, new Purpose('tenant:http'), static function () use (&$entered): void {
             $entered++;
         });
-        self::assertSame(2, $entered);
+        self::assertSame(3, $entered);
         self::assertSame(ContextKind::Missing, $runtime->current()->kind);
+
+        // Malformed extension references (optional, wrong version, unknown key, duplicate) are rejected fail-closed.
+        $assignment = $baseAssignment;
+        $malformedSelections = [
+            'optional_org_link' => [
+                Selection::tenant(
+                    $bindingA->toSelection()->identity,
+                    $bindingA->toSelection()->expectedProfile,
+                    [new ExtensionRef(CellTenantRuntimeFactory::ORG_LINK_EXTENSION, 1, false, ['orgId' => self::ORG_A, 'bindingVersion' => '12'])],
+                    $bindingA->toSelection()->expectedBinding,
+                ),
+                ContextDenied::class,
+            ],
+            'wrong_extension_version' => [
+                Selection::tenant(
+                    $bindingA->toSelection()->identity,
+                    $bindingA->toSelection()->expectedProfile,
+                    [new ExtensionRef(CellTenantRuntimeFactory::ORG_LINK_EXTENSION, 2, true, ['orgId' => self::ORG_A, 'bindingVersion' => '12'])],
+                    $bindingA->toSelection()->expectedBinding,
+                ),
+                UnsupportedExtension::class,
+            ],
+            'unknown_ref_key' => [
+                Selection::tenant(
+                    $bindingA->toSelection()->identity,
+                    $bindingA->toSelection()->expectedProfile,
+                    [new ExtensionRef(CellTenantRuntimeFactory::ORG_LINK_EXTENSION, 1, true, ['orgId' => self::ORG_A, 'bindingVersion' => '12', 'roleId' => 'admin'])],
+                    $bindingA->toSelection()->expectedBinding,
+                ),
+                ContextDenied::class,
+            ],
+        ];
+        foreach ($malformedSelections as $label => [$badSelection, $expectedException]) {
+            try {
+                $runtime->run($badSelection, new Purpose('tenant:http'), static function (): void {
+                    self::fail('Malformed extension must not enter runtime.');
+                });
+                self::fail("Malformed extension {$label} must be rejected.");
+            } catch (\Throwable $e) {
+                self::assertInstanceOf($expectedException, $e, "Unexpected exception for {$label}: ".$e::class);
+            }
+            self::assertSame(ContextKind::Missing, $runtime->current()->kind);
+        }
+        try {
+            Selection::tenant(
+                $bindingA->toSelection()->identity,
+                $bindingA->toSelection()->expectedProfile,
+                [
+                    CellTenantRuntimeFactory::orgLinkExtension(self::ORG_A, '12'),
+                    CellTenantRuntimeFactory::orgLinkExtension(self::ORG_A, '12'),
+                ],
+                $bindingA->toSelection()->expectedBinding,
+            );
+            self::fail('Duplicate flex:org_link extension must be rejected.');
+        } catch (InvalidArgumentException) {
+        }
     }
 
     /**
@@ -284,36 +367,63 @@ final class CellTenantRuntimeFactoryAssignmentTest extends TestCase
     public function testRevocationOrVersionDriftBetweenResolveAndVerifyBlocksResourceEntry(): void
     {
         $bindingA = new CellTenantBinding(self::ACCOUNT_A, 'inc-1', 'pg:A', self::GEN_A);
-        foreach (['revoked_before_entry', 'version_bumped_before_entry'] as $mode) {
+        $now = 1_700_000_000;
+        foreach (['revoked_before_entry', 'version_bumped_before_entry', 'company_dropped_before_entry', 'expired_before_entry'] as $mode) {
             $calls = 0;
+            $clock = $now;
             $runtime = CellTenantRuntimeFactory::buildRuntime(
                 static fn (): CellTenantBinding => $bindingA,
-                assignmentResolver: static function () use (&$calls, $mode): array {
+                assignmentResolver: static function () use (&$calls, &$clock, $mode, $now): array {
                     $calls++;
                     if ($calls === 1) {
                         return [
                             'account_id' => self::ACCOUNT_A,
                             'org_id' => self::ORG_A,
+                            'company_id' => self::COMPANY_A,
                             'binding_version' => '12',
+                            'valid_until' => $now + 1,
+                        ];
+                    }
+                    if ($mode === 'expired_before_entry') {
+                        $clock = $now + 1;
+
+                        return [
+                            'account_id' => self::ACCOUNT_A,
+                            'org_id' => self::ORG_A,
+                            'company_id' => self::COMPANY_A,
+                            'binding_version' => '12',
+                            'valid_until' => $now + 1,
                         ];
                     }
 
-                    return $mode === 'revoked_before_entry'
-                        ? [
+                    return match ($mode) {
+                        'revoked_before_entry' => [
                             'account_id' => self::ACCOUNT_A,
                             'org_id' => self::ORG_A,
+                            'company_id' => self::COMPANY_A,
                             'binding_version' => '12',
                             'revoked' => true,
-                        ]
-                        : [
+                        ],
+                        'company_dropped_before_entry' => [
                             'account_id' => self::ACCOUNT_A,
                             'org_id' => self::ORG_A,
+                            'company_id' => null,
+                            'binding_version' => '12',
+                        ],
+                        default => [
+                            'account_id' => self::ACCOUNT_A,
+                            'org_id' => self::ORG_A,
+                            'company_id' => self::COMPANY_A,
                             'binding_version' => '13',
-                        ];
+                        ],
+                    };
+                },
+                unixSeconds: static function () use (&$clock): int {
+                    return $clock;
                 },
             );
 
-            $selection = CellTenantRuntimeFactory::withOrgLink($bindingA->toSelection(), self::ORG_A, '12');
+            $selection = CellTenantRuntimeFactory::withOrgLink($bindingA->toSelection(), self::ORG_A, '12', self::COMPANY_A);
             $writes = 0;
             try {
                 $runtime->run($selection, new Purpose('tenant:queue'), static function () use (&$writes): void {
@@ -684,6 +794,17 @@ final class CellTenantRuntimeFactoryAssignmentTest extends TestCase
         // Identical valid input accepted on both branches in the same profile.
         self::assertSame('ok', $legacyRuntime->run($baseSelection, $purpose, static fn (): string => 'ok'));
         self::assertSame('ok', $newRuntime->run($baseSelection, $purpose, static fn (): string => 'ok'));
+
+        // Legacy runtime fails closed if a required flex:org_link extension is presented without an assignment resolver.
+        try {
+            $legacyRuntime->run(
+                CellTenantRuntimeFactory::withOrgLink($baseSelection, self::ORG_A, '12'),
+                $purpose,
+                static fn (): string => 'nope',
+            );
+            self::fail('Legacy runtime must reject required flex:org_link extension.');
+        } catch (UnsupportedExtension) {
+        }
 
         // Identical stale route rejected with StaleRoute on both branches.
         $staleRouteSelection = (new CellTenantBinding(self::ACCOUNT_A, 'inc-1', 'pg:A', self::GEN_OLD))->toSelection();

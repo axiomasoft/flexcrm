@@ -179,10 +179,11 @@ final class CellTenantRuntimeFactory
                     if ($recorded === null) {
                         throw new BindingMismatch();
                     }
-                    $now = $this->unixSeconds !== null ? ($this->unixSeconds)() : time();
                     try {
+                        $rawAssignment = ($this->assignmentResolver)($recorded['selection'], $recorded['purpose'], $deployed);
+                        $now = $this->unixSeconds !== null ? ($this->unixSeconds)() : time();
                         $current = CellTenantRuntimeFactory::normalizeCurrentAssignment(
-                            ($this->assignmentResolver)($recorded['selection'], $recorded['purpose'], $deployed),
+                            $rawAssignment,
                             $deployed,
                             $now,
                         );
@@ -256,9 +257,10 @@ final class CellTenantRuntimeFactory
                 $expectedLink = CellTenantRuntimeFactory::decodeOrgLinkExtensions($selection);
                 $verifiedAssignment = null;
                 if ($this->assignmentResolver !== null) {
+                    $rawAssignment = ($this->assignmentResolver)($selection, $purpose, $deployed);
                     $now = $this->unixSeconds !== null ? ($this->unixSeconds)() : time();
                     $verifiedAssignment = CellTenantRuntimeFactory::normalizeCurrentAssignment(
-                        ($this->assignmentResolver)($selection, $purpose, $deployed),
+                        $rawAssignment,
                         $deployed,
                         $now,
                     );
@@ -428,10 +430,19 @@ final class CellTenantRuntimeFactory
         if (!is_array($raw)) {
             throw new ContextDenied();
         }
-        if (($raw['revoked'] ?? false) === true
-            || ($raw['active'] ?? true) === false
-            || ($raw['ambiguous'] ?? false) === true) {
+        if (array_key_exists('revoked', $raw) && $raw['revoked'] !== false) {
             throw new ContextDenied();
+        }
+        if (array_key_exists('active', $raw) && $raw['active'] !== true) {
+            throw new ContextDenied();
+        }
+        if (array_key_exists('ambiguous', $raw) && $raw['ambiguous'] !== false) {
+            throw new ContextDenied();
+        }
+        if (array_key_exists('valid_from', $raw) && $raw['valid_from'] !== null) {
+            if (!is_int($raw['valid_from']) || $raw['valid_from'] > $nowSeconds) {
+                throw new ContextDenied();
+            }
         }
         if (array_key_exists('valid_until', $raw) && $raw['valid_until'] !== null) {
             if (!is_int($raw['valid_until']) || $raw['valid_until'] <= $nowSeconds) {
