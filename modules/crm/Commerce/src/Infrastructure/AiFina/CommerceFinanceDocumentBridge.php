@@ -112,6 +112,95 @@ final readonly class CommerceFinanceDocumentBridge
     }
 
     /**
+     * Resolves an exact authoritative Commerce invoice snapshot into the v2 draft basis contract (`C44a`, `Z287`).
+     */
+    #[\NoDiscard]
+    public function resolveDraftBasis(
+        AuthoritativeInvoiceSnapshotSource $source,
+        string $accountId,
+        string $companyId,
+        ?string $dealId,
+        string $installationId,
+        string $environment,
+        string $tenantOrgId,
+        string $externalSystem,
+        string $sourceInvoiceId,
+        string $settlementPartId,
+        int $requestedRevision,
+        string $operationId,
+        ?string $expectedLeaderMode = null,
+        string $targetKind = 'commercial_invoice_draft',
+    ): ResolvedDraftBasis {
+        return (new CommerceDraftBasisResolver($this->canonicalizer))->resolveExactRevision(
+            source: $source,
+            accountId: $accountId,
+            companyId: $companyId,
+            dealId: $dealId,
+            installationId: $installationId,
+            environment: $environment,
+            tenantOrgId: $tenantOrgId,
+            externalSystem: $externalSystem,
+            sourceInvoiceId: $sourceInvoiceId,
+            settlementPartId: $settlementPartId,
+            requestedRevision: $requestedRevision,
+            operationId: $operationId,
+            expectedLeaderMode: $expectedLeaderMode,
+            targetKind: $targetKind,
+        );
+    }
+
+    /**
+     * Re-verifies an authoritative Commerce snapshot at confirmation time (`C44a`, `Z287`, `Z291`).
+     * Returns only the verified snapshot; changed lines or forged keys fail closed with 409/422.
+     */
+    #[\NoDiscard]
+    public function confirmDraftBasis(
+        AuthoritativeInvoiceSnapshotSource $source,
+        string $accountId,
+        string $companyId,
+        ?string $dealId,
+        string $installationId,
+        string $environment,
+        string $tenantOrgId,
+        string $externalSystem,
+        string $sourceInvoiceId,
+        string $settlementPartId,
+        int $requestedRevision,
+        string $operationId,
+        string $expectedBodyDigestSha256,
+        ?string $expectedLeaderMode = null,
+        ?string $presentedBasisKeySha256 = null,
+        ?string $presentedAttemptKey = null,
+        ?string $existingAttemptKey = null,
+        ?string $existingBodyDigestSha256 = null,
+        ?int $existingSnapshotRevision = null,
+        string $targetKind = 'commercial_invoice_draft',
+    ): ResolvedDraftBasis {
+        return (new CommerceDraftBasisResolver($this->canonicalizer))->confirmSnapshot(
+            source: $source,
+            accountId: $accountId,
+            companyId: $companyId,
+            dealId: $dealId,
+            installationId: $installationId,
+            environment: $environment,
+            tenantOrgId: $tenantOrgId,
+            externalSystem: $externalSystem,
+            sourceInvoiceId: $sourceInvoiceId,
+            settlementPartId: $settlementPartId,
+            requestedRevision: $requestedRevision,
+            operationId: $operationId,
+            expectedBodyDigestSha256: $expectedBodyDigestSha256,
+            expectedLeaderMode: $expectedLeaderMode,
+            presentedBasisKeySha256: $presentedBasisKeySha256,
+            presentedAttemptKey: $presentedAttemptKey,
+            existingAttemptKey: $existingAttemptKey,
+            existingBodyDigestSha256: $existingBodyDigestSha256,
+            existingSnapshotRevision: $existingSnapshotRevision,
+            targetKind: $targetKind,
+        );
+    }
+
+    /**
      * Builds and writes `core.finance.document_ready.v1` into the transactional Outbox (`S05`).
      */
     #[\NoDiscard]
