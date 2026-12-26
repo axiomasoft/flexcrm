@@ -1,0 +1,1036 @@
+{
+  "contract": "urn:flexcrm:crm:aifina.f2_navigation_catalog.v1",
+  "catalogVersion": "1.0",
+  "status": "proposed_for_review",
+  "sourceSlices": {
+    "specBaseline": {
+      "flexcrm": "a8f412a36cc0",
+      "aifina": "455fb1e0a33e",
+      "erpSdk": "4f8a044b08d4"
+    },
+    "activeInputs": {
+      "flexcrm": "07e222499a1b48aff1d2fe057130ab7c972335c3",
+      "aifina": "5968c57c1f12f27f3e9c313d7c3402289cb827cf"
+    }
+  },
+  "runtimePolicy": "deny_unresolved",
+  "legacyCatalogRef": {
+    "profile": "axioma.navigation/1-draft",
+    "sourceRevision": "455fb1e0a33e",
+    "rustSource": "aifina/crates/aifina-authz/src/persona_masks.rs",
+    "totalPairs": 47,
+    "uniqueRouteKeys": 40,
+    "primaryDocsRoles": [
+      "chief_accountant",
+      "primary_accountant",
+      "external_auditor"
+    ],
+    "deprecatedActionsInF2": [
+      "new_receipt",
+      "create_invoice",
+      "create_document",
+      "post_entry",
+      "edit_invoice",
+      "delete_invoice",
+      "confirmInvoice",
+      "ledger.manual_memo",
+      "aifina_create_payment_order_draft",
+      "dispatch_command"
+    ]
+  },
+  "invariants": {
+    "embeddedHistoryOwner": "flexcrm_host",
+    "standaloneHistoryOwner": "aifina_standalone",
+    "shellHeadersCount": 1,
+    "ticketTransferAllowed": false,
+    "externalSessionParamsAllowed": false,
+    "maxPageLimit": 50,
+    "uiSchemaVersion": "aifina.ui/v2",
+    "transportVersion": "v1",
+    "mappingVersionBinding": "m3"
+  },
+  "enabledPairs": [
+    {
+      "role": "primary_accountant",
+      "routeKey": "primary_docs",
+      "screenId": "aifina.primary_accountant.primary_docs",
+      "label": "Документы (исходящие)",
+      "catalogVersion": "1.0",
+      "readSchemaVersion": "aifina.ui/v2",
+      "transportVersion": "v1",
+      "direction": "outgoing",
+      "requiredPermission": "doc.primary.read",
+      "hostPlacementCode": "aifina_main_nav",
+      "hostRoute": "/vertical/aifina",
+      "standaloneEntryPath": "/app/accounting/invoices",
+      "allowedOperations": [
+        "deals.invoices.list",
+        "deals.invoices.get",
+        "deals.invoices.pdf",
+        "screens.invoice",
+        "invoice.grid_window",
+        "invoice.form_preview"
+      ],
+      "allowedFields": [
+        "invoiceId",
+        "number",
+        "date",
+        "status",
+        "totalGross",
+        "paid",
+        "balance",
+        "currency",
+        "version",
+        "revision",
+        "snapshot",
+        "allowedActions"
+      ],
+      "allowedGridFilterKeys": [
+        "status",
+        "number",
+        "dateFrom",
+        "dateTo",
+        "currency"
+      ],
+      "allowedNavFilterKeys": [
+        "period",
+        "direction"
+      ],
+      "allowedLocalActions": [
+        "view",
+        "open",
+        "pdf"
+      ],
+      "forbiddenActions": [
+        "new_receipt",
+        "create_invoice",
+        "create_document",
+        "post_entry",
+        "edit_invoice",
+        "delete_invoice",
+        "confirmInvoice",
+        "ledger.manual_memo",
+        "aifina_create_payment_order_draft",
+        "dispatch_command"
+      ],
+      "returnContract": {
+        "owner": "flexcrm_host",
+        "hostReturnPathPattern": "/sales/deals/{dealUuid}",
+        "allowedQueryKeys": [
+          "workspace",
+          "company",
+          "deal",
+          "snapshot",
+          "revision",
+          "version",
+          "returnKey",
+          "dealChoice"
+        ],
+        "strippedQueryKeys": [
+          "returnTo",
+          "returnUrl",
+          "redirect",
+          "next",
+          "token",
+          "ticket",
+          "assertion",
+          "session_id",
+          "sessionId",
+          "jti",
+          "siblingToken",
+          "confirmInvoice"
+        ],
+        "requireFreshAdmissionOnReturn": true,
+        "restoreFilterWithoutTicket": true
+      },
+      "fallbackPolicy": {
+        "onDeniedOrConflict": "disable_section_and_open_standalone",
+        "standaloneEntryPath": "/app/accounting/invoices",
+        "preserveTicket": false
+      },
+      "notes": "Legacy draft primary action new_receipt targets incoming receipts and is explicitly excluded from F2 read-only outgoing primary_docs. Nav filter period maps to grid-window dateFrom/dateTo; direction=outgoing filters outgoing commercial invoices. Zero writes/intents/leases."
+    }
+  ],
+  "disabledLegacyPairs": [
+    {
+      "role": "owner",
+      "routeKey": "cockpit",
+      "screenId": "aifina.owner.cockpit",
+      "legacyPrimaryActionId": "open_risk",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "owner",
+      "routeKey": "cash",
+      "screenId": "aifina.owner.cash",
+      "legacyPrimaryActionId": "open_due",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "owner",
+      "routeKey": "taxes",
+      "screenId": "aifina.owner.taxes",
+      "legacyPrimaryActionId": "open_deadline",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "owner",
+      "routeKey": "pnl",
+      "screenId": "aifina.owner.pnl",
+      "legacyPrimaryActionId": "explain_change",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "owner",
+      "routeKey": "approvals",
+      "screenId": "aifina.owner.approvals",
+      "legacyPrimaryActionId": "review",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "cfo",
+      "routeKey": "treasury",
+      "screenId": "aifina.cfo.treasury",
+      "legacyPrimaryActionId": "open_day",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "cfo",
+      "routeKey": "bdds",
+      "screenId": "aifina.cfo.bdds",
+      "legacyPrimaryActionId": "explain_variance",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "cfo",
+      "routeKey": "consolidation",
+      "screenId": "aifina.cfo.consolidation",
+      "legacyPrimaryActionId": "show_scope",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "cfo",
+      "routeKey": "mgmt_pnl",
+      "screenId": "aifina.cfo.mgmt_pnl",
+      "legacyPrimaryActionId": "open_article",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "cfo",
+      "routeKey": "approvals",
+      "screenId": "aifina.cfo.approvals",
+      "legacyPrimaryActionId": "review_limit",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "cfo",
+      "routeKey": "what_if",
+      "screenId": "aifina.cfo.what_if",
+      "legacyPrimaryActionId": "make_scenario",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "chief_accountant",
+      "routeKey": "ledger",
+      "screenId": "aifina.chief_accountant.ledger",
+      "legacyPrimaryActionId": "open_entry",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "chief_accountant",
+      "routeKey": "primary_docs",
+      "screenId": "aifina.chief_accountant.primary_docs",
+      "legacyPrimaryActionId": "new_receipt",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Primary docs role not yet enabled in F2 v1 catalog; legacy new_receipt refers to incoming receipts."
+    },
+    {
+      "role": "chief_accountant",
+      "routeKey": "edo",
+      "screenId": "aifina.chief_accountant.edo",
+      "legacyPrimaryActionId": "match_incoming",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "chief_accountant",
+      "routeKey": "taxes",
+      "screenId": "aifina.chief_accountant.taxes",
+      "legacyPrimaryActionId": "show_calculation",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "chief_accountant",
+      "routeKey": "assets_stock",
+      "screenId": "aifina.chief_accountant.assets_stock",
+      "legacyPrimaryActionId": "explain_balance",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "chief_accountant",
+      "routeKey": "close",
+      "screenId": "aifina.chief_accountant.close",
+      "legacyPrimaryActionId": "precheck_close",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "chief_accountant",
+      "routeKey": "reports",
+      "screenId": "aifina.chief_accountant.reports",
+      "legacyPrimaryActionId": "trial_balance",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "primary_accountant",
+      "routeKey": "edo",
+      "screenId": "aifina.primary_accountant.edo",
+      "legacyPrimaryActionId": "read_envelope",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "primary_accountant",
+      "routeKey": "bank_statements",
+      "screenId": "aifina.primary_accountant.bank_statements",
+      "legacyPrimaryActionId": "preview_statement",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "primary_accountant",
+      "routeKey": "parties",
+      "screenId": "aifina.primary_accountant.parties",
+      "legacyPrimaryActionId": "new_party",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "primary_accountant",
+      "routeKey": "recon",
+      "screenId": "aifina.primary_accountant.recon",
+      "legacyPrimaryActionId": "compare",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "bank_treasury_operator",
+      "routeKey": "statements",
+      "screenId": "aifina.bank_treasury_operator.statements",
+      "legacyPrimaryActionId": "preview_statement",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "bank_treasury_operator",
+      "routeKey": "payment_drafts",
+      "screenId": "aifina.bank_treasury_operator.payment_drafts",
+      "legacyPrimaryActionId": "new_payment",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "bank_treasury_operator",
+      "routeKey": "calendar",
+      "screenId": "aifina.bank_treasury_operator.calendar",
+      "legacyPrimaryActionId": "open_day",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "bank_treasury_operator",
+      "routeKey": "requests",
+      "screenId": "aifina.bank_treasury_operator.requests",
+      "legacyPrimaryActionId": "new_request",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "hr_payroll",
+      "routeKey": "hr_orders",
+      "screenId": "aifina.hr_payroll.hr_orders",
+      "legacyPrimaryActionId": "new_order",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "hr_payroll",
+      "routeKey": "timesheets",
+      "screenId": "aifina.hr_payroll.timesheets",
+      "legacyPrimaryActionId": "check_time",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "hr_payroll",
+      "routeKey": "payroll_runs",
+      "screenId": "aifina.hr_payroll.payroll_runs",
+      "legacyPrimaryActionId": "preview_payroll",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "hr_payroll",
+      "routeKey": "pii_cards",
+      "screenId": "aifina.hr_payroll.pii_cards",
+      "legacyPrimaryActionId": "open_employee",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "warehouse_marketplace",
+      "routeKey": "stock",
+      "screenId": "aifina.warehouse_marketplace.stock",
+      "legacyPrimaryActionId": "show_moves",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "warehouse_marketplace",
+      "routeKey": "movements",
+      "screenId": "aifina.warehouse_marketplace.movements",
+      "legacyPrimaryActionId": "open_source",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "warehouse_marketplace",
+      "routeKey": "stocktakes",
+      "screenId": "aifina.warehouse_marketplace.stocktakes",
+      "legacyPrimaryActionId": "enter_count",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "warehouse_marketplace",
+      "routeKey": "sellers",
+      "screenId": "aifina.warehouse_marketplace.sellers",
+      "legacyPrimaryActionId": "compare_sales",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "external_auditor",
+      "routeKey": "trial_balance",
+      "screenId": "aifina.external_auditor.trial_balance",
+      "legacyPrimaryActionId": "trial_balance",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "external_auditor",
+      "routeKey": "primary_docs",
+      "screenId": "aifina.external_auditor.primary_docs",
+      "legacyPrimaryActionId": "inspect",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "External auditor read-only primary_docs awaits separate F2 audit catalog approval."
+    },
+    {
+      "role": "external_auditor",
+      "routeKey": "tax_registers",
+      "screenId": "aifina.external_auditor.tax_registers",
+      "legacyPrimaryActionId": "inspect_tax",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "external_auditor",
+      "routeKey": "audit_trail",
+      "screenId": "aifina.external_auditor.audit_trail",
+      "legacyPrimaryActionId": "compare_versions",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "org_admin",
+      "routeKey": "roles",
+      "screenId": "aifina.org_admin.roles",
+      "legacyPrimaryActionId": "review_grant",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "org_admin",
+      "routeKey": "plugins",
+      "screenId": "aifina.org_admin.plugins",
+      "legacyPrimaryActionId": "review_module",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "org_admin",
+      "routeKey": "studio",
+      "screenId": "aifina.org_admin.studio",
+      "legacyPrimaryActionId": "open_sandbox",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "org_admin",
+      "routeKey": "org_settings",
+      "screenId": "aifina.org_admin.org_settings",
+      "legacyPrimaryActionId": "edit_profile",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "instance_admin",
+      "routeKey": "roles",
+      "screenId": "aifina.instance_admin.roles",
+      "legacyPrimaryActionId": "check_scope",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "instance_admin",
+      "routeKey": "licensing",
+      "screenId": "aifina.instance_admin.licensing",
+      "legacyPrimaryActionId": "show_seats",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "instance_admin",
+      "routeKey": "plugins",
+      "screenId": "aifina.instance_admin.plugins",
+      "legacyPrimaryActionId": "show_compatibility",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    },
+    {
+      "role": "instance_admin",
+      "routeKey": "system",
+      "screenId": "aifina.instance_admin.system",
+      "legacyPrimaryActionId": "show_status",
+      "status": "denied_in_f2_read_catalog",
+      "reason": "Not included in initial F2 outgoing primary_docs read catalog (deny_unresolved)."
+    }
+  ],
+  "compatibilityTable": [
+    {
+      "surface": "legacy_draft_catalog",
+      "catalogOrContract": "axioma.navigation/1-draft (455fb1e0a33e)",
+      "uiSchema": "unspecified",
+      "transport": "standalone_bff",
+      "historyOwner": "aifina_standalone",
+      "readActions": [
+        "view_or_prepare (47 pairs)"
+      ],
+      "writeActions": [
+        "new_receipt (excluded in F2)"
+      ],
+      "ticketTransfer": false
+    },
+    {
+      "surface": "f1_read_registry",
+      "catalogOrContract": "SiblingF1ReadRouteRegistry / aifina-bridges::deal",
+      "uiSchema": "aifina.ui/v2",
+      "transport": "v1 (/api/v1/seams/sibling)",
+      "historyOwner": "flexcrm_host",
+      "readActions": [
+        "view",
+        "open",
+        "pdf"
+      ],
+      "writeActions": [],
+      "ticketTransfer": false
+    },
+    {
+      "surface": "f2_invoice_form_readonly (C40a/C40b)",
+      "catalogOrContract": "verticals.ts + FederatedAccountingSlot.ts (m3 bound)",
+      "uiSchema": "aifina.ui/v2",
+      "transport": "v1 (read-only)",
+      "historyOwner": "flexcrm_host",
+      "readActions": [
+        "view",
+        "open",
+        "pdf"
+      ],
+      "writeActions": [],
+      "ticketTransfer": false
+    },
+    {
+      "surface": "f2_navigation_catalog (C41a embedded)",
+      "catalogOrContract": "urn:flexcrm:crm:aifina.f2_navigation_catalog.v1 (1.0)",
+      "uiSchema": "aifina.ui/v2",
+      "transport": "v1 (/api/v1/seams/sibling)",
+      "historyOwner": "flexcrm_host",
+      "readActions": [
+        "view",
+        "open",
+        "pdf"
+      ],
+      "writeActions": [],
+      "ticketTransfer": false
+    },
+    {
+      "surface": "aifina_standalone_vue (C41a standalone)",
+      "catalogOrContract": "urn:flexcrm:crm:aifina.f2_navigation_catalog.v1 (1.0)",
+      "uiSchema": "aifina.ui/v2",
+      "transport": "standalone_bff (/app/accounting/invoices)",
+      "historyOwner": "aifina_standalone",
+      "readActions": [
+        "view",
+        "open",
+        "pdf"
+      ],
+      "writeActions": [],
+      "ticketTransfer": false
+    }
+  ],
+  "fieldOwners": [
+    {
+      "field": "accountId / companyId / activeRoleId",
+      "owner": "flexcrm_host",
+      "mutability": "host_scoped",
+      "description": "Active CRM session bootstrap scope and single shell header."
+    },
+    {
+      "field": "mappingVersion (m3)",
+      "owner": "flexcrm_host",
+      "mutability": "immutable_in_f2",
+      "description": "Verified account/company-to-org mapping binding."
+    },
+    {
+      "field": "historyOwner / returnKey / backPath",
+      "owner": "flexcrm_host",
+      "mutability": "host_scoped",
+      "description": "Single browser history owner in embedded mode; cleared on scope change."
+    },
+    {
+      "field": "role / navSections / requiredPermission",
+      "owner": "aifina_authz",
+      "mutability": "immutable_in_f2",
+      "description": "Authoritative PersonaSpec and AbilityBitMask (doc.primary.read)."
+    },
+    {
+      "field": "orgId / policyEpoch / permissionsVersion",
+      "owner": "aifina_authz",
+      "mutability": "immutable_in_f2",
+      "description": "Live Aifina authorization epoch checked on every read."
+    },
+    {
+      "field": "invoiceId / number / date / status / revision / snapshot",
+      "owner": "aifina_api",
+      "mutability": "read_only_projection",
+      "description": "Authoritative accounting document projection at snapshot r12."
+    },
+    {
+      "field": "totalGross / paid / balance / currency",
+      "owner": "aifina_bridges",
+      "mutability": "read_only_projection",
+      "description": "Exact integer minor-unit WireMoney strings (zero floats)."
+    },
+    {
+      "field": "allowedActions / allowedFields",
+      "owner": "aifina_bridges",
+      "mutability": "immutable_in_f2",
+      "description": "Closed read-only allowlist matching InvoiceScreenV2."
+    },
+    {
+      "field": "dealUuid",
+      "owner": "commerce",
+      "mutability": "immutable_in_f2",
+      "description": "Authoritative sales deal UUIDv7 verified via confirmed links."
+    },
+    {
+      "field": "embeddedSlotMount / readOnlyTransport",
+      "owner": "aifina_web",
+      "mutability": "immutable_in_f2",
+      "description": "FederatedAccountingSlot mounts read-only Vue view without owning host history."
+    }
+  ],
+  "rollbackPolicy": {
+    "trigger": "Any denied action, stale role epoch, history-owner conflict, duplicate header, ticket leak, or balance mismatch.",
+    "hostAction": "remove_disputed_section_from_navigation_and_hide_stale_response",
+    "standaloneEntryPath": "/app/accounting/invoices",
+    "preserveTicket": false,
+    "previousSupportedVersionCheck": "Re-verify r12 balance 550000 RUB minor on previous supported release (flexcrm@07e222499a1b48aff1d2fe057130ab7c972335c3, aifina@5968c57c1f12f27f3e9c313d7c3402289cb827cf) with zero new writes.",
+    "oldWriteBlocked": true,
+    "acceptedResultPreserved": true
+  },
+  "positive": {
+    "Z286_embedded_primary_docs_outgoing_dec_r12": {
+      "mode": "embedded",
+      "historyOwner": "flexcrm_host",
+      "shellHeadersCount": 1,
+      "ticketTransferAllowed": false,
+      "role": "primary_accountant",
+      "routeKey": "primary_docs",
+      "screenId": "aifina.primary_accountant.primary_docs",
+      "period": "2026-12",
+      "direction": "outgoing",
+      "snapshot": "r12",
+      "dealUuid": "01940000-0000-7000-8000-000000000012",
+      "orgId": "org_01J00000000000000000000001",
+      "permissionsVersion": "p7",
+      "allowedLocalActions": [
+        "view",
+        "open",
+        "pdf"
+      ],
+      "invoices": [
+        {
+          "invoiceId": "doc_01J00000000000000000000183",
+          "number": "183",
+          "date": "2026-12-15",
+          "direction": "outgoing",
+          "status": "POSTED",
+          "totalGross": {
+            "minor": "1000000",
+            "currency": "RUB"
+          },
+          "paid": {
+            "minor": "700000",
+            "currency": "RUB"
+          },
+          "balance": {
+            "minor": "300000",
+            "currency": "RUB"
+          },
+          "revision": "rev-1"
+        },
+        {
+          "invoiceId": "doc_01J00000000000000000000184",
+          "number": "184",
+          "date": "2026-12-16",
+          "direction": "outgoing",
+          "status": "POSTED",
+          "totalGross": {
+            "minor": "250000",
+            "currency": "RUB"
+          },
+          "paid": {
+            "minor": "0",
+            "currency": "RUB"
+          },
+          "balance": {
+            "minor": "250000",
+            "currency": "RUB"
+          },
+          "revision": "rev-1"
+        }
+      ],
+      "totalBalance": {
+        "minor": "550000",
+        "currency": "RUB"
+      },
+      "staleResponseHidden": false,
+      "restoredFilterKey": "primary_docs.outgoing.2026-12",
+      "backPath": "/sales/deals/01940000-0000-7000-8000-000000000012",
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "Z286_standalone_vue_primary_docs_outgoing_dec_r12": {
+      "mode": "standalone",
+      "historyOwner": "aifina_standalone",
+      "shellHeadersCount": 1,
+      "ticketTransferAllowed": false,
+      "role": "primary_accountant",
+      "routeKey": "primary_docs",
+      "screenId": "aifina.primary_accountant.primary_docs",
+      "period": "2026-12",
+      "direction": "outgoing",
+      "snapshot": "r12",
+      "dealUuid": "01940000-0000-7000-8000-000000000012",
+      "orgId": "org_01J00000000000000000000001",
+      "permissionsVersion": "p7",
+      "allowedLocalActions": [
+        "view",
+        "open",
+        "pdf"
+      ],
+      "invoices": [
+        {
+          "invoiceId": "doc_01J00000000000000000000183",
+          "number": "183",
+          "date": "2026-12-15",
+          "direction": "outgoing",
+          "status": "POSTED",
+          "totalGross": {
+            "minor": "1000000",
+            "currency": "RUB"
+          },
+          "paid": {
+            "minor": "700000",
+            "currency": "RUB"
+          },
+          "balance": {
+            "minor": "300000",
+            "currency": "RUB"
+          },
+          "revision": "rev-1"
+        },
+        {
+          "invoiceId": "doc_01J00000000000000000000184",
+          "number": "184",
+          "date": "2026-12-16",
+          "direction": "outgoing",
+          "status": "POSTED",
+          "totalGross": {
+            "minor": "250000",
+            "currency": "RUB"
+          },
+          "paid": {
+            "minor": "0",
+            "currency": "RUB"
+          },
+          "balance": {
+            "minor": "250000",
+            "currency": "RUB"
+          },
+          "revision": "rev-1"
+        }
+      ],
+      "totalBalance": {
+        "minor": "550000",
+        "currency": "RUB"
+      },
+      "staleResponseHidden": false,
+      "restoredFilterKey": "primary_docs.outgoing.2026-12",
+      "backPath": "/app/accounting/invoices",
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "Z286_role_switch_recovery_no_ticket": {
+      "mode": "embedded",
+      "historyOwner": "flexcrm_host",
+      "shellHeadersCount": 1,
+      "ticketTransferAllowed": false,
+      "role": "primary_accountant",
+      "routeKey": "primary_docs",
+      "screenId": "aifina.primary_accountant.primary_docs",
+      "period": "2026-12",
+      "direction": "outgoing",
+      "snapshot": "r12",
+      "dealUuid": "01940000-0000-7000-8000-000000000012",
+      "orgId": "org_01J00000000000000000000001",
+      "permissionsVersion": "p8",
+      "allowedLocalActions": [
+        "view",
+        "open",
+        "pdf"
+      ],
+      "invoices": [
+        {
+          "invoiceId": "doc_01J00000000000000000000183",
+          "number": "183",
+          "date": "2026-12-15",
+          "direction": "outgoing",
+          "status": "POSTED",
+          "totalGross": {
+            "minor": "1000000",
+            "currency": "RUB"
+          },
+          "paid": {
+            "minor": "700000",
+            "currency": "RUB"
+          },
+          "balance": {
+            "minor": "300000",
+            "currency": "RUB"
+          },
+          "revision": "rev-1"
+        },
+        {
+          "invoiceId": "doc_01J00000000000000000000184",
+          "number": "184",
+          "date": "2026-12-16",
+          "direction": "outgoing",
+          "status": "POSTED",
+          "totalGross": {
+            "minor": "250000",
+            "currency": "RUB"
+          },
+          "paid": {
+            "minor": "0",
+            "currency": "RUB"
+          },
+          "balance": {
+            "minor": "250000",
+            "currency": "RUB"
+          },
+          "revision": "rev-1"
+        }
+      ],
+      "totalBalance": {
+        "minor": "550000",
+        "currency": "RUB"
+      },
+      "staleResponseHidden": true,
+      "restoredFilterKey": "primary_docs.outgoing.2026-12",
+      "backPath": "/sales/deals/01940000-0000-7000-8000-000000000012",
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    }
+  },
+  "negative": {
+    "unknown_action_rejected": {
+      "input": {
+        "role": "primary_accountant",
+        "routeKey": "primary_docs",
+        "actionId": "unknown_magic_action"
+      },
+      "expectedHttpStatus": 403,
+      "expectedErrorCode": "f2.nav.action_forbidden",
+      "permissionsVersion": "p7",
+      "backPath": "/sales/deals/01940000-0000-7000-8000-000000000012",
+      "staleResponseHidden": true,
+      "sectionRemoved": false,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "legacy_new_receipt_action_blocked_in_f2": {
+      "input": {
+        "role": "primary_accountant",
+        "routeKey": "primary_docs",
+        "actionId": "new_receipt"
+      },
+      "expectedHttpStatus": 403,
+      "expectedErrorCode": "f2.nav.action_forbidden",
+      "permissionsVersion": "p7",
+      "backPath": "/sales/deals/01940000-0000-7000-8000-000000000012",
+      "staleResponseHidden": true,
+      "sectionRemoved": false,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "external_link_with_session_params_rejected": {
+      "input": {
+        "url": "https://external.example/app/accounting/invoices",
+        "forbiddenParams": [
+          "token",
+          "session_id",
+          "jti",
+          "returnTo"
+        ]
+      },
+      "expectedHttpStatus": 403,
+      "expectedErrorCode": "f2.nav.external_session_link_forbidden",
+      "permissionsVersion": "p7",
+      "backPath": "/sales/deals/01940000-0000-7000-8000-000000000012",
+      "staleResponseHidden": true,
+      "sectionRemoved": true,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "dual_history_owner_rejected": {
+      "input": {
+        "mode": "embedded",
+        "hostHistoryOwner": "flexcrm_host",
+        "embeddedHistoryOwner": "aifina_standalone"
+      },
+      "expectedHttpStatus": 409,
+      "expectedErrorCode": "f2.nav.history_owner_conflict",
+      "permissionsVersion": "p7",
+      "backPath": "/sales/deals/01940000-0000-7000-8000-000000000012",
+      "staleResponseHidden": true,
+      "sectionRemoved": true,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "duplicate_shell_header_rejected": {
+      "input": {
+        "mode": "embedded",
+        "shellHeadersCount": 2
+      },
+      "expectedHttpStatus": 409,
+      "expectedErrorCode": "f2.nav.duplicate_header",
+      "permissionsVersion": "p7",
+      "backPath": "/sales/deals/01940000-0000-7000-8000-000000000012",
+      "staleResponseHidden": true,
+      "sectionRemoved": true,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "ticket_transfer_rejected": {
+      "input": {
+        "mode": "standalone_fallback",
+        "url": "/app/accounting/invoices",
+        "forbiddenParams": [
+          "siblingToken"
+        ],
+        "ticketTransferAllowed": true
+      },
+      "expectedHttpStatus": 403,
+      "expectedErrorCode": "f2.nav.ticket_transfer_forbidden",
+      "permissionsVersion": "p7",
+      "backPath": "/app/accounting/invoices",
+      "staleResponseHidden": true,
+      "sectionRemoved": true,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "unapproved_role_pair_rejected": {
+      "input": {
+        "role": "chief_accountant",
+        "routeKey": "primary_docs",
+        "catalogVersion": "1.0"
+      },
+      "expectedHttpStatus": 403,
+      "expectedErrorCode": "f2.nav.pair_not_enabled",
+      "permissionsVersion": "p7",
+      "backPath": "/app/accounting/invoices",
+      "staleResponseHidden": true,
+      "sectionRemoved": true,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "stale_role_response_hidden": {
+      "input": {
+        "activeRole": "external_auditor",
+        "activePermissionsVersion": "p8",
+        "responseRole": "primary_accountant",
+        "responsePermissionsVersion": "p7"
+      },
+      "expectedHttpStatus": 409,
+      "expectedErrorCode": "f2.nav.role_epoch_changed",
+      "permissionsVersion": "p8",
+      "backPath": "/sales/deals/01940000-0000-7000-8000-000000000012",
+      "staleResponseHidden": true,
+      "sectionRemoved": true,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    },
+    "rollback_disputed_section_with_standalone_check": {
+      "input": {
+        "role": "primary_accountant",
+        "routeKey": "primary_docs",
+        "reason": "disputed_section_rollback",
+        "standaloneEntryPath": "/app/accounting/invoices"
+      },
+      "expectedHttpStatus": 403,
+      "expectedErrorCode": "f2.nav.section_disabled_rollback",
+      "permissionsVersion": "p7",
+      "backPath": "/app/accounting/invoices",
+      "staleResponseHidden": true,
+      "sectionRemoved": true,
+      "ticketTransferred": false,
+      "effectsBefore": 0,
+      "effectsAfter": 0
+    }
+  }
+}

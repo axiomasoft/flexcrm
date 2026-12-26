@@ -1,0 +1,558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:aifina.f2_navigation_catalog.v1",
+  "title": "F2 allowed-reads navigation catalog contract (v1)",
+  "description": "Single versioned navigation catalog contract for F2 embedded and standalone Vue shells (C41a, Z286). Enforces single history owner, single shell header, zero ticket transfer, deny_unresolved policy, and strict read-only local actions starting with primary_accountant / primary_docs (outgoing).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "catalogVersion",
+    "status",
+    "sourceSlices",
+    "runtimePolicy",
+    "legacyCatalogRef",
+    "invariants",
+    "enabledPairs",
+    "disabledLegacyPairs",
+    "compatibilityTable",
+    "fieldOwners",
+    "rollbackPolicy",
+    "positive",
+    "negative"
+  ],
+  "properties": {
+    "contract": {
+      "const": "urn:flexcrm:crm:aifina.f2_navigation_catalog.v1"
+    },
+    "catalogVersion": {
+      "const": "1.0"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "proposed_for_review",
+        "approved"
+      ]
+    },
+    "sourceSlices": {
+      "$ref": "#/$defs/sourceSlices"
+    },
+    "runtimePolicy": {
+      "const": "deny_unresolved"
+    },
+    "legacyCatalogRef": {
+      "$ref": "#/$defs/legacyCatalogRef"
+    },
+    "invariants": {
+      "$ref": "#/$defs/invariants"
+    },
+    "enabledPairs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/enabledPair"
+      }
+    },
+    "disabledLegacyPairs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/disabledLegacyPair"
+      }
+    },
+    "compatibilityTable": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/compatibilityRow"
+      }
+    },
+    "fieldOwners": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/fieldOwnerRow"
+      }
+    },
+    "rollbackPolicy": {
+      "$ref": "#/$defs/rollbackPolicy"
+    },
+    "positive": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/navigationOutcomeSample"
+      }
+    },
+    "negative": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/rejectionSample"
+      }
+    }
+  },
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "prefixedDocId": {
+      "type": "string",
+      "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedOrgId": {
+      "type": "string",
+      "pattern": "^org_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "wireMoney": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minor", "currency"],
+      "properties": {
+        "minor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    },
+    "allowedLocalAction": {
+      "type": "string",
+      "enum": ["view", "open", "pdf"]
+    },
+    "forbiddenActionName": {
+      "type": "string",
+      "enum": [
+        "new_receipt",
+        "create_invoice",
+        "create_document",
+        "post_entry",
+        "edit_invoice",
+        "delete_invoice",
+        "confirmInvoice",
+        "ledger.manual_memo",
+        "aifina_create_payment_order_draft",
+        "dispatch_command"
+      ]
+    },
+    "ownerSystem": {
+      "type": "string",
+      "enum": [
+        "flexcrm_host",
+        "aifina_authz",
+        "aifina_api",
+        "aifina_bridges",
+        "aifina_web",
+        "commerce"
+      ]
+    },
+    "sourceSlices": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["specBaseline", "activeInputs"],
+      "properties": {
+        "specBaseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["flexcrm", "aifina", "erpSdk"],
+          "properties": {
+            "flexcrm": { "type": "string", "minLength": 7 },
+            "aifina": { "type": "string", "minLength": 7 },
+            "erpSdk": { "type": "string", "minLength": 7 }
+          }
+        },
+        "activeInputs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["flexcrm", "aifina"],
+          "properties": {
+            "flexcrm": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+            "aifina": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+          }
+        }
+      }
+    },
+    "legacyCatalogRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile",
+        "sourceRevision",
+        "rustSource",
+        "totalPairs",
+        "uniqueRouteKeys",
+        "primaryDocsRoles",
+        "deprecatedActionsInF2"
+      ],
+      "properties": {
+        "profile": { "const": "axioma.navigation/1-draft" },
+        "sourceRevision": { "const": "455fb1e0a33e" },
+        "rustSource": { "type": "string", "minLength": 1 },
+        "totalPairs": { "const": 47 },
+        "uniqueRouteKeys": { "const": 40 },
+        "primaryDocsRoles": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "type": "string" }
+        },
+        "deprecatedActionsInF2": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/forbiddenActionName" }
+        }
+      }
+    },
+    "invariants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "embeddedHistoryOwner",
+        "standaloneHistoryOwner",
+        "shellHeadersCount",
+        "ticketTransferAllowed",
+        "externalSessionParamsAllowed",
+        "maxPageLimit",
+        "uiSchemaVersion",
+        "transportVersion",
+        "mappingVersionBinding"
+      ],
+      "properties": {
+        "embeddedHistoryOwner": { "const": "flexcrm_host" },
+        "standaloneHistoryOwner": { "const": "aifina_standalone" },
+        "shellHeadersCount": { "const": 1 },
+        "ticketTransferAllowed": { "const": false },
+        "externalSessionParamsAllowed": { "const": false },
+        "maxPageLimit": { "const": 50 },
+        "uiSchemaVersion": { "const": "aifina.ui/v2" },
+        "transportVersion": { "const": "v1" },
+        "mappingVersionBinding": { "const": "m3" }
+      }
+    },
+    "returnContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "owner",
+        "hostReturnPathPattern",
+        "allowedQueryKeys",
+        "strippedQueryKeys",
+        "requireFreshAdmissionOnReturn",
+        "restoreFilterWithoutTicket"
+      ],
+      "properties": {
+        "owner": { "type": "string", "enum": ["flexcrm_host", "aifina_standalone"] },
+        "hostReturnPathPattern": { "type": "string", "minLength": 1 },
+        "allowedQueryKeys": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "strippedQueryKeys": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "requireFreshAdmissionOnReturn": { "const": true },
+        "restoreFilterWithoutTicket": { "const": true }
+      }
+    },
+    "enabledPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "routeKey",
+        "screenId",
+        "label",
+        "catalogVersion",
+        "readSchemaVersion",
+        "transportVersion",
+        "direction",
+        "requiredPermission",
+        "hostPlacementCode",
+        "hostRoute",
+        "standaloneEntryPath",
+        "allowedOperations",
+        "allowedFields",
+        "allowedGridFilterKeys",
+        "allowedNavFilterKeys",
+        "allowedLocalActions",
+        "forbiddenActions",
+        "returnContract",
+        "fallbackPolicy",
+        "notes"
+      ],
+      "properties": {
+        "role": { "type": "string", "pattern": "^[a-z_]+$" },
+        "routeKey": { "type": "string", "pattern": "^[a-z_]+$" },
+        "screenId": { "type": "string", "pattern": "^aifina\\.[a-z_]+\\.[a-z_]+$" },
+        "label": { "type": "string", "minLength": 1 },
+        "catalogVersion": { "const": "1.0" },
+        "readSchemaVersion": { "const": "aifina.ui/v2" },
+        "transportVersion": { "const": "v1" },
+        "direction": { "type": "string", "enum": ["outgoing", "incoming", "both"] },
+        "requiredPermission": { "const": "doc.primary.read" },
+        "hostPlacementCode": { "type": "string", "enum": ["aifina_main_nav", "aifina_deal_postings_tab"] },
+        "hostRoute": { "type": "string", "pattern": "^/vertical/aifina" },
+        "standaloneEntryPath": { "const": "/app/accounting/invoices" },
+        "allowedOperations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "deals.invoices.list",
+              "deals.invoices.get",
+              "deals.invoices.pdf",
+              "screens.invoice",
+              "invoice.grid_window",
+              "invoice.form_preview"
+            ]
+          }
+        },
+        "allowedFields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "invoiceId",
+              "number",
+              "date",
+              "status",
+              "totalGross",
+              "paid",
+              "balance",
+              "currency",
+              "version",
+              "revision",
+              "snapshot",
+              "allowedActions"
+            ]
+          }
+        },
+        "allowedGridFilterKeys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["status", "number", "dateFrom", "dateTo", "currency"]
+          }
+        },
+        "allowedNavFilterKeys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["period", "direction"]
+          }
+        },
+        "allowedLocalActions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/allowedLocalAction" }
+        },
+        "forbiddenActions": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/forbiddenActionName" }
+        },
+        "returnContract": { "$ref": "#/$defs/returnContract" },
+        "fallbackPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["onDeniedOrConflict", "standaloneEntryPath", "preserveTicket"],
+          "properties": {
+            "onDeniedOrConflict": { "const": "disable_section_and_open_standalone" },
+            "standaloneEntryPath": { "const": "/app/accounting/invoices" },
+            "preserveTicket": { "const": false }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "disabledLegacyPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "routeKey", "screenId", "legacyPrimaryActionId", "status", "reason"],
+      "properties": {
+        "role": { "type": "string", "pattern": "^[a-z_]+$" },
+        "routeKey": { "type": "string", "pattern": "^[a-z_]+$" },
+        "screenId": { "type": "string", "pattern": "^aifina\\.[a-z_]+\\.[a-z_]+$" },
+        "legacyPrimaryActionId": { "type": "string", "minLength": 1 },
+        "status": { "const": "denied_in_f2_read_catalog" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
+    "compatibilityRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "surface",
+        "catalogOrContract",
+        "uiSchema",
+        "transport",
+        "historyOwner",
+        "readActions",
+        "writeActions",
+        "ticketTransfer"
+      ],
+      "properties": {
+        "surface": { "type": "string", "minLength": 1 },
+        "catalogOrContract": { "type": "string", "minLength": 1 },
+        "uiSchema": { "type": "string", "minLength": 1 },
+        "transport": { "type": "string", "minLength": 1 },
+        "historyOwner": { "type": "string", "minLength": 1 },
+        "readActions": { "type": "array", "items": { "type": "string" } },
+        "writeActions": { "type": "array", "items": { "type": "string" } },
+        "ticketTransfer": { "type": "boolean" }
+      }
+    },
+    "fieldOwnerRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "owner", "mutability", "description"],
+      "properties": {
+        "field": { "type": "string", "minLength": 1 },
+        "owner": { "$ref": "#/$defs/ownerSystem" },
+        "mutability": { "type": "string", "enum": ["immutable_in_f2", "host_scoped", "read_only_projection"] },
+        "description": { "type": "string", "minLength": 1 }
+      }
+    },
+    "rollbackPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trigger",
+        "hostAction",
+        "standaloneEntryPath",
+        "preserveTicket",
+        "previousSupportedVersionCheck",
+        "oldWriteBlocked",
+        "acceptedResultPreserved"
+      ],
+      "properties": {
+        "trigger": { "type": "string", "minLength": 1 },
+        "hostAction": { "const": "remove_disputed_section_from_navigation_and_hide_stale_response" },
+        "standaloneEntryPath": { "const": "/app/accounting/invoices" },
+        "preserveTicket": { "const": false },
+        "previousSupportedVersionCheck": { "type": "string", "minLength": 1 },
+        "oldWriteBlocked": { "const": true },
+        "acceptedResultPreserved": { "const": true }
+      }
+    },
+    "invoiceBasisItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "invoiceId",
+        "number",
+        "date",
+        "direction",
+        "status",
+        "totalGross",
+        "paid",
+        "balance",
+        "revision"
+      ],
+      "properties": {
+        "invoiceId": { "$ref": "#/$defs/prefixedDocId" },
+        "number": { "type": "string", "minLength": 1 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "direction": { "const": "outgoing" },
+        "status": { "type": "string", "minLength": 1 },
+        "totalGross": { "$ref": "#/$defs/wireMoney" },
+        "paid": { "$ref": "#/$defs/wireMoney" },
+        "balance": { "$ref": "#/$defs/wireMoney" },
+        "revision": { "type": "string", "minLength": 1 }
+      }
+    },
+    "navigationOutcomeSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "historyOwner",
+        "shellHeadersCount",
+        "ticketTransferAllowed",
+        "role",
+        "routeKey",
+        "screenId",
+        "period",
+        "direction",
+        "snapshot",
+        "dealUuid",
+        "orgId",
+        "permissionsVersion",
+        "allowedLocalActions",
+        "invoices",
+        "totalBalance",
+        "staleResponseHidden",
+        "restoredFilterKey",
+        "backPath",
+        "effectsBefore",
+        "effectsAfter"
+      ],
+      "properties": {
+        "mode": { "type": "string", "enum": ["embedded", "standalone"] },
+        "historyOwner": { "type": "string", "enum": ["flexcrm_host", "aifina_standalone"] },
+        "shellHeadersCount": { "const": 1 },
+        "ticketTransferAllowed": { "const": false },
+        "role": { "const": "primary_accountant" },
+        "routeKey": { "const": "primary_docs" },
+        "screenId": { "const": "aifina.primary_accountant.primary_docs" },
+        "period": { "const": "2026-12" },
+        "direction": { "const": "outgoing" },
+        "snapshot": { "const": "r12" },
+        "dealUuid": { "$ref": "#/$defs/uuidV7" },
+        "orgId": { "$ref": "#/$defs/prefixedOrgId" },
+        "permissionsVersion": { "type": "string", "minLength": 1 },
+        "allowedLocalActions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/allowedLocalAction" }
+        },
+        "invoices": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/invoiceBasisItem" }
+        },
+        "totalBalance": { "$ref": "#/$defs/wireMoney" },
+        "staleResponseHidden": { "type": "boolean" },
+        "restoredFilterKey": { "type": ["string", "null"] },
+        "backPath": { "type": "string", "minLength": 1 },
+        "effectsBefore": { "const": 0 },
+        "effectsAfter": { "const": 0 }
+      }
+    },
+    "rejectionSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "expectedHttpStatus",
+        "expectedErrorCode",
+        "permissionsVersion",
+        "backPath",
+        "staleResponseHidden",
+        "sectionRemoved",
+        "ticketTransferred",
+        "effectsBefore",
+        "effectsAfter"
+      ],
+      "properties": {
+        "input": { "type": "object" },
+        "expectedHttpStatus": { "type": "integer", "enum": [400, 403, 404, 409, 422] },
+        "expectedErrorCode": { "type": "string", "pattern": "^f2\\.nav\\.[a-z0-9_]+$" },
+        "permissionsVersion": { "type": "string", "minLength": 1 },
+        "backPath": { "type": "string", "minLength": 1 },
+        "staleResponseHidden": { "type": "boolean" },
+        "sectionRemoved": { "type": "boolean" },
+        "ticketTransferred": { "const": false },
+        "effectsBefore": { "const": 0 },
+        "effectsAfter": { "const": 0 }
+      }
+    }
+  }
+}
