@@ -35,6 +35,8 @@ use Throwable;
  */
 final class SiblingServerLaunchAdapter
 {
+    public const string DELEGATED_READ_PROFILE_V1 = 'f1_read_v1';
+
     private const array FORBIDDEN_PASSTHROUGH_KEYS = [
         'crm_session_token',
         'session_token',
@@ -43,6 +45,65 @@ final class SiblingServerLaunchAdapter
         'cookie',
         'authorization',
     ];
+
+    /** @var list<string> */
+    private const array ALLOWED_BINDING_KEYS = [
+        'assignment_epoch',
+        'body_sha256',
+        'mapping_version',
+        'method',
+        'operation',
+        'profile',
+        'seat_allocation_id',
+        'seat_epoch',
+        'target',
+    ];
+
+    /** @var list<array{method: string, regex: string, operation: string, accept: string}> */
+    private const array ALLOWED_F1_READ_OPERATIONS = [
+        [
+            'method' => 'GET',
+            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices\z#',
+            'operation' => 'deals.invoices.list',
+            'accept' => 'application/json',
+        ],
+        [
+            'method' => 'GET',
+            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices/[A-Za-z0-9_-]{1,128}\z#',
+            'operation' => 'deals.invoices.get',
+            'accept' => 'application/json',
+        ],
+        [
+            'method' => 'GET',
+            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices/[A-Za-z0-9_-]{1,128}/pdf\z#',
+            'operation' => 'deals.invoices.pdf',
+            'accept' => 'application/pdf',
+        ],
+        [
+            'method' => 'GET',
+            'regex' => '#\A/api/v1/seams/sibling/screens/invoice\z#',
+            'operation' => 'screens.invoice',
+            'accept' => 'application/json',
+        ],
+        [
+            'method' => 'POST',
+            'regex' => '#\A/api/v1/seams/sibling/invoice/grid-window\z#',
+            'operation' => 'invoice.grid_window',
+            'accept' => 'application/json',
+        ],
+        [
+            'method' => 'POST',
+            'regex' => '#\A/api/v1/seams/sibling/invoice/form-preview\z#',
+            'operation' => 'invoice.form_preview',
+            'accept' => 'application/json',
+        ],
+    ];
+
+    /** @var array<string, true> SHA-256 digests of redeemed CRM launch tokens (never raw tokens). */
+    private array $redeemedLaunchTokenHashes = [];
+
+    /** @var array<string, int> Emitted Message 3 confirmation JTIs mapped to expiry epoch milliseconds. */
+    private array $emittedConfirmationJtis = [];
 
     /**
      * @var array<string, array{
@@ -108,7 +169,8 @@ final class SiblingServerLaunchAdapter
      *   policy_epoch: int,
      *   role_epoch: int,
      *   app_seat_epoch: int,
-     *   aifina_policy_epoch: ?int
+     *   aifina_policy_epoch: ?int,
+     *   mapping_version?: int
      * } $liveStateResolver
      * @param ?Closure(string, string, string, string, string): array{
      *   access_token: string,
@@ -119,6 +181,39 @@ final class SiblingServerLaunchAdapter
      * } $redeemInvoker
      * @param ?Closure(array<string, scalar|null>): void $auditLogger
      * @param ?Closure(): DateTimeImmutable $clock
+     * @param ?Closure(array{
+     *   iss: string,
+     *   aud: string,
+     *   jti: string,
+     *   iat: int,
+     *   exp: int,
+     *   account_id: string,
+     *   company_id: string,
+     *   subject_id: string,
+     *   active_role_id: string,
+     *   actor_kind: string,
+     *   sibling_policy_epoch: int,
+     *   aifina_policy_epoch: int,
+     *   request_binding: array{
+     *     profile: string,
+     *     method: string,
+     *     operation: string,
+     *     target: string,
+     *     body_sha256: string,
+     *     mapping_version: int,
+     *     assignment_epoch: int,
+     *     seat_allocation_id: string,
+     *     seat_epoch: int
+     *   }
+     * }): string $confirmationIssuer
+     * @param ?Closure(): array<string, string> $verifyingKeysProvider
+     * @param ?Closure(string, int, string, string): void $replayJournalChecker
+     * @param ?Closure(string, string, array<string, string>, string): array{
+     *   status: int,
+     *   body: string,
+     *   headers?: array<string, string>
+     * } $httpTransport
+     * @param list<string> $allowedIssuers
      */
     public function __construct(
         private readonly IssueSiblingLaunchTokenAction $launchAction,
@@ -130,6 +225,15 @@ final class SiblingServerLaunchAdapter
         private readonly ?Closure $auditLogger = null,
         private readonly ?Closure $clock = null,
         private readonly ?ConnectionInterface $db = null,
+        private readonly ?Closure $confirmationIssuer = null,
+        private readonly ?Closure $verifyingKeysProvider = null,
+        private readonly ?Closure $replayJournalChecker = null,
+        private readonly ?Closure $httpTransport = null,
+        private readonly array $allowedIssuers = [ParitoneSiblingConfirmationV1::DEFAULT_ISSUER],
+        private readonly string $expectedAudience = ParitoneSiblingConfirmationV1::DEFAULT_AUDIENCE,
+        private readonly int $confirmationTtlSeconds = ParitoneSiblingConfirmationV1::MAX_TOKEN_TTL_SEC,
+        private bool $f1DelegatedReadEnabled = false,
+        private readonly string $defaultActorKind = 'human',
     ) {}
 
     /**
@@ -218,6 +322,9 @@ final class SiblingServerLaunchAdapter
 
             // 2. S04: strictly forbid back-channel redeem I/O inside an open database transaction.
             $this->assertOutsideDatabaseTransaction('openServerContext');
+
+            // Remember only the SHA-256 digest of the CRM launch token so it can never be forwarded as Message 3.
+            $this->redeemedLaunchTokenHashes[hash('sha256', $issued->launchToken)] = true;
 
             // 3. Server-side single-use redemption of 60s launch_token -> 900s server-only OBO token.
             $redeemed = $this->redeemInvoker !== null
@@ -499,12 +606,12 @@ final class SiblingServerLaunchAdapter
         }
 
         $aifinaEpoch = $live['aifina_policy_epoch'] ?? null;
-        if (! is_int($aifinaEpoch) || $aifinaEpoch < 0) {
+        if (! is_int($aifinaEpoch) || $aifinaEpoch < 1) {
             $this->closeContext($contextHandle, 'auth.sibling_aifina_epoch_unknown');
             throw new DomainProblem(
                 category: ProblemCategory::Unavailable,
                 errorCode: 'auth.sibling_aifina_epoch_unknown',
-                detail: 'Aifina policy epoch is unknown; delegation closed (never copy CRM epoch).',
+                detail: 'Aifina policy epoch is unknown or non-positive; delegation closed (never copy CRM epoch).',
                 httpStatusOverride: 503,
             );
         }
@@ -686,6 +793,476 @@ final class SiblingServerLaunchAdapter
         return count($this->oboContexts);
     }
 
+    public function isF1DelegatedReadEnabled(): bool
+    {
+        return $this->f1DelegatedReadEnabled;
+    }
+
+    public function setF1DelegatedReadEnabled(bool $enabled): void
+    {
+        $this->f1DelegatedReadEnabled = $enabled;
+    }
+
+    /**
+     * Resolves the canonical F1 read-only operation identifier shared with `aifina_bridges::sibling::delegated_read_operation`.
+     */
+    #[\NoDiscard]
+    public static function resolveDelegatedReadOperation(string $method, string $path): ?string
+    {
+        $rule = self::matchDelegatedReadRule($method, $path);
+
+        return $rule['operation'] ?? null;
+    }
+
+    /**
+     * Executes a single delegated F1 read operation using an active server-only OBO context (`C15b`).
+     *
+     * Requests a fresh single-use Paritone v1 Message 3 confirmation (`<= 45s`, distinct `jti`)
+     * bound to the exact `(method, operation, target, body_sha256, mapping_version, assignment_epoch,
+     * seat_allocation_id, seat_epoch)` and independent `sibling_policy_epoch` (`c4`) / `aifina_policy_epoch` (`p7`).
+     *
+     * Strictly verifies the confirmation signature, key ID, type, audience, TTL, binding, and replay journal
+     * BEFORE sending the request to the upstream API with ONLY `X-Axioma-Sibling-Token` (never CRM
+     * `launch_token`, OBO `access_token`, cookies, or session credentials).
+     *
+     * @return array{
+     *   status: int,
+     *   operation: string,
+     *   target: string,
+     *   body: string,
+     *   kid: string,
+     *   jti: string,
+     *   confirmation_expires_at_unix: int,
+     *   obo_expires_at_unix: int,
+     *   versions: array{
+     *     crm_policy_epoch: int,
+     *     aifina_policy_epoch: int,
+     *     rev_epoch: int,
+     *     role_epoch: int,
+     *     app_seat_epoch: int,
+     *     assignment_version: int,
+     *     app_grant_epoch: int,
+     *     mapping_version: int
+     *   }
+     * }
+     */
+    #[\NoDiscard]
+    public function executeDelegatedRead(
+        string $contextHandle,
+        OperationContext $ctx,
+        string $method,
+        string $target,
+        string $rawBody = '',
+    ): array {
+        $startedAt = hrtime(true);
+        $correlationId = $ctx->operationId->value;
+        $upperMethod = strtoupper(trim($method));
+
+        // 1. Default-disabled F1 profile gate (fail closed for safe rollback).
+        if (! $this->f1DelegatedReadEnabled) {
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'sibling.f1_profile_disabled',
+                detail: 'F1 delegated read adapter is disabled.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        // 2. Validate method + canonical path + query strictly BEFORE touching issuer or upstream.
+        [$path, $exactTarget] = $this->parseAndValidateTarget($target);
+        if ($path === '/mcp/v1' || $path === '/mcp' || str_ends_with($path, '/mcp')) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'sibling.f1_mcp_forbidden',
+                detail: 'MCP endpoints are outside the F1 delegated-read contract.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        $rule = self::matchDelegatedReadRule($upperMethod, $path);
+        if ($rule === null) {
+            if ($upperMethod !== 'GET' && $upperMethod !== 'HEAD') {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: 'sibling.f1_write_forbidden',
+                    detail: sprintf('Mutating or unregistered %s request to "%s" is forbidden in F1 delegated read.', $upperMethod, $path),
+                    httpStatusOverride: 403,
+                );
+            }
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'sibling.route_forbidden',
+                detail: sprintf('Route "%s %s" is not allowlisted in F1 delegated read.', $upperMethod, $path),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $operation = $rule['operation'];
+        $expectedAccept = $rule['accept'];
+
+        // 3. Re-verify active server-only OBO context (900s, scope, role, seat, c4, p7, assignment, grant, s6).
+        $activeContext = $this->assertActiveServerContext($contextHandle, $ctx);
+        $entry = $this->oboContexts[$contextHandle] ?? null;
+        if ($entry === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_context_closed',
+                detail: 'Server-side sibling delegation context is closed.',
+                httpStatusOverride: 401,
+            );
+        }
+
+        // 4. Resolve and strictly validate positive live versions (including mapping_version >= 1 and p7 >= 1).
+        $live = $this->resolveLiveStateForRead($contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], $correlationId, $startedAt);
+        $mappingVersion = $live['mapping_version'] ?? null;
+        if (! is_int($mappingVersion) || $mappingVersion < 1) {
+            $this->closeContext($contextHandle, 'auth.sibling_mapping_version_unknown');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_mapping_version_unknown', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_mapping_version_unknown',
+                detail: 'Confirmed company link mapping version (m) is unknown or non-positive; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+        $this->assertPositiveReadVersions($contextHandle, $entry, $live, $ctx, $operation, $correlationId, $startedAt);
+
+        // 5. S04: external issuer / transport I/O strictly forbidden inside an open DB transaction.
+        $this->assertOutsideDatabaseTransaction('executeDelegatedRead');
+
+        // 6. Validate issuer TTL configuration, issuer availability, and verifying key ring.
+        if ($this->confirmationTtlSeconds < 1 || $this->confirmationTtlSeconds > ParitoneSiblingConfirmationV1::MAX_TOKEN_TTL_SEC) {
+            $this->closeContext($contextHandle, 'auth.sibling_confirmation_ttl_invalid');
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_confirmation_ttl_invalid',
+                detail: 'Configured Message 3 confirmation TTL must be within 1..=45 seconds.',
+                httpStatusOverride: 401,
+            );
+        }
+
+        if ($this->confirmationIssuer === null) {
+            $this->closeContext($contextHandle, 'auth.sibling_issuer_unavailable');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_issuer_unavailable', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_issuer_unavailable',
+                detail: 'Trusted sibling confirmation issuer is not configured; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        $verifyingKeys = $this->resolveVerifyingKeysOrClose($contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], $operation, $correlationId, $startedAt);
+
+        // 7. Build explicit F1 DelegatedReadBinding and request fresh single-use C13 confirmation.
+        $now = $this->nowUtc();
+        $nowUnix = $now->getTimestamp();
+        $nowMs = $nowUnix * 1000;
+        $bodySha256 = hash('sha256', $rawBody);
+        /** @var int $aifinaEpoch */
+        $aifinaEpoch = $live['aifina_policy_epoch'];
+
+        $expectedBinding = [
+            'profile' => self::DELEGATED_READ_PROFILE_V1,
+            'method' => $upperMethod,
+            'operation' => $operation,
+            'target' => $exactTarget,
+            'body_sha256' => $bodySha256,
+            'mapping_version' => $mappingVersion,
+            'assignment_epoch' => $live['assignment_version'],
+            'seat_allocation_id' => $live['app_seat_allocation_id'],
+            'seat_epoch' => $live['app_seat_epoch'],
+        ];
+
+        $issuerRequest = [
+            'iss' => $this->allowedIssuers[0] ?? ParitoneSiblingConfirmationV1::DEFAULT_ISSUER,
+            'aud' => $this->expectedAudience,
+            'jti' => UuidV7::generate(),
+            'iat' => $nowUnix,
+            'exp' => $nowUnix + $this->confirmationTtlSeconds,
+            'account_id' => $entry['account_id'],
+            'company_id' => $entry['company_id'],
+            'subject_id' => $entry['actor_user_id'],
+            'active_role_id' => $entry['active_role_id'],
+            'actor_kind' => $this->defaultActorKind,
+            'sibling_policy_epoch' => $live['policy_epoch'],
+            'aifina_policy_epoch' => $aifinaEpoch,
+            'request_binding' => $expectedBinding,
+        ];
+
+        try {
+            $confirmationToken = ($this->confirmationIssuer)($issuerRequest);
+        } catch (Throwable) {
+            $this->closeContext($contextHandle, 'auth.sibling_issuer_unavailable');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_issuer_unavailable', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_issuer_unavailable',
+                detail: 'Trusted sibling confirmation issuer is unavailable; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        if (trim($confirmationToken) === '') {
+            $this->closeContext($contextHandle, 'auth.sibling_issuer_unavailable');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_issuer_unavailable', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_issuer_unavailable',
+                detail: 'Trusted sibling confirmation issuer returned an empty token; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        // 8. Refuse direct CRM launch_token or OBO access_token before parsing.
+        if (
+            hash_equals($entry['access_token'], $confirmationToken)
+            || isset($this->redeemedLaunchTokenHashes[hash('sha256', $confirmationToken)])
+        ) {
+            $this->closeContext($contextHandle, 'auth.sibling_direct_ticket_forbidden');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_direct_ticket_forbidden', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'auth.sibling_direct_ticket_forbidden',
+                detail: 'CRM launch_token or OBO access_token must never be forwarded as a Message 3 confirmation.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        // 9. Independently verify Paritone v1 JWS, exact epochs, identity scope, TTL (no skew expansion), and request_binding.
+        try {
+            $verified = $this->confirmationCodec->verify(
+                token: $confirmationToken,
+                verifyingKeysByKid: $verifyingKeys,
+                nowUnix: $nowUnix,
+                allowedIssuers: $this->allowedIssuers,
+                expectedAudience: $this->expectedAudience,
+            );
+        } catch (DomainProblem $e) {
+            $this->closeContext($contextHandle, $e->errorCode);
+            $this->emitLog($correlationId, $operation, 'revoked', $e->errorCode, $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw $e;
+        }
+
+        $claims = $verified['claims'];
+        $iat = (int) $claims['iat'];
+        $exp = (int) $claims['exp'];
+        if (($exp - $iat) < 1 || ($exp - $iat) > ParitoneSiblingConfirmationV1::MAX_TOKEN_TTL_SEC || $nowUnix >= $exp) {
+            $this->closeContext($contextHandle, 'auth.sibling_confirmation_window_invalid');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_confirmation_window_invalid', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_confirmation_window_invalid',
+                detail: 'Message 3 confirmation exceeds 45s TTL or is already expired (no skew expansion on dispatch).',
+                httpStatusOverride: 401,
+            );
+        }
+
+        if ($verified['min_policy_epoch'] !== null || $verified['exact_policy_epoch'] === null) {
+            $this->closeContext($contextHandle, 'auth.sibling_exact_epoch_required');
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_exact_epoch_required',
+                detail: 'F1 delegated read requires an exact positive aifina_policy_epoch (minimum-only is rejected).',
+                httpStatusOverride: 401,
+            );
+        }
+
+        if (
+            $verified['sibling_policy_epoch'] < 1
+            || $verified['exact_policy_epoch'] < 1
+            || $verified['sibling_policy_epoch'] !== $live['policy_epoch']
+            || $verified['exact_policy_epoch'] !== $aifinaEpoch
+        ) {
+            $this->closeContext($contextHandle, 'auth.policy_epoch_stale');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.policy_epoch_stale', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'auth.policy_epoch_stale',
+                detail: 'Confirmation sibling_policy_epoch or aifina_policy_epoch is stale or non-positive.',
+                context: [
+                    'wire_code' => 'axioma.auth.policy_epoch_stale',
+                    'current_crm_policy_epoch' => $live['policy_epoch'],
+                    'current_aifina_policy_epoch' => $aifinaEpoch,
+                ],
+                httpStatusOverride: 409,
+            );
+        }
+
+        if (
+            ! hash_equals($entry['account_id'], (string) $claims['account_id'])
+            || ! hash_equals($entry['company_id'], (string) $claims['company_id'])
+            || ! hash_equals($entry['actor_user_id'], (string) $claims['subject_id'])
+            || ! hash_equals($entry['active_role_id'], (string) $claims['active_role_id'])
+            || ! hash_equals($this->defaultActorKind, $verified['actor_kind'])
+        ) {
+            $this->closeContext($contextHandle, 'auth.sibling_confirmation_scope_mismatch');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_confirmation_scope_mismatch', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'auth.sibling_confirmation_scope_mismatch',
+                detail: 'Message 3 confirmation identity or role claims do not match the active OBO delegation.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        $this->assertRequestBindingExact($claims['request_binding'] ?? null, $expectedBinding, $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], $operation, $correlationId, $startedAt);
+
+        // 10. Enforce single-use JTI uniqueness locally and via external replay journal (fail closed if unavailable).
+        $jti = (string) $claims['jti'];
+        $this->pruneEmittedJtis($nowMs);
+        if (isset($this->emittedConfirmationJtis[$jti])) {
+            $this->closeContext($contextHandle, 'auth.sibling_token_replayed');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_token_replayed', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_token_replayed',
+                detail: 'Issuer returned a duplicate confirmation JTI; delegation closed.',
+                context: ['wire_code' => 'axioma.auth.sibling_token_replayed', 'jti' => $jti],
+                httpStatusOverride: 401,
+            );
+        }
+
+        if ($this->replayJournalChecker !== null) {
+            try {
+                ($this->replayJournalChecker)($jti, $nowMs, $upperMethod, $exactTarget);
+            } catch (DomainProblem $e) {
+                $this->closeContext($contextHandle, $e->httpStatus() === 401 ? $e->errorCode : 'auth.sibling_replay_journal_unavailable');
+                $this->emitLog($correlationId, $operation, 'revoked', $e->httpStatus() === 401 ? $e->errorCode : 'auth.sibling_replay_journal_unavailable', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+                if ($e->httpStatus() === 401) {
+                    throw $e;
+                }
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'auth.sibling_replay_journal_unavailable',
+                    detail: 'Sibling replay journal is unavailable; delegation closed (fail closed).',
+                    httpStatusOverride: 503,
+                );
+            } catch (Throwable) {
+                $this->closeContext($contextHandle, 'auth.sibling_replay_journal_unavailable');
+                $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_replay_journal_unavailable', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'auth.sibling_replay_journal_unavailable',
+                    detail: 'Sibling replay journal is unavailable; delegation closed (fail closed).',
+                    httpStatusOverride: 503,
+                );
+            }
+        }
+        $this->emittedConfirmationJtis[$jti] = $nowMs + ParitoneSiblingConfirmationV1::JTI_RETENTION_MS;
+
+        // 11. Post-issuer TOCTOU re-check before dispatching to upstream API.
+        $postNow = $this->nowUtc();
+        $postNowUnix = $postNow->getTimestamp();
+        if ($postNowUnix >= $exp || $postNowUnix >= $entry['expires_at_unix']) {
+            $this->closeContext($contextHandle, 'auth.sibling_confirmation_window_invalid');
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_confirmation_window_invalid',
+                detail: 'Confirmation or OBO delegation expired before dispatch.',
+                httpStatusOverride: 401,
+            );
+        }
+        $postLive = $this->resolveLiveStateForRead($contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], $correlationId, $startedAt);
+        $this->assertPositiveReadVersions($contextHandle, $entry, $postLive, $ctx, $operation, $correlationId, $startedAt);
+        if (($postLive['mapping_version'] ?? null) !== $mappingVersion) {
+            $this->closeContext($contextHandle, 'auth.policy_epoch_stale');
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'auth.policy_epoch_stale',
+                detail: 'Confirmed company link mapping version changed during confirmation issuance.',
+                context: ['wire_code' => 'axioma.auth.policy_epoch_stale'],
+                httpStatusOverride: 409,
+            );
+        }
+
+        // 12. Build clean outbound headers: ONLY X-Axioma-Sibling-Token (no launch_token, OBO access_token, Cookie, Authorization).
+        if ($this->httpTransport === null) {
+            $this->closeContext($contextHandle, 'auth.sibling_transport_unconfigured');
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_transport_unconfigured',
+                detail: 'Sibling HTTP transport is not configured.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        $outboundHeaders = [
+            ParitoneSiblingConfirmationV1::CANONICAL_HEADER => $confirmationToken,
+            'X-Correlation-Id' => $correlationId,
+            'Accept' => $expectedAccept,
+        ];
+        if ($upperMethod === 'POST') {
+            $outboundHeaders['Content-Type'] = 'application/json';
+        }
+
+        try {
+            $response = ($this->httpTransport)($upperMethod, $exactTarget, $outboundHeaders, $rawBody);
+        } catch (Throwable) {
+            $this->closeContext($contextHandle, 'auth.sibling_upstream_unavailable');
+            $this->emitLog($correlationId, $operation, 'uncertain_outcome', 'auth.sibling_upstream_unavailable', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_upstream_unavailable',
+                detail: 'Sibling API transport failed; disputed delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        $status = $response['status'];
+        if (in_array($status, [401, 403, 409, 502, 503, 504], true)) {
+            $errorCode = match ($status) {
+                401 => 'auth.sibling_upstream_unauthenticated',
+                403 => 'auth.sibling_upstream_forbidden',
+                409 => 'auth.policy_epoch_stale',
+                default => 'auth.sibling_upstream_unavailable',
+            };
+            $category = match ($status) {
+                401 => ProblemCategory::Authentication,
+                403 => ProblemCategory::Authorization,
+                409 => ProblemCategory::PreconditionFailed,
+                default => ProblemCategory::Unavailable,
+            };
+            $this->closeContext($contextHandle, $errorCode);
+            $this->emitLog($correlationId, $operation, 'revoked', $errorCode, $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: $category,
+                errorCode: $errorCode,
+                detail: sprintf('Sibling API rejected delegated read with HTTP %d; delegation closed.', $status),
+                httpStatusOverride: $status,
+            );
+        }
+
+        $safeVersions = [
+            ...$activeContext['versions'],
+            'mapping_version' => $mappingVersion,
+        ];
+        $this->emitLog(
+            correlationId: $correlationId,
+            operation: 'sibling.delegated_read.'.$operation,
+            outcome: 'allowed',
+            errorCode: null,
+            contextHandle: $contextHandle,
+            ctx: $ctx,
+            appSlug: $entry['app_slug'],
+            placementCode: $entry['placement_code'],
+            versions: $activeContext['versions'],
+            startedAt: $startedAt,
+        );
+
+        return [
+            'status' => $status,
+            'operation' => $operation,
+            'target' => $exactTarget,
+            'body' => $response['body'],
+            'kid' => $verified['header']['kid'],
+            'jti' => $jti,
+            'confirmation_expires_at_unix' => $exp,
+            'obo_expires_at_unix' => $entry['expires_at_unix'],
+            'versions' => $safeVersions,
+        ];
+    }
+
     /**
      * Validates browser-facing F1 read-only request via C13 gateway guard (default disabled -> 503).
      *
@@ -855,12 +1432,12 @@ final class SiblingServerLaunchAdapter
         int $startedAt,
     ): void {
         $aifinaEpoch = $live['aifina_policy_epoch'] ?? null;
-        if (! is_int($aifinaEpoch) || $aifinaEpoch < 0) {
+        if (! is_int($aifinaEpoch) || $aifinaEpoch < 1) {
             $this->failExchangeClosed($exchangeId, 'auth.sibling_aifina_epoch_unknown', $correlationId, $ctx, $appSlug, $placementCode, $startedAt);
             throw new DomainProblem(
                 category: ProblemCategory::Unavailable,
                 errorCode: 'auth.sibling_aifina_epoch_unknown',
-                detail: 'Aifina policy epoch is unknown or missing (never copy CRM policy_epoch).',
+                detail: 'Aifina policy epoch is unknown, zero, or missing (never copy CRM policy_epoch).',
                 httpStatusOverride: 503,
             );
         }
@@ -1058,6 +1635,320 @@ final class SiblingServerLaunchAdapter
             'app_grant_epoch' => $versions['app_grant_epoch'] ?? null,
             'duration_ms' => $durationMs,
         ]);
+    }
+
+    /**
+     * @return array{method: string, regex: string, operation: string, accept: string}|null
+     */
+    private static function matchDelegatedReadRule(string $method, string $path): ?array
+    {
+        $upper = strtoupper($method);
+        foreach (self::ALLOWED_F1_READ_OPERATIONS as $rule) {
+            if ($rule['method'] === $upper && preg_match($rule['regex'], $path) === 1) {
+                return $rule;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{0: string, 1: string} `[path, exactTarget]`
+     */
+    private function parseAndValidateTarget(string $target): array
+    {
+        if (
+            $target === ''
+            || ! str_starts_with($target, '/')
+            || str_contains($target, '#')
+            || str_contains($target, "\0")
+            || str_contains($target, "\r")
+            || str_contains($target, "\n")
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'sibling.route_forbidden',
+                detail: 'Invalid delegated read target.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        $qPos = strpos($target, '?');
+        $path = $qPos === false ? $target : substr($target, 0, $qPos);
+
+        if (
+            $path === ''
+            || ! str_starts_with($path, '/')
+            || str_contains($path, '..')
+            || str_contains($path, '//')
+            || str_contains($path, '\\')
+            || preg_match('/%2e|%2f|%5c/i', $path) === 1
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'sibling.route_forbidden',
+                detail: 'Invalid or smuggled delegated read path.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        return [$path, $target];
+    }
+
+    /**
+     * @return array{
+     *   active_company_id: string,
+     *   active_role_id: string,
+     *   installed_app_id: string,
+     *   app_seat_allocation_id: string,
+     *   seat_expires_at: string,
+     *   assignment_version: int,
+     *   app_grant_epoch: int,
+     *   rev_epoch: int,
+     *   policy_epoch: int,
+     *   role_epoch: int,
+     *   app_seat_epoch: int,
+     *   aifina_policy_epoch: ?int,
+     *   mapping_version?: int
+     * }
+     */
+    private function resolveLiveStateForRead(
+        string $contextHandle,
+        OperationContext $ctx,
+        string $appSlug,
+        string $placementCode,
+        string $correlationId,
+        int $startedAt,
+    ): array {
+        try {
+            return ($this->liveStateResolver)($ctx);
+        } catch (Throwable) {
+            $this->closeContext($contextHandle, 'auth.sibling_resolver_unavailable');
+            $this->emitLog($correlationId, 'sibling.delegated_read', 'revoked', 'auth.sibling_resolver_unavailable', $contextHandle, $ctx, $appSlug, $placementCode, null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_resolver_unavailable',
+                detail: 'Live sibling version/assignment resolver is unavailable; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+    }
+
+    /**
+     * @param array{
+     *   company_id: string,
+     *   active_role_id: string,
+     *   installed_app_id: string,
+     *   app_seat_allocation_id: string,
+     *   rev_epoch: int,
+     *   crm_policy_epoch: int,
+     *   aifina_policy_epoch: int,
+     *   role_epoch: int,
+     *   app_seat_epoch: int,
+     *   assignment_version: int,
+     *   app_grant_epoch: int,
+     *   app_slug: string,
+     *   placement_code: string
+     * } $entry
+     * @param array{
+     *   active_company_id: string,
+     *   active_role_id: string,
+     *   installed_app_id: string,
+     *   app_seat_allocation_id: string,
+     *   seat_expires_at: string,
+     *   assignment_version: int,
+     *   app_grant_epoch: int,
+     *   rev_epoch: int,
+     *   policy_epoch: int,
+     *   role_epoch: int,
+     *   app_seat_epoch: int,
+     *   aifina_policy_epoch: ?int,
+     *   mapping_version?: int
+     * } $live
+     */
+    private function assertPositiveReadVersions(
+        string $contextHandle,
+        array $entry,
+        array $live,
+        OperationContext $ctx,
+        string $operation,
+        string $correlationId,
+        int $startedAt,
+    ): void {
+        $aifinaEpoch = $live['aifina_policy_epoch'] ?? null;
+        if (! is_int($aifinaEpoch) || $aifinaEpoch < 1) {
+            $this->closeContext($contextHandle, 'auth.sibling_aifina_epoch_unknown');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_aifina_epoch_unknown', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_aifina_epoch_unknown',
+                detail: 'Aifina policy epoch is unknown or non-positive; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+        $seatExpiry = $this->parseUtcTimestamp($live['seat_expires_at']);
+        if (
+            $seatExpiry === null
+            || $seatExpiry <= $this->nowUtc()
+            || ! hash_equals($entry['company_id'], $live['active_company_id'])
+            || ! hash_equals($entry['active_role_id'], $live['active_role_id'])
+            || ! hash_equals($entry['installed_app_id'], $live['installed_app_id'])
+            || ! hash_equals($entry['app_seat_allocation_id'], $live['app_seat_allocation_id'])
+        ) {
+            $this->closeContext($contextHandle, 'auth.sibling_delegation_revoked');
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'auth.sibling_delegation_revoked',
+                detail: 'Live company, role, seat allocation, or expiry changed during delegated read.',
+                httpStatusOverride: 403,
+            );
+        }
+        if (
+            $live['policy_epoch'] < 1
+            || $live['policy_epoch'] !== $entry['crm_policy_epoch']
+            || $aifinaEpoch !== $entry['aifina_policy_epoch']
+            || $live['rev_epoch'] < 1
+            || $live['rev_epoch'] !== $entry['rev_epoch']
+            || $live['role_epoch'] < 1
+            || $live['role_epoch'] !== $entry['role_epoch']
+            || $live['app_seat_epoch'] < 1
+            || $live['app_seat_epoch'] !== $entry['app_seat_epoch']
+            || $live['assignment_version'] < 1
+            || $live['assignment_version'] !== $entry['assignment_version']
+            || $live['app_grant_epoch'] < 1
+            || $live['app_grant_epoch'] !== $entry['app_grant_epoch']
+        ) {
+            $this->closeContext($contextHandle, 'auth.policy_epoch_stale');
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'auth.policy_epoch_stale',
+                detail: 'Independent CRM, Aifina, role, seat, grant, or assignment version changed during delegated read.',
+                context: ['wire_code' => 'axioma.auth.policy_epoch_stale'],
+                httpStatusOverride: 409,
+            );
+        }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function resolveVerifyingKeysOrClose(
+        string $contextHandle,
+        OperationContext $ctx,
+        string $appSlug,
+        string $placementCode,
+        string $operation,
+        string $correlationId,
+        int $startedAt,
+    ): array {
+        if ($this->verifyingKeysProvider === null) {
+            $this->closeContext($contextHandle, 'auth.sibling_verifying_keys_unavailable');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_verifying_keys_unavailable', $contextHandle, $ctx, $appSlug, $placementCode, null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_verifying_keys_unavailable',
+                detail: 'Pinned sibling verifying keys provider is not configured; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        try {
+            $keys = ($this->verifyingKeysProvider)();
+        } catch (Throwable) {
+            $this->closeContext($contextHandle, 'auth.sibling_verifying_keys_unavailable');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_verifying_keys_unavailable', $contextHandle, $ctx, $appSlug, $placementCode, null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_verifying_keys_unavailable',
+                detail: 'Failed to load pinned sibling verifying keys; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        if ($keys === []) {
+            $this->closeContext($contextHandle, 'auth.sibling_verifying_keys_unavailable');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_verifying_keys_unavailable', $contextHandle, $ctx, $appSlug, $placementCode, null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_verifying_keys_unavailable',
+                detail: 'Pinned sibling verifying key ring is empty; delegation closed.',
+                httpStatusOverride: 503,
+            );
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @param array{
+     *   profile: string,
+     *   method: string,
+     *   operation: string,
+     *   target: string,
+     *   body_sha256: string,
+     *   mapping_version: int,
+     *   assignment_epoch: int,
+     *   seat_allocation_id: string,
+     *   seat_epoch: int
+     * } $expected
+     */
+    private function assertRequestBindingExact(
+        mixed $actual,
+        array $expected,
+        string $contextHandle,
+        OperationContext $ctx,
+        string $appSlug,
+        string $placementCode,
+        string $operation,
+        string $correlationId,
+        int $startedAt,
+    ): void {
+        if (! is_array($actual) || array_is_list($actual)) {
+            $this->closeBindingMismatch($contextHandle, $ctx, $appSlug, $placementCode, $operation, $correlationId, $startedAt, 'missing or non-object request_binding');
+        }
+
+        $actualKeys = array_map(strval(...), array_keys($actual));
+        sort($actualKeys);
+        $expectedKeys = self::ALLOWED_BINDING_KEYS;
+        sort($expectedKeys);
+        if ($actualKeys !== $expectedKeys) {
+            $this->closeBindingMismatch($contextHandle, $ctx, $appSlug, $placementCode, $operation, $correlationId, $startedAt, 'unexpected or missing request_binding fields');
+        }
+
+        foreach ($expected as $field => $expectedValue) {
+            if (! array_key_exists($field, $actual) || $actual[$field] !== $expectedValue) {
+                $this->closeBindingMismatch($contextHandle, $ctx, $appSlug, $placementCode, $operation, $correlationId, $startedAt, sprintf('request_binding.%s mismatch', $field));
+            }
+        }
+    }
+
+    private function closeBindingMismatch(
+        string $contextHandle,
+        OperationContext $ctx,
+        string $appSlug,
+        string $placementCode,
+        string $operation,
+        string $correlationId,
+        int $startedAt,
+        string $detail,
+    ): never {
+        $this->closeContext($contextHandle, 'auth.sibling_binding_mismatch');
+        $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_binding_mismatch', $contextHandle, $ctx, $appSlug, $placementCode, null, $startedAt);
+        throw new DomainProblem(
+            category: ProblemCategory::Authorization,
+            errorCode: 'auth.sibling_binding_mismatch',
+            detail: sprintf('Message 3 confirmation request_binding rejected: %s.', $detail),
+            httpStatusOverride: 403,
+        );
+    }
+
+    private function pruneEmittedJtis(int $nowMs): void
+    {
+        foreach ($this->emittedConfirmationJtis as $seenJti => $expiresAtMs) {
+            if ($expiresAtMs <= $nowMs) {
+                unset($this->emittedConfirmationJtis[$seenJti]);
+            }
+        }
     }
 
     private function parseUtcTimestamp(string $raw): ?DateTimeImmutable
