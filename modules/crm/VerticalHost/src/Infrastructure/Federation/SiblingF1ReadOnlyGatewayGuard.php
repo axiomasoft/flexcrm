@@ -22,20 +22,36 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
         'x-axioma-sibling-token',
         'x-sibling-token',
         'x-flex-sibling-token',
+        'x-sibling-access-token',
+        'x-sibling-launch-token',
         'authorization',
+        'proxy-authorization',
+        'forwarded',
         'x-forwarded-host',
+        'x-forwarded-proto',
+        'x-forwarded-port',
+        'x-forwarded-prefix',
+        'x-forwarded-uri',
+        'x-forwarded-scheme',
+        'x-forwarded-for',
+        'x-original-host',
         'x-original-url',
         'x-rewrite-url',
+        'x-host',
+        'x-http-method-override',
+        'x-method-override',
+        'x-installation-id',
+        'x-flex-installation-id',
     ];
 
-    private const array STRIPPED_OUTBOUND_HEADERS = [
-        'cookie',
-        'x-csrf-token',
-        'x-xsrf-token',
-        'authorization',
-        'host',
-        'origin',
-        'sec-fetch-site',
+    /** @var list<string> Strict outbound allowlist; cookies, CSRF, tokens, Origin, Host, Referer, and Fetch Metadata never leave. */
+    private const array ALLOWED_OUTBOUND_HEADERS = [
+        'accept',
+        'content-type',
+        'x-correlation-id',
+        'traceparent',
+        'if-none-match',
+        'if-modified-since',
     ];
 
     /** @var list<array{method: string, regex: string, operation: string}> */
@@ -78,6 +94,8 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
     public function __construct(
         private array $allowedOrigins,
         private bool $enabled = false,
+        private ?string $expectedInstallationId = null,
+        private bool $requireHostHeader = false,
     ) {}
 
     public function isEnabled(): bool
@@ -86,7 +104,7 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
     }
 
     /**
-     * Evaluates a browser request BEFORE forwarding to the sibling upstream.
+     * Evaluates a browser request BEFORE forwarding to the sibling upstream or invoking C15.
      * Throws `DomainProblem` before any upstream call on every violation.
      *
      * @param array<string, string> $headers
@@ -105,6 +123,7 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
         array $headers,
         ?string $sessionId,
         ?string $expectedCsrfToken,
+        ?string $installationId = null,
     ): array {
         if (! $this->enabled) {
             throw new DomainProblem(
@@ -126,11 +145,23 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
 
         $normalizedHeaders = [];
         foreach ($headers as $name => $value) {
+            if (preg_match('/[\r\n\0]/', $name) === 1 || preg_match('/[\r\n\0]/', $value) === 1) {
+                throw self::forbidden(
+                    'sibling.client_header_forbidden',
+                    'Header names and values must not contain control characters.',
+                );
+            }
             $lower = strtolower($name);
             if (in_array($lower, self::FORBIDDEN_CLIENT_HEADERS, true)) {
                 throw self::forbidden(
                     'sibling.client_header_forbidden',
                     sprintf('Browser callers must not supply header "%s".', $name),
+                );
+            }
+            if (array_key_exists($lower, $normalizedHeaders)) {
+                throw self::forbidden(
+                    'sibling.duplicate_header_forbidden',
+                    sprintf('Duplicate case-insensitive header "%s" is forbidden.', $lower),
                 );
             }
             $normalizedHeaders[$lower] = $value;
@@ -144,6 +175,22 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
             );
         }
 
+        $hasHost = array_key_exists('host', $normalizedHeaders);
+        if ($this->requireHostHeader && ! $hasHost) {
+            throw self::forbidden(
+                'sibling.host_mismatch',
+                'Request Host header is required and must match the installation Origin.',
+            );
+        }
+        if ($hasHost && ! self::hostMatchesOrigin($normalizedHeaders['host'], $origin)) {
+            throw self::forbidden(
+                'sibling.host_mismatch',
+                'Request Host header does not match the validated installation Origin.',
+            );
+        }
+
+        $this->assertInstallationBinding($installationId);
+
         $secFetchSite = $normalizedHeaders['sec-fetch-site'] ?? '';
         if ($secFetchSite !== 'same-origin') {
             throw self::forbidden(
@@ -152,7 +199,14 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
             );
         }
 
-        $upperMethod = strtoupper($method);
+        $upperMethod = strtoupper(trim($method));
+        if ($upperMethod !== 'GET' && $upperMethod !== 'POST') {
+            throw self::forbidden(
+                'sibling.f1_write_forbidden',
+                sprintf('HTTP method "%s" is not permitted in F1 read-only profile.', $upperMethod),
+            );
+        }
+
         if ($upperMethod === 'POST') {
             $csrf = $normalizedHeaders['x-csrf-token'] ?? '';
             if (
@@ -176,7 +230,8 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
             || str_contains($path, '\\')
             || str_contains($path, '?')
             || str_contains($path, '#')
-            || preg_match('/%2e|%2f|%5c/i', $path) === 1
+            || preg_match('/[\r\n\0]/', $path) === 1
+            || preg_match('/%2e|%2f|%5c|%252e|%252f|%255c|%00/i', $path) === 1
         ) {
             throw self::forbidden(
                 'sibling.route_forbidden',
@@ -184,7 +239,12 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
             );
         }
 
-        if ($path === '/mcp/v1' || $path === '/mcp' || str_ends_with($path, '/mcp')) {
+        if (
+            $path === '/mcp/v1'
+            || $path === '/mcp'
+            || str_starts_with($path, '/mcp/')
+            || str_ends_with($path, '/mcp')
+        ) {
             throw self::forbidden(
                 'sibling.f1_mcp_forbidden',
                 'MCP endpoints are outside the F1 read-only sibling contract.',
@@ -200,7 +260,7 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
         }
 
         if ($matchedOperation === null) {
-            if ($upperMethod !== 'GET' && $upperMethod !== 'HEAD') {
+            if ($upperMethod !== 'GET') {
                 throw self::forbidden(
                     'sibling.f1_write_forbidden',
                     sprintf('Mutating or unregistered %s request to "%s" is forbidden in F1 read-only profile.', $upperMethod, $path),
@@ -215,7 +275,7 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
 
         $forwardedHeaders = [];
         foreach ($headers as $name => $value) {
-            if (in_array(strtolower($name), self::STRIPPED_OUTBOUND_HEADERS, true)) {
+            if (! in_array(strtolower($name), self::ALLOWED_OUTBOUND_HEADERS, true)) {
                 continue;
             }
             $forwardedHeaders[$name] = $value;
@@ -228,6 +288,61 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
             'upstream_path' => $path,
             'forwarded_headers' => $forwardedHeaders,
         ];
+    }
+
+    private function assertInstallationBinding(?string $installationId): void
+    {
+        if ($this->expectedInstallationId === null) {
+            if ($installationId !== null) {
+                throw self::forbidden(
+                    'sibling.installation_binding_mismatch',
+                    'Installation binding was supplied but gateway has no expected installation configured.',
+                );
+            }
+
+            return;
+        }
+
+        $expected = trim($this->expectedInstallationId);
+        $actual = $installationId !== null ? trim($installationId) : '';
+        if ($expected === '' || $actual === '' || ! hash_equals($expected, $actual)) {
+            throw self::forbidden(
+                'sibling.installation_binding_mismatch',
+                'Request installation binding does not match this CRM installation.',
+            );
+        }
+    }
+
+    private static function hostMatchesOrigin(string $rawHost, string $origin): bool
+    {
+        $host = strtolower(trim($rawHost));
+        if ($host === '') {
+            return false;
+        }
+
+        $parsed = parse_url($origin);
+        if (! is_array($parsed) || ! isset($parsed['scheme'], $parsed['host'])) {
+            return false;
+        }
+
+        $scheme = strtolower($parsed['scheme']);
+        if ($scheme !== 'https' && $scheme !== 'http') {
+            return false;
+        }
+
+        $defaultPort = $scheme === 'https' ? 443 : 80;
+        $originHost = strtolower($parsed['host']);
+        $originPort = $parsed['port'] ?? $defaultPort;
+        $expectedAuthority = $originPort === $defaultPort
+            ? $originHost
+            : sprintf('%s:%d', $originHost, $originPort);
+
+        $normalizedHost = $host;
+        if (str_ends_with($normalizedHost, ':'.$defaultPort)) {
+            $normalizedHost = substr($normalizedHost, 0, -(strlen((string) $defaultPort) + 1));
+        }
+
+        return hash_equals($expectedAuthority, $normalizedHost);
     }
 
     private function isOriginAllowed(string $origin): bool

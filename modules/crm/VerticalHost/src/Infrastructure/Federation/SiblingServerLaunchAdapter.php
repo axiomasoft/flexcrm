@@ -870,7 +870,12 @@ final class SiblingServerLaunchAdapter
 
         // 2. Validate method + canonical path + query strictly BEFORE touching issuer or upstream.
         [$path, $exactTarget] = $this->parseAndValidateTarget($target);
-        if ($path === '/mcp/v1' || $path === '/mcp' || str_ends_with($path, '/mcp')) {
+        if (
+            $path === '/mcp/v1'
+            || $path === '/mcp'
+            || str_starts_with($path, '/mcp/')
+            || str_ends_with($path, '/mcp')
+        ) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'sibling.f1_mcp_forbidden',
@@ -1282,6 +1287,7 @@ final class SiblingServerLaunchAdapter
         array $headers,
         ?string $sessionId,
         ?string $expectedCsrfToken,
+        ?string $installationId = null,
     ): array {
         return $this->f1GatewayGuard->authorizeBeforeForward(
             $method,
@@ -1289,6 +1295,87 @@ final class SiblingServerLaunchAdapter
             $headers,
             $sessionId,
             $expectedCsrfToken,
+            $installationId,
+        );
+    }
+
+    /**
+     * Browser-facing F1 read-only gateway entry point (`C16a`, `Z260`).
+     *
+     * Verifies CRM session, Origin allowlist, Host authority match, Fetch Metadata, CSRF (for POST),
+     * installation binding, forbidden client/forwarding headers, and closed F1 routes BEFORE touching
+     * any C15 context, resolver, issuer, replay journal, or upstream transport.
+     *
+     * @param array<string, string> $headers
+     * @return array{
+     *   status: int,
+     *   operation: string,
+     *   target: string,
+     *   body: string,
+     *   kid: string,
+     *   jti: string,
+     *   confirmation_expires_at_unix: int,
+     *   obo_expires_at_unix: int,
+     *   versions: array{
+     *     crm_policy_epoch: int,
+     *     aifina_policy_epoch: int,
+     *     rev_epoch: int,
+     *     role_epoch: int,
+     *     app_seat_epoch: int,
+     *     assignment_version: int,
+     *     app_grant_epoch: int,
+     *     mapping_version: int
+     *   }
+     * }
+     */
+    #[\NoDiscard]
+    public function executeBrowserF1Read(
+        string $contextHandle,
+        OperationContext $ctx,
+        string $method,
+        string $path,
+        array $headers,
+        ?string $sessionId,
+        ?string $expectedCsrfToken,
+        string $rawBody = '',
+        ?string $installationId = null,
+        string $queryString = '',
+    ): array {
+        $authorized = $this->f1GatewayGuard->authorizeBeforeForward(
+            $method,
+            $path,
+            $headers,
+            $sessionId,
+            $expectedCsrfToken,
+            $installationId,
+        );
+
+        if (
+            $queryString !== ''
+            && (
+                str_starts_with($queryString, '?')
+                || str_contains($queryString, '#')
+                || preg_match('/[\r\n\0]/', $queryString) === 1
+            )
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'sibling.route_forbidden',
+                detail: 'Invalid query string in browser F1 request.',
+                httpStatusOverride: 403,
+            );
+        }
+
+        $target = $queryString !== ''
+            ? $authorized['upstream_path'].'?'.$queryString
+            : $authorized['upstream_path'];
+
+        return $this->executeDelegatedRead(
+            contextHandle: $contextHandle,
+            ctx: $ctx,
+            method: $authorized['upstream_method'],
+            target: $target,
+            rawBody: $rawBody,
         );
     }
 
