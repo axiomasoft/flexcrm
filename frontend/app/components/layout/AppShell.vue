@@ -4,12 +4,16 @@ import { cleanDrafts } from '~/core/drafts/storage'
 import { useDisplayDensity } from '~/composables/useDisplayDensity'
 import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
 import { readDealReturnContext, sanitizeReturnKey } from '~/core/navigation/verticals'
-import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
-import { useSessionStore } from '~/stores/session.store'
+import {
+  SESSION_BROADCAST_CHANNEL,
+  useSessionStore,
+  type SessionResumeReason,
+} from '~/stores/session.store'
 import { useShellStore } from '~/stores/shell.store'
 import ShellGlobalSearch from './ShellGlobalSearch.vue'
 import ShellHeader from './ShellHeader.vue'
@@ -25,16 +29,37 @@ const session = useSessionStore()
 const queryClient = useQueryClient()
 const workspaceRef = ref<HTMLElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
+const safeEntryRef = ref<HTMLElement | null>(null)
 let pendingReturnSeq = 0
+let sessionChannel: BroadcastChannel | null = null
 const ready = computed(
   () =>
     !!shell.bootstrap &&
     !!session.identity &&
+    !session.protectedViewHidden &&
+    !session.isAccessExpired &&
     shell.bootstrap.tenant.account_id === session.activeAccountId &&
     shell.bootstrap.context.company_id === session.activeCompanyId &&
     shell.bootstrap.context.active_role_id === session.activeRoleId &&
     shell.bootstrap.context.role_epoch === session.sessionEpoch,
 )
+const safeEntryHref = computed(() => session.resumeSafeEntry ?? '/login')
+const safeEntryAriaLabel = computed(() => {
+  if (session.resumeState === 'checking' || session.resumeState === 'suspended') {
+    return 'Проверка доступа к рабочей области'
+  }
+  return 'Требуется повторная проверка доступа'
+})
+watch(() => session.protectedViewHidden, (hidden) => {
+  if (!hidden) return
+  pendingReturnSeq++
+  shell.setMobileDrawer(false)
+  shell.setGlobalSearchOpen(false)
+  if (workspaceRef.value) {
+    workspaceRef.value.scrollTop = 0
+    workspaceRef.value.scrollLeft = 0
+  }
+}, { flush: 'sync' })
 watch(() => session.queryScope, (_, previous) => {
   pendingReturnSeq++
   void queryClient.cancelQueries({ queryKey: previous })
@@ -155,6 +180,40 @@ async function handleDrawerAfterLeave() {
   trigger?.focus()
 }
 
+async function handleResume(reason: SessionResumeReason): Promise<void> {
+  const outcome = await session.revalidateAfterResume({
+    reason,
+    refreshBootstrap: () => shell.fetchBootstrap(true),
+  })
+  await nextTick()
+  if (outcome === 'verified' && ready.value) {
+    listRef.value?.focus({ preventScroll: true })
+  } else if (outcome === 'denied' || outcome === 'unavailable') {
+    shell.resetShell()
+    safeEntryRef.value?.focus({ preventScroll: true })
+  }
+}
+
+function handlePageHide(): void {
+  session.suspendProtectedView('pagehide')
+  shell.resetShell()
+}
+
+function handlePageShow(event: PageTransitionEvent): void {
+  if (!event.persisted && !session.protectedViewHidden) return
+  void handleResume('pageshow_persisted')
+}
+
+function handleVisibilityChange(): void {
+  if (typeof document === 'undefined') return
+  if (document.hidden) {
+    session.suspendProtectedView('visibility_hidden')
+    shell.resetShell()
+  } else if (session.protectedViewHidden || session.isAccessExpired) {
+    void handleResume('visibility_visible')
+  }
+}
+
 const stopListening = history.listen(() => {
   const open = Boolean(history.state.__fxMobileDrawer)
   if (open !== shell.mobileDrawerOpen) shell.setMobileDrawer(open)
@@ -162,7 +221,52 @@ const stopListening = history.listen(() => {
     void restoreScopedReturnPosition()
   }
 })
-onBeforeUnmount(stopListening)
+
+onMounted(() => {
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', handlePageHide)
+    window.addEventListener('pageshow', handlePageShow)
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+  }
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      sessionChannel = new BroadcastChannel(SESSION_BROADCAST_CHANNEL)
+      sessionChannel.onmessage = (event: MessageEvent) => {
+        const applied = session.handleCrossTabSignal(event.data)
+        if (applied !== 'applied') return
+        shell.resetShell()
+        void nextTick().then(() => {
+          safeEntryRef.value?.focus({ preventScroll: true })
+        })
+      }
+    } catch {
+      sessionChannel = null
+    }
+  }
+  if (session.isAccessExpired && (session.identity || shell.bootstrap)) {
+    session.suspendProtectedView('visibility_visible')
+    shell.resetShell()
+    void handleResume('manual_revalidate')
+  }
+})
+
+onBeforeUnmount(() => {
+  stopListening()
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('pagehide', handlePageHide)
+    window.removeEventListener('pageshow', handlePageShow)
+  }
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }
+  if (sessionChannel) {
+    sessionChannel.onmessage = null
+    sessionChannel.close()
+    sessionChannel = null
+  }
+})
 
 watch(
   () => [ready.value, route.fullPath] as const,
@@ -256,6 +360,41 @@ function toggleDensity() {
         <div v-if="ready" :key="JSON.stringify(session.queryScope)" style="height: 100%">
           <div ref="listRef" data-workspace-list tabindex="-1" style="height: 100%"><slot /></div>
           <WorkspacePanelHost />
+        </div>
+        <div
+          v-else-if="session.protectedViewHidden"
+          ref="safeEntryRef"
+          tabindex="-1"
+          role="region"
+          :aria-label="safeEntryAriaLabel"
+          data-testid="shell-safe-entry"
+          class="fx-shell__safe-entry"
+        >
+          <p v-if="session.resumeState === 'checking' || session.resumeState === 'suspended'">
+            Выполняется повторная проверка доступа…
+          </p>
+          <template v-else>
+            <p data-testid="shell-safe-entry-message">
+              {{
+                session.resumeState === 'unavailable'
+                  ? 'Не удалось подтвердить доступ. Рабочая область скрыта.'
+                  : 'Сеанс или права изменились. Рабочая область скрыта.'
+              }}
+            </p>
+            <p v-if="session.resumeOperatorNotice" role="alert" data-testid="shell-operator-notice">
+              {{ session.resumeOperatorNotice }}
+            </p>
+            <div class="fx-shell__safe-entry-actions">
+              <FxButton
+                v-if="session.resumeState === 'unavailable'"
+                data-testid="shell-resume-retry"
+                @click="handleResume('manual_revalidate')"
+              >
+                Повторить проверку
+              </FxButton>
+              <a :href="safeEntryHref" data-testid="shell-safe-login-link">Войти заново</a>
+            </div>
+          </template>
         </div>
       </main>
     </div>
