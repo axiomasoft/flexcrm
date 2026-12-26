@@ -69,6 +69,41 @@ function setupStores() {
   session.contextEpoch = 2
   session.hydrated = true
   const shell = useShellStore()
+  shell.bootstrap = {
+    schema_version: 'ui-bootstrap/v1',
+    tenant: {
+      account_id: 'acc-1',
+      slug: 'tenant-u',
+      display_name: 'Tenant U',
+      subdomain_host: 'app.example',
+      theme_patch: null,
+    },
+    context: {
+      company_id: 'company-a',
+      company_name: 'Company A',
+      companies: [{ company_id: 'company-a', name: 'Company A' }],
+      active_role_id: 'role-chief-accountant',
+      active_role_name: 'Главбух',
+      switchable_roles: [],
+      locale: 'ru-RU',
+      timezone: 'Europe/Moscow',
+      ui_capabilities_hash: 'h1',
+      role_epoch: 1,
+    },
+    navigation: {
+      default_route: '/sales',
+      sidebar: [
+        {
+          id: 'aifina_main_nav',
+          type: 'item',
+          section_group: 'secondary',
+          title: 'Бухгалтерия',
+          route: '/vertical/aifina',
+        },
+      ],
+    },
+    topbar_actions: { global_search_enabled: true, notifications_unread: 0 },
+  }
   return { pinia, session, shell }
 }
 

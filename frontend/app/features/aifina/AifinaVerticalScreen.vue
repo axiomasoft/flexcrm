@@ -15,6 +15,7 @@ import FxButton from '~/components/ui/FxButton.vue'
 import FxSurface from '~/components/ui/FxSurface.vue'
 import { FxFlex, FxText } from '~/components/ui/controls'
 import { buildHostInvoiceLocation, type F1InvoiceOpenTarget } from '~/core/navigation/verticals'
+import { flattenSidebarItems } from '~/core/navigation/navTree'
 import { useSessionStore } from '~/stores/session.store'
 import { useShellStore } from '~/stores/shell.store'
 import {
@@ -42,6 +43,7 @@ const props = withDefaults(
     transport?: F1ReadTransportPort | null
     theme?: 'light' | 'dark'
     density?: 'comfortable' | 'compact'
+    accessGranted?: boolean
   }>(),
   {
     placementId: 'aifina_main_nav',
@@ -52,6 +54,7 @@ const props = withDefaults(
     transport: undefined,
     theme: undefined,
     density: undefined,
+    accessGranted: undefined,
   },
 )
 
@@ -59,7 +62,7 @@ const session = useSessionStore()
 const shell = useShellStore()
 const router = useRouter()
 
-type ScreenStatus = 'loading' | 'ready' | 'incompatible'
+type ScreenStatus = 'loading' | 'ready' | 'denied' | 'incompatible' | 'load_failed'
 
 const status = shallowRef<ScreenStatus>('loading')
 const activeComponent = shallowRef<Component | null>(null)
@@ -72,12 +75,20 @@ const observedDensity = ref<'comfortable' | 'compact'>('comfortable')
 let loadSeq = 0
 let abortController: AbortController | null = null
 let domObserver: MutationObserver | null = null
+let lastTriggerEl: HTMLElement | null = null
 let activeNodeGeneration = 1
 
 const safeStandaloneUrl = computed(() => resolveSafeStandaloneEntryUrl(props.standaloneHref))
 const resolvedTheme = computed(() => props.theme ?? observedTheme.value)
 const resolvedDensity = computed(() => props.density ?? observedDensity.value)
 const resolvedLocale = computed(() => shell.bootstrap?.context.locale ?? 'ru')
+const hasBootstrapGrant = computed(() => {
+  if (typeof props.accessGranted === 'boolean') return props.accessGranted
+  if (!shell.bootstrap) return false
+  return flattenSidebarItems(shell.bootstrap.navigation.sidebar).some(
+    (item) => item.id === 'aifina_main_nav' || item.route === '/vertical/aifina',
+  )
+})
 const resolvedGeneration = computed(() =>
   Math.max(1, Number.isSafeInteger(session.contextEpoch) ? session.contextEpoch + 1 : activeNodeGeneration),
 )
@@ -107,12 +118,17 @@ function clearView(): void {
   mismatchedKeys.value = []
 }
 
-function showIncompatible(code: string, message: string, keys: readonly string[]): void {
+function showFailure(
+  nextStatus: 'denied' | 'incompatible' | 'load_failed',
+  code: string,
+  message: string,
+  keys: readonly string[] = [],
+): void {
   clearView()
   errorCode.value = code
   errorMessage.value = message
   mismatchedKeys.value = keys
-  status.value = 'incompatible'
+  status.value = nextStatus
 }
 
 function currentScopeKey(): string {
@@ -125,6 +141,21 @@ function currentScopeKey(): string {
   ])
 }
 
+function restoreHostFocus(): void {
+  if (typeof document === 'undefined') return
+  if (lastTriggerEl && lastTriggerEl.isConnected) {
+    lastTriggerEl.focus({ preventScroll: true })
+    return
+  }
+  const navLink = document.querySelector<HTMLElement>('[data-sidebar-item="aifina_main_nav"], a[href="/vertical/aifina"]')
+  if (navLink && navLink.isConnected) {
+    navLink.focus({ preventScroll: true })
+    return
+  }
+  const list = document.querySelector<HTMLElement>('[data-workspace-list]')
+  list?.focus({ preventScroll: true })
+}
+
 const navigatorPort = {
   navigate(target: F1InvoiceOpenTarget) {
     const loc = buildHostInvoiceLocation(target, {
@@ -134,12 +165,11 @@ const navigatorPort = {
     void router.push(loc)
   },
   requestReturn() {
+    restoreHostFocus()
     void router.back()
   },
   focusReturn() {
-    if (typeof document === 'undefined') return
-    const list = document.querySelector<HTMLElement>('[data-workspace-list]')
-    list?.focus({ preventScroll: true })
+    restoreHostFocus()
   },
 }
 
@@ -159,12 +189,22 @@ async function loadVertical(): Promise<void> {
   status.value = 'loading'
   errorMessage.value = ''
 
+  if (!hasBootstrapGrant.value) {
+    showFailure(
+      'denied',
+      'vertical_host.aifina_access_denied',
+      'В текущей организации или роли нет доступа к разделу бухгалтерии. Обратитесь к администратору.',
+      ['bootstrap_grant'],
+    )
+    return
+  }
+
   const serverTuple =
     props.serverVersions === undefined ? getF1ServerVersions() : props.serverVersions
   if (serverTuple !== null) {
     const serverCheck = validateF1HostVersions(serverTuple, F1_SUPPORTED_VERSIONS)
     if (!serverCheck.compatible) {
-      showIncompatible(serverCheck.errorCode, serverCheck.message, serverCheck.mismatchedKeys)
+      showFailure('incompatible', serverCheck.errorCode, serverCheck.message, serverCheck.mismatchedKeys)
       return
     }
   }
@@ -179,9 +219,18 @@ async function loadVertical(): Promise<void> {
     if (seq !== loadSeq || currentScopeKey() !== scopeSnapshot || controller.signal.aborted) {
       return
     }
+    if (!hasBootstrapGrant.value) {
+      showFailure(
+        'denied',
+        'vertical_host.aifina_access_denied',
+        'В текущей организации или роли нет доступа к разделу бухгалтерии. Обратитесь к администратору.',
+        ['bootstrap_grant'],
+      )
+      return
+    }
     const validation = validateF1HostModule(mod, F1_SUPPORTED_VERSIONS)
     if (!validation.compatible) {
-      showIncompatible(validation.errorCode, validation.message, validation.mismatchedKeys)
+      showFailure('incompatible', validation.errorCode, validation.message, validation.mismatchedKeys)
       return
     }
     activeComponent.value = markRaw(validation.component)
@@ -190,9 +239,10 @@ async function loadVertical(): Promise<void> {
     if (seq !== loadSeq || currentScopeKey() !== scopeSnapshot || controller.signal.aborted) {
       return
     }
-    showIncompatible(
-      F1_ADAPTER_UNSUPPORTED_ERROR_CODE,
-      'Не удалось загрузить совместимую версию модуля бухгалтерии. Встроенный раздел временно закрыт.',
+    showFailure(
+      'load_failed',
+      'aifina.f1.component_load_failed',
+      'Не удалось загрузить компонент бухгалтерии. Повторите попытку позже или откройте бухгалтерию самостоятельно.',
       ['module_load'],
     )
   }
@@ -205,6 +255,7 @@ watch(
     session.activeRoleId,
     session.sessionEpoch,
     session.contextEpoch,
+    hasBootstrapGrant.value,
   ],
   () => {
     void loadVertical()
@@ -212,6 +263,9 @@ watch(
 )
 
 onMounted(() => {
+  if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+    lastTriggerEl = document.activeElement
+  }
   syncDomPreferences()
   if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
     domObserver = new MutationObserver(() => syncDomPreferences())
@@ -238,6 +292,7 @@ onBeforeUnmount(() => {
     domObserver.disconnect()
     domObserver = null
   }
+  lastTriggerEl = null
 })
 </script>
 
@@ -249,7 +304,31 @@ onBeforeUnmount(() => {
     data-testid="aifina-vertical-screen"
     :data-placement-id="placementId"
   >
-    <template v-if="status === 'incompatible'">
+    <template v-if="status === 'denied'">
+      <FxAlert
+        type="warning"
+        title="Недостаточно прав для раздела бухгалтерии"
+        data-testid="aifina-access-denied"
+        :data-error-code="errorCode"
+      >
+        <FxFlex direction="column" gap="xs">
+          <FxText size="sm">{{ errorMessage }}</FxText>
+          <FxText size="xs" muted>
+            Код: {{ errorCode }}. При необходимости самостоятельного входа используйте собственную учётную запись.
+          </FxText>
+          <a
+            :href="safeStandaloneUrl"
+            rel="noopener noreferrer"
+            class="aifina-vertical__standalone-link"
+            data-testid="aifina-standalone-entry"
+          >
+            Открыть самостоятельно без билета
+          </a>
+        </FxFlex>
+      </FxAlert>
+    </template>
+
+    <template v-else-if="status === 'incompatible'">
       <FxAlert
         type="error"
         title="Раздел бухгалтерии временно недоступен"
@@ -279,6 +358,38 @@ onBeforeUnmount(() => {
             >
               Повторить проверку
             </FxButton>
+          </FxFlex>
+        </FxFlex>
+      </FxAlert>
+    </template>
+
+    <template v-else-if="status === 'load_failed'">
+      <FxAlert
+        type="error"
+        title="Сбой загрузки раздела бухгалтерии"
+        data-testid="aifina-load-failed"
+        :data-error-code="errorCode"
+      >
+        <FxFlex direction="column" gap="xs">
+          <FxText size="sm">{{ errorMessage }}</FxText>
+          <FxText size="xs" muted>Код: {{ errorCode }}.</FxText>
+          <FxFlex gap="sm" align="center" wrap>
+            <FxButton
+              size="small"
+              secondary
+              data-testid="aifina-retry-btn"
+              @click="loadVertical"
+            >
+              Повторить загрузку
+            </FxButton>
+            <a
+              :href="safeStandaloneUrl"
+              rel="noopener noreferrer"
+              class="aifina-vertical__standalone-link"
+              data-testid="aifina-standalone-entry"
+            >
+              Открыть самостоятельно без билета
+            </a>
           </FxFlex>
         </FxFlex>
       </FxAlert>
