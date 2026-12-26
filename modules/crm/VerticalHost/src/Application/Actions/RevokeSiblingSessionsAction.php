@@ -51,6 +51,13 @@ final readonly class RevokeSiblingSessionsAction
                 newAppGrantEpoch: $result['new_app_grant_epoch'],
                 eventType: $result['event']::EVENT_TYPE,
                 delivered: $result['delivered'],
+                eventId: $result['event']->eventId,
+                deliveryState: $result['state'],
+                applied: $result['applied'],
+                needsReconciliation: $result['needs_reconciliation'],
+                receiptStatus: $result['receipt_status'],
+                duplicate: $result['duplicate'],
+                attempts: $result['attempts'],
             );
         });
     }

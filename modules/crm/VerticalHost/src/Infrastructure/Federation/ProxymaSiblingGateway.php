@@ -45,9 +45,22 @@ final readonly class ProxymaSiblingGateway
     ) {}
 
     /**
-     * Delivers Standard Webhooks 1.0 `flexcrm.sibling.session_revoked.v1` over `Proxyma` mTLS.
+     * Delivers Standard Webhooks 1.0 `flexcrm.sibling.session_revoked.v1` over `Proxyma` mTLS
+     * and parses optional receiver confirmation (`applied`, `status`, `duplicate`, counts).
      *
-     * @return array{delivery_id: string, delivered: bool, headers: array<string, string>, canonical_body: string}
+     * @return array{
+     *   delivery_id: string,
+     *   delivered: bool,
+     *   status_code: int,
+     *   applied: bool,
+     *   duplicate: bool,
+     *   receipt_status: ?string,
+     *   receipt_event_id: ?string,
+     *   affected_grants: ?int,
+     *   preserved_newer_grants: ?int,
+     *   headers: array<string, string>,
+     *   canonical_body: string
+     * }
      */
     #[\NoDiscard]
     public function deliverSessionRevokedWebhook(
@@ -83,12 +96,126 @@ final readonly class ProxymaSiblingGateway
         ]);
 
         $status = (int) ($response['status'] ?? 200);
+        $delivered = $status >= 200 && $status < 300;
+        $receipt = $this->parseRevocationReceipt($response, $delivered);
 
         return [
             'delivery_id' => $webhookId,
-            'delivered' => $status >= 200 && $status < 300,
+            'delivered' => $delivered,
+            'status_code' => $status,
+            'applied' => $receipt['applied'],
+            'duplicate' => $receipt['duplicate'],
+            'receipt_status' => $receipt['receipt_status'],
+            'receipt_event_id' => $receipt['receipt_event_id'],
+            'affected_grants' => $receipt['affected_grants'],
+            'preserved_newer_grants' => $receipt['preserved_newer_grants'],
             'headers' => $headers,
             'canonical_body' => $canonicalBody,
+        ];
+    }
+
+    /**
+     * Re-reads the receiver's stored revocation receipt after a lost or unconfirmed delivery response (`C36b`, `C36d`).
+     *
+     * @return array{
+     *   delivery_id: string,
+     *   delivered: bool,
+     *   status_code: int,
+     *   applied: bool,
+     *   duplicate: bool,
+     *   receipt_status: ?string,
+     *   receipt_event_id: ?string,
+     *   affected_grants: ?int,
+     *   preserved_newer_grants: ?int
+     * }
+     */
+    #[\NoDiscard]
+    public function readSessionRevokedReceipt(
+        string $eventId,
+        int $deadlineMonotonicNs,
+        int $nowMonotonicNs,
+        int $unixTimestamp,
+    ): array {
+        $this->assertOutsideDatabaseTransaction('readSessionRevokedReceipt');
+        $timeoutMs = $this->computeBoundedTimeoutMs($deadlineMonotonicNs, $nowMonotonicNs, 200, self::DEFAULT_MAX_TIMEOUT_MS);
+
+        $webhookId = 'msg_'.$eventId;
+        $signedContent = sprintf('%s.%d.', $webhookId, $unixTimestamp);
+        $signature = 'v1,'.base64_encode(hash_hmac('sha256', $signedContent, $this->webhookSigningSecret, true));
+
+        $headers = [
+            'X-Proxyma-Profile' => self::ENDPOINT_PROFILE,
+            'X-Proxyma-Auth-Strategy' => self::AUTH_STRATEGY,
+            'X-Proxyma-Pii-Policy' => self::PII_POLICY,
+            'webhook-id' => $webhookId,
+            'webhook-timestamp' => (string) $unixTimestamp,
+            'webhook-signature' => $signature,
+        ];
+
+        $response = ($this->transport)([
+            'method' => 'GET',
+            'path' => '/federated/v1/webhooks/session-revoked/'.$eventId,
+            'headers' => $headers,
+            'body' => '',
+            'timeout_ms' => $timeoutMs,
+        ]);
+
+        $status = (int) ($response['status'] ?? 404);
+        $ok = $status >= 200 && $status < 300;
+        $receipt = $this->parseRevocationReceipt($response, $ok);
+
+        return [
+            'delivery_id' => $webhookId,
+            'delivered' => $ok,
+            'status_code' => $status,
+            'applied' => $receipt['applied'],
+            'duplicate' => $receipt['duplicate'],
+            'receipt_status' => $receipt['receipt_status'],
+            'receipt_event_id' => $receipt['receipt_event_id'],
+            'affected_grants' => $receipt['affected_grants'],
+            'preserved_newer_grants' => $receipt['preserved_newer_grants'],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     * @return array{applied: bool, duplicate: bool, receipt_status: ?string, receipt_event_id: ?string, affected_grants: ?int, preserved_newer_grants: ?int}
+     */
+    private function parseRevocationReceipt(array $response, bool $httpOk): array
+    {
+        $empty = [
+            'applied' => false,
+            'duplicate' => false,
+            'receipt_status' => null,
+            'receipt_event_id' => null,
+            'affected_grants' => null,
+            'preserved_newer_grants' => null,
+        ];
+        if (! $httpOk) {
+            return $empty;
+        }
+        $body = $response['body'] ?? null;
+        if (is_string($body) && trim($body) !== '') {
+            $decoded = json_decode($body, true);
+            $body = is_array($decoded) ? $decoded : null;
+        }
+        if (! is_array($body)) {
+            return $empty;
+        }
+        $applied = ($body['applied'] ?? false) === true;
+        $receiptStatus = isset($body['status']) && is_string($body['status']) ? $body['status'] : null;
+        $receiptEventId = isset($body['event_id']) && is_string($body['event_id']) ? $body['event_id'] : null;
+        $duplicate = ($body['duplicate'] ?? false) === true;
+        $affected = isset($body['affected_grants']) && is_int($body['affected_grants']) ? $body['affected_grants'] : null;
+        $preserved = isset($body['preserved_newer_grants']) && is_int($body['preserved_newer_grants']) ? $body['preserved_newer_grants'] : null;
+
+        return [
+            'applied' => $applied,
+            'duplicate' => $duplicate,
+            'receipt_status' => $receiptStatus,
+            'receipt_event_id' => $receiptEventId,
+            'affected_grants' => $affected,
+            'preserved_newer_grants' => $preserved,
         ];
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Application\Services;
 
+use ArrayObject;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -17,6 +18,7 @@ use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\Events\ExternalSessionRevokedV1;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Sdk\Operations\OperationContext;
+use Throwable;
 
 /**
  * First-party sibling SSO delegation & session revocation service (`ADR-N23`, `ADR-N24`, `CF-11`, `CF-22`, `S01`, `S08`, `S11`):
@@ -52,8 +54,13 @@ final readonly class SiblingSsoDelegationService
      * @param Closure(string): int $grantEpochIncrementer `(string $redisKey): int`
      * @param Closure(string, string, int): void $launchJtiStore `(string $redisKey, string $nonce, int $ttlSeconds): void`
      * @param Closure(string): ?string $launchJtiAtomicConsumer `(string $redisKey): ?string` (returns stored nonce once, null on replay)
-     * @param Closure(ExternalSessionRevokedV1, OperationContext): array{delivery_id: string, delivered: bool} $revocationWebhookSender
+     * @param Closure(ExternalSessionRevokedV1, OperationContext): array<string, mixed> $revocationWebhookSender
      * @param ?Closure(): DateTimeImmutable $clock
+     * @param ?Closure(string, array<string, mixed>): void $revocationStateStore
+     * @param ?Closure(string): ?array<string, mixed> $revocationStateReader
+     * @param ?Closure(?string): list<array<string, mixed>> $revocationStateLister
+     * @param ?Closure(ExternalSessionRevokedV1, OperationContext): array<string, mixed> $revocationReceiptReader
+     * @param ArrayObject<string, array<string, mixed>> $inMemoryRevocationState
      */
     public function __construct(
         private InstalledAppRepository $installedApps,
@@ -65,6 +72,11 @@ final readonly class SiblingSsoDelegationService
         private Closure $launchJtiAtomicConsumer,
         private Closure $revocationWebhookSender,
         private ?Closure $clock = null,
+        private ?Closure $revocationStateStore = null,
+        private ?Closure $revocationStateReader = null,
+        private ?Closure $revocationStateLister = null,
+        private ?Closure $revocationReceiptReader = null,
+        private ArrayObject $inMemoryRevocationState = new ArrayObject(),
     ) {}
 
     public function tariffGate(): TariffGatePort
@@ -494,14 +506,26 @@ final readonly class SiblingSsoDelegationService
     }
 
     /**
-     * Immediately bumps `{authz:<acc>}:app_grant_epoch:<installed_app_id>` and dispatches
-     * Standard Webhooks 1.0 `flexcrm.sibling.session_revoked.v1` via `Proxyma`.
+     * Immediately bumps `{authz:<acc>}:app_grant_epoch:<installed_app_id>`, persists `queued`
+     * revocation intent by `eventId` and version, and dispatches Standard Webhooks 1.0
+     * `flexcrm.sibling.session_revoked.v1` via `Proxyma` (`C36b`, `Z281`).
+     *
+     * Distinguishes `queued`, `delivered_unconfirmed` (HTTP 2xx without receiver `applied: true`),
+     * `applied` / `superseded_by_newer_grant` (confirmed by receiver), `delivery_failed`, and
+     * `delivery_uncertain` (timeout/network loss requiring reconciliation).
      *
      * @return array{
      *   event: ExternalSessionRevokedV1,
+     *   event_id: string,
      *   new_app_grant_epoch: int,
      *   delivery_id: string,
-     *   delivered: bool
+     *   delivered: bool,
+     *   applied: bool,
+     *   duplicate: bool,
+     *   needs_reconciliation: bool,
+     *   state: string,
+     *   receipt_status: ?string,
+     *   attempts: int
      * }
      */
     #[\NoDiscard]
@@ -513,6 +537,13 @@ final readonly class SiblingSsoDelegationService
         int $minValidAppSeatEpoch,
         int $minValidRoleEpoch,
         int $revEpoch = 1,
+        ?int $mappingVersion = null,
+        ?int $assignmentEpoch = null,
+        ?string $seatAllocationId = null,
+        ?int $seatEpoch = null,
+        ?string $companyId = null,
+        ?string $activeRoleId = null,
+        ?int $aifinaPolicyEpoch = null,
     ): array {
         $accountId = $ctx->accountId->value;
         $installed = $this->installedApps->findBySlug($accountId, $appSlug);
@@ -526,6 +557,8 @@ final readonly class SiblingSsoDelegationService
 
         $epochKey = self::appGrantEpochRedisKey($accountId, $installed->id);
         $newGrantEpoch = ($this->grantEpochIncrementer)($epochKey);
+        $now = $this->nowUtc();
+        $nowUnix = $now->getTimestamp();
 
         $event = new ExternalSessionRevokedV1(
             eventId: UuidV7::generate(),
@@ -538,17 +571,393 @@ final readonly class SiblingSsoDelegationService
             minValidRoleEpoch: $minValidRoleEpoch,
             revEpoch: $revEpoch,
             policyEpoch: $ctx->policyEpoch,
-            occurredAt: $this->nowUtc(),
+            occurredAt: $now,
+            appGrantEpoch: $newGrantEpoch,
+            companyId: $companyId,
+            activeRoleId: $activeRoleId,
+            mappingVersion: $mappingVersion,
+            assignmentEpoch: $assignmentEpoch,
+            seatAllocationId: $seatAllocationId,
+            seatEpoch: $seatEpoch,
+            aifinaPolicyEpoch: $aifinaPolicyEpoch,
         );
 
-        $delivery = ($this->revocationWebhookSender)($event, $ctx);
+        $record = [
+            'event_id' => $event->eventId,
+            'delivery_id' => 'msg_'.$event->eventId,
+            'account_id' => $event->accountId,
+            'actor_user_id' => $event->actorUserId,
+            'installed_app_id' => $event->installedAppId,
+            'app_slug' => $event->appSlug,
+            'reason_code' => $event->reasonCode,
+            'app_grant_epoch' => $newGrantEpoch,
+            'min_valid_app_seat_epoch' => $event->minValidAppSeatEpoch,
+            'min_valid_role_epoch' => $event->minValidRoleEpoch,
+            'rev_epoch' => $event->revEpoch,
+            'policy_epoch' => $event->policyEpoch,
+            'occurred_at_unix' => $nowUnix,
+            'company_id' => $event->companyId,
+            'active_role_id' => $event->activeRoleId,
+            'mapping_version' => $event->mappingVersion,
+            'assignment_epoch' => $event->assignmentEpoch,
+            'seat_allocation_id' => $event->seatAllocationId,
+            'seat_epoch' => $event->seatEpoch,
+            'aifina_policy_epoch' => $event->aifinaPolicyEpoch,
+            'state' => 'queued',
+            'delivered' => false,
+            'applied' => false,
+            'duplicate' => false,
+            'needs_reconciliation' => false,
+            'receipt_status' => null,
+            'affected_grants' => null,
+            'preserved_newer_grants' => null,
+            'last_error_code' => null,
+            'last_http_status' => null,
+            'attempts' => 0,
+            'queued_at_unix' => $nowUnix,
+            'updated_at_unix' => $nowUnix,
+        ];
+        // Persist queued intent before outbound webhook I/O (S04/S05).
+        $this->saveRevocationRecord($event->eventId, $record);
 
+        return $this->dispatchAndRecordRevocation($event, $record, $ctx);
+    }
+
+    /**
+     * Reconciles or retries delivery for an existing revocation `eventId` without bumping
+     * `app_grant_epoch` or minting a new revocation event (`C36b`, `Z281`).
+     *
+     * @return array{
+     *   event: ExternalSessionRevokedV1,
+     *   event_id: string,
+     *   new_app_grant_epoch: int,
+     *   delivery_id: string,
+     *   delivered: bool,
+     *   applied: bool,
+     *   duplicate: bool,
+     *   needs_reconciliation: bool,
+     *   state: string,
+     *   receipt_status: ?string,
+     *   attempts: int
+     * }
+     */
+    #[\NoDiscard]
+    public function retryRevocationDelivery(OperationContext $ctx, string $eventId): array
+    {
+        $record = $this->loadRevocationRecord($eventId);
+        if ($record === null || ($record['account_id'] ?? null) !== $ctx->accountId->value) {
+            throw new DomainProblem(
+                category: ProblemCategory::NotFound,
+                errorCode: 'vertical_host.revocation_event_not_found',
+                detail: 'Revocation event not found for this account.',
+                httpStatusOverride: 404,
+            );
+        }
+
+        $event = $this->hydrateRevocationEvent($record);
+        if (($record['applied'] ?? false) === true) {
+            return $this->formatRevocationResult($event, $record);
+        }
+
+        if ($this->revocationReceiptReader !== null) {
+            try {
+                $probe = ($this->revocationReceiptReader)($event, $ctx);
+                if (($probe['applied'] ?? false) === true && $this->receiptMatchesEventId($probe, $event->eventId)) {
+                    $record = $this->applyDeliveryOutcome($record, $event->eventId, $probe, $this->nowUtc()->getTimestamp());
+                    $this->saveRevocationRecord($event->eventId, $record);
+
+                    return $this->formatRevocationResult($event, $record);
+                }
+            } catch (Throwable) {
+                // Fall through to idempotent retry with the exact same eventId.
+            }
+        }
+
+        return $this->dispatchAndRecordRevocation($event, $record, $ctx);
+    }
+
+    /**
+     * Returns sanitized, account-scoped revocation delivery statuses for operators.
+     * Strictly omits invoice amounts, document numbers, deal IDs, tokens, and signatures.
+     *
+     * @return list<array<string, bool|int|string|null>>
+     */
+    #[\NoDiscard]
+    public function listOperatorRevocationStatuses(OperationContext $ctx): array
+    {
+        $accountId = $ctx->accountId->value;
+        $rawList = $this->revocationStateLister !== null
+            ? ($this->revocationStateLister)($accountId)
+            : array_values($this->inMemoryRevocationState->getArrayCopy());
+
+        $out = [];
+        foreach ($rawList as $rec) {
+            if (($rec['account_id'] ?? null) !== $accountId) {
+                continue;
+            }
+            $out[] = [
+                'event_id' => (string) ($rec['event_id'] ?? ''),
+                'installed_app_id' => (string) ($rec['installed_app_id'] ?? ''),
+                'app_slug' => (string) ($rec['app_slug'] ?? ''),
+                'reason_code' => (string) ($rec['reason_code'] ?? ''),
+                'state' => (string) ($rec['state'] ?? 'queued'),
+                'delivered' => (bool) ($rec['delivered'] ?? false),
+                'applied' => (bool) ($rec['applied'] ?? false),
+                'duplicate' => (bool) ($rec['duplicate'] ?? false),
+                'needs_reconciliation' => (bool) ($rec['needs_reconciliation'] ?? false),
+                'receipt_status' => isset($rec['receipt_status']) && is_string($rec['receipt_status']) ? $rec['receipt_status'] : null,
+                'app_grant_epoch' => (int) ($rec['app_grant_epoch'] ?? 1),
+                'min_valid_app_seat_epoch' => (int) ($rec['min_valid_app_seat_epoch'] ?? 1),
+                'min_valid_role_epoch' => (int) ($rec['min_valid_role_epoch'] ?? 1),
+                'rev_epoch' => (int) ($rec['rev_epoch'] ?? 1),
+                'policy_epoch' => (int) ($rec['policy_epoch'] ?? 1),
+                'mapping_version' => isset($rec['mapping_version']) && is_int($rec['mapping_version']) ? $rec['mapping_version'] : null,
+                'assignment_epoch' => isset($rec['assignment_epoch']) && is_int($rec['assignment_epoch']) ? $rec['assignment_epoch'] : null,
+                'seat_epoch' => isset($rec['seat_epoch']) && is_int($rec['seat_epoch']) ? $rec['seat_epoch'] : null,
+                'attempts' => (int) ($rec['attempts'] ?? 0),
+                'last_error_code' => isset($rec['last_error_code']) && is_string($rec['last_error_code']) ? $rec['last_error_code'] : null,
+                'last_http_status' => isset($rec['last_http_status']) && is_int($rec['last_http_status']) ? $rec['last_http_status'] : null,
+                'queued_at_unix' => (int) ($rec['queued_at_unix'] ?? 0),
+                'updated_at_unix' => (int) ($rec['updated_at_unix'] ?? 0),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array{
+     *   event: ExternalSessionRevokedV1,
+     *   event_id: string,
+     *   new_app_grant_epoch: int,
+     *   delivery_id: string,
+     *   delivered: bool,
+     *   applied: bool,
+     *   duplicate: bool,
+     *   needs_reconciliation: bool,
+     *   state: string,
+     *   receipt_status: ?string,
+     *   attempts: int
+     * }
+     */
+    private function dispatchAndRecordRevocation(
+        ExternalSessionRevokedV1 $event,
+        array $record,
+        OperationContext $ctx,
+    ): array {
+        $record['attempts'] = ((int) ($record['attempts'] ?? 0)) + 1;
+        $nowUnix = $this->nowUtc()->getTimestamp();
+
+        try {
+            $delivery = ($this->revocationWebhookSender)($event, $ctx);
+            $record = $this->applyDeliveryOutcome($record, $event->eventId, $delivery, $nowUnix);
+        } catch (DomainProblem $e) {
+            if ($e->errorCode === 'vertical_host.external_io_inside_tx_forbidden') {
+                $record['delivered'] = false;
+                $record['applied'] = false;
+                $record['needs_reconciliation'] = true;
+                $record['state'] = 'delivery_uncertain';
+                $record['last_error_code'] = $e->errorCode;
+                $record['updated_at_unix'] = $nowUnix;
+                $this->saveRevocationRecord($event->eventId, $record);
+                throw $e;
+            }
+            $record['delivered'] = false;
+            $record['applied'] = false;
+            $record['needs_reconciliation'] = true;
+            $record['state'] = 'delivery_uncertain';
+            $record['last_error_code'] = 'revocation.delivery_uncertain';
+            $record['updated_at_unix'] = $nowUnix;
+        } catch (Throwable) {
+            $record['delivered'] = false;
+            $record['applied'] = false;
+            $record['needs_reconciliation'] = true;
+            $record['state'] = 'delivery_uncertain';
+            $record['last_error_code'] = 'revocation.delivery_uncertain';
+            $record['updated_at_unix'] = $nowUnix;
+        }
+
+        $this->saveRevocationRecord($event->eventId, $record);
+
+        return $this->formatRevocationResult($event, $record);
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @param array<string, mixed> $delivery
+     * @return array<string, mixed>
+     */
+    private function applyDeliveryOutcome(
+        array $record,
+        string $eventId,
+        array $delivery,
+        int $nowUnix,
+    ): array {
+        $delivered = (bool) ($delivery['delivered'] ?? false);
+        $record['delivery_id'] = isset($delivery['delivery_id']) && is_string($delivery['delivery_id'])
+            ? $delivery['delivery_id']
+            : ('msg_'.$eventId);
+        $record['delivered'] = $delivered;
+        $record['last_http_status'] = isset($delivery['status_code']) && is_int($delivery['status_code'])
+            ? $delivery['status_code']
+            : ($delivered ? 200 : null);
+        $record['updated_at_unix'] = $nowUnix;
+
+        if (! $delivered) {
+            $record['applied'] = false;
+            $record['needs_reconciliation'] = true;
+            $record['state'] = 'delivery_failed';
+            $record['last_error_code'] = 'revocation.delivery_http_error';
+
+            return $record;
+        }
+
+        $hasAppliedFlag = ($delivery['applied'] ?? false) === true;
+        if (! $hasAppliedFlag) {
+            $record['applied'] = false;
+            $record['duplicate'] = false;
+            $record['needs_reconciliation'] = true;
+            $record['state'] = 'delivered_unconfirmed';
+            $record['last_error_code'] = 'revocation.receipt_unconfirmed';
+
+            return $record;
+        }
+
+        if (! $this->receiptMatchesEventId($delivery, $eventId)) {
+            $record['applied'] = false;
+            $record['needs_reconciliation'] = true;
+            $record['state'] = 'delivery_uncertain';
+            $record['last_error_code'] = 'revocation.receipt_event_id_mismatch';
+
+            return $record;
+        }
+
+        $receiptStatus = isset($delivery['receipt_status']) && is_string($delivery['receipt_status'])
+            ? $delivery['receipt_status']
+            : 'applied';
+        $record['applied'] = true;
+        $record['duplicate'] = (bool) ($delivery['duplicate'] ?? false);
+        $record['receipt_status'] = $receiptStatus;
+        $record['affected_grants'] = isset($delivery['affected_grants']) && is_int($delivery['affected_grants'])
+            ? $delivery['affected_grants']
+            : null;
+        $record['preserved_newer_grants'] = isset($delivery['preserved_newer_grants']) && is_int($delivery['preserved_newer_grants'])
+            ? $delivery['preserved_newer_grants']
+            : null;
+        $record['needs_reconciliation'] = false;
+        $record['last_error_code'] = null;
+        $record['state'] = $receiptStatus === 'superseded_by_newer_grant'
+            ? 'superseded_by_newer_grant'
+            : 'applied';
+
+        return $record;
+    }
+
+    /**
+     * @param array<string, mixed> $delivery
+     */
+    private function receiptMatchesEventId(array $delivery, string $expectedEventId): bool
+    {
+        if (! isset($delivery['receipt_event_id'])) {
+            return true;
+        }
+
+        return is_string($delivery['receipt_event_id'])
+            && hash_equals($expectedEventId, $delivery['receipt_event_id']);
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array{
+     *   event: ExternalSessionRevokedV1,
+     *   event_id: string,
+     *   new_app_grant_epoch: int,
+     *   delivery_id: string,
+     *   delivered: bool,
+     *   applied: bool,
+     *   duplicate: bool,
+     *   needs_reconciliation: bool,
+     *   state: string,
+     *   receipt_status: ?string,
+     *   attempts: int
+     * }
+     */
+    private function formatRevocationResult(ExternalSessionRevokedV1 $event, array $record): array
+    {
         return [
             'event' => $event,
-            'new_app_grant_epoch' => $newGrantEpoch,
-            'delivery_id' => $delivery['delivery_id'],
-            'delivered' => $delivery['delivered'],
+            'event_id' => $event->eventId,
+            'new_app_grant_epoch' => (int) ($record['app_grant_epoch'] ?? 1),
+            'delivery_id' => (string) ($record['delivery_id'] ?? ('msg_'.$event->eventId)),
+            'delivered' => (bool) ($record['delivered'] ?? false),
+            'applied' => (bool) ($record['applied'] ?? false),
+            'duplicate' => (bool) ($record['duplicate'] ?? false),
+            'needs_reconciliation' => (bool) ($record['needs_reconciliation'] ?? false),
+            'state' => (string) ($record['state'] ?? 'queued'),
+            'receipt_status' => isset($record['receipt_status']) && is_string($record['receipt_status'])
+                ? $record['receipt_status']
+                : null,
+            'attempts' => (int) ($record['attempts'] ?? 0),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     */
+    private function saveRevocationRecord(string $eventId, array $record): void
+    {
+        if ($this->revocationStateStore !== null) {
+            ($this->revocationStateStore)($eventId, $record);
+
+            return;
+        }
+        $this->inMemoryRevocationState->offsetSet($eventId, $record);
+    }
+
+    /**
+     * @return ?array<string, mixed>
+     */
+    private function loadRevocationRecord(string $eventId): ?array
+    {
+        if ($this->revocationStateReader !== null) {
+            return ($this->revocationStateReader)($eventId);
+        }
+
+        return $this->inMemoryRevocationState->offsetExists($eventId)
+            ? $this->inMemoryRevocationState->offsetGet($eventId)
+            : null;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     */
+    private function hydrateRevocationEvent(array $record): ExternalSessionRevokedV1
+    {
+        $occurredAt = (new DateTimeImmutable('@'.((int) ($record['occurred_at_unix'] ?? 0))))
+            ->setTimezone(new DateTimeZone('UTC'));
+
+        return new ExternalSessionRevokedV1(
+            eventId: (string) $record['event_id'],
+            accountId: (string) $record['account_id'],
+            actorUserId: (string) $record['actor_user_id'],
+            appSlug: (string) $record['app_slug'],
+            installedAppId: (string) $record['installed_app_id'],
+            reasonCode: (string) $record['reason_code'],
+            minValidAppSeatEpoch: (int) $record['min_valid_app_seat_epoch'],
+            minValidRoleEpoch: (int) $record['min_valid_role_epoch'],
+            revEpoch: (int) $record['rev_epoch'],
+            policyEpoch: (int) $record['policy_epoch'],
+            occurredAt: $occurredAt,
+            appGrantEpoch: isset($record['app_grant_epoch']) && is_int($record['app_grant_epoch']) ? $record['app_grant_epoch'] : null,
+            companyId: isset($record['company_id']) && is_string($record['company_id']) ? $record['company_id'] : null,
+            activeRoleId: isset($record['active_role_id']) && is_string($record['active_role_id']) ? $record['active_role_id'] : null,
+            mappingVersion: isset($record['mapping_version']) && is_int($record['mapping_version']) ? $record['mapping_version'] : null,
+            assignmentEpoch: isset($record['assignment_epoch']) && is_int($record['assignment_epoch']) ? $record['assignment_epoch'] : null,
+            seatAllocationId: isset($record['seat_allocation_id']) && is_string($record['seat_allocation_id']) ? $record['seat_allocation_id'] : null,
+            seatEpoch: isset($record['seat_epoch']) && is_int($record['seat_epoch']) ? $record['seat_epoch'] : null,
+            aifinaPolicyEpoch: isset($record['aifina_policy_epoch']) && is_int($record['aifina_policy_epoch']) ? $record['aifina_policy_epoch'] : null,
+        );
     }
 
     #[\NoDiscard]

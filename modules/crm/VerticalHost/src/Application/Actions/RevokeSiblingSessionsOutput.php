@@ -11,5 +11,12 @@ final readonly class RevokeSiblingSessionsOutput
         public int $newAppGrantEpoch,
         public string $eventType,
         public bool $delivered,
+        public string $eventId = '',
+        public string $deliveryState = 'delivered_unconfirmed',
+        public bool $applied = false,
+        public bool $needsReconciliation = false,
+        public ?string $receiptStatus = null,
+        public bool $duplicate = false,
+        public int $attempts = 1,
     ) {}
 }

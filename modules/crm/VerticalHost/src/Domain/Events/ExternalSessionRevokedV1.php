@@ -29,6 +29,14 @@ final readonly class ExternalSessionRevokedV1
         public int $revEpoch,
         public int $policyEpoch,
         public DateTimeImmutable $occurredAt,
+        public ?int $appGrantEpoch = null,
+        public ?string $companyId = null,
+        public ?string $activeRoleId = null,
+        public ?int $mappingVersion = null,
+        public ?int $assignmentEpoch = null,
+        public ?string $seatAllocationId = null,
+        public ?int $seatEpoch = null,
+        public ?int $aifinaPolicyEpoch = null,
     ) {}
 
     /**
@@ -37,7 +45,7 @@ final readonly class ExternalSessionRevokedV1
     #[\NoDiscard]
     public function toWebhookPayload(): array
     {
-        return [
+        $payload = [
             'event_id' => $this->eventId,
             'event_type' => self::EVENT_TYPE,
             'schema_version' => self::SCHEMA_VERSION,
@@ -52,5 +60,24 @@ final readonly class ExternalSessionRevokedV1
             'policy_epoch' => $this->policyEpoch,
             'occurred_at' => $this->occurredAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
         ];
+
+        $optional = [
+            'app_grant_epoch' => $this->appGrantEpoch,
+            'company_id' => $this->companyId,
+            'active_role_id' => $this->activeRoleId,
+            'mapping_version' => $this->mappingVersion,
+            'assignment_epoch' => $this->assignmentEpoch,
+            'seat_allocation_id' => $this->seatAllocationId,
+            'seat_epoch' => $this->seatEpoch,
+            'aifina_policy_epoch' => $this->aifinaPolicyEpoch,
+        ];
+
+        foreach ($optional as $key => $value) {
+            if ($value !== null) {
+                $payload[$key] = $value;
+            }
+        }
+
+        return $payload;
     }
 }
