@@ -53,6 +53,35 @@ final readonly class AiFinaFederatedModule implements FederatedModule
     public const string MCP_AUDIENCE = 'https://aifina.internal.flex1.ru/mcp';
     public const string PROXYMA_PROFILE = 'aifina_mtls_sibling';
     public const string PII_POLICY = 'certified_ru_processor_dpa';
+    public const string ADAPTER_V1_VERSION = 'v1';
+    public const string MANIFEST_SCHEMA_VERSION = '2.0';
+    public const string UI_SCHEMA_VERSION = 'aifina.ui/v2';
+    public const string TRANSPORT_VERSION = 'v1';
+
+    /** @var list<string> */
+    public const array F1_ENABLED_PLACEMENT_CODES = [
+        'aifina_main_nav',
+        'aifina_deal_postings_tab',
+    ];
+
+    /** @var array<string, PlacementSlot> */
+    private const array V2_SLOT_MAP = [
+        'navigation.sidebar.item' => PlacementSlot::LEFT_NAV_APPS,
+        'entity.card.sidebar' => PlacementSlot::ENTITY_TIMELINE_WIDGET,
+        'entity.card.tab' => PlacementSlot::ENTITY_CARD_TAB,
+        'settings.module.panel' => PlacementSlot::SETTINGS_SECTION,
+    ];
+
+    /** @var array<string, PlacementSurfaceMode> */
+    private const array V2_RENDER_MODE_MAP = [
+        'native_packman_panel' => PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
+        'declarative_sdui' => PlacementSurfaceMode::NATIVE_VUE,
+    ];
+
+    private const string V2_PLACEMENT_CODE_PATTERN = '/^[a-z][a-z0-9_]{2,63}$/D';
+    private const string PERMISSION_KEY_PATTERN = '/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/D';
+    private const string ENTITY_TYPE_PATTERN = '/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/D';
+    private const int MAX_SDUI_TIMEOUT_MS = 1500;
 
     public const array ROLE_PRESET_KEYS = [
         'chief_accountant' => 'aifina.chief_accountant',
@@ -365,61 +394,419 @@ final readonly class AiFinaFederatedModule implements FederatedModule
     }
 
     /**
+     * Validates the v1 adapter compatibility tuple against server-issued / pinned versions.
+     *
+     * @throws DomainProblem when any version does not match the frozen v1/v2 contract
+     */
+    public function assertAdapterV1Versions(
+        string $manifestSchemaVersion,
+        string $adapterVersion = self::ADAPTER_V1_VERSION,
+        string $uiSchemaVersion = self::UI_SCHEMA_VERSION,
+        string $transportVersion = self::TRANSPORT_VERSION,
+    ): void {
+        $mismatchedKeys = [];
+        if ($manifestSchemaVersion !== self::MANIFEST_SCHEMA_VERSION) {
+            $mismatchedKeys[] = 'manifest_schema_version';
+        }
+        if ($adapterVersion !== self::ADAPTER_V1_VERSION) {
+            $mismatchedKeys[] = 'adapter_version';
+        }
+        if ($uiSchemaVersion !== self::UI_SCHEMA_VERSION) {
+            $mismatchedKeys[] = 'ui_schema_version';
+        }
+        if ($transportVersion !== self::TRANSPORT_VERSION) {
+            $mismatchedKeys[] = 'transport_version';
+        }
+
+        if ($mismatchedKeys !== []) {
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'vertical_host.aifina_adapter_version_unsupported',
+                detail: 'Incompatible iFina adapter v1/v2 version tuple; entry is closed until a compatible pair is restored.',
+                context: [
+                    'mismatched_keys' => $mismatchedKeys,
+                    'fallback' => 'standalone_entry_without_ticket',
+                ],
+                httpStatusOverride: 409,
+            );
+        }
+    }
+
+    /**
      * @return list<AppPlacementDescriptor>
      */
     public function placements(): array
     {
         $manifest = $this->readManifestJson();
-        $placementRows = is_array($manifest['placements'] ?? null) ? $manifest['placements'] : [];
-        $out = [];
+        $schemaVersion = isset($manifest['manifest_schema_version']) && is_string($manifest['manifest_schema_version'])
+            ? $manifest['manifest_schema_version']
+            : '';
+        $this->assertAdapterV1Versions($schemaVersion);
 
-        foreach ($placementRows as $spec) {
-            if (! is_array($spec)) {
-                continue;
-            }
-            $placementCode = (string) ($spec['placement_code'] ?? '');
-            if ($placementCode === '') {
-                continue;
-            }
-            $slot = match ((string) ($spec['slot'] ?? '')) {
-                'navigation.sidebar.item' => PlacementSlot::LEFT_NAV_APPS,
-                'entity.card.sidebar' => PlacementSlot::ENTITY_TIMELINE_WIDGET,
-                'entity.card.tab' => PlacementSlot::ENTITY_CARD_TAB,
-                'settings.module.panel' => PlacementSlot::SETTINGS_SECTION,
-                default => PlacementSlot::ENTITY_CARD_TAB,
-            };
-            $renderMode = (string) ($spec['render_mode'] ?? 'native_packman_panel');
-            $surfaceMode = match ($renderMode) {
-                'declarative_sdui' => PlacementSurfaceMode::NATIVE_VUE,
-                'sandboxed_frame' => PlacementSurfaceMode::SANDBOXED_IFRAME,
-                'headless_action' => PlacementSurfaceMode::SERVER_ACTION_MODAL,
-                default => PlacementSurfaceMode::FEDERATED_SIBLING_SHELL,
-            };
-            $entrypoint = is_array($spec['sdui_source'] ?? null) && is_string($spec['sdui_source']['endpoint_path'] ?? null)
-                ? $spec['sdui_source']['endpoint_path']
-                : 'mfe://aifina/'.$placementCode;
-            $requiredCaps = is_array($spec['access_gate']['required_capabilities'] ?? null)
-                ? $spec['access_gate']['required_capabilities']
-                : [];
-            $targetEntityTypes = is_array($spec['target_filter']['entity_types'] ?? null)
-                ? array_values(array_map(strval(...), $spec['target_filter']['entity_types']))
-                : [];
-
-            $out[] = new AppPlacementDescriptor(
-                placementId: $placementCode,
-                appSlug: self::APP_SLUG,
-                slot: $slot,
-                surfaceMode: $surfaceMode,
-                title: (string) ($spec['i18n_title_key'] ?? $placementCode),
-                entrypoint: $entrypoint,
-                requiredAppSlot: self::TARIFF_SLOT,
-                requiredPermission: isset($requiredCaps[0]) && is_string($requiredCaps[0]) ? $requiredCaps[0] : null,
-                targetEntityTypes: $targetEntityTypes,
-                sortOrder: (int) ($spec['priority'] ?? 100),
+        $placementRows = $manifest['placements'] ?? null;
+        if (! is_array($placementRows) || ! array_is_list($placementRows)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: 'iFina manifest placements must be a list of placement descriptors.',
+                httpStatusOverride: 422,
             );
         }
 
+        $out = [];
+        $seenCodes = [];
+
+        foreach ($placementRows as $index => $spec) {
+            $adapted = $this->adaptPlacementSpec($spec, $index);
+            $code = $adapted['descriptor']->placementId;
+            if (isset($seenCodes[$code])) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'vertical_host.aifina_placement_invalid',
+                    detail: sprintf('Duplicate iFina placement_code "%s".', $code),
+                    context: ['placement_code' => $code, 'index' => $index],
+                    httpStatusOverride: 422,
+                );
+            }
+            $seenCodes[$code] = true;
+            $out[] = $adapted['descriptor'];
+        }
+
         return $out;
+    }
+
+    /**
+     * Applies the strict v1 adapter to the installed snapshot and filters descriptors for the current
+     * installation, active company, per-placement toggle, C14 personal seat/feature/capability, and F1 profile.
+     *
+     * Incompatible rows or version mismatches fail closed (omitting only iFina entries so sibling CRM sections keep working).
+     *
+     * @param list<string> $enabledPlacementCodes
+     * @param list<string> $enabledCompanyIds Optional allowlist of active company IDs (empty = all companies in account)
+     * @param array<string, list<string>> $disabledPlacementsByCompany Map `<company_id> => list<placement_code>`
+     * @return list<AppPlacementDescriptor>
+     */
+    #[\NoDiscard]
+    public function resolveInstalledPlacements(
+        InstalledApp $app,
+        PlacementMatchContext $ctx,
+        bool $f1ReadOnlyProfile = true,
+        string $adapterVersion = self::ADAPTER_V1_VERSION,
+        string $uiSchemaVersion = self::UI_SCHEMA_VERSION,
+        string $transportVersion = self::TRANSPORT_VERSION,
+        array $enabledPlacementCodes = self::F1_ENABLED_PLACEMENT_CODES,
+        array $enabledCompanyIds = [],
+        array $disabledPlacementsByCompany = [],
+    ): array {
+        if ($app->accountId !== $ctx->accountId
+            || $app->appCode->value !== self::APP_CODE
+            || $app->slug !== self::APP_SLUG
+            || ! $app->lifecycleState->allowsRead()) {
+            return [];
+        }
+
+        $manifest = $app->manifestSnapshot;
+        $schemaVersion = isset($manifest['manifest_schema_version']) && is_string($manifest['manifest_schema_version'])
+            ? $manifest['manifest_schema_version']
+            : '';
+
+        try {
+            $this->assertAdapterV1Versions(
+                manifestSchemaVersion: $schemaVersion,
+                adapterVersion: $adapterVersion,
+                uiSchemaVersion: $uiSchemaVersion,
+                transportVersion: $transportVersion,
+            );
+        } catch (DomainProblem) {
+            return [];
+        }
+
+        if ($enabledCompanyIds !== [] && ! in_array($ctx->activeCompanyId, $enabledCompanyIds, true)) {
+            return [];
+        }
+
+        if (! in_array($app->tariffSlot, $ctx->entitledTariffSlots, true)) {
+            return [];
+        }
+
+        // C14: mandatory personal seat, strictly zero account-owner bypass.
+        if (! in_array($app->tariffSlot, $ctx->assignedAppSlots, true)) {
+            return [];
+        }
+
+        $placementRows = $manifest['placements'] ?? null;
+        if (! is_array($placementRows) || ! array_is_list($placementRows)) {
+            return [];
+        }
+
+        $allowedPlacementSet = $f1ReadOnlyProfile
+            ? array_values(array_intersect($enabledPlacementCodes, self::F1_ENABLED_PLACEMENT_CODES))
+            : $enabledPlacementCodes;
+        $disabledForCompany = $disabledPlacementsByCompany[$ctx->activeCompanyId] ?? [];
+        $targetEntityType = $ctx->entityTypeKey();
+        $filterBySlot = $ctx->slot !== '' && $ctx->slot !== '*';
+
+        $matched = [];
+        $seenCodes = [];
+
+        foreach ($placementRows as $index => $spec) {
+            try {
+                $adapted = $this->adaptPlacementSpec($spec, $index);
+            } catch (DomainProblem) {
+                continue;
+            }
+
+            $descriptor = $adapted['descriptor'];
+            $code = $descriptor->placementId;
+
+            if (isset($seenCodes[$code])) {
+                continue;
+            }
+            $seenCodes[$code] = true;
+
+            if (! in_array($code, $allowedPlacementSet, true)) {
+                continue;
+            }
+
+            if (in_array($code, $disabledForCompany, true)) {
+                continue;
+            }
+
+            if (! in_array($adapted['min_tariff_feature'], $ctx->entitledFeatures, true)) {
+                continue;
+            }
+
+            if ($descriptor->requiredPermission === null || ! in_array($descriptor->requiredPermission, $ctx->activeCapabilities, true)) {
+                continue;
+            }
+
+            if ($filterBySlot && $ctx->slot !== $adapted['v2_slot'] && $ctx->slot !== $descriptor->slot->value) {
+                continue;
+            }
+
+            if ($descriptor->slot->isEntityScoped() && $targetEntityType !== null) {
+                if (! in_array($targetEntityType, $descriptor->targetEntityTypes, true)) {
+                    continue;
+                }
+            } elseif ($descriptor->slot->isEntityScoped() && $ctx->entityRef !== null) {
+                continue;
+            }
+
+            $matched[] = $descriptor;
+        }
+
+        usort(
+            $matched,
+            static fn (AppPlacementDescriptor $a, AppPlacementDescriptor $b): int => [$a->sortOrder, $a->placementId] <=> [$b->sortOrder, $b->placementId],
+        );
+
+        return $matched;
+    }
+
+    /**
+     * @return array{descriptor: AppPlacementDescriptor, v2_slot: string, min_tariff_feature: string}
+     */
+    private function adaptPlacementSpec(mixed $spec, int $index): array
+    {
+        if (! is_array($spec)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('iFina placement at index %d must be an object.', $index),
+                context: ['index' => $index],
+                httpStatusOverride: 422,
+            );
+        }
+
+        $placementCode = $spec['placement_code'] ?? null;
+        if (! is_string($placementCode) || preg_match(self::V2_PLACEMENT_CODE_PATTERN, $placementCode) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: 'Missing or invalid iFina placement_code (expected snake_case without dots).',
+                context: ['index' => $index, 'placement_code' => is_scalar($placementCode) ? (string) $placementCode : gettype($placementCode)],
+                httpStatusOverride: 422,
+            );
+        }
+
+        $v2Slot = $spec['slot'] ?? null;
+        if (! is_string($v2Slot) || ! array_key_exists($v2Slot, self::V2_SLOT_MAP)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('Unknown or missing slot for iFina placement "%s".', $placementCode),
+                context: ['placement_code' => $placementCode, 'slot' => is_scalar($v2Slot) ? (string) $v2Slot : gettype($v2Slot)],
+                httpStatusOverride: 422,
+            );
+        }
+        $slot = self::V2_SLOT_MAP[$v2Slot];
+
+        $renderMode = $spec['render_mode'] ?? null;
+        if (! is_string($renderMode) || ! array_key_exists($renderMode, self::V2_RENDER_MODE_MAP)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('Unsupported or missing render_mode for iFina placement "%s".', $placementCode),
+                context: ['placement_code' => $placementCode, 'render_mode' => is_scalar($renderMode) ? (string) $renderMode : gettype($renderMode)],
+                httpStatusOverride: 422,
+            );
+        }
+        $surfaceMode = self::V2_RENDER_MODE_MAP[$renderMode];
+
+        $i18nTitleKey = $spec['i18n_title_key'] ?? null;
+        if (! is_string($i18nTitleKey) || trim($i18nTitleKey) === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('Missing required i18n_title_key for iFina placement "%s".', $placementCode),
+                context: ['placement_code' => $placementCode],
+                httpStatusOverride: 422,
+            );
+        }
+
+        $accessGate = $spec['access_gate'] ?? null;
+        if (! is_array($accessGate)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('Missing required access_gate for iFina placement "%s".', $placementCode),
+                context: ['placement_code' => $placementCode],
+                httpStatusOverride: 422,
+            );
+        }
+
+        if (($accessGate['require_app_seat'] ?? null) !== true) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('iFina placement "%s" must require a personal app seat (C14).', $placementCode),
+                context: ['placement_code' => $placementCode],
+                httpStatusOverride: 422,
+            );
+        }
+
+        $minTariffFeature = $accessGate['min_tariff_feature'] ?? null;
+        if (! is_string($minTariffFeature) || trim($minTariffFeature) === '') {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('Missing required min_tariff_feature for iFina placement "%s".', $placementCode),
+                context: ['placement_code' => $placementCode],
+                httpStatusOverride: 422,
+            );
+        }
+
+        $requiredCaps = $accessGate['required_capabilities'] ?? null;
+        if (! is_array($requiredCaps)
+            || ! array_is_list($requiredCaps)
+            || count($requiredCaps) !== 1
+            || ! is_string($requiredCaps[0])
+            || preg_match(self::PERMISSION_KEY_PATTERN, $requiredCaps[0]) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('iFina placement "%s" must declare exactly one valid required_capability.', $placementCode),
+                context: [
+                    'placement_code' => $placementCode,
+                    'capability_count' => is_array($requiredCaps) ? count($requiredCaps) : 0,
+                ],
+                httpStatusOverride: 422,
+            );
+        }
+        $requiredPermission = $requiredCaps[0];
+
+        $rawTargetEntities = is_array($spec['target_filter'] ?? null) ? ($spec['target_filter']['entity_types'] ?? null) : null;
+        $targetEntityTypes = [];
+        if ($rawTargetEntities !== null) {
+            if (! is_array($rawTargetEntities) || ! array_is_list($rawTargetEntities)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'vertical_host.aifina_placement_invalid',
+                    detail: sprintf('Invalid target_filter.entity_types for iFina placement "%s".', $placementCode),
+                    context: ['placement_code' => $placementCode],
+                    httpStatusOverride: 422,
+                );
+            }
+            foreach ($rawTargetEntities as $entityType) {
+                if (! is_string($entityType) || preg_match(self::ENTITY_TYPE_PATTERN, $entityType) !== 1) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Validation,
+                        errorCode: 'vertical_host.aifina_placement_invalid',
+                        detail: sprintf('Invalid entity type in target_filter for iFina placement "%s".', $placementCode),
+                        context: ['placement_code' => $placementCode],
+                        httpStatusOverride: 422,
+                    );
+                }
+                $targetEntityTypes[] = $entityType;
+            }
+        }
+
+        if ($slot->isEntityScoped() && $targetEntityTypes === []) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('Entity-scoped iFina placement "%s" must declare target_filter.entity_types.', $placementCode),
+                context: ['placement_code' => $placementCode],
+                httpStatusOverride: 422,
+            );
+        }
+        if (! $slot->isEntityScoped() && $targetEntityTypes !== []) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.aifina_placement_invalid',
+                detail: sprintf('Global iFina placement "%s" must not declare target_filter.entity_types.', $placementCode),
+                context: ['placement_code' => $placementCode],
+                httpStatusOverride: 422,
+            );
+        }
+
+        if ($renderMode === 'declarative_sdui') {
+            $sduiSource = $spec['sdui_source'] ?? null;
+            $endpointPath = is_array($sduiSource) ? ($sduiSource['endpoint_path'] ?? null) : null;
+            if (! is_string($endpointPath) || ! str_starts_with($endpointPath, '/') || str_starts_with($endpointPath, '//')) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'vertical_host.aifina_placement_invalid',
+                    detail: sprintf('Invalid sdui_source.endpoint_path for declarative_sdui placement "%s".', $placementCode),
+                    context: ['placement_code' => $placementCode],
+                    httpStatusOverride: 422,
+                );
+            }
+            if (array_key_exists('timeout_ms', $sduiSource)) {
+                $timeoutMs = $sduiSource['timeout_ms'];
+                if (! is_int($timeoutMs) || $timeoutMs < 1 || $timeoutMs > self::MAX_SDUI_TIMEOUT_MS) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Validation,
+                        errorCode: 'vertical_host.aifina_placement_invalid',
+                        detail: sprintf('sdui_source.timeout_ms for "%s" must be between 1 and %d ms.', $placementCode, self::MAX_SDUI_TIMEOUT_MS),
+                        context: ['placement_code' => $placementCode],
+                        httpStatusOverride: 422,
+                    );
+                }
+            }
+            $entrypoint = $endpointPath;
+        } else {
+            $entrypoint = 'mfe://aifina/'.$placementCode;
+        }
+
+        $descriptor = new AppPlacementDescriptor(
+            placementId: $placementCode,
+            appSlug: self::APP_SLUG,
+            slot: $slot,
+            surfaceMode: $surfaceMode,
+            title: $i18nTitleKey,
+            entrypoint: $entrypoint,
+            requiredAppSlot: self::TARIFF_SLOT,
+            requiredPermission: $requiredPermission,
+            targetEntityTypes: $targetEntityTypes,
+            sortOrder: (int) ($spec['priority'] ?? 100),
+        );
+
+        return [
+            'descriptor' => $descriptor,
+            'v2_slot' => $v2Slot,
+            'min_tariff_feature' => $minTariffFeature,
+        ];
     }
 
     /**
