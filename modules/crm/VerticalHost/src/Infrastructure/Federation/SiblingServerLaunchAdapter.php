@@ -59,45 +59,8 @@ final class SiblingServerLaunchAdapter
         'target',
     ];
 
-    /** @var list<array{method: string, regex: string, operation: string, accept: string}> */
-    private const array ALLOWED_F1_READ_OPERATIONS = [
-        [
-            'method' => 'GET',
-            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices\z#',
-            'operation' => 'deals.invoices.list',
-            'accept' => 'application/json',
-        ],
-        [
-            'method' => 'GET',
-            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices/[A-Za-z0-9_-]{1,128}\z#',
-            'operation' => 'deals.invoices.get',
-            'accept' => 'application/json',
-        ],
-        [
-            'method' => 'GET',
-            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices/[A-Za-z0-9_-]{1,128}/pdf\z#',
-            'operation' => 'deals.invoices.pdf',
-            'accept' => 'application/pdf',
-        ],
-        [
-            'method' => 'GET',
-            'regex' => '#\A/api/v1/seams/sibling/screens/invoice\z#',
-            'operation' => 'screens.invoice',
-            'accept' => 'application/json',
-        ],
-        [
-            'method' => 'POST',
-            'regex' => '#\A/api/v1/seams/sibling/invoice/grid-window\z#',
-            'operation' => 'invoice.grid_window',
-            'accept' => 'application/json',
-        ],
-        [
-            'method' => 'POST',
-            'regex' => '#\A/api/v1/seams/sibling/invoice/form-preview\z#',
-            'operation' => 'invoice.form_preview',
-            'accept' => 'application/json',
-        ],
-    ];
+    /** @var array<string, string> Last upstream response headers (cleared on every call, internal to C16b validation). */
+    private array $lastResponseHeaders = [];
 
     /** @var array<string, true> SHA-256 digests of redeemed CRM launch tokens (never raw tokens). */
     private array $redeemedLaunchTokenHashes = [];
@@ -213,6 +176,7 @@ final class SiblingServerLaunchAdapter
      *   body: string,
      *   headers?: array<string, string>
      * } $httpTransport
+     * @param ?Closure(OperationContext, string, string): bool $dealAccessChecker
      * @param list<string> $allowedIssuers
      */
     public function __construct(
@@ -234,6 +198,7 @@ final class SiblingServerLaunchAdapter
         private readonly int $confirmationTtlSeconds = ParitoneSiblingConfirmationV1::MAX_TOKEN_TTL_SEC,
         private bool $f1DelegatedReadEnabled = false,
         private readonly string $defaultActorKind = 'human',
+        private readonly ?Closure $dealAccessChecker = null,
     ) {}
 
     /**
@@ -1201,6 +1166,7 @@ final class SiblingServerLaunchAdapter
             $outboundHeaders['Content-Type'] = 'application/json';
         }
 
+        $this->lastResponseHeaders = [];
         try {
             $response = ($this->httpTransport)($upperMethod, $exactTarget, $outboundHeaders, $rawBody);
         } catch (Throwable) {
@@ -1212,6 +1178,11 @@ final class SiblingServerLaunchAdapter
                 detail: 'Sibling API transport failed; disputed delegation closed.',
                 httpStatusOverride: 503,
             );
+        }
+
+        $this->lastResponseHeaders = $response['headers'] ?? [];
+        if ($this->lastResponseHeaders !== []) {
+            SiblingF1ReadRouteRegistry::assertResponseContentType($operation, $this->lastResponseHeaders, requireHeader: false);
         }
 
         $status = $response['status'];
@@ -1275,8 +1246,10 @@ final class SiblingServerLaunchAdapter
      * @return array{
      *   allowed: true,
      *   operation: string,
+     *   canonical_operation: string,
      *   upstream_method: string,
      *   upstream_path: string,
+     *   expected_accept: string,
      *   forwarded_headers: array<string, string>
      * }
      */
@@ -1377,6 +1350,199 @@ final class SiblingServerLaunchAdapter
             target: $target,
             rawBody: $rawBody,
         );
+    }
+
+    /**
+     * Strict closed-table F1 read entry point (`C16b`, `Z260`, `Z264`).
+     *
+     * Builds the upstream path and canonical query string **on the server** from typed parameters,
+     * checks browser guard, validates query/body schemas & anti-command rules, verifies access to
+     * deal `D` BEFORE any C15 call, enforces exact response `Content-Type` and schema (`aifina.ui/v2`),
+     * and discards any late response if scope or versions changed while in flight.
+     *
+     * @param array<string, string> $headers
+     * @param array<string, string> $pathParams
+     * @param array<string, string|int> $queryParams
+     * @return array{
+     *   status: int,
+     *   operation: string,
+     *   method: 'GET'|'POST',
+     *   target: string,
+     *   content_type: string,
+     *   response_schema: string,
+     *   body: string,
+     *   data: ?array<string, mixed>,
+     *   kid: string,
+     *   jti: string,
+     *   versions: array{
+     *     crm_policy_epoch: int,
+     *     aifina_policy_epoch: int,
+     *     rev_epoch: int,
+     *     role_epoch: int,
+     *     app_seat_epoch: int,
+     *     assignment_version: int,
+     *     app_grant_epoch: int,
+     *     mapping_version: int
+     *   }
+     * }
+     */
+    #[\NoDiscard]
+    public function executeF1RouteOperation(
+        string $contextHandle,
+        OperationContext $ctx,
+        string $operation,
+        array $headers,
+        ?string $sessionId,
+        ?string $expectedCsrfToken,
+        array $pathParams = [],
+        array $queryParams = [],
+        string $rawBody = '',
+        ?string $installationId = null,
+        ?string $expectedSnapshot = null,
+        ?string $expectedOrgId = null,
+        ?string $expectedRole = null,
+    ): array {
+        $startedAt = hrtime(true);
+        $correlationId = $ctx->operationId->value;
+        $appSlug = 'aifina';
+        $placementCode = 'f1_route_table';
+
+        try {
+            // 1. Build server-side URL strictly from the closed route table (never proxy arbitrary URLs).
+            $built = SiblingF1ReadRouteRegistry::buildServerTarget($operation, $pathParams, $queryParams);
+
+            // 2. Enforce C16a browser session, Origin, Host, Fetch Metadata, CSRF, installation, and headers BEFORE C15.
+            $_ = $this->f1GatewayGuard->authorizeBeforeForward(
+                $built['method'],
+                $built['path'],
+                $headers,
+                $sessionId,
+                $expectedCsrfToken,
+                $installationId,
+            );
+
+            // 3. Validate request body (empty on GET, size cap, duplicate-free JCS, zeroFloat, filters/sorts, anti-command).
+            $validatedBody = SiblingF1ReadRouteRegistry::validateRequestBody($built['operation'], $rawBody, $expectedSnapshot);
+
+            $dealUuid = $built['deal_uuid'] ?? $validatedBody['deal_uuid'];
+            $routeMeta = SiblingF1ReadRouteRegistry::findByOperation($built['operation']);
+            if ($routeMeta !== null && $routeMeta['deal_scoped']) {
+                if ($dealUuid === null || $this->dealAccessChecker === null) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::NotFound,
+                        errorCode: 'sibling.deal_not_found',
+                        detail: 'Deal scope is hidden, missing, or deal access verifier is unconfigured.',
+                        httpStatusOverride: 404,
+                    );
+                }
+                $allowedDeal = false;
+                try {
+                    $allowedDeal = ($this->dealAccessChecker)($ctx, $dealUuid, $built['operation']);
+                } catch (Throwable) {
+                    $allowedDeal = false;
+                }
+                if (! $allowedDeal) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::NotFound,
+                        errorCode: 'sibling.deal_not_found',
+                        detail: 'Deal is hidden or inaccessible for the active scope.',
+                        httpStatusOverride: 404,
+                    );
+                }
+            }
+
+            // 4. Snapshot pre-flight scope/version state for late-response discard.
+            $preEntry = $this->oboContexts[$contextHandle] ?? null;
+            if ($preEntry !== null) {
+                $appSlug = $preEntry['app_slug'];
+                $placementCode = $preEntry['placement_code'];
+            }
+            $preCompany = $ctx->activeCompanyId?->value;
+            $preRole = $ctx->activeRoleId?->value;
+            $prePolicy = $ctx->policyEpoch;
+            $preContextVersions = $preEntry !== null ? [
+                'crm_policy_epoch' => $preEntry['crm_policy_epoch'],
+                'aifina_policy_epoch' => $preEntry['aifina_policy_epoch'],
+                'rev_epoch' => $preEntry['rev_epoch'],
+                'role_epoch' => $preEntry['role_epoch'],
+                'app_seat_epoch' => $preEntry['app_seat_epoch'],
+                'assignment_version' => $preEntry['assignment_version'],
+                'app_grant_epoch' => $preEntry['app_grant_epoch'],
+            ] : null;
+
+            // 5. Execute C15b delegated read with server-built target & canonical JCS body.
+            try {
+                $result = $this->executeDelegatedRead(
+                    contextHandle: $contextHandle,
+                    ctx: $ctx,
+                    method: $built['method'],
+                    target: $built['target'],
+                    rawBody: $validatedBody['canonical_body'],
+                );
+                $responseHeaders = $this->lastResponseHeaders;
+            } finally {
+                $this->lastResponseHeaders = [];
+            }
+
+            // 6. Strictly require response Content-Type to match the closed route table.
+            SiblingF1ReadRouteRegistry::assertResponseContentType($built['operation'], $responseHeaders, requireHeader: true);
+
+            // 7. Re-check live state post-flight: discard late response if scope or versions shifted in flight (Z264).
+            $postLive = $this->resolveLiveStateForRead($contextHandle, $ctx, $appSlug, $placementCode, $correlationId, $startedAt);
+            if (
+                $preCompany === null
+                || $preRole === null
+                || ! hash_equals($preCompany, $postLive['active_company_id'])
+                || ! hash_equals($preRole, $postLive['active_role_id'])
+                || $postLive['policy_epoch'] !== $prePolicy
+                || ($preContextVersions !== null && (
+                    $postLive['policy_epoch'] !== $preContextVersions['crm_policy_epoch']
+                    || ($postLive['aifina_policy_epoch'] ?? null) !== $preContextVersions['aifina_policy_epoch']
+                    || $postLive['rev_epoch'] !== $preContextVersions['rev_epoch']
+                    || $postLive['role_epoch'] !== $preContextVersions['role_epoch']
+                    || $postLive['app_seat_epoch'] !== $preContextVersions['app_seat_epoch']
+                    || $postLive['assignment_version'] !== $preContextVersions['assignment_version']
+                    || $postLive['app_grant_epoch'] !== $preContextVersions['app_grant_epoch']
+                ))
+                || ($postLive['mapping_version'] ?? null) !== $result['versions']['mapping_version']
+            ) {
+                $this->closeContext($contextHandle, 'sibling.response_scope_changed');
+                throw new DomainProblem(
+                    category: ProblemCategory::PreconditionFailed,
+                    errorCode: 'sibling.response_scope_changed',
+                    detail: 'Active scope or version changed while F1 read was in flight; response discarded.',
+                    httpStatusOverride: 409,
+                );
+            }
+
+            // 8. Validate response payload contract (schema aifina.ui/v2, zero commands/foreign fields, scope, snapshot, <= 50 rows).
+            $decodedData = SiblingF1ReadRouteRegistry::validateResponsePayload(
+                operation: $built['operation'],
+                body: $result['body'],
+                expectedDealUuid: $dealUuid,
+                expectedOrgId: $expectedOrgId,
+                expectedRole: $expectedRole,
+                expectedSnapshot: $expectedSnapshot ?? $validatedBody['snapshot'],
+            );
+
+            return [
+                'status' => $result['status'],
+                'operation' => $built['operation'],
+                'method' => $built['method'],
+                'target' => $built['target'],
+                'content_type' => $built['accept'],
+                'response_schema' => $built['response_schema'],
+                'body' => $result['body'],
+                'data' => $decodedData,
+                'kid' => $result['kid'],
+                'jti' => $result['jti'],
+                'versions' => $result['versions'],
+            ];
+        } catch (DomainProblem $e) {
+            // Log ONLY refusal code and metadata — zero request/response bodies, amounts, or tokens.
+            $this->emitLog($correlationId, 'sibling.f1_route.'.$operation, 'denied', $e->errorCode, null, $ctx, $appSlug, $placementCode, null, $startedAt);
+            throw $e;
+        }
     }
 
     /**
@@ -1729,14 +1895,17 @@ final class SiblingServerLaunchAdapter
      */
     private static function matchDelegatedReadRule(string $method, string $path): ?array
     {
-        $upper = strtoupper($method);
-        foreach (self::ALLOWED_F1_READ_OPERATIONS as $rule) {
-            if ($rule['method'] === $upper && preg_match($rule['regex'], $path) === 1) {
-                return $rule;
-            }
+        $matched = SiblingF1ReadRouteRegistry::matchMethodAndPath($method, $path);
+        if ($matched === null) {
+            return null;
         }
 
-        return null;
+        return [
+            'method' => $matched['method'],
+            'regex' => $matched['regex'],
+            'operation' => $matched['operation'],
+            'accept' => $matched['accept'],
+        ];
     }
 
     /**

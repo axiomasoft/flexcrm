@@ -54,40 +54,6 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
         'if-modified-since',
     ];
 
-    /** @var list<array{method: string, regex: string, operation: string}> */
-    private const array ALLOWED_F1_ROUTES = [
-        [
-            'method' => 'GET',
-            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices\z#',
-            'operation' => 'f1.list_invoices',
-        ],
-        [
-            'method' => 'GET',
-            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices/[A-Za-z0-9_-]{1,128}\z#',
-            'operation' => 'f1.get_invoice',
-        ],
-        [
-            'method' => 'GET',
-            'regex' => '#\A/api/v1/seams/sibling/screens/invoice\z#',
-            'operation' => 'f1.screen_invoice',
-        ],
-        [
-            'method' => 'POST',
-            'regex' => '#\A/api/v1/seams/sibling/invoice/grid-window\z#',
-            'operation' => 'f1.grid_window',
-        ],
-        [
-            'method' => 'POST',
-            'regex' => '#\A/api/v1/seams/sibling/invoice/form-preview\z#',
-            'operation' => 'f1.form_preview',
-        ],
-        [
-            'method' => 'GET',
-            'regex' => '#\A/api/v1/seams/sibling/deals/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/invoices/[A-Za-z0-9_-]{1,128}/pdf\z#',
-            'operation' => 'f1.invoice_pdf',
-        ],
-    ];
-
     /**
      * @param list<string> $allowedOrigins Exact origins (scheme + host + optional non-default port).
      */
@@ -111,8 +77,10 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
      * @return array{
      *   allowed: true,
      *   operation: string,
+     *   canonical_operation: string,
      *   upstream_method: string,
      *   upstream_path: string,
+     *   expected_accept: string,
      *   forwarded_headers: array<string, string>
      * }
      */
@@ -251,15 +219,8 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
             );
         }
 
-        $matchedOperation = null;
-        foreach (self::ALLOWED_F1_ROUTES as $rule) {
-            if ($rule['method'] === $upperMethod && preg_match($rule['regex'], $path) === 1) {
-                $matchedOperation = $rule['operation'];
-                break;
-            }
-        }
-
-        if ($matchedOperation === null) {
+        $matched = SiblingF1ReadRouteRegistry::matchMethodAndPath($upperMethod, $path);
+        if ($matched === null) {
             if ($upperMethod !== 'GET') {
                 throw self::forbidden(
                     'sibling.f1_write_forbidden',
@@ -283,9 +244,11 @@ final readonly class SiblingF1ReadOnlyGatewayGuard
 
         return [
             'allowed' => true,
-            'operation' => $matchedOperation,
-            'upstream_method' => $upperMethod,
+            'operation' => $matched['gateway_operation'],
+            'canonical_operation' => $matched['operation'],
+            'upstream_method' => $matched['method'],
             'upstream_path' => $path,
+            'expected_accept' => $matched['accept'],
             'forwarded_headers' => $forwardedHeaders,
         ];
     }
