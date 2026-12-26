@@ -36,6 +36,9 @@ final readonly class DraftIntentFencedDeliveryService
 {
     public const int DEFAULT_LEASE_SECONDS = 30;
 
+    /** Exact `RECEIPT_SCHEMA_V2` constant from Aifina `crates/aifina-api/src/routes/sibling_deals_v2.rs`. */
+    public const string RECEIPT_SCHEMA_V2 = '2.0';
+
     /**
      * @param ?Closure(): DateTimeImmutable $clock
      */
@@ -140,8 +143,18 @@ final readonly class DraftIntentFencedDeliveryService
         Closure $externalSender,
         ?Closure $reconciler = null,
         ?Closure $postResponseContextResolver = null,
+        int $retryLeaseSeconds = self::DEFAULT_LEASE_SECONDS,
     ): array {
         $this->assertNoOpenTransaction('before pre-dispatch checks');
+
+        if ($retryLeaseSeconds < 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'commerce.invalid_lease_seconds',
+                detail: 'Retry lease duration must be at least 1 second.',
+                httpStatusOverride: 422,
+            );
+        }
 
         $intentId = (string) ($claimed['id'] ?? '');
         $operationId = (string) ($claimed['operation_id'] ?? '');
@@ -199,13 +212,16 @@ final readonly class DraftIntentFencedDeliveryService
             return $envelope;
         }
 
-        // 2. If outcome is uncertain (e.g. recovered from expired lease), NEVER send a second write command!
+        // 2. If outcome is uncertain (e.g. recovered from expired lease), NEVER send a second write command
+        //    without reconciling C49b first and proving absence + excluded old delivery (`C50b`, `Z289`, `Z290`).
         if ($requiresReconciliation) {
             return $this->reconcileUncertainIntent(
                 claimed: $claimed,
                 context: $context,
+                externalSender: $externalSender,
                 reconciler: $reconciler,
                 postResponseContextResolver: $postResponseContextResolver,
+                retryLeaseSeconds: $retryLeaseSeconds,
             );
         }
 
@@ -377,7 +393,122 @@ final readonly class DraftIntentFencedDeliveryService
     }
 
     /**
+     * Atomically verifies proven absence under the current worker's active fence token and
+     * claims a fresh `in_flight` lease (`fence_token + 1`) for a single retry of `o4` with the
+     * exact frozen `k4` and `h4` (`C50b`, `Z290`, `S01`, `S04`, `S06`, `S08`).
+     *
+     * @return array{
+     *   authorized: bool,
+     *   rejection_reason: ?string,
+     *   fence_token: ?int,
+     *   operation_id: ?string,
+     *   attempt_key: ?string,
+     *   body_digest_sha256: ?string,
+     *   delivery_state: ?string,
+     *   link_state: ?string,
+     *   lease_owner_id: ?string,
+     *   locked_until: ?string,
+     *   attempt_count: ?int,
+     *   reconcile_retry_count: ?int,
+     *   target_doc_id: ?string,
+     *   cmd_receipt_id: ?string
+     * }
+     */
+    #[\NoDiscard]
+    public function authorizeAndClaimDraftRetry(
+        string $accountId,
+        string $companyId,
+        string $intentId,
+        string $workerId,
+        int $expectedFenceToken,
+        string $operationId,
+        string $attemptKey,
+        string $bodyDigestSha256,
+        string $absenceProofRef,
+        bool $oldDeliveryExcluded,
+        bool $writerCurrent,
+        ?int $partialEffectsCount,
+        bool $retryAllowed,
+        int $leaseSeconds = self::DEFAULT_LEASE_SECONDS,
+    ): array {
+        if ($leaseSeconds < 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'commerce.invalid_lease_seconds',
+                detail: 'Retry lease duration must be at least 1 second.',
+                httpStatusOverride: 422,
+            );
+        }
+
+        return $this->db->transaction(function () use (
+            $accountId,
+            $companyId,
+            $intentId,
+            $workerId,
+            $expectedFenceToken,
+            $operationId,
+            $attemptKey,
+            $bodyDigestSha256,
+            $absenceProofRef,
+            $oldDeliveryExcluded,
+            $writerCurrent,
+            $partialEffectsCount,
+            $retryAllowed,
+            $leaseSeconds,
+        ): array {
+            $now = $this->nowUtc();
+            $nowIso = $now->format('Y-m-d\TH:i:s.u\Z');
+            $leaseIso = $now->modify(sprintf('+%d seconds', $leaseSeconds))->format('Y-m-d\TH:i:s.u\Z');
+
+            $rows = $this->db->select(
+                <<<'SQL'
+                    SELECT * FROM integration.aifina_authorize_and_claim_draft_retry_v2(
+                        ?::uuid, ?::uuid, ?::uuid, ?, ?::bigint, ?::uuid, ?, ?, ?, ?::boolean, ?::boolean, ?::integer, ?::boolean, ?::timestamptz, ?::timestamptz
+                    )
+                    SQL,
+                [
+                    $accountId,
+                    $companyId,
+                    $intentId,
+                    $workerId,
+                    $expectedFenceToken,
+                    $operationId,
+                    $attemptKey,
+                    $bodyDigestSha256,
+                    trim($absenceProofRef),
+                    $oldDeliveryExcluded ? 'true' : 'false',
+                    $writerCurrent ? 'true' : 'false',
+                    $partialEffectsCount,
+                    $retryAllowed ? 'true' : 'false',
+                    $nowIso,
+                    $leaseIso,
+                ],
+            );
+
+            $row = (array) ($rows[0] ?? []);
+
+            return [
+                'authorized' => (bool) ($row['authorized'] ?? false),
+                'rejection_reason' => isset($row['rejection_reason']) && is_string($row['rejection_reason']) ? $row['rejection_reason'] : null,
+                'fence_token' => isset($row['fence_token']) ? (int) $row['fence_token'] : null,
+                'operation_id' => isset($row['operation_id']) && is_string($row['operation_id']) ? $row['operation_id'] : null,
+                'attempt_key' => isset($row['attempt_key']) && is_string($row['attempt_key']) ? trim($row['attempt_key']) : null,
+                'body_digest_sha256' => isset($row['body_digest_sha256']) && is_string($row['body_digest_sha256']) ? trim($row['body_digest_sha256']) : null,
+                'delivery_state' => isset($row['delivery_state']) && is_string($row['delivery_state']) ? $row['delivery_state'] : null,
+                'link_state' => isset($row['link_state']) && is_string($row['link_state']) ? $row['link_state'] : null,
+                'lease_owner_id' => isset($row['lease_owner_id']) && is_string($row['lease_owner_id']) ? $row['lease_owner_id'] : null,
+                'locked_until' => isset($row['locked_until']) && is_string($row['locked_until']) ? $row['locked_until'] : null,
+                'attempt_count' => isset($row['attempt_count']) ? (int) $row['attempt_count'] : null,
+                'reconcile_retry_count' => isset($row['reconcile_retry_count']) ? (int) $row['reconcile_retry_count'] : null,
+                'target_doc_id' => isset($row['target_doc_id']) && is_string($row['target_doc_id']) ? $row['target_doc_id'] : null,
+                'cmd_receipt_id' => isset($row['cmd_receipt_id']) && is_string($row['cmd_receipt_id']) ? $row['cmd_receipt_id'] : null,
+            ];
+        });
+    }
+
+    /**
      * @param array<string, mixed> $claimed
+     * @param Closure(array<string, mixed>): array<string, mixed> $externalSender
      * @param ?Closure(array<string, mixed>): array<string, mixed> $reconciler
      * @param ?Closure(): DraftDeliveryContext $postResponseContextResolver
      * @return array<string, mixed>
@@ -385,12 +516,15 @@ final readonly class DraftIntentFencedDeliveryService
     private function reconcileUncertainIntent(
         array $claimed,
         DraftDeliveryContext $context,
+        Closure $externalSender,
         ?Closure $reconciler,
         ?Closure $postResponseContextResolver,
+        int $retryLeaseSeconds,
     ): array {
         $intentId = (string) ($claimed['id'] ?? '');
         $operationId = (string) ($claimed['operation_id'] ?? '');
         $attemptKey = trim((string) ($claimed['attempt_key'] ?? ''));
+        $storedBasisKey = trim((string) ($claimed['basis_key_sha256'] ?? ''));
         $storedH4 = trim((string) ($claimed['payload_jcs_sha256'] ?? ''));
         $fenceToken = (int) ($claimed['fence_token'] ?? 0);
         $versions = $context->versions();
@@ -413,6 +547,7 @@ final readonly class DraftIntentFencedDeliveryService
             return [
                 'allowed' => false,
                 'outcome' => 'uncertain_held',
+                'retry_allowed' => false,
                 'stale_owner' => ! $fenced['applied'],
                 'rejection_reason' => $fenced['rejection_reason'],
                 'error_code' => 'commerce.reconciliation_unavailable',
@@ -440,12 +575,15 @@ final readonly class DraftIntentFencedDeliveryService
         $this->assertNoOpenTransaction('before external reconciliation read');
 
         try {
-            $readResult = $reconciler([
+            $rawReadResult = $reconciler([
                 'intent_id' => $intentId,
                 'operation_id' => $operationId,
-                'basis_key_sha256' => (string) ($claimed['basis_key_sha256'] ?? ''),
+                'basis_key_sha256' => $storedBasisKey,
                 'attempt_key' => $attemptKey,
                 'expected_h4' => $storedH4,
+                'body_digest_sha256' => $storedH4,
+                'expected_policy_epoch' => $context->aifinaPolicyEpoch,
+                'schema_version' => self::RECEIPT_SCHEMA_V2,
                 'company_id' => $context->companyId,
                 'worker_id' => $context->workerId,
                 'fence_token' => $fenceToken,
@@ -469,6 +607,7 @@ final readonly class DraftIntentFencedDeliveryService
             return [
                 'allowed' => false,
                 'outcome' => 'uncertain_held',
+                'retry_allowed' => false,
                 'stale_owner' => ! $fenced['applied'],
                 'rejection_reason' => $fenced['rejection_reason'],
                 'error_code' => 'commerce.reconciliation_read_failed',
@@ -499,6 +638,7 @@ final readonly class DraftIntentFencedDeliveryService
             return [
                 'allowed' => false,
                 'outcome' => 'response_suppressed_context_changed',
+                'retry_allowed' => false,
                 'stale_owner' => true,
                 'response_hidden' => true,
                 'rejection_reason' => $suppressionReason,
@@ -521,13 +661,510 @@ final readonly class DraftIntentFencedDeliveryService
             ];
         }
 
-        return $this->commitVerifiedRemoteOutcome(
-            claimed: $claimed,
-            context: $postContext,
-            response: $readResult,
-            writeRequestsCount: 0,
+        $readResult = $this->normalizeAttemptStatusResponse($rawReadResult);
+        $status = (string) ($readResult['status'] ?? 'unknown');
+
+        // C49b proven absence branch (`Z290`): retry o4 ONLY after all absence & exclusion proofs pass
+        // AND all write pre-dispatch checks pass (including F3 enabled and active s6 seat).
+        if ($status === 'confirmed_absent') {
+            return $this->handleProvenAbsenceAndSingleRetry(
+                claimed: $claimed,
+                context: $postContext,
+                readResult: $readResult,
+                externalSender: $externalSender,
+                postResponseContextResolver: $postResponseContextResolver,
+                retryLeaseSeconds: $retryLeaseSeconds,
+            );
+        }
+
+        // Committed/found or conflict branch: validate wire metadata and reconcile without any write command.
+        if ($status === 'confirmed' || $status === 'found' || $status === 'conflict') {
+            return $this->commitVerifiedRemoteOutcome(
+                claimed: $claimed,
+                context: $postContext,
+                response: $readResult,
+                writeRequestsCount: 0,
+                reconcileReadsCount: 1,
+            );
+        }
+
+        // All ambiguous/refusal/404/503/pending/stale-epoch outcomes hold `uncertain`/`unknown` with zero writes.
+        $errorCode = match ($status) {
+            'not_found_404', '404' => 'commerce.reconciliation_not_found_ambiguous',
+            'forbidden_403', '403' => 'commerce.delivery_grant_revoked',
+            'unavailable_503', '503' => 'commerce.reconciliation_unavailable',
+            'stale_epoch', 'policy_epoch_stale' => 'commerce.delivery_policy_epoch_stale',
+            'pending', 'in_progress' => 'commerce.delivery_outcome_pending',
+            default => 'commerce.delivery_outcome_uncertain',
+        };
+
+        $fenced = $this->applyFencedOutcome(
+            accountId: $postContext->accountId,
+            companyId: $postContext->companyId,
+            intentId: $intentId,
+            workerId: $postContext->workerId,
+            expectedFenceToken: $fenceToken,
+            nextDeliveryState: 'uncertain',
+            nextLinkState: 'unknown',
+            preDispatchAborted: false,
+            targetDocId: null,
+            cmdReceiptId: null,
+            errorCode: $errorCode,
+        );
+
+        $isStaleEpoch = in_array($status, ['stale_epoch', 'policy_epoch_stale'], true);
+
+        return [
+            'allowed' => false,
+            'outcome' => $fenced['applied'] ? 'uncertain_held' : 'stale_worker_rejected',
+            'retry_allowed' => false,
+            'response_hidden' => $isStaleEpoch,
+            'stale_owner' => ! $fenced['applied'],
+            'rejection_reason' => $fenced['rejection_reason'],
+            'error_code' => $fenced['applied'] ? $errorCode : 'commerce.delivery_stale_owner_rejected',
+            'intent_id' => $intentId,
+            'operation_id' => $operationId,
+            'attempt_key' => $attemptKey,
+            'fence_token' => $fenceToken,
+            'current_fence_token' => $fenced['current_fence_token'],
+            'delivery_state' => $fenced['current_delivery_state'] ?? 'uncertain',
+            'link_state' => $fenced['current_link_state'] ?? 'unknown',
+            'next_action' => $isStaleEpoch ? 'reauthorize_in_active_company' : 'reconcile_via_current_writer',
+            'back_route' => $postContext->backRoute,
+            'versions' => $postContext->versions(),
+            'effects' => [
+                'write_requests' => 0,
+                'reconcile_reads' => 1,
+                'drafts_created' => 0,
+                'links_reconciled' => 0,
+                'dispatches_sent' => 0,
+                'state_mutated' => $fenced['applied'] ? 1 : 0,
+            ],
+        ];
+    }
+
+    /**
+     * Handles a C49b `confirmed_absent` response by verifying every absence/exclusion proof,
+     * checking write admission preconditions (e.g. F3 enabled, s6 seat, exact epochs), atomically
+     * claiming `fence_token + 1`, and dispatching EXACTLY ONE retry of `o4` with the same `k4`/`h4`.
+     *
+     * @param array<string, mixed> $claimed
+     * @param array<string, mixed> $readResult
+     * @param Closure(array<string, mixed>): array<string, mixed> $externalSender
+     * @param ?Closure(): DraftDeliveryContext $postResponseContextResolver
+     * @return array<string, mixed>
+     */
+    private function handleProvenAbsenceAndSingleRetry(
+        array $claimed,
+        DraftDeliveryContext $context,
+        array $readResult,
+        Closure $externalSender,
+        ?Closure $postResponseContextResolver,
+        int $retryLeaseSeconds,
+    ): array {
+        $intentId = (string) ($claimed['id'] ?? '');
+        $operationId = (string) ($claimed['operation_id'] ?? '');
+        $attemptKey = trim((string) ($claimed['attempt_key'] ?? ''));
+        $storedBasisKey = trim((string) ($claimed['basis_key_sha256'] ?? ''));
+        $storedH4 = trim((string) ($claimed['payload_jcs_sha256'] ?? ''));
+        $fenceToken = (int) ($claimed['fence_token'] ?? 0);
+        $versions = $context->versions();
+
+        $blockedReasons = $this->verifyConfirmedAbsence($readResult, $context, $attemptKey, $storedBasisKey, $storedH4);
+        if ($blockedReasons !== []) {
+            $fenced = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $fenceToken,
+                nextDeliveryState: 'uncertain',
+                nextLinkState: 'unknown',
+                preDispatchAborted: false,
+                targetDocId: null,
+                cmdReceiptId: null,
+                errorCode: 'commerce.retry_absence_unproven',
+            );
+
+            return [
+                'allowed' => false,
+                'outcome' => $fenced['applied'] ? 'uncertain_held' : 'stale_worker_rejected',
+                'retry_allowed' => false,
+                'stale_owner' => ! $fenced['applied'],
+                'rejection_reason' => $fenced['rejection_reason'],
+                'retry_blocked_reasons' => $blockedReasons,
+                'error_code' => $fenced['applied'] ? 'commerce.retry_absence_unproven' : 'commerce.delivery_stale_owner_rejected',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $fenceToken,
+                'current_fence_token' => $fenced['current_fence_token'],
+                'delivery_state' => $fenced['current_delivery_state'] ?? 'uncertain',
+                'link_state' => $fenced['current_link_state'] ?? 'unknown',
+                'next_action' => 'reconcile_via_current_writer',
+                'back_route' => $context->backRoute,
+                'versions' => $versions,
+                'effects' => [
+                    'write_requests' => 0,
+                    'reconcile_reads' => 1,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 0,
+                    'state_mutated' => $fenced['applied'] ? 1 : 0,
+                ],
+            ];
+        }
+
+        // Before authorizing or sending the retry, enforce ALL write pre-dispatch checks (`Z295` F3 off,
+        // `s6` seat, exact epochs, revocation, leader mode & delegation, canonical `h4`).
+        $writeCheckFailure = $this->evaluatePreDispatchGuard($claimed, $context, false);
+        if ($writeCheckFailure !== null) {
+            $fenced = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $fenceToken,
+                nextDeliveryState: 'uncertain',
+                nextLinkState: 'unknown',
+                preDispatchAborted: false,
+                targetDocId: null,
+                cmdReceiptId: null,
+                errorCode: $writeCheckFailure['problem']->errorCode,
+            );
+
+            $envelope = SiblingF3WriteAdmissionGuard::buildRefusalEnvelope(
+                $writeCheckFailure['problem'],
+                $versions,
+                $context->backRoute,
+                $writeCheckFailure['next_action'],
+            );
+            $envelope['intent_id'] = $intentId;
+            $envelope['operation_id'] = $operationId;
+            $envelope['attempt_key'] = $attemptKey;
+            $envelope['fence_token'] = $fenceToken;
+            $envelope['retry_allowed'] = false;
+            $envelope['absence_proven'] = true;
+            $envelope['lease_released'] = $fenced['applied'];
+            $envelope['rejection_reason'] = $fenced['rejection_reason'];
+            $envelope['delivery_state'] = $fenced['current_delivery_state'] ?? 'uncertain';
+            $envelope['link_state'] = $fenced['current_link_state'] ?? 'unknown';
+            $envelope['effects'] = [
+                'write_requests' => 0,
+                'reconcile_reads' => 1,
+                'drafts_created' => 0,
+                'links_reconciled' => 0,
+                'dispatches_sent' => 0,
+                'state_mutated' => $fenced['applied'] ? 1 : 0,
+            ];
+
+            return $envelope;
+        }
+
+        $absenceProofRef = trim((string) ($readResult['absence_proof_ref'] ?? ''));
+
+        // Short DB tx (`S04`): atomically verify proof flags + fence + lease + non-rotated o4/k4/h4
+        // and claim a fresh `in_flight` lease (`fence_token + 1`).
+        $authorized = $this->authorizeAndClaimDraftRetry(
+            accountId: $context->accountId,
+            companyId: $context->companyId,
+            intentId: $intentId,
+            workerId: $context->workerId,
+            expectedFenceToken: $fenceToken,
+            operationId: $operationId,
+            attemptKey: $attemptKey,
+            bodyDigestSha256: $storedH4,
+            absenceProofRef: $absenceProofRef,
+            oldDeliveryExcluded: true,
+            writerCurrent: true,
+            partialEffectsCount: 0,
+            retryAllowed: true,
+            leaseSeconds: $retryLeaseSeconds,
+        );
+
+        if (! $authorized['authorized'] || $authorized['fence_token'] === null || $authorized['locked_until'] === null) {
+            return [
+                'allowed' => false,
+                'outcome' => 'stale_worker_rejected',
+                'retry_allowed' => false,
+                'stale_owner' => true,
+                'rejection_reason' => $authorized['rejection_reason'] ?? 'retry_authorization_rejected',
+                'error_code' => 'commerce.retry_authorization_rejected',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $fenceToken,
+                'current_fence_token' => $authorized['fence_token'],
+                'delivery_state' => $authorized['delivery_state'],
+                'link_state' => $authorized['link_state'],
+                'target_doc_id' => $authorized['target_doc_id'],
+                'cmd_receipt_id' => $authorized['cmd_receipt_id'],
+                'next_action' => 'reconcile_via_current_writer',
+                'back_route' => $context->backRoute,
+                'versions' => $versions,
+                'effects' => [
+                    'write_requests' => 0,
+                    'reconcile_reads' => 1,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 0,
+                    'state_mutated' => 0,
+                ],
+            ];
+        }
+
+        $retryFenceToken = $authorized['fence_token'];
+        $retryClaimed = $claimed;
+        $retryClaimed['fence_token'] = $retryFenceToken;
+        $retryClaimed['lease_owner_id'] = $authorized['lease_owner_id'] ?? $context->workerId;
+        $retryClaimed['locked_until'] = $authorized['locked_until'];
+        $retryClaimed['delivery_state'] = 'in_flight';
+        $retryClaimed['requires_reconciliation'] = false;
+
+        // S04: external retry MUST happen outside any DB transaction.
+        $this->assertNoOpenTransaction('before single retry draft write call');
+
+        $dispatchPayload = [
+            'intent_id' => $intentId,
+            'operation_id' => $operationId,
+            'basis_key_sha256' => $storedBasisKey,
+            'attempt_key' => $attemptKey,
+            'body_digest_sha256' => $storedH4,
+            'snapshot_revision' => (int) ($claimed['snapshot_revision'] ?? 1),
+            'leader_mode' => (string) ($claimed['leader_mode'] ?? ''),
+            'delegation_ref' => $claimed['delegation_ref'] ?? null,
+            'fence_token' => $retryFenceToken,
+            'worker_id' => $context->workerId,
+            'locked_until' => $authorized['locked_until'],
+            'payload_jcs' => (string) ($claimed['payload_jcs'] ?? ''),
+            'versions' => $versions,
+            'is_proven_absence_retry' => true,
+            'absence_proof_ref' => $absenceProofRef,
+        ];
+
+        try {
+            $retryResponse = $externalSender($dispatchPayload);
+        } catch (Throwable) {
+            $fenced = $this->applyFencedOutcome(
+                accountId: $context->accountId,
+                companyId: $context->companyId,
+                intentId: $intentId,
+                workerId: $context->workerId,
+                expectedFenceToken: $retryFenceToken,
+                nextDeliveryState: 'uncertain',
+                nextLinkState: 'unknown',
+                preDispatchAborted: false,
+                targetDocId: null,
+                cmdReceiptId: null,
+                errorCode: 'commerce.delivery_outcome_uncertain',
+            );
+
+            return [
+                'allowed' => false,
+                'outcome' => $fenced['applied'] ? 'uncertain_held' : 'stale_worker_rejected',
+                'retry_allowed' => false,
+                'retried_after_proven_absence' => true,
+                'absence_proof_ref' => $absenceProofRef,
+                'prior_fence_token' => $fenceToken,
+                'stale_owner' => ! $fenced['applied'],
+                'rejection_reason' => $fenced['rejection_reason'],
+                'error_code' => $fenced['applied'] ? 'commerce.delivery_outcome_uncertain' : 'commerce.delivery_stale_owner_rejected',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $retryFenceToken,
+                'current_fence_token' => $fenced['current_fence_token'],
+                'delivery_state' => $fenced['current_delivery_state'],
+                'link_state' => $fenced['current_link_state'],
+                'next_action' => 'reconcile_via_current_writer',
+                'back_route' => $context->backRoute,
+                'versions' => $versions,
+                'effects' => [
+                    'write_requests' => 1,
+                    'reconcile_reads' => 1,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 1,
+                    'state_mutated' => $fenced['applied'] ? 1 : 0,
+                ],
+            ];
+        }
+
+        $postRetryContext = $postResponseContextResolver !== null ? $postResponseContextResolver() : $context;
+        $suppressionReason = $this->detectPostResponseContextDrift($context, $postRetryContext, (string) ($claimed['leader_mode'] ?? ''));
+        if ($suppressionReason !== null) {
+            return [
+                'allowed' => false,
+                'outcome' => 'response_suppressed_context_changed',
+                'retry_allowed' => false,
+                'retried_after_proven_absence' => true,
+                'absence_proof_ref' => $absenceProofRef,
+                'prior_fence_token' => $fenceToken,
+                'stale_owner' => true,
+                'response_hidden' => true,
+                'rejection_reason' => $suppressionReason,
+                'error_code' => 'commerce.delivery_response_suppressed',
+                'intent_id' => $intentId,
+                'operation_id' => $operationId,
+                'attempt_key' => $attemptKey,
+                'fence_token' => $retryFenceToken,
+                'next_action' => 'fresh_read_in_active_scope',
+                'back_route' => $postRetryContext->backRoute,
+                'versions' => $postRetryContext->versions(),
+                'effects' => [
+                    'write_requests' => 1,
+                    'reconcile_reads' => 1,
+                    'drafts_created' => 0,
+                    'links_reconciled' => 0,
+                    'dispatches_sent' => 1,
+                    'state_mutated' => 0,
+                ],
+            ];
+        }
+
+        $outcome = $this->commitVerifiedRemoteOutcome(
+            claimed: $retryClaimed,
+            context: $postRetryContext,
+            response: $retryResponse,
+            writeRequestsCount: 1,
             reconcileReadsCount: 1,
         );
+        $outcome['retried_after_proven_absence'] = true;
+        $outcome['absence_proof_ref'] = $absenceProofRef;
+        $outcome['prior_fence_token'] = $fenceToken;
+
+        return $outcome;
+    }
+
+    /**
+     * Normalizes C49b wire camelCase fields into canonical snake_case keys WITHOUT overriding
+     * explicit snake_case keys (preserving `null` values for strict fail-closed validation).
+     *
+     * @param array<string, mixed> $raw
+     * @return array<string, mixed>
+     */
+    private function normalizeAttemptStatusResponse(array $raw): array
+    {
+        $normalized = $raw;
+
+        $aliases = [
+            'schema_version' => 'schemaVersion',
+            'attempt_key' => 'attemptKey',
+            'basis_key_sha256' => 'basisKeySha256',
+            'body_digest_sha256' => 'bodyDigestSha256',
+            'invoice_id' => 'invoiceId',
+            'cmd_receipt_id' => 'cmdReceiptId',
+            'digest_verified' => 'digestVerified',
+            'confirmed_absent' => 'confirmedAbsent',
+            'retry_allowed' => 'retryAllowed',
+            'old_delivery_excluded' => 'oldDeliveryExcluded',
+            'writer_current' => 'writerCurrent',
+            'partial_effects_count' => 'partialEffectsCount',
+            'policy_epoch' => 'policyEpoch',
+            'absence_proof_ref' => 'absenceProofRef',
+        ];
+        foreach ($aliases as $snake => $camel) {
+            if (! array_key_exists($snake, $normalized) && array_key_exists($camel, $normalized)) {
+                $normalized[$snake] = $normalized[$camel];
+            }
+        }
+
+        if (! array_key_exists('status', $normalized) && array_key_exists('outcome', $normalized)) {
+            $outcome = $normalized['outcome'];
+            $normalized['status'] = match ($outcome) {
+                'committed' => 'found',
+                'confirmed_absent' => 'confirmed_absent',
+                'pending' => 'pending',
+                'conflict' => 'conflict',
+                default => 'unknown',
+            };
+        } elseif (($normalized['status'] ?? null) === 'committed') {
+            $normalized['status'] = 'found';
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Strictly verifies every C49b `confirmed_absent` invariant before allowing a single retry of `o4`.
+     *
+     * @param array<string, mixed> $response
+     * @return list<string> Empty list when all proof requirements are satisfied.
+     */
+    private function verifyConfirmedAbsence(
+        array $response,
+        DraftDeliveryContext $context,
+        string $attemptKey,
+        string $storedBasisKey,
+        string $storedH4,
+    ): array {
+        $reasons = [];
+
+        if (array_key_exists('schema_version', $response) && $response['schema_version'] !== self::RECEIPT_SCHEMA_V2) {
+            $reasons[] = 'invalid_schema_version';
+        }
+
+        $returnedAttemptKey = isset($response['attempt_key']) && is_string($response['attempt_key'])
+            ? trim($response['attempt_key'])
+            : '';
+        if ($attemptKey === '' || $returnedAttemptKey === '' || ! hash_equals($attemptKey, $returnedAttemptKey)) {
+            $reasons[] = 'attempt_key_mismatch';
+        }
+
+        $returnedBasisKey = isset($response['basis_key_sha256']) && is_string($response['basis_key_sha256'])
+            ? trim($response['basis_key_sha256'])
+            : '';
+        if ($storedBasisKey === '' || $returnedBasisKey === '' || ! hash_equals($storedBasisKey, $returnedBasisKey)) {
+            $reasons[] = 'basis_key_mismatch';
+        }
+
+        if (array_key_exists('body_digest_sha256', $response) && $response['body_digest_sha256'] !== null) {
+            $returnedH4 = is_string($response['body_digest_sha256']) ? trim($response['body_digest_sha256']) : '';
+            if ($storedH4 === '' || $returnedH4 === '' || ! hash_equals($storedH4, $returnedH4)) {
+                $reasons[] = 'body_digest_mismatch';
+            }
+        }
+
+        $confirmedFlag = array_key_exists('confirmed_absent', $response)
+            ? $response['confirmed_absent']
+            : (($response['outcome'] ?? null) === 'confirmed_absent' ? true : false);
+        if ($confirmedFlag !== true) {
+            $reasons[] = 'absence_not_confirmed';
+        }
+
+        if (($response['retry_allowed'] ?? null) !== true) {
+            $reasons[] = 'retry_not_allowed';
+        }
+        if (($response['old_delivery_excluded'] ?? null) !== true) {
+            $reasons[] = 'old_delivery_not_excluded';
+        }
+        if (($response['writer_current'] ?? null) !== true) {
+            $reasons[] = 'writer_not_current';
+        }
+        if (! array_key_exists('partial_effects_count', $response) || $response['partial_effects_count'] !== 0) {
+            $reasons[] = 'partial_effects_not_zero';
+        }
+        if (array_key_exists('policy_epoch', $response) && $response['policy_epoch'] !== $context->aifinaPolicyEpoch) {
+            $reasons[] = 'policy_epoch_mismatch';
+        }
+
+        $proofRef = isset($response['absence_proof_ref']) && is_string($response['absence_proof_ref'])
+            ? trim($response['absence_proof_ref'])
+            : '';
+        if ($proofRef === '') {
+            $reasons[] = 'missing_absence_proof_ref';
+        }
+
+        $invoiceId = $response['invoice_id'] ?? null;
+        $cmdReceiptId = $response['cmd_receipt_id'] ?? null;
+        if (
+            (is_string($invoiceId) && trim($invoiceId) !== '')
+            || (is_string($cmdReceiptId) && trim($cmdReceiptId) !== '')
+        ) {
+            $reasons[] = 'effect_present_contradicts_absence';
+        }
+
+        return $reasons;
     }
 
     /**
@@ -574,8 +1211,58 @@ final readonly class DraftIntentFencedDeliveryService
             : null;
 
         if ($status === 'confirmed' || $status === 'found') {
+            $schemaInvalid = array_key_exists('schema_version', $response) && $response['schema_version'] !== self::RECEIPT_SCHEMA_V2;
+            $digestUnverified = array_key_exists('digest_verified', $response) && $response['digest_verified'] !== true;
+            $policyEpochMismatch = array_key_exists('policy_epoch', $response) && $response['policy_epoch'] !== $context->aifinaPolicyEpoch;
+
+            if ($policyEpochMismatch) {
+                $fenced = $this->applyFencedOutcome(
+                    accountId: $context->accountId,
+                    companyId: $context->companyId,
+                    intentId: $intentId,
+                    workerId: $context->workerId,
+                    expectedFenceToken: $fenceToken,
+                    nextDeliveryState: 'uncertain',
+                    nextLinkState: 'unknown',
+                    preDispatchAborted: false,
+                    targetDocId: null,
+                    cmdReceiptId: null,
+                    errorCode: 'commerce.delivery_policy_epoch_stale',
+                );
+
+                return [
+                    'allowed' => false,
+                    'outcome' => $fenced['applied'] ? 'uncertain_held' : 'stale_worker_rejected',
+                    'retry_allowed' => false,
+                    'response_hidden' => true,
+                    'stale_owner' => ! $fenced['applied'],
+                    'rejection_reason' => $fenced['rejection_reason'],
+                    'error_code' => $fenced['applied'] ? 'commerce.delivery_policy_epoch_stale' : 'commerce.delivery_stale_owner_rejected',
+                    'intent_id' => $intentId,
+                    'operation_id' => $operationId,
+                    'attempt_key' => $attemptKey,
+                    'fence_token' => $fenceToken,
+                    'current_fence_token' => $fenced['current_fence_token'],
+                    'delivery_state' => $fenced['current_delivery_state'] ?? 'uncertain',
+                    'link_state' => $fenced['current_link_state'] ?? 'unknown',
+                    'next_action' => 'reauthorize_in_active_company',
+                    'back_route' => $context->backRoute,
+                    'versions' => $versions,
+                    'effects' => [
+                        'write_requests' => $writeRequestsCount,
+                        'reconcile_reads' => $reconcileReadsCount,
+                        'drafts_created' => 0,
+                        'links_reconciled' => 0,
+                        'dispatches_sent' => $writeRequestsCount,
+                        'state_mutated' => $fenced['applied'] ? 1 : 0,
+                    ],
+                ];
+            }
+
             if (
-                $targetDocId === null
+                $schemaInvalid
+                || $digestUnverified
+                || $targetDocId === null
                 || $cmdReceiptId === null
                 || $attemptKey === ''
                 || $returnedAttemptKey === ''

@@ -629,6 +629,527 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
         self::assertSame(0, $rBasisMismatch['effects']['links_reconciled']);
     }
 
+    #[Test]
+    public function c50b_z289_interrupted_reads_404_then_q4_reconciles_without_second_write(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T02:00:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+
+        $payload = $this->loadZ287Payload();
+        $store = new C50aInMemoryFencedDeliveryConnection();
+        $store->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc = new DraftIntentFencedDeliveryService($store, $this->jcs, $clock);
+
+        // 1. Worker 1 claims (fence=1) and sends o4; remote commits d + q4, response lost.
+        $c1 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+        $writeCalls = 0;
+        $r1 = $svc->deliverClaimedIntent(
+            claimed: $c1[0],
+            context: $this->makeContext('worker-1'),
+            externalSender: static function () use (&$writeCalls): array {
+                ++$writeCalls;
+                throw new RuntimeException('Response lost after remote commit');
+            },
+        );
+        self::assertFalse($r1['allowed']);
+        self::assertSame('uncertain_held', $r1['outcome']);
+        self::assertSame(1, $writeCalls);
+
+        $neverWrite = static function () use (&$writeCalls): array {
+            ++$writeCalls;
+            throw new RuntimeException('Second write command is strictly forbidden during reconciliation');
+        };
+
+        // 2. Interrupted read #1 (timeout / exception).
+        $now = $now->modify('+5 seconds');
+        $c2 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+        self::assertSame(2, $c2[0]['fence_token']);
+        self::assertTrue($c2[0]['requires_reconciliation']);
+        $rRead1 = $svc->deliverClaimedIntent(
+            claimed: $c2[0],
+            context: $this->makeContext('worker-2'),
+            externalSender: $neverWrite,
+            reconciler: static function (array $req): array {
+                self::assertSame('2.0', $req['schema_version']);
+                self::assertSame(7, $req['expected_policy_epoch']);
+                throw new RuntimeException('Read #1 interrupted');
+            },
+        );
+        self::assertFalse($rRead1['allowed']);
+        self::assertFalse($rRead1['retry_allowed']);
+        self::assertSame('commerce.reconciliation_read_failed', $rRead1['error_code']);
+        self::assertSame(0, $rRead1['effects']['write_requests']);
+        self::assertSame(1, $rRead1['effects']['reconcile_reads']);
+        self::assertSame('uncertain', $store->intents[self::INTENT_ID]['delivery_state']);
+
+        // 3. Interrupted read #2 (HTTP 503 unavailable).
+        $now = $now->modify('+5 seconds');
+        $c3 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-3', 10, 30);
+        self::assertSame(3, $c3[0]['fence_token']);
+        $rRead2 = $svc->deliverClaimedIntent(
+            claimed: $c3[0],
+            context: $this->makeContext('worker-3'),
+            externalSender: $neverWrite,
+            reconciler: static fn (): array => ['status' => 'unavailable_503'],
+        );
+        self::assertFalse($rRead2['allowed']);
+        self::assertFalse($rRead2['retry_allowed']);
+        self::assertSame('commerce.reconciliation_unavailable', $rRead2['error_code']);
+        self::assertSame(0, $rRead2['effects']['write_requests']);
+        self::assertSame(1, $rRead2['effects']['reconcile_reads']);
+
+        // 4. Read #3 returns 404 (must NOT prove absence!).
+        $now = $now->modify('+5 seconds');
+        $c4 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-4', 10, 30);
+        self::assertSame(4, $c4[0]['fence_token']);
+        $rRead3 = $svc->deliverClaimedIntent(
+            claimed: $c4[0],
+            context: $this->makeContext('worker-4'),
+            externalSender: $neverWrite,
+            reconciler: static fn (): array => ['status' => 'not_found_404'],
+        );
+        self::assertFalse($rRead3['allowed']);
+        self::assertFalse($rRead3['retry_allowed']);
+        self::assertSame('commerce.reconciliation_not_found_ambiguous', $rRead3['error_code']);
+        self::assertSame('/crm/deals', $rRead3['back_route']);
+        self::assertArrayHasKey('crm_policy_epoch', $rRead3['versions']);
+        self::assertSame(0, $rRead3['effects']['write_requests']);
+        self::assertSame(1, $rRead3['effects']['reconcile_reads']);
+        self::assertSame('uncertain', $store->intents[self::INTENT_ID]['delivery_state']);
+
+        // 5. Stale worker-1 late response cannot overwrite.
+        $late = $svc->applyFencedOutcome(
+            self::ACCOUNT_ID,
+            self::COMPANY_A,
+            self::INTENT_ID,
+            'worker-1',
+            1,
+            'posted_confirmed',
+            'reconciled',
+            false,
+            'doc_stale_w1',
+            'rcp_stale_w1',
+            null,
+        );
+        self::assertFalse($late['applied']);
+        self::assertSame('stale_fence_token', $late['rejection_reason']);
+        self::assertNull($store->getLinkTargetDocId(self::INTENT_ID));
+
+        // 6. Read #4 returns C49b wire `committed` payload with q4/d/h4/k4/B -> reconciled with 0 writes!
+        $now = $now->modify('+5 seconds');
+        $c5 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-5', 10, 30);
+        self::assertSame(5, $c5[0]['fence_token']);
+        $rRead4 = $svc->deliverClaimedIntent(
+            claimed: $c5[0],
+            context: $this->makeContext('worker-5'),
+            externalSender: $neverWrite,
+            reconciler: static fn (array $req): array => [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'committed',
+                'retryAllowed' => false,
+                'digestVerified' => true,
+                'basisKeySha256' => $req['basis_key_sha256'],
+                'attemptKey' => $req['attempt_key'],
+                'bodyDigestSha256' => $req['body_digest_sha256'],
+                'invoiceId' => 'doc_01J00000000000000000000001',
+                'cmdReceiptId' => 'rcp_01J00000000000000000000001',
+                'policyEpoch' => 7,
+            ],
+        );
+
+        self::assertSame(1, $writeCalls, 'Total outbound write commands must remain 1 across entire lifecycle');
+        self::assertTrue($rRead4['allowed']);
+        self::assertSame('reconciled', $rRead4['outcome']);
+        self::assertSame('posted_confirmed', $rRead4['delivery_state']);
+        self::assertSame('reconciled', $rRead4['link_state']);
+        self::assertSame('doc_01J00000000000000000000001', $rRead4['target_doc_id']);
+        self::assertSame('rcp_01J00000000000000000000001', $rRead4['cmd_receipt_id']);
+        self::assertSame(0, $rRead4['effects']['write_requests']);
+        self::assertSame(1, $rRead4['effects']['reconcile_reads']);
+        self::assertSame(0, $rRead4['effects']['drafts_created']);
+        self::assertSame(1, $rRead4['effects']['links_reconciled']);
+    }
+
+    #[Test]
+    public function c50b_z290_incomplete_or_unsafe_confirmed_absent_blocks_retry_fail_closed(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T02:10:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+        $payload = $this->loadZ287Payload();
+
+        $badCases = [
+            'old_delivery_not_excluded' => ['oldDeliveryExcluded' => false],
+            'writer_not_current' => ['writerCurrent' => false],
+            'partial_effects_nonzero' => ['partialEffectsCount' => 1],
+            'partial_effects_null' => ['partialEffectsCount' => null],
+            'retry_not_allowed' => ['retryAllowed' => false],
+            'missing_absence_proof_ref' => ['absenceProofRef' => ''],
+            'wrong_schema_version' => ['schemaVersion' => '1.0'],
+            'policy_epoch_mismatch' => ['policyEpoch' => 9],
+            'basis_key_mismatch' => ['basisKeySha256' => str_repeat('e', 64)],
+            'attempt_key_mismatch' => ['attemptKey' => str_repeat('9', 64)],
+            'body_digest_mismatch' => ['bodyDigestSha256' => str_repeat('f', 64)],
+            'contradicting_invoice_id' => ['invoiceId' => 'doc_01J00000000000000000000099'],
+        ];
+
+        $totalRetryCalls = 0;
+        foreach ($badCases as $label => $override) {
+            $store = new C50aInMemoryFencedDeliveryConnection();
+            $store->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+            $store->intents[self::INTENT_ID]['delivery_state'] = 'uncertain';
+            $svc = new DraftIntentFencedDeliveryService($store, $this->jcs, $clock);
+
+            $claimed = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+            self::assertCount(1, $claimed);
+
+            $res = $svc->deliverClaimedIntent(
+                claimed: $claimed[0],
+                context: $this->makeContext('worker-2'),
+                externalSender: static function () use (&$totalRetryCalls, $label): array {
+                    ++$totalRetryCalls;
+                    throw new RuntimeException("Retry must be blocked for case: {$label}");
+                },
+                reconciler: static function (array $req) use ($override): array {
+                    $base = [
+                        'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                        'outcome' => 'confirmed_absent',
+                        'confirmedAbsent' => true,
+                        'retryAllowed' => true,
+                        'oldDeliveryExcluded' => true,
+                        'writerCurrent' => true,
+                        'partialEffectsCount' => 0,
+                        'basisKeySha256' => $req['basis_key_sha256'],
+                        'attemptKey' => $req['attempt_key'],
+                        'policyEpoch' => 7,
+                        'absenceProofRef' => 'c49b:proof-case',
+                    ];
+
+                    return array_replace($base, $override);
+                },
+            );
+
+            self::assertFalse($res['allowed'], "Case {$label} must fail closed");
+            self::assertFalse($res['retry_allowed'], "Case {$label} must keep retry_allowed=false");
+            self::assertSame('uncertain_held', $res['outcome'], "Case {$label} must stay uncertain_held");
+            self::assertSame('commerce.retry_absence_unproven', $res['error_code'], "Case {$label} error code");
+            self::assertNotEmpty($res['retry_blocked_reasons'], "Case {$label} must report blocked reason");
+            self::assertSame(0, $res['effects']['write_requests'], "Case {$label} zero writes");
+            self::assertSame(1, $res['effects']['reconcile_reads'], "Case {$label} one read");
+            self::assertSame('/crm/deals', $res['back_route']);
+            self::assertSame('uncertain', $store->intents[self::INTENT_ID]['delivery_state']);
+        }
+
+        self::assertSame(0, $totalRetryCalls, 'Zero outbound retries allowed on incomplete absence proofs');
+    }
+
+    #[Test]
+    public function c50b_z290_proven_absence_executes_single_retry_o4_preserving_k4_and_h4(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T02:20:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+        $payload = $this->loadZ287Payload();
+
+        // Copy A: proven absence -> one retry with same o4/k4/h4 succeeds cleanly with 0 partial records.
+        $store = new C50aInMemoryFencedDeliveryConnection();
+        $store->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc = new DraftIntentFencedDeliveryService($store, $this->jcs, $clock);
+
+        $c1 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+        $sentRequests = [];
+        $r1 = $svc->deliverClaimedIntent(
+            claimed: $c1[0],
+            context: $this->makeContext('worker-1'),
+            externalSender: static function (array $req) use (&$sentRequests): array {
+                $sentRequests[] = $req;
+                throw new RuntimeException('Aborted before acceptance');
+            },
+        );
+        self::assertSame('uncertain_held', $r1['outcome']);
+        self::assertCount(1, $sentRequests);
+
+        $now = $now->modify('+5 seconds');
+        $c2 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+        self::assertSame(2, $c2[0]['fence_token']);
+        self::assertTrue($c2[0]['requires_reconciliation']);
+
+        $txDuringRetry = -1;
+        $rRetry = $svc->deliverClaimedIntent(
+            claimed: $c2[0],
+            context: $this->makeContext('worker-2'),
+            externalSender: static function (array $req) use (&$sentRequests, &$txDuringRetry, $store): array {
+                $txDuringRetry = $store->transactionLevel();
+                $sentRequests[] = $req;
+
+                return [
+                    'status' => 'confirmed',
+                    'attempt_key' => $req['attempt_key'],
+                    'body_digest_sha256' => $req['body_digest_sha256'],
+                    'basis_key_sha256' => $req['basis_key_sha256'],
+                    'invoice_id' => 'doc_01J00000000000000000000002',
+                    'cmd_receipt_id' => 'rcp_01J00000000000000000000002',
+                ];
+            },
+            reconciler: static fn (array $req): array => [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'confirmed_absent',
+                'retryAllowed' => true,
+                'oldDeliveryExcluded' => true,
+                'writerCurrent' => true,
+                'partialEffectsCount' => 0,
+                'basisKeySha256' => $req['basis_key_sha256'],
+                'attemptKey' => $req['attempt_key'],
+                'policyEpoch' => 7,
+                'absenceProofRef' => 'c49b:req-z290-001',
+            ],
+        );
+
+        self::assertSame(0, $txDuringRetry, 'S04: single retry must execute outside any DB transaction');
+        self::assertCount(2, $sentRequests, 'Initial send + exactly one retry after proven absence');
+        self::assertSame($sentRequests[0]['operation_id'], $sentRequests[1]['operation_id']);
+        self::assertSame($sentRequests[0]['attempt_key'], $sentRequests[1]['attempt_key']);
+        self::assertSame($sentRequests[0]['body_digest_sha256'], $sentRequests[1]['body_digest_sha256']);
+        self::assertSame($sentRequests[0]['basis_key_sha256'], $sentRequests[1]['basis_key_sha256']);
+        self::assertSame(3, $sentRequests[1]['fence_token']);
+        self::assertTrue($sentRequests[1]['is_proven_absence_retry']);
+        self::assertSame('c49b:req-z290-001', $sentRequests[1]['absence_proof_ref']);
+
+        self::assertTrue($rRetry['allowed']);
+        self::assertSame('reconciled', $rRetry['outcome']);
+        self::assertTrue($rRetry['retried_after_proven_absence']);
+        self::assertSame(2, $rRetry['prior_fence_token']);
+        self::assertSame(3, $rRetry['fence_token']);
+        self::assertSame('posted_confirmed', $rRetry['delivery_state']);
+        self::assertSame('reconciled', $rRetry['link_state']);
+        self::assertSame('doc_01J00000000000000000000002', $rRetry['target_doc_id']);
+        self::assertSame('rcp_01J00000000000000000000002', $rRetry['cmd_receipt_id']);
+        self::assertSame(1, $rRetry['effects']['write_requests']);
+        self::assertSame(1, $rRetry['effects']['reconcile_reads']);
+        self::assertSame(1, $rRetry['effects']['drafts_created']);
+        self::assertSame(1, $rRetry['effects']['links_reconciled']);
+        self::assertSame(1, $store->intents[self::INTENT_ID]['reconcile_retry_count']);
+
+        // Second retry authorization on confirmed intent must be rejected.
+        $afterConfirmed = $svc->authorizeAndClaimDraftRetry(
+            self::ACCOUNT_ID,
+            self::COMPANY_A,
+            self::INTENT_ID,
+            'worker-2',
+            3,
+            self::OPERATION_ID,
+            (string) $payload['attempt']['attemptKey'],
+            (string) $payload['attempt']['bodyDigestSha256'],
+            'c49b:req-z290-002',
+            true,
+            true,
+            0,
+            true,
+        );
+        self::assertFalse($afterConfirmed['authorized']);
+        self::assertSame('already_confirmed', $afterConfirmed['rejection_reason']);
+
+        // Copy B: if the single retry itself drops, intent stays uncertain and replaying the SAME proof ref is rejected.
+        $storeB = new C50aInMemoryFencedDeliveryConnection();
+        $storeB->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $storeB->intents[self::INTENT_ID]['delivery_state'] = 'uncertain';
+        $svcB = new DraftIntentFencedDeliveryService($storeB, $this->jcs, $clock);
+
+        $cb1 = $svcB->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+        $retryCountB = 0;
+        $rb1 = $svcB->deliverClaimedIntent(
+            claimed: $cb1[0],
+            context: $this->makeContext('worker-2'),
+            externalSender: static function () use (&$retryCountB): array {
+                ++$retryCountB;
+                throw new RuntimeException('Retry transport dropped');
+            },
+            reconciler: static fn (array $req): array => [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'confirmed_absent',
+                'retryAllowed' => true,
+                'oldDeliveryExcluded' => true,
+                'writerCurrent' => true,
+                'partialEffectsCount' => 0,
+                'basisKeySha256' => $req['basis_key_sha256'],
+                'attemptKey' => $req['attempt_key'],
+                'policyEpoch' => 7,
+                'absenceProofRef' => 'c49b:req-replayed',
+            ],
+        );
+        self::assertSame(1, $retryCountB);
+        self::assertFalse($rb1['allowed']);
+        self::assertSame('uncertain_held', $rb1['outcome']);
+        self::assertTrue($rb1['retried_after_proven_absence']);
+        self::assertSame(0, $rb1['effects']['drafts_created']);
+        self::assertSame(0, $rb1['effects']['links_reconciled']);
+
+        $now = $now->modify('+5 seconds');
+        $cb2 = $svcB->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-3', 10, 30);
+        $rb2 = $svcB->deliverClaimedIntent(
+            claimed: $cb2[0],
+            context: $this->makeContext('worker-3'),
+            externalSender: static function () use (&$retryCountB): array {
+                ++$retryCountB;
+
+                return ['status' => 'confirmed'];
+            },
+            reconciler: static fn (array $req): array => [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'confirmed_absent',
+                'retryAllowed' => true,
+                'oldDeliveryExcluded' => true,
+                'writerCurrent' => true,
+                'partialEffectsCount' => 0,
+                'basisKeySha256' => $req['basis_key_sha256'],
+                'attemptKey' => $req['attempt_key'],
+                'policyEpoch' => 7,
+                'absenceProofRef' => 'c49b:req-replayed',
+            ],
+        );
+        self::assertSame(1, $retryCountB, 'Replayed absence_proof_ref must NOT trigger a second retry');
+        self::assertFalse($rb2['allowed']);
+        self::assertSame('absence_proof_already_consumed', $rb2['rejection_reason']);
+    }
+
+    #[Test]
+    public function c50b_z295_f3_disabled_blocks_retry_even_when_absent_and_allows_reconcile_read_after_q4(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T02:30:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+        $payload = $this->loadZ287Payload();
+
+        // Copy 1: F3 disabled before retry delivery -> even confirmed_absent keeps o4 paused with 0 writes.
+        $store1 = new C50aInMemoryFencedDeliveryConnection();
+        $store1->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $store1->intents[self::INTENT_ID]['delivery_state'] = 'uncertain';
+        $svc1 = new DraftIntentFencedDeliveryService($store1, $this->jcs, $clock);
+        $c1 = $svc1->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+
+        $writeCalls = 0;
+        $rPaused = $svc1->deliverClaimedIntent(
+            claimed: $c1[0],
+            context: $this->makeContext('worker-2', f3DeliveryEnabled: false),
+            externalSender: static function () use (&$writeCalls): array {
+                ++$writeCalls;
+
+                return ['status' => 'confirmed'];
+            },
+            reconciler: static fn (array $req): array => [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'confirmed_absent',
+                'retryAllowed' => true,
+                'oldDeliveryExcluded' => true,
+                'writerCurrent' => true,
+                'partialEffectsCount' => 0,
+                'basisKeySha256' => $req['basis_key_sha256'],
+                'attemptKey' => $req['attempt_key'],
+                'policyEpoch' => 7,
+                'absenceProofRef' => 'c49b:req-f3-off',
+            ],
+        );
+        self::assertFalse($rPaused['allowed']);
+        self::assertFalse($rPaused['retry_allowed']);
+        self::assertTrue($rPaused['absence_proven']);
+        self::assertSame('commerce.f3_delivery_disabled', $rPaused['error_code']);
+        self::assertSame(0, $writeCalls);
+        self::assertSame(0, $rPaused['effects']['write_requests']);
+        self::assertSame(1, $rPaused['effects']['reconcile_reads']);
+        self::assertSame('uncertain', $store1->intents[self::INTENT_ID]['delivery_state']);
+        self::assertSame('/crm/deals', $rPaused['recovery']['back_route']);
+
+        // Copy 2: F3 disabled AFTER q4 fixation -> read-only reconcile still confirms single d + q4 with 0 writes.
+        $store2 = new C50aInMemoryFencedDeliveryConnection();
+        $store2->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $store2->intents[self::INTENT_ID]['delivery_state'] = 'uncertain';
+        $svc2 = new DraftIntentFencedDeliveryService($store2, $this->jcs, $clock);
+        $c2 = $svc2->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+
+        $rReconciled = $svc2->deliverClaimedIntent(
+            claimed: $c2[0],
+            context: $this->makeContext('worker-2', f3DeliveryEnabled: false),
+            externalSender: static function () use (&$writeCalls): array {
+                ++$writeCalls;
+
+                return ['status' => 'confirmed'];
+            },
+            reconciler: static fn (array $req): array => [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'committed',
+                'retryAllowed' => false,
+                'digestVerified' => true,
+                'basisKeySha256' => $req['basis_key_sha256'],
+                'attemptKey' => $req['attempt_key'],
+                'bodyDigestSha256' => $req['body_digest_sha256'],
+                'invoiceId' => 'doc_01J00000000000000000000003',
+                'cmdReceiptId' => 'rcp_01J00000000000000000000003',
+                'policyEpoch' => 7,
+            ],
+        );
+        self::assertSame(0, $writeCalls);
+        self::assertTrue($rReconciled['allowed']);
+        self::assertSame('reconciled', $rReconciled['outcome']);
+        self::assertSame('doc_01J00000000000000000000003', $rReconciled['target_doc_id']);
+        self::assertSame('rcp_01J00000000000000000000003', $rReconciled['cmd_receipt_id']);
+        self::assertSame(0, $rReconciled['effects']['write_requests']);
+        self::assertSame(1, $rReconciled['effects']['reconcile_reads']);
+        self::assertSame(1, $rReconciled['effects']['links_reconciled']);
+    }
+
+    #[Test]
+    public function c50b_committed_wire_guards_reject_bad_schema_unverified_digest_and_stale_epoch(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T02:40:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+        $payload = $this->loadZ287Payload();
+
+        $cases = [
+            'bad_schema' => [
+                'resp' => ['schemaVersion' => '1.0', 'digestVerified' => true, 'policyEpoch' => 7],
+                'outcome' => 'conflict_flagged',
+                'code' => 'commerce.receipt_verification_mismatch',
+            ],
+            'digest_unverified' => [
+                'resp' => ['schemaVersion' => '2.0', 'digestVerified' => false, 'policyEpoch' => 7],
+                'outcome' => 'conflict_flagged',
+                'code' => 'commerce.receipt_verification_mismatch',
+            ],
+            'stale_policy_epoch' => [
+                'resp' => ['schemaVersion' => '2.0', 'digestVerified' => true, 'policyEpoch' => 9],
+                'outcome' => 'uncertain_held',
+                'code' => 'commerce.delivery_policy_epoch_stale',
+            ],
+        ];
+
+        foreach ($cases as $label => $cfg) {
+            $store = new C50aInMemoryFencedDeliveryConnection();
+            $store->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+            $store->intents[self::INTENT_ID]['delivery_state'] = 'uncertain';
+            $svc = new DraftIntentFencedDeliveryService($store, $this->jcs, $clock);
+            $c = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+
+            $res = $svc->deliverClaimedIntent(
+                claimed: $c[0],
+                context: $this->makeContext('worker-2'),
+                externalSender: static fn (): array => throw new RuntimeException('No writes allowed'),
+                reconciler: static fn (array $req): array => array_merge([
+                    'outcome' => 'committed',
+                    'basisKeySha256' => $req['basis_key_sha256'],
+                    'attemptKey' => $req['attempt_key'],
+                    'bodyDigestSha256' => $req['body_digest_sha256'],
+                    'invoiceId' => 'doc_01J00000000000000000000004',
+                    'cmdReceiptId' => 'rcp_01J00000000000000000000004',
+                ], $cfg['resp']),
+            );
+            self::assertFalse($res['allowed'], $label);
+            self::assertSame($cfg['outcome'], $res['outcome'], $label);
+            self::assertSame($cfg['code'], $res['error_code'], $label);
+            self::assertSame(0, $res['effects']['links_reconciled'], $label);
+            self::assertNull($store->getLinkTargetDocId(self::INTENT_ID), $label);
+            if ($label === 'stale_policy_epoch') {
+                self::assertTrue($res['response_hidden']);
+            }
+        }
+    }
+
     private function makeContext(
         string $workerId,
         string $companyId = self::COMPANY_A,
@@ -746,6 +1267,12 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
             'lease_owner_id' => null,
             'locked_until' => null,
             'attempt_count' => 0,
+            'reconcile_retry_count' => 0,
+            'absence_proven_at' => null,
+            'absence_proof_ref' => null,
+            'absence_old_delivery_excluded' => null,
+            'absence_writer_current' => null,
+            'absence_partial_effects_count' => null,
             'cursor_seq' => 1,
             'last_error_code' => null,
         ];
@@ -792,6 +1319,9 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
         }
         if (str_contains($query, 'integration.aifina_apply_draft_fenced_outcome_v2')) {
             return $this->handleApply($bindings);
+        }
+        if (str_contains($query, 'integration.aifina_authorize_and_claim_draft_retry_v2')) {
+            return $this->handleAuthorizeAndClaimRetry($bindings);
         }
 
         throw new RuntimeException('Unexpected SQL in C50aInMemoryFencedDeliveryConnection: '.$query);
@@ -949,6 +1479,132 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
             'current_fence_token' => $intent['fence_token'],
             'current_delivery_state' => $intent['delivery_state'],
             'current_link_state' => $link['link_state'],
+            'target_doc_id' => $link['target_doc_id'],
+            'cmd_receipt_id' => $link['cmd_receipt_id'],
+        ]];
+    }
+
+    /**
+     * @param array<int, mixed> $b
+     * @return list<object>
+     */
+    private function handleAuthorizeAndClaimRetry(array $b): array
+    {
+        $accountId = (string) $b[0];
+        $companyId = (string) $b[1];
+        $intentId = (string) $b[2];
+        $workerId = trim((string) $b[3]);
+        $expectedFence = (int) $b[4];
+        $operationId = (string) $b[5];
+        $attemptKey = trim((string) $b[6]);
+        $bodyDigest = trim((string) $b[7]);
+        $proofRef = trim((string) $b[8]);
+        $oldExcluded = $b[9] === 'true' || $b[9] === true;
+        $writerCurrent = $b[10] === 'true' || $b[10] === true;
+        $partialEffects = $b[11];
+        $retryAllowed = $b[12] === 'true' || $b[12] === true;
+        $now = new DateTimeImmutable((string) $b[13]);
+        $leaseUntilIso = (string) $b[14];
+
+        if (! isset($this->intents[$intentId])) {
+            return [(object) ['authorized' => false, 'rejection_reason' => 'not_found']];
+        }
+
+        $intent = &$this->intents[$intentId];
+        $link = &$this->links[$intentId];
+
+        if ($intent['account_id'] !== $accountId || $intent['company_id'] !== $companyId) {
+            return [(object) ['authorized' => false, 'rejection_reason' => 'not_found']];
+        }
+        $reject = static fn (string $reason) => [(object) [
+            'authorized' => false,
+            'rejection_reason' => $reason,
+            'fence_token' => $intent['fence_token'],
+            'operation_id' => $intent['operation_id'],
+            'attempt_key' => $intent['attempt_key'],
+            'body_digest_sha256' => $intent['payload_jcs_sha256'],
+            'delivery_state' => $intent['delivery_state'],
+            'link_state' => $link['link_state'],
+            'lease_owner_id' => $intent['lease_owner_id'],
+            'locked_until' => $intent['locked_until'],
+            'attempt_count' => $intent['attempt_count'],
+            'reconcile_retry_count' => $intent['reconcile_retry_count'],
+            'target_doc_id' => $link['target_doc_id'],
+            'cmd_receipt_id' => $link['cmd_receipt_id'],
+        ]];
+
+        if ($intent['delivery_state'] === 'posted_confirmed' || $link['link_state'] === 'reconciled' || $link['target_doc_id'] !== null) {
+            return $reject('already_confirmed');
+        }
+        if (in_array($link['link_state'], ['conflict', 'isolated_zero_targets', 'isolated_ambiguous_multiple'], true)) {
+            return $reject('link_state_blocked');
+        }
+        if ($proofRef === '') {
+            return $reject('absence_unproven');
+        }
+        if (! $retryAllowed) {
+            return $reject('retry_not_allowed');
+        }
+        if (! $oldExcluded) {
+            return $reject('old_delivery_not_excluded');
+        }
+        if (! $writerCurrent) {
+            return $reject('writer_not_current');
+        }
+        if ($partialEffects !== 0) {
+            return $reject('partial_effects_present');
+        }
+        if ($intent['delivery_state'] !== 'uncertain') {
+            return $reject('not_uncertain');
+        }
+        if ((int) $intent['fence_token'] !== $expectedFence) {
+            return $reject('stale_fence_token');
+        }
+        if ($intent['lease_owner_id'] !== $workerId) {
+            return $reject('owner_mismatch');
+        }
+        $lockedUntil = is_string($intent['locked_until']) ? new DateTimeImmutable($intent['locked_until']) : null;
+        if ($lockedUntil === null || $lockedUntil <= $now) {
+            return $reject('lease_expired');
+        }
+        if (
+            $intent['operation_id'] !== $operationId
+            || $intent['attempt_key'] !== $attemptKey
+            || $intent['payload_jcs_sha256'] !== $bodyDigest
+        ) {
+            return $reject('key_rotation_forbidden');
+        }
+        if (is_string($intent['absence_proof_ref']) && $intent['absence_proof_ref'] === $proofRef) {
+            return $reject('absence_proof_already_consumed');
+        }
+
+        $intent['delivery_state'] = 'in_flight';
+        $intent['fence_token'] = ((int) $intent['fence_token']) + 1;
+        $intent['lease_owner_id'] = $workerId;
+        $intent['locked_until'] = $leaseUntilIso;
+        $intent['attempt_count'] = ((int) $intent['attempt_count']) + 1;
+        $intent['reconcile_retry_count'] = ((int) $intent['reconcile_retry_count']) + 1;
+        $intent['absence_proven_at'] = $now->format('Y-m-d\TH:i:s.u\Z');
+        $intent['absence_proof_ref'] = $proofRef;
+        $intent['absence_old_delivery_excluded'] = true;
+        $intent['absence_writer_current'] = true;
+        $intent['absence_partial_effects_count'] = 0;
+        $intent['last_error_code'] = null;
+        $link['link_state'] = 'in_flight';
+
+        return [(object) [
+            'authorized' => true,
+            'rejection_reason' => null,
+            'fence_token' => $intent['fence_token'],
+            'operation_id' => $intent['operation_id'],
+            'attempt_key' => $intent['attempt_key'],
+            'body_digest_sha256' => $intent['payload_jcs_sha256'],
+            'delivery_state' => $intent['delivery_state'],
+            'link_state' => $link['link_state'],
+            'lease_owner_id' => $intent['lease_owner_id'],
+            'locked_until' => $intent['locked_until'],
+            'attempt_count' => $intent['attempt_count'],
+            'reconcile_retry_count' => $intent['reconcile_retry_count'],
             'target_doc_id' => $link['target_doc_id'],
             'cmd_receipt_id' => $link['cmd_receipt_id'],
         ]];
