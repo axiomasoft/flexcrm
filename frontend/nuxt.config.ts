@@ -17,6 +17,20 @@ for (const name of verticals) {
   }
 }
 
+const aifinaEnabled = verticals.includes('aifina')
+const aifinaF1HostEntry = aifinaEnabled
+  ? resolve(
+      root,
+      process.env.AIFINA_F1_HOST_ENTRY ||
+        '../../aifina/apps/aifina-web/dist-f1-host/aifina-f1-host-view.js',
+    )
+  : null
+if (aifinaEnabled && (!aifinaF1HostEntry || !existsSync(aifinaF1HostEntry))) {
+  throw new Error(
+    `Aifina F1 host bundle not found: ${aifinaF1HostEntry}. Build C26 (build:f1-host) or set AIFINA_F1_HOST_ENTRY.`,
+  )
+}
+
 export default defineNuxtConfig({
   ssr: false,
   compatibilityDate: '2026-12-01',
@@ -106,6 +120,15 @@ export default defineNuxtConfig({
 
   vite: {
     define: { __FLEXCRM_VERTICALS__: JSON.stringify(verticals) },
+    ...(aifinaEnabled && aifinaF1HostEntry
+      ? {
+          resolve: {
+            alias: {
+              '@aifina/f1-host': aifinaF1HostEntry,
+            },
+          },
+        }
+      : {}),
     plugins: [
       {
         name: 'flexcrm:client-chunks',

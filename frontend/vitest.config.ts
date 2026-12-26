@@ -12,6 +12,10 @@ const vaulterThemeAlias = existsSync(vaulterThemeCss)
   ? {}
   : { '@vaulter/vue/theme.css': resolve(import.meta.dirname, 'node_modules/@vaulter/vue/dist/vaulter-vue.css') }
 const hasChatom = existsSync(resolve(import.meta.dirname, 'node_modules/@axiomasoft/chatom/package.json'))
+const aifinaF1HostEntry = process.env.AIFINA_F1_HOST_ENTRY
+  ? resolve(import.meta.dirname, process.env.AIFINA_F1_HOST_ENTRY)
+  : resolve(import.meta.dirname, '../../aifina/apps/aifina-web/dist-f1-host/aifina-f1-host-view.js')
+const hasAifinaF1Host = existsSync(aifinaF1HostEntry)
 export default defineConfig({
   plugins: [
     vue(),
@@ -21,6 +25,7 @@ export default defineConfig({
         if (id === '#app') return '\0#app'
         if (id === '#imports') return '\0#imports'
         if (id === '#components') return '\0#components'
+        if (id === '@aifina/f1-host' && !hasAifinaF1Host) return '\0@aifina/f1-host'
         if (!hasChatom) {
           if (id === '@axiomasoft/chatom') return '\0@axiomasoft/chatom'
           if (id === '@axiomasoft/chatom/vue') return '\0@axiomasoft/chatom/vue'
@@ -35,6 +40,8 @@ export default defineConfig({
           return "import { ref } from 'vue'\nexport function useState(_key, init) { return ref(init()) }\nexport function useHead() {}"
         if (id === '\0#components')
           return "export { RouterLink as NuxtLink } from 'vue-router'"
+        if (id === '\0@aifina/f1-host')
+          return "export const F1_SUPPORTED_VERSIONS = undefined\nexport const F1AccountingReadView = undefined\nexport async function loadF1AccountingReadView() { throw new Error('Aifina F1 host bundle is absent') }"
         if (id === '\0@axiomasoft/chatom')
           return 'export function createChatomChat() { return {} }\nexport function createChatomClient() { return {} }\nexport function channelName(id, space) { return `${space}:${id}` }'
         if (id === '\0@axiomasoft/chatom/vue')
@@ -47,6 +54,7 @@ export default defineConfig({
     conditions: ['browser', 'module', 'import', 'default'],
     alias: {
       ...vaulterThemeAlias,
+      ...(hasAifinaF1Host ? { '@aifina/f1-host': aifinaF1HostEntry } : {}),
       '~': resolve(import.meta.dirname, 'app'),
       '@': resolve(import.meta.dirname, 'app'),
       '#theme': resolve(import.meta.dirname, 'theme/theme.config.ts'),
