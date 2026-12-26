@@ -32,6 +32,10 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
     private const string COMPANY_B = '01940000-0000-7000-8000-000000000099';
     private const string INTENT_ID = '01940000-0000-7000-8000-000000000040';
     private const string OPERATION_ID = '01940000-0000-7000-8000-000000000030';
+    private const string DEAL_ID = '01940000-0000-7000-8000-000000000012';
+    private const string TENANT_ORG_ID = 'org_01J00000000000000000000001';
+    private const string DOC_D_001 = 'doc_01J00000000000000000000001';
+    private const string RCP_Q4_001 = 'rcp_01J00000000000000000000001';
 
     private JcsCanonicalizer $jcs;
 
@@ -78,10 +82,17 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
 
                 return [
                     'status' => 'confirmed',
+                    'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                    'orgId' => self::TENANT_ORG_ID,
+                    'dealId' => self::DEAL_ID,
+                    'basisKeySha256' => $req['basis_key_sha256'],
                     'attempt_key' => $req['attempt_key'],
                     'body_digest_sha256' => $req['body_digest_sha256'],
-                    'invoice_id' => 'doc_aifina_d_001',
-                    'cmd_receipt_id' => 'rcpt_q4_001',
+                    'state' => 'DRAFT',
+                    'documentVersion' => 1,
+                    'invoice_id' => self::DOC_D_001,
+                    'cmd_receipt_id' => self::RCP_Q4_001,
+                    'idempotencyReplayed' => false,
                 ];
             },
         );
@@ -112,11 +123,11 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
             intentId: self::INTENT_ID,
             workerId: 'worker-1',
             expectedFenceToken: 1,
-            nextDeliveryState: 'posted_confirmed',
+            nextDeliveryState: 'delivered_awaiting_posting',
             nextLinkState: 'reconciled',
             preDispatchAborted: false,
-            targetDocId: 'doc_stale_overwrite',
-            cmdReceiptId: 'rcpt_stale_overwrite',
+            targetDocId: 'doc_01J00000000000000000000098',
+            cmdReceiptId: 'rcp_01J00000000000000000000098',
             errorCode: null,
         );
         self::assertFalse($lateW1Apply['applied']);
@@ -137,10 +148,18 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
 
                 return [
                     'status' => 'found',
+                    'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                    'digestVerified' => true,
+                    'orgId' => self::TENANT_ORG_ID,
+                    'dealId' => self::DEAL_ID,
+                    'basisKeySha256' => $req['basis_key_sha256'],
                     'attempt_key' => $req['attempt_key'],
                     'body_digest_sha256' => $req['expected_h4'],
-                    'invoice_id' => 'doc_aifina_d_001',
-                    'cmd_receipt_id' => 'rcpt_q4_001',
+                    'state' => 'DRAFT',
+                    'documentVersion' => 1,
+                    'invoice_id' => self::DOC_D_001,
+                    'cmd_receipt_id' => self::RCP_Q4_001,
+                    'policyEpoch' => 7,
                 ];
             },
         );
@@ -149,10 +168,11 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
         self::assertSame(1, $reconcileCalls);
         self::assertTrue($w2Result['allowed']);
         self::assertSame('reconciled', $w2Result['outcome']);
-        self::assertSame('posted_confirmed', $w2Result['delivery_state']);
+        self::assertSame('delivered_awaiting_posting', $w2Result['delivery_state']);
+        self::assertFalse($w2Result['posted_confirmed']);
         self::assertSame('reconciled', $w2Result['link_state']);
-        self::assertSame('doc_aifina_d_001', $w2Result['target_doc_id']);
-        self::assertSame('rcpt_q4_001', $w2Result['cmd_receipt_id']);
+        self::assertSame(self::DOC_D_001, $w2Result['target_doc_id']);
+        self::assertSame(self::RCP_Q4_001, $w2Result['cmd_receipt_id']);
         self::assertSame(0, $w2Result['effects']['write_requests']);
         self::assertSame(1, $w2Result['effects']['links_reconciled']);
     }
@@ -331,16 +351,26 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
             externalSender: $neverSend,
             reconciler: static fn (array $req): array => [
                 'status' => 'found',
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => $req['basis_key_sha256'],
                 'attempt_key' => $req['attempt_key'],
                 'body_digest_sha256' => $req['expected_h4'],
-                'invoice_id' => 'doc_aifina_d_p7',
-                'cmd_receipt_id' => 'rcpt_q4_p7',
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoice_id' => self::DOC_D_001,
+                'cmd_receipt_id' => self::RCP_Q4_001,
+                'policyEpoch' => 9,
             ],
         );
         self::assertTrue($rFreshP9['allowed']);
         self::assertSame('reconciled', $rFreshP9['outcome']);
-        self::assertSame('doc_aifina_d_p7', $rFreshP9['target_doc_id']);
-        self::assertSame('rcpt_q4_p7', $rFreshP9['cmd_receipt_id']);
+        self::assertSame('delivered_awaiting_posting', $rFreshP9['delivery_state']);
+        self::assertFalse($rFreshP9['posted_confirmed']);
+        self::assertSame(self::DOC_D_001, $rFreshP9['target_doc_id']);
+        self::assertSame(self::RCP_Q4_001, $rFreshP9['cmd_receipt_id']);
         self::assertSame(1, $writeCalls, 'Fresh read under p9 did not send a second write');
     }
 
@@ -546,9 +576,14 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
             context: $this->makeContext('worker-1'),
             externalSender: static fn (array $req): array => [
                 'status' => 'confirmed',
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => $req['basis_key_sha256'],
                 'body_digest_sha256' => $req['body_digest_sha256'],
-                'invoice_id' => 'doc_missing_k4',
-                'cmd_receipt_id' => 'rcpt_missing_k4',
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoice_id' => self::DOC_D_001,
+                'cmd_receipt_id' => self::RCP_Q4_001,
             ],
         );
         self::assertFalse($rMissing['allowed']);
@@ -594,10 +629,15 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
             context: $this->makeContext('worker-1'),
             externalSender: static fn (array $req): array => [
                 'status' => 'confirmed',
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => $req['basis_key_sha256'],
                 'attempt_key' => str_repeat('9', 64),
                 'body_digest_sha256' => $req['body_digest_sha256'],
-                'invoice_id' => 'doc_wrong_k4',
-                'cmd_receipt_id' => 'rcpt_wrong_k4',
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoice_id' => self::DOC_D_001,
+                'cmd_receipt_id' => self::RCP_Q4_001,
             ],
         );
         self::assertFalse($rMismatch['allowed']);
@@ -616,11 +656,15 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
             context: $this->makeContext('worker-1'),
             externalSender: static fn (array $req): array => [
                 'status' => 'confirmed',
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'dealId' => self::DEAL_ID,
                 'attempt_key' => $req['attempt_key'],
                 'body_digest_sha256' => $req['body_digest_sha256'],
                 'basis_key_sha256' => str_repeat('e', 64),
-                'invoice_id' => 'doc_wrong_basis',
-                'cmd_receipt_id' => 'rcpt_wrong_basis',
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoice_id' => self::DOC_D_001,
+                'cmd_receipt_id' => self::RCP_Q4_001,
             ],
         );
         self::assertFalse($rBasisMismatch['allowed']);
@@ -724,18 +768,18 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
             self::INTENT_ID,
             'worker-1',
             1,
-            'posted_confirmed',
+            'delivered_awaiting_posting',
             'reconciled',
             false,
-            'doc_stale_w1',
-            'rcp_stale_w1',
+            'doc_01J00000000000000000000097',
+            'rcp_01J00000000000000000000097',
             null,
         );
         self::assertFalse($late['applied']);
         self::assertSame('stale_fence_token', $late['rejection_reason']);
         self::assertNull($store->getLinkTargetDocId(self::INTENT_ID));
 
-        // 6. Read #4 returns C49b wire `committed` payload with q4/d/h4/k4/B -> reconciled with 0 writes!
+        // 6. Read #4 returns C49b wire `committed` payload with q4/d/h4/k4/B/O/D -> reconciled with 0 writes!
         $now = $now->modify('+5 seconds');
         $c5 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-5', 10, 30);
         self::assertSame(5, $c5[0]['fence_token']);
@@ -748,9 +792,13 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
                 'outcome' => 'committed',
                 'retryAllowed' => false,
                 'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
                 'basisKeySha256' => $req['basis_key_sha256'],
                 'attemptKey' => $req['attempt_key'],
                 'bodyDigestSha256' => $req['body_digest_sha256'],
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
                 'invoiceId' => 'doc_01J00000000000000000000001',
                 'cmdReceiptId' => 'rcp_01J00000000000000000000001',
                 'policyEpoch' => 7,
@@ -760,7 +808,8 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
         self::assertSame(1, $writeCalls, 'Total outbound write commands must remain 1 across entire lifecycle');
         self::assertTrue($rRead4['allowed']);
         self::assertSame('reconciled', $rRead4['outcome']);
-        self::assertSame('posted_confirmed', $rRead4['delivery_state']);
+        self::assertSame('delivered_awaiting_posting', $rRead4['delivery_state']);
+        self::assertFalse($rRead4['posted_confirmed']);
         self::assertSame('reconciled', $rRead4['link_state']);
         self::assertSame('doc_01J00000000000000000000001', $rRead4['target_doc_id']);
         self::assertSame('rcp_01J00000000000000000000001', $rRead4['cmd_receipt_id']);
@@ -882,11 +931,17 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
 
                 return [
                     'status' => 'confirmed',
+                    'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                    'orgId' => self::TENANT_ORG_ID,
+                    'dealId' => self::DEAL_ID,
                     'attempt_key' => $req['attempt_key'],
                     'body_digest_sha256' => $req['body_digest_sha256'],
                     'basis_key_sha256' => $req['basis_key_sha256'],
+                    'state' => 'DRAFT',
+                    'documentVersion' => 1,
                     'invoice_id' => 'doc_01J00000000000000000000002',
                     'cmd_receipt_id' => 'rcp_01J00000000000000000000002',
+                    'idempotencyReplayed' => false,
                 ];
             },
             reconciler: static fn (array $req): array => [
@@ -918,7 +973,8 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
         self::assertTrue($rRetry['retried_after_proven_absence']);
         self::assertSame(2, $rRetry['prior_fence_token']);
         self::assertSame(3, $rRetry['fence_token']);
-        self::assertSame('posted_confirmed', $rRetry['delivery_state']);
+        self::assertSame('delivered_awaiting_posting', $rRetry['delivery_state']);
+        self::assertFalse($rRetry['posted_confirmed']);
         self::assertSame('reconciled', $rRetry['link_state']);
         self::assertSame('doc_01J00000000000000000000002', $rRetry['target_doc_id']);
         self::assertSame('rcp_01J00000000000000000000002', $rRetry['cmd_receipt_id']);
@@ -1076,9 +1132,13 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
                 'outcome' => 'committed',
                 'retryAllowed' => false,
                 'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
                 'basisKeySha256' => $req['basis_key_sha256'],
                 'attemptKey' => $req['attempt_key'],
                 'bodyDigestSha256' => $req['body_digest_sha256'],
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
                 'invoiceId' => 'doc_01J00000000000000000000003',
                 'cmdReceiptId' => 'rcp_01J00000000000000000000003',
                 'policyEpoch' => 7,
@@ -1132,9 +1192,13 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
                 externalSender: static fn (): array => throw new RuntimeException('No writes allowed'),
                 reconciler: static fn (array $req): array => array_merge([
                     'outcome' => 'committed',
+                    'orgId' => self::TENANT_ORG_ID,
+                    'dealId' => self::DEAL_ID,
                     'basisKeySha256' => $req['basis_key_sha256'],
                     'attemptKey' => $req['attempt_key'],
                     'bodyDigestSha256' => $req['body_digest_sha256'],
+                    'state' => 'DRAFT',
+                    'documentVersion' => 1,
                     'invoiceId' => 'doc_01J00000000000000000000004',
                     'cmdReceiptId' => 'rcp_01J00000000000000000000004',
                 ], $cfg['resp']),
@@ -1148,6 +1212,385 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
                 self::assertTrue($res['response_hidden']);
             }
         }
+    }
+
+    #[Test]
+    public function c51_z289_abort_commit_after_insert_then_re_receive_q4_finalizes_once_never_posted_confirmed(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T03:00:00Z');
+        $clock = static function () use (&$now): DateTimeImmutable {
+            return $now;
+        };
+        $payload = $this->loadZ287Payload();
+
+        $store = new C50aInMemoryFencedDeliveryConnection();
+        $store->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc = new DraftIntentFencedDeliveryService($store, $this->jcs, $clock);
+
+        // 1. Worker 1 claims and sends command; Aifina persists d + q4 and returns receiptV2,
+        //    but local DB commit aborts after update ("Сорвать фиксацию после вставки").
+        $c1 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+        self::assertCount(1, $c1);
+        $store->failNextFinalizeCommit = true;
+
+        $writeCalls = 0;
+        $commitFailed = false;
+        try {
+            $_ = $svc->deliverClaimedIntent(
+                claimed: $c1[0],
+                context: $this->makeContext('worker-1'),
+                externalSender: static function (array $req) use (&$writeCalls): array {
+                    ++$writeCalls;
+
+                    return [
+                        'data' => [
+                            'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                            'basisKeySha256' => $req['basis_key_sha256'],
+                            'dealId' => self::DEAL_ID,
+                            'attemptKey' => $req['attempt_key'],
+                            'bodyDigestSha256' => $req['body_digest_sha256'],
+                            'state' => 'DRAFT',
+                            'documentVersion' => 1,
+                            'invoiceId' => self::DOC_D_001,
+                            'cmdReceiptId' => self::RCP_Q4_001,
+                            'idempotencyReplayed' => false,
+                        ],
+                        'meta' => [
+                            'idempotencyReplayed' => false,
+                            'policyEpoch' => 7,
+                        ],
+                        'headers' => [
+                            'X-Idempotency-Replayed' => 'false',
+                        ],
+                    ];
+                },
+            );
+        } catch (RuntimeException $e) {
+            $commitFailed = str_contains($e->getMessage(), 'Simulated DB commit failure');
+        }
+
+        self::assertTrue($commitFailed, 'DB commit abort must roll back local finalization');
+        self::assertSame(1, $writeCalls);
+        self::assertNull($store->getLinkTargetDocId(self::INTENT_ID), 'Rolled back tx leaves zero link');
+        self::assertNotSame('reconciled', $store->links[self::INTENT_ID]['link_state']);
+        self::assertSame('in_flight', $store->intents[self::INTENT_ID]['delivery_state']);
+
+        // 2. Lease expires, queue restarts, Worker 2 takes over -> uncertain/unknown ("Уточняем результат").
+        $now = $now->modify('+35 seconds');
+        $c2 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+        self::assertCount(1, $c2);
+        self::assertSame(2, $c2[0]['fence_token']);
+        self::assertSame('uncertain', $c2[0]['delivery_state']);
+        self::assertSame('unknown', $store->links[self::INTENT_ID]['link_state']);
+
+        // 3. Stale Worker 1 late receipt attempt is rejected with zero mutation.
+        $lateW1 = $svc->finalizeDraftReceipt(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_A,
+            intentId: self::INTENT_ID,
+            workerId: 'worker-1',
+            expectedFenceToken: 1,
+            expectedTenantOrgId: self::TENANT_ORG_ID,
+            expectedDealId: self::DEAL_ID,
+            expectedBasisKeySha256: (string) $payload['basisKeySha256'],
+            expectedAttemptKey: (string) $payload['attempt']['attemptKey'],
+            expectedBodyDigestSha256: (string) $payload['attempt']['bodyDigestSha256'],
+            receiptSchemaVersion: DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+            targetDocId: self::DOC_D_001,
+            cmdReceiptId: self::RCP_Q4_001,
+            targetDocState: 'DRAFT',
+            targetDocVersion: 1,
+            receiptSource: 'c49a_command',
+        );
+        self::assertFalse($lateW1['applied']);
+        self::assertFalse($lateW1['idempotent_replay']);
+        self::assertSame('stale_fence_token', $lateW1['rejection_reason']);
+        self::assertNull($store->getLinkTargetDocId(self::INTENT_ID));
+
+        // 4. Current owner Worker 2 receives q4 via C49b -> finalizes link D -> d and completes o4
+        //    in `delivered_awaiting_posting` (NEVER `posted_confirmed`) with 0 second write commands!
+        $reconcileReads = 0;
+        $w2Result = $svc->deliverClaimedIntent(
+            claimed: $c2[0],
+            context: $this->makeContext('worker-2'),
+            externalSender: static function () use (&$writeCalls): array {
+                ++$writeCalls;
+                throw new RuntimeException('Zero second write commands allowed on Z289 reconcile');
+            },
+            reconciler: static function (array $req) use (&$reconcileReads): array {
+                ++$reconcileReads;
+
+                return [
+                    'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                    'outcome' => 'committed',
+                    'retryAllowed' => false,
+                    'digestVerified' => true,
+                    'orgId' => self::TENANT_ORG_ID,
+                    'dealId' => self::DEAL_ID,
+                    'basisKeySha256' => $req['basis_key_sha256'],
+                    'attemptKey' => $req['attempt_key'],
+                    'bodyDigestSha256' => $req['body_digest_sha256'],
+                    'state' => 'DRAFT',
+                    'documentVersion' => 1,
+                    'invoiceId' => self::DOC_D_001,
+                    'cmdReceiptId' => self::RCP_Q4_001,
+                    'policyEpoch' => 7,
+                ];
+            },
+        );
+
+        self::assertSame(1, $writeCalls);
+        self::assertSame(1, $reconcileReads);
+        self::assertTrue($w2Result['allowed']);
+        self::assertSame('reconciled', $w2Result['outcome']);
+        self::assertFalse($w2Result['idempotent_replay']);
+        self::assertSame('delivered_awaiting_posting', $w2Result['delivery_state']);
+        self::assertNotSame('posted_confirmed', $w2Result['delivery_state']);
+        self::assertFalse($w2Result['posted_confirmed']);
+        self::assertSame('reconciled', $w2Result['link_state']);
+        self::assertSame(self::DOC_D_001, $w2Result['target_doc_id']);
+        self::assertSame(self::RCP_Q4_001, $w2Result['cmd_receipt_id']);
+        self::assertSame('DRAFT', $w2Result['target_doc_state']);
+        self::assertSame(1, $w2Result['target_doc_version']);
+        self::assertTrue($w2Result['legacy_write_frozen']);
+        self::assertSame('draft_saved', $w2Result['ui_status']);
+        self::assertSame('open_draft', $w2Result['next_action']);
+        self::assertSame('/crm/deals', $w2Result['back_route']);
+        self::assertSame(0, $w2Result['effects']['write_requests']);
+        self::assertSame(1, $w2Result['effects']['links_reconciled']);
+
+        // 5. Receiving the exact same q4 again is idempotent: zero new links, zero mutations, zero writes.
+        $replay = $svc->applyVerifiedReceipt(
+            claimed: $c2[0],
+            context: $this->makeContext('worker-2'),
+            rawReceipt: [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'committed',
+                'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => (string) $payload['basisKeySha256'],
+                'attemptKey' => (string) $payload['attempt']['attemptKey'],
+                'bodyDigestSha256' => (string) $payload['attempt']['bodyDigestSha256'],
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoiceId' => self::DOC_D_001,
+                'cmdReceiptId' => self::RCP_Q4_001,
+                'policyEpoch' => 7,
+            ],
+            receiptSource: 'c49b_query',
+        );
+        self::assertTrue($replay['allowed']);
+        self::assertTrue($replay['idempotent_replay']);
+        self::assertSame('delivered_awaiting_posting', $replay['delivery_state']);
+        self::assertFalse($replay['posted_confirmed']);
+        self::assertSame(self::DOC_D_001, $replay['target_doc_id']);
+        self::assertSame(0, $replay['effects']['links_reconciled']);
+        self::assertSame(0, $replay['effects']['state_mutated']);
+        self::assertCount(1, $store->links);
+    }
+
+    #[Test]
+    public function c51_rejects_conflicting_target_foreign_h4_mismatched_d_o_b_posted_state_and_stale_worker(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T03:10:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+        $payload = $this->loadZ287Payload();
+
+        // Part A: Already reconciled basis rejects (1) different target d2 and (2) same k4 with foreign h4 (Z291).
+        $store = new C50aInMemoryFencedDeliveryConnection();
+        $store->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc = new DraftIntentFencedDeliveryService($store, $this->jcs, $clock);
+
+        $c1 = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+        $first = $svc->applyVerifiedReceipt(
+            claimed: $c1[0],
+            context: $this->makeContext('worker-1'),
+            rawReceipt: [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'committed',
+                'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => (string) $payload['basisKeySha256'],
+                'attemptKey' => (string) $payload['attempt']['attemptKey'],
+                'bodyDigestSha256' => (string) $payload['attempt']['bodyDigestSha256'],
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoiceId' => self::DOC_D_001,
+                'cmdReceiptId' => self::RCP_Q4_001,
+                'policyEpoch' => 7,
+            ],
+            receiptSource: 'c49b_query',
+        );
+        self::assertTrue($first['allowed']);
+        self::assertSame(self::DOC_D_001, $store->getLinkTargetDocId(self::INTENT_ID));
+
+        // Submit different target d2 on the same basis -> rejected, existing d untouched.
+        $diffTarget = $svc->applyVerifiedReceipt(
+            claimed: $c1[0],
+            context: $this->makeContext('worker-1'),
+            rawReceipt: [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'committed',
+                'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => (string) $payload['basisKeySha256'],
+                'attemptKey' => (string) $payload['attempt']['attemptKey'],
+                'bodyDigestSha256' => (string) $payload['attempt']['bodyDigestSha256'],
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoiceId' => 'doc_01J00000000000000000000099',
+                'cmdReceiptId' => 'rcp_01J00000000000000000000099',
+                'policyEpoch' => 7,
+            ],
+            receiptSource: 'c49b_query',
+        );
+        self::assertFalse($diffTarget['allowed']);
+        self::assertSame('conflict_flagged', $diffTarget['outcome']);
+        self::assertSame('conflicting_target_for_reconciled_basis', $diffTarget['rejection_reason']);
+        self::assertSame(0, $diffTarget['effects']['state_mutated']);
+        self::assertSame(self::DOC_D_001, $store->getLinkTargetDocId(self::INTENT_ID));
+        self::assertSame(self::RCP_Q4_001, $store->links[self::INTENT_ID]['cmd_receipt_id']);
+
+        // Submit same k4 with foreign h4 (Z291: 34050 -> 33550) -> rejected, existing d untouched.
+        $foreignH4 = $svc->applyVerifiedReceipt(
+            claimed: $c1[0],
+            context: $this->makeContext('worker-1'),
+            rawReceipt: [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'committed',
+                'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => (string) $payload['basisKeySha256'],
+                'attemptKey' => (string) $payload['attempt']['attemptKey'],
+                'bodyDigestSha256' => str_repeat('b', 64),
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoiceId' => 'doc_01J00000000000000000000099',
+                'cmdReceiptId' => 'rcp_01J00000000000000000000099',
+                'policyEpoch' => 7,
+            ],
+            receiptSource: 'c49b_query',
+        );
+        self::assertFalse($foreignH4['allowed']);
+        self::assertSame('body_digest_mismatch', $foreignH4['mismatch_reason']);
+        self::assertSame(0, $foreignH4['effects']['state_mutated']);
+        self::assertSame(self::DOC_D_001, $store->getLinkTargetDocId(self::INTENT_ID));
+
+        // Part B: Fresh uncertain intent rejects every mismatch (D, O, B, h4, POSTED state, docVersion=0, missing orgId).
+        $badReceipts = [
+            'deal_mismatch' => ['dealId' => '01940000-0000-7000-8000-000000000099'],
+            'org_mismatch' => ['orgId' => 'org_01J00000000000000000000099'],
+            'missing_org_on_c49b' => ['orgId' => null],
+            'basis_mismatch' => ['basisKeySha256' => str_repeat('c', 64)],
+            'body_digest_mismatch' => ['bodyDigestSha256' => str_repeat('d', 64)],
+            'invalid_draft_state_posted' => ['state' => 'POSTED'],
+            'invalid_document_version' => ['documentVersion' => 0],
+            'invalid_target_doc_id' => ['invoiceId' => 'not-a-ulid'],
+            'invalid_cmd_receipt_id' => ['cmdReceiptId' => 'bad-rcp'],
+        ];
+
+        foreach ($badReceipts as $label => $override) {
+            $s = new C50aInMemoryFencedDeliveryConnection();
+            $s->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+            $s->intents[self::INTENT_ID]['delivery_state'] = 'uncertain';
+            $service = new DraftIntentFencedDeliveryService($s, $this->jcs, $clock);
+            $cl = $service->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+
+            $baseReceipt = [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'committed',
+                'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => (string) $payload['basisKeySha256'],
+                'attemptKey' => (string) $payload['attempt']['attemptKey'],
+                'bodyDigestSha256' => (string) $payload['attempt']['bodyDigestSha256'],
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoiceId' => self::DOC_D_001,
+                'cmdReceiptId' => self::RCP_Q4_001,
+                'policyEpoch' => 7,
+            ];
+
+            $res = $service->applyVerifiedReceipt(
+                claimed: $cl[0],
+                context: $this->makeContext('worker-2'),
+                rawReceipt: array_replace($baseReceipt, $override),
+                receiptSource: 'c49b_query',
+            );
+
+            self::assertFalse($res['allowed'], "Case {$label} must fail closed");
+            self::assertFalse($res['posted_confirmed'], "Case {$label} must never mark posted_confirmed");
+            self::assertSame(0, $res['effects']['links_reconciled'], "Case {$label} must create zero links");
+            self::assertNull($s->getLinkTargetDocId(self::INTENT_ID), "Case {$label} target_doc_id must stay NULL");
+            self::assertSame('/crm/deals', $res['back_route'], "Case {$label} back_route");
+            self::assertArrayHasKey('crm_policy_epoch', $res['versions'], "Case {$label} versions");
+        }
+    }
+
+    #[Test]
+    public function c51_c49a_replay_flag_mismatch_and_incomplete_v1_hold_uncertain_for_c49b_reconcile(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T03:20:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+        $payload = $this->loadZ287Payload();
+
+        // Case 1: data.idempotencyReplayed disagrees with X-Idempotency-Replayed header -> hold uncertain for C49b.
+        $store1 = new C50aInMemoryFencedDeliveryConnection();
+        $store1->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc1 = new DraftIntentFencedDeliveryService($store1, $this->jcs, $clock);
+        $c1 = $svc1->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+
+        $r1 = $svc1->deliverClaimedIntent(
+            claimed: $c1[0],
+            context: $this->makeContext('worker-1'),
+            externalSender: static fn (array $req): array => [
+                'data' => [
+                    'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                    'basisKeySha256' => $req['basis_key_sha256'],
+                    'dealId' => self::DEAL_ID,
+                    'attemptKey' => $req['attempt_key'],
+                    'bodyDigestSha256' => $req['body_digest_sha256'],
+                    'state' => 'DRAFT',
+                    'documentVersion' => 1,
+                    'invoiceId' => self::DOC_D_001,
+                    'cmdReceiptId' => self::RCP_Q4_001,
+                    'idempotencyReplayed' => false,
+                ],
+                'meta' => ['idempotencyReplayed' => false],
+                'headers' => ['X-Idempotency-Replayed' => 'true'],
+            ],
+        );
+        self::assertFalse($r1['allowed']);
+        self::assertSame('uncertain_held', $r1['outcome']);
+        self::assertSame('commerce.receipt_replay_flag_mismatch', $r1['error_code']);
+        self::assertSame('reconcile_via_c49b', $r1['next_action']);
+        self::assertNull($store1->getLinkTargetDocId(self::INTENT_ID));
+        self::assertSame('uncertain', $store1->intents[self::INTENT_ID]['delivery_state']);
+
+        // Case 2: incomplete v1 response (no schemaVersion) -> hold uncertain for C49b.
+        $store2 = new C50aInMemoryFencedDeliveryConnection();
+        $store2->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc2 = new DraftIntentFencedDeliveryService($store2, $this->jcs, $clock);
+        $c2 = $svc2->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+
+        $r2 = $svc2->deliverClaimedIntent(
+            claimed: $c2[0],
+            context: $this->makeContext('worker-1'),
+            externalSender: static fn (): array => [
+                'invoiceId' => self::DOC_D_001,
+                'cmdReceiptId' => self::RCP_Q4_001,
+            ],
+        );
+        self::assertFalse($r2['allowed']);
+        self::assertSame('uncertain_held', $r2['outcome']);
+        self::assertSame('commerce.receipt_incomplete_v1', $r2['error_code']);
+        self::assertSame('reconcile_via_c49b', $r2['next_action']);
+        self::assertNull($store2->getLinkTargetDocId(self::INTENT_ID));
     }
 
     private function makeContext(
@@ -1227,6 +1670,8 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
 
     public bool $simulateOpenTransaction = false;
 
+    public bool $failNextFinalizeCommit = false;
+
     private int $txDepth = 0;
 
     public function __construct()
@@ -1278,10 +1723,16 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
         ];
 
         $this->links[$intentId] = [
+            'tenant_org_id' => (string) $basis['tenantOrgId'],
             'basis_key_sha256' => (string) $payload['basisKeySha256'],
             'link_state' => 'ready',
             'target_doc_id' => null,
             'cmd_receipt_id' => null,
+            'target_doc_state' => null,
+            'target_doc_version' => null,
+            'receipt_schema_version' => null,
+            'receipt_source' => null,
+            'legacy_write_frozen' => true,
         ];
     }
 
@@ -1299,9 +1750,15 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
 
     public function transaction(Closure $callback, $attempts = 1): mixed
     {
+        $snapshotIntents = $this->intents;
+        $snapshotLinks = $this->links;
         ++$this->txDepth;
         try {
             return $callback($this);
+        } catch (\Throwable $e) {
+            $this->intents = $snapshotIntents;
+            $this->links = $snapshotLinks;
+            throw $e;
         } finally {
             --$this->txDepth;
         }
@@ -1322,6 +1779,9 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
         }
         if (str_contains($query, 'integration.aifina_authorize_and_claim_draft_retry_v2')) {
             return $this->handleAuthorizeAndClaimRetry($bindings);
+        }
+        if (str_contains($query, 'integration.aifina_finalize_draft_receipt_v2')) {
+            return $this->handleFinalizeReceipt($bindings);
         }
 
         throw new RuntimeException('Unexpected SQL in C50aInMemoryFencedDeliveryConnection: '.$query);
@@ -1407,7 +1867,10 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
         if ($intent['account_id'] !== $accountId || $intent['company_id'] !== $companyId) {
             return [(object) ['applied' => false, 'rejection_reason' => 'not_found']];
         }
-        if ($intent['delivery_state'] === 'posted_confirmed' || $link['link_state'] === 'reconciled') {
+        if ($nextDelivery === 'posted_confirmed') {
+            throw new RuntimeException('C51 unsupported next_delivery_state posted_confirmed');
+        }
+        if (in_array($intent['delivery_state'], ['delivered_awaiting_posting', 'posted_confirmed'], true) || $link['link_state'] === 'reconciled') {
             return [(object) [
                 'applied' => false,
                 'rejection_reason' => 'already_confirmed',
@@ -1533,7 +1996,7 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
             'cmd_receipt_id' => $link['cmd_receipt_id'],
         ]];
 
-        if ($intent['delivery_state'] === 'posted_confirmed' || $link['link_state'] === 'reconciled' || $link['target_doc_id'] !== null) {
+        if (in_array($intent['delivery_state'], ['delivered_awaiting_posting', 'posted_confirmed'], true) || $link['link_state'] === 'reconciled' || $link['target_doc_id'] !== null) {
             return $reject('already_confirmed');
         }
         if (in_array($link['link_state'], ['conflict', 'isolated_zero_targets', 'isolated_ambiguous_multiple'], true)) {
@@ -1608,5 +2071,137 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
             'target_doc_id' => $link['target_doc_id'],
             'cmd_receipt_id' => $link['cmd_receipt_id'],
         ]];
+    }
+
+    /**
+     * @param array<int, mixed> $b
+     * @return list<object>
+     */
+    private function handleFinalizeReceipt(array $b): array
+    {
+        $accountId = (string) $b[0];
+        $companyId = (string) $b[1];
+        $intentId = (string) $b[2];
+        $workerId = trim((string) $b[3]);
+        $expectedFence = (int) $b[4];
+        $expectedOrgId = trim((string) $b[5]);
+        $expectedDealId = trim((string) $b[6]);
+        $expectedBasis = trim((string) $b[7]);
+        $expectedAttemptKey = trim((string) $b[8]);
+        $expectedH4 = trim((string) $b[9]);
+        $schemaVersion = trim((string) $b[10]);
+        $targetDocId = trim((string) $b[11]);
+        $cmdReceiptId = trim((string) $b[12]);
+        $targetDocState = trim((string) $b[13]);
+        $targetDocVersion = (int) $b[14];
+        $receiptSource = trim((string) $b[15]);
+        $now = new DateTimeImmutable((string) $b[16]);
+
+        if (! isset($this->intents[$intentId]) || ! isset($this->links[$intentId])) {
+            return [(object) ['applied' => false, 'idempotent_replay' => false, 'rejection_reason' => 'not_found']];
+        }
+
+        $intent = &$this->intents[$intentId];
+        $link = &$this->links[$intentId];
+
+        if ($intent['account_id'] !== $accountId || $intent['company_id'] !== $companyId) {
+            return [(object) ['applied' => false, 'idempotent_replay' => false, 'rejection_reason' => 'not_found']];
+        }
+
+        $resp = static function (bool $applied, bool $replay, ?string $reason) use (&$intent, &$link): array {
+            return [(object) [
+                'applied' => $applied,
+                'idempotent_replay' => $replay,
+                'rejection_reason' => $reason,
+                'current_fence_token' => $intent['fence_token'],
+                'current_delivery_state' => $intent['delivery_state'],
+                'current_link_state' => $link['link_state'],
+                'target_doc_id' => $link['target_doc_id'],
+                'cmd_receipt_id' => $link['cmd_receipt_id'],
+                'target_doc_state' => $link['target_doc_state'],
+                'target_doc_version' => $link['target_doc_version'],
+                'legacy_write_frozen' => $link['legacy_write_frozen'],
+            ]];
+        };
+
+        if ($schemaVersion !== '2.0') {
+            return $resp(false, false, 'invalid_schema_version');
+        }
+        if (! in_array($targetDocState, ['DRAFT', 'draft'], true)) {
+            return $resp(false, false, 'invalid_draft_state');
+        }
+        if ($targetDocVersion < 1) {
+            return $resp(false, false, 'invalid_document_version');
+        }
+        if (preg_match('/\A[a-z]{3,4}_[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $targetDocId) !== 1) {
+            return $resp(false, false, 'invalid_target_doc_id');
+        }
+        if (preg_match('/\A(?:rcp|cmd)_[0-9A-HJKMNP-TV-Z]{26}\z/', $cmdReceiptId) !== 1) {
+            return $resp(false, false, 'invalid_cmd_receipt_id');
+        }
+        if ($intent['basis_key_sha256'] !== $expectedBasis) {
+            return $resp(false, false, 'basis_mismatch');
+        }
+        if ($link['tenant_org_id'] !== $expectedOrgId) {
+            return $resp(false, false, 'org_mismatch');
+        }
+        /** @var array<string, mixed> $decoded */
+        $decoded = json_decode((string) $intent['payload_jcs'], true, 64, JSON_THROW_ON_ERROR);
+        $frozenDealId = is_array($decoded['document'] ?? null) && is_string($decoded['document']['dealId'] ?? null)
+            ? trim($decoded['document']['dealId'])
+            : '';
+        if ($frozenDealId === '' || $frozenDealId !== $expectedDealId) {
+            return $resp(false, false, 'deal_mismatch');
+        }
+        if ($intent['attempt_key'] !== $expectedAttemptKey) {
+            return $resp(false, false, 'attempt_key_mismatch');
+        }
+        if ($intent['payload_jcs_sha256'] !== $expectedH4) {
+            return $resp(false, false, 'body_digest_mismatch');
+        }
+        if (in_array($link['link_state'], ['conflict', 'isolated_zero_targets', 'isolated_ambiguous_multiple'], true)) {
+            return $resp(false, false, 'link_state_blocked');
+        }
+        if ($link['link_state'] === 'reconciled' || in_array($intent['delivery_state'], ['delivered_awaiting_posting', 'posted_confirmed'], true)) {
+            if ($link['target_doc_id'] === $targetDocId && $link['cmd_receipt_id'] === $cmdReceiptId) {
+                return $resp(false, true, 'already_reconciled');
+            }
+
+            return $resp(false, false, 'conflicting_target_for_reconciled_basis');
+        }
+        if ((int) $intent['fence_token'] !== $expectedFence) {
+            return $resp(false, false, 'stale_fence_token');
+        }
+        if ($workerId === '' || $intent['lease_owner_id'] !== $workerId) {
+            return $resp(false, false, 'owner_mismatch');
+        }
+        $lockedUntil = is_string($intent['locked_until']) ? new DateTimeImmutable($intent['locked_until']) : null;
+        if ($lockedUntil === null || $lockedUntil <= $now) {
+            return $resp(false, false, 'lease_expired');
+        }
+        if ($link['target_doc_id'] !== null && $link['target_doc_id'] !== $targetDocId) {
+            return $resp(false, false, 'conflicting_target_doc_id');
+        }
+
+        $link['link_state'] = 'reconciled';
+        $link['target_doc_id'] = $targetDocId;
+        $link['cmd_receipt_id'] = $cmdReceiptId;
+        $link['target_doc_state'] = $targetDocState;
+        $link['target_doc_version'] = $targetDocVersion;
+        $link['receipt_schema_version'] = $schemaVersion;
+        $link['receipt_source'] = $receiptSource;
+        $link['legacy_write_frozen'] = true;
+
+        $intent['delivery_state'] = 'delivered_awaiting_posting';
+        $intent['last_error_code'] = null;
+        $intent['locked_until'] = null;
+        $intent['lease_owner_id'] = null;
+
+        if ($this->failNextFinalizeCommit) {
+            $this->failNextFinalizeCommit = false;
+            throw new RuntimeException('Simulated DB commit failure after update');
+        }
+
+        return $resp(true, false, null);
     }
 }

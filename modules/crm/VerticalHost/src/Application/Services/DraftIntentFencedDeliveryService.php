@@ -322,10 +322,174 @@ final readonly class DraftIntentFencedDeliveryService
         return $this->commitVerifiedRemoteOutcome(
             claimed: $claimed,
             context: $postContext,
-            response: $response,
+            response: $this->normalizeAttemptStatusResponse($response),
             writeRequestsCount: 1,
             reconcileReadsCount: 0,
+            receiptSource: 'c49a_command',
         );
+    }
+
+    /**
+     * C51 — Applies an externally obtained C49a or C49b receipt to a claimed v2 draft intent
+     * after checking pre-dispatch ownership/scope/epochs/h4, without issuing any new write command.
+     *
+     * @param array<string, mixed> $claimed Row returned by `claimBatchWithLease()`.
+     * @param array<string, mixed> $rawReceipt Raw C49a `receiptV2` or C49b `attempt_status` response.
+     * @return array<string, mixed>
+     */
+    #[\NoDiscard]
+    public function applyVerifiedReceipt(
+        array $claimed,
+        DraftDeliveryContext $context,
+        array $rawReceipt,
+        string $receiptSource = 'c49b_query',
+    ): array {
+        $this->assertNoOpenTransaction('before applying verified receipt');
+
+        $intentId = (string) ($claimed['id'] ?? '');
+        $operationId = (string) ($claimed['operation_id'] ?? '');
+        $attemptKey = trim((string) ($claimed['attempt_key'] ?? ''));
+        $fenceToken = (int) ($claimed['fence_token'] ?? 0);
+        $versions = $context->versions();
+
+        $preCheckFailure = $this->evaluatePreDispatchGuard($claimed, $context, true);
+        if ($preCheckFailure !== null) {
+            $envelope = SiblingF3WriteAdmissionGuard::buildRefusalEnvelope(
+                $preCheckFailure['problem'],
+                $versions,
+                $context->backRoute,
+                $preCheckFailure['next_action'],
+            );
+            $envelope['intent_id'] = $intentId;
+            $envelope['operation_id'] = $operationId;
+            $envelope['attempt_key'] = $attemptKey;
+            $envelope['fence_token'] = $fenceToken;
+            $envelope['posted_confirmed'] = false;
+            $envelope['effects'] = [
+                'write_requests' => 0,
+                'reconcile_reads' => 0,
+                'drafts_created' => 0,
+                'links_reconciled' => 0,
+                'dispatches_sent' => 0,
+                'state_mutated' => 0,
+            ];
+
+            return $envelope;
+        }
+
+        return $this->commitVerifiedRemoteOutcome(
+            claimed: $claimed,
+            context: $context,
+            response: $this->normalizeAttemptStatusResponse($rawReceipt),
+            writeRequestsCount: 0,
+            reconcileReadsCount: 0,
+            receiptSource: $receiptSource,
+        );
+    }
+
+    /**
+     * C51 — Atomically verifies ownership, scope (`account_id`, `company_id`, `O`), `D`, `B`, `k4`, `h4`,
+     * receipt schema `2.0`, draft state (`DRAFT`), and document version in one DB transaction,
+     * writing `D -> d` and completing `o4` as `delivered_awaiting_posting` (NEVER `posted_confirmed`).
+     *
+     * @return array{
+     *   applied: bool,
+     *   idempotent_replay: bool,
+     *   rejection_reason: ?string,
+     *   current_fence_token: ?int,
+     *   current_delivery_state: ?string,
+     *   current_link_state: ?string,
+     *   target_doc_id: ?string,
+     *   cmd_receipt_id: ?string,
+     *   target_doc_state: ?string,
+     *   target_doc_version: ?int,
+     *   legacy_write_frozen: ?bool
+     * }
+     */
+    #[\NoDiscard]
+    public function finalizeDraftReceipt(
+        string $accountId,
+        string $companyId,
+        string $intentId,
+        string $workerId,
+        int $expectedFenceToken,
+        string $expectedTenantOrgId,
+        string $expectedDealId,
+        string $expectedBasisKeySha256,
+        string $expectedAttemptKey,
+        string $expectedBodyDigestSha256,
+        string $receiptSchemaVersion,
+        string $targetDocId,
+        string $cmdReceiptId,
+        string $targetDocState,
+        int $targetDocVersion,
+        string $receiptSource = 'c49b_query',
+    ): array {
+        return $this->db->transaction(function () use (
+            $accountId,
+            $companyId,
+            $intentId,
+            $workerId,
+            $expectedFenceToken,
+            $expectedTenantOrgId,
+            $expectedDealId,
+            $expectedBasisKeySha256,
+            $expectedAttemptKey,
+            $expectedBodyDigestSha256,
+            $receiptSchemaVersion,
+            $targetDocId,
+            $cmdReceiptId,
+            $targetDocState,
+            $targetDocVersion,
+            $receiptSource,
+        ): array {
+            $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
+
+            $rows = $this->db->select(
+                <<<'SQL'
+                    SELECT * FROM integration.aifina_finalize_draft_receipt_v2(
+                        ?::uuid, ?::uuid, ?::uuid, ?, ?::bigint,
+                        ?, ?::uuid, ?, ?, ?,
+                        ?, ?, ?, ?, ?::integer, ?, ?::timestamptz
+                    )
+                    SQL,
+                [
+                    $accountId,
+                    $companyId,
+                    $intentId,
+                    $workerId,
+                    $expectedFenceToken,
+                    trim($expectedTenantOrgId),
+                    trim($expectedDealId),
+                    trim($expectedBasisKeySha256),
+                    trim($expectedAttemptKey),
+                    trim($expectedBodyDigestSha256),
+                    trim($receiptSchemaVersion),
+                    trim($targetDocId),
+                    trim($cmdReceiptId),
+                    trim($targetDocState),
+                    $targetDocVersion,
+                    $receiptSource,
+                    $nowIso,
+                ],
+            );
+
+            $row = (array) ($rows[0] ?? []);
+
+            return [
+                'applied' => (bool) ($row['applied'] ?? false),
+                'idempotent_replay' => (bool) ($row['idempotent_replay'] ?? false),
+                'rejection_reason' => isset($row['rejection_reason']) && is_string($row['rejection_reason']) ? $row['rejection_reason'] : null,
+                'current_fence_token' => isset($row['current_fence_token']) ? (int) $row['current_fence_token'] : null,
+                'current_delivery_state' => isset($row['current_delivery_state']) && is_string($row['current_delivery_state']) ? $row['current_delivery_state'] : null,
+                'current_link_state' => isset($row['current_link_state']) && is_string($row['current_link_state']) ? $row['current_link_state'] : null,
+                'target_doc_id' => isset($row['target_doc_id']) && is_string($row['target_doc_id']) ? $row['target_doc_id'] : null,
+                'cmd_receipt_id' => isset($row['cmd_receipt_id']) && is_string($row['cmd_receipt_id']) ? $row['cmd_receipt_id'] : null,
+                'target_doc_state' => isset($row['target_doc_state']) && is_string($row['target_doc_state']) ? $row['target_doc_state'] : null,
+                'target_doc_version' => isset($row['target_doc_version']) ? (int) $row['target_doc_version'] : null,
+                'legacy_write_frozen' => isset($row['legacy_write_frozen']) ? (bool) $row['legacy_write_frozen'] : null,
+            ];
+        });
     }
 
     /**
@@ -685,6 +849,7 @@ final readonly class DraftIntentFencedDeliveryService
                 response: $readResult,
                 writeRequestsCount: 0,
                 reconcileReadsCount: 1,
+                receiptSource: 'c49b_query',
             );
         }
 
@@ -1025,9 +1190,10 @@ final readonly class DraftIntentFencedDeliveryService
         $outcome = $this->commitVerifiedRemoteOutcome(
             claimed: $retryClaimed,
             context: $postRetryContext,
-            response: $retryResponse,
+            response: $this->normalizeAttemptStatusResponse($retryResponse),
             writeRequestsCount: 1,
             reconcileReadsCount: 1,
+            receiptSource: 'c49a_command',
         );
         $outcome['retried_after_proven_absence'] = true;
         $outcome['absence_proof_ref'] = $absenceProofRef;
@@ -1037,8 +1203,9 @@ final readonly class DraftIntentFencedDeliveryService
     }
 
     /**
-     * Normalizes C49b wire camelCase fields into canonical snake_case keys WITHOUT overriding
-     * explicit snake_case keys (preserving `null` values for strict fail-closed validation).
+     * Normalizes C49a/C49b wire camelCase fields (and optional `{data, meta, headers}` envelopes)
+     * into canonical snake_case keys WITHOUT overriding explicit snake_case keys (preserving `null`
+     * values for strict fail-closed validation).
      *
      * @param array<string, mixed> $raw
      * @return array<string, mixed>
@@ -1047,13 +1214,52 @@ final readonly class DraftIntentFencedDeliveryService
     {
         $normalized = $raw;
 
+        if (isset($raw['data']) && is_array($raw['data'])) {
+            foreach ($raw['data'] as $k => $v) {
+                if (is_string($k) && ! array_key_exists($k, $normalized)) {
+                    $normalized[$k] = $v;
+                }
+            }
+        }
+        if (isset($raw['meta']) && is_array($raw['meta'])) {
+            if (! array_key_exists('meta_idempotency_replayed', $normalized) && array_key_exists('idempotencyReplayed', $raw['meta'])) {
+                $normalized['meta_idempotency_replayed'] = $raw['meta']['idempotencyReplayed'];
+            }
+            if (! array_key_exists('policy_epoch', $normalized) && array_key_exists('policyEpoch', $raw['meta'])) {
+                $normalized['policy_epoch'] = $raw['meta']['policyEpoch'];
+            }
+            if (! array_key_exists('cmd_receipt_id', $normalized) && ! array_key_exists('cmdReceiptId', $normalized) && array_key_exists('cmdReceiptId', $raw['meta'])) {
+                $normalized['cmd_receipt_id'] = $raw['meta']['cmdReceiptId'];
+            }
+        }
+        if (isset($raw['headers']) && is_array($raw['headers'])) {
+            foreach ($raw['headers'] as $hk => $hv) {
+                if (is_string($hk) && strtolower($hk) === 'x-idempotency-replayed' && ! array_key_exists('header_idempotency_replayed', $normalized)) {
+                    if (is_bool($hv)) {
+                        $normalized['header_idempotency_replayed'] = $hv;
+                    } elseif (is_string($hv)) {
+                        $lower = strtolower(trim($hv));
+                        if ($lower === 'true') {
+                            $normalized['header_idempotency_replayed'] = true;
+                        } elseif ($lower === 'false') {
+                            $normalized['header_idempotency_replayed'] = false;
+                        }
+                    }
+                }
+            }
+        }
+
         $aliases = [
             'schema_version' => 'schemaVersion',
+            'org_id' => 'orgId',
+            'tenant_org_id' => 'tenantOrgId',
+            'deal_id' => 'dealId',
             'attempt_key' => 'attemptKey',
             'basis_key_sha256' => 'basisKeySha256',
             'body_digest_sha256' => 'bodyDigestSha256',
             'invoice_id' => 'invoiceId',
             'cmd_receipt_id' => 'cmdReceiptId',
+            'document_version' => 'documentVersion',
             'digest_verified' => 'digestVerified',
             'confirmed_absent' => 'confirmedAbsent',
             'retry_allowed' => 'retryAllowed',
@@ -1062,11 +1268,20 @@ final readonly class DraftIntentFencedDeliveryService
             'partial_effects_count' => 'partialEffectsCount',
             'policy_epoch' => 'policyEpoch',
             'absence_proof_ref' => 'absenceProofRef',
+            'idempotency_replayed' => 'idempotencyReplayed',
+            'meta_idempotency_replayed' => 'metaIdempotencyReplayed',
+            'header_idempotency_replayed' => 'headerIdempotencyReplayed',
         ];
         foreach ($aliases as $snake => $camel) {
             if (! array_key_exists($snake, $normalized) && array_key_exists($camel, $normalized)) {
                 $normalized[$snake] = $normalized[$camel];
             }
+        }
+        if (! array_key_exists('org_id', $normalized) && array_key_exists('tenant_org_id', $normalized)) {
+            $normalized['org_id'] = $normalized['tenant_org_id'];
+        }
+        if (! array_key_exists('state', $normalized) && array_key_exists('documentState', $normalized)) {
+            $normalized['state'] = $normalized['documentState'];
         }
 
         if (! array_key_exists('status', $normalized) && array_key_exists('outcome', $normalized)) {
@@ -1078,6 +1293,8 @@ final readonly class DraftIntentFencedDeliveryService
                 'conflict' => 'conflict',
                 default => 'unknown',
             };
+        } elseif (! array_key_exists('status', $normalized) && isset($normalized['invoice_id'], $normalized['cmd_receipt_id'])) {
+            $normalized['status'] = 'confirmed';
         } elseif (($normalized['status'] ?? null) === 'committed') {
             $normalized['status'] = 'found';
         }
@@ -1178,6 +1395,7 @@ final readonly class DraftIntentFencedDeliveryService
         array $response,
         int $writeRequestsCount,
         int $reconcileReadsCount,
+        string $receiptSource = 'c49b_query',
     ): array {
         $intentId = (string) ($claimed['id'] ?? '');
         $operationId = (string) ($claimed['operation_id'] ?? '');
@@ -1194,25 +1412,30 @@ final readonly class DraftIntentFencedDeliveryService
         $returnedAttemptKey = isset($response['attempt_key']) && is_string($response['attempt_key'])
             ? trim($response['attempt_key'])
             : '';
-        $hasReturnedBasisKey = array_key_exists('basis_key_sha256', $response);
-        $returnedBasisKey = $hasReturnedBasisKey && is_string($response['basis_key_sha256'])
+        $returnedBasisKey = isset($response['basis_key_sha256']) && is_string($response['basis_key_sha256'])
             ? trim($response['basis_key_sha256'])
             : '';
-        $basisKeyMismatch = $hasReturnedBasisKey && (
-            $storedBasisKey === ''
-            || $returnedBasisKey === ''
-            || ! hash_equals($storedBasisKey, $returnedBasisKey)
-        );
+        $returnedDealId = isset($response['deal_id']) && is_string($response['deal_id'])
+            ? trim($response['deal_id'])
+            : '';
+        $hasReturnedOrgId = array_key_exists('org_id', $response) && $response['org_id'] !== null;
+        $returnedOrgId = $hasReturnedOrgId && is_string($response['org_id'])
+            ? trim($response['org_id'])
+            : '';
         $targetDocId = isset($response['invoice_id']) && is_string($response['invoice_id']) && trim($response['invoice_id']) !== ''
             ? trim($response['invoice_id'])
             : null;
         $cmdReceiptId = isset($response['cmd_receipt_id']) && is_string($response['cmd_receipt_id']) && trim($response['cmd_receipt_id']) !== ''
             ? trim($response['cmd_receipt_id'])
             : null;
+        $targetDocState = isset($response['state']) && is_string($response['state'])
+            ? trim($response['state'])
+            : '';
+        $targetDocVersion = is_int($response['document_version'] ?? null)
+            ? $response['document_version']
+            : null;
 
         if ($status === 'confirmed' || $status === 'found') {
-            $schemaInvalid = array_key_exists('schema_version', $response) && $response['schema_version'] !== self::RECEIPT_SCHEMA_V2;
-            $digestUnverified = array_key_exists('digest_verified', $response) && $response['digest_verified'] !== true;
             $policyEpochMismatch = array_key_exists('policy_epoch', $response) && $response['policy_epoch'] !== $context->aifinaPolicyEpoch;
 
             if ($policyEpochMismatch) {
@@ -1235,6 +1458,7 @@ final readonly class DraftIntentFencedDeliveryService
                     'outcome' => $fenced['applied'] ? 'uncertain_held' : 'stale_worker_rejected',
                     'retry_allowed' => false,
                     'response_hidden' => true,
+                    'posted_confirmed' => false,
                     'stale_owner' => ! $fenced['applied'],
                     'rejection_reason' => $fenced['rejection_reason'],
                     'error_code' => $fenced['applied'] ? 'commerce.delivery_policy_epoch_stale' : 'commerce.delivery_stale_owner_rejected',
@@ -1259,19 +1483,103 @@ final readonly class DraftIntentFencedDeliveryService
                 ];
             }
 
+            // C51: Check C49a replay-flag agreement (`data.idempotencyReplayed`, `meta.idempotencyReplayed`,
+            // `X-Idempotency-Replayed`) and incomplete v1 responses -> hold uncertain and re-read via C49b.
+            $replayFlagMismatch = $this->hasReplayFlagMismatch($response);
+            $incompleteV1 = $receiptSource === 'c49a_command'
+                && (! array_key_exists('schema_version', $response) || $response['schema_version'] === '1.0');
+            if ($replayFlagMismatch || $incompleteV1) {
+                $errCode = $replayFlagMismatch ? 'commerce.receipt_replay_flag_mismatch' : 'commerce.receipt_incomplete_v1';
+                $fenced = $this->applyFencedOutcome(
+                    accountId: $context->accountId,
+                    companyId: $context->companyId,
+                    intentId: $intentId,
+                    workerId: $context->workerId,
+                    expectedFenceToken: $fenceToken,
+                    nextDeliveryState: 'uncertain',
+                    nextLinkState: 'unknown',
+                    preDispatchAborted: false,
+                    targetDocId: null,
+                    cmdReceiptId: null,
+                    errorCode: $errCode,
+                );
+
+                return [
+                    'allowed' => false,
+                    'outcome' => $fenced['applied'] ? 'uncertain_held' : 'stale_worker_rejected',
+                    'retry_allowed' => false,
+                    'posted_confirmed' => false,
+                    'stale_owner' => ! $fenced['applied'],
+                    'rejection_reason' => $fenced['rejection_reason'] ?? ($replayFlagMismatch ? 'replay_flag_mismatch' : 'incomplete_v1_receipt'),
+                    'error_code' => $fenced['applied'] ? $errCode : 'commerce.delivery_stale_owner_rejected',
+                    'intent_id' => $intentId,
+                    'operation_id' => $operationId,
+                    'attempt_key' => $attemptKey,
+                    'fence_token' => $fenceToken,
+                    'current_fence_token' => $fenced['current_fence_token'],
+                    'delivery_state' => $fenced['current_delivery_state'] ?? 'uncertain',
+                    'link_state' => $fenced['current_link_state'] ?? 'unknown',
+                    'next_action' => 'reconcile_via_c49b',
+                    'back_route' => $context->backRoute,
+                    'versions' => $versions,
+                    'effects' => [
+                        'write_requests' => $writeRequestsCount,
+                        'reconcile_reads' => $reconcileReadsCount,
+                        'drafts_created' => 0,
+                        'links_reconciled' => 0,
+                        'dispatches_sent' => $writeRequestsCount,
+                        'state_mutated' => $fenced['applied'] ? 1 : 0,
+                    ],
+                ];
+            }
+
+            $frozenScope = $this->extractFrozenScopeFromPayload((string) ($claimed['payload_jcs'] ?? ''));
+            $frozenOrgId = $frozenScope['tenant_org_id'];
+            $frozenDealId = $frozenScope['deal_id'];
+
+            $schemaValid = ($response['schema_version'] ?? null) === self::RECEIPT_SCHEMA_V2;
+            $digestVerified = ! array_key_exists('digest_verified', $response) || $response['digest_verified'] === true;
+            $basisMatches = $storedBasisKey !== '' && $returnedBasisKey !== '' && hash_equals($storedBasisKey, $returnedBasisKey);
+            $attemptMatches = $attemptKey !== '' && $returnedAttemptKey !== '' && hash_equals($attemptKey, $returnedAttemptKey);
+            $digestMatches = $storedH4 !== '' && $returnedH4 !== '' && hash_equals($storedH4, $returnedH4);
+            $dealMatches = $frozenDealId !== '' && $returnedDealId !== '' && hash_equals($frozenDealId, $returnedDealId);
+            $orgRequired = $receiptSource === 'c49b_query';
+            $orgMatches = $frozenOrgId !== '' && (
+                ($hasReturnedOrgId && $returnedOrgId !== '' && hash_equals($frozenOrgId, $returnedOrgId))
+                || (! $orgRequired && ! $hasReturnedOrgId)
+            );
+            $stateValid = in_array($targetDocState, ['DRAFT', 'draft'], true);
+            $versionValid = $targetDocVersion !== null && $targetDocVersion >= 1;
+            $docIdValid = $targetDocId !== null && preg_match('/\A[a-z]{3,4}_[0-7][0-9A-HJKMNP-TV-Z]{25}\z/', $targetDocId) === 1;
+            $rcpIdValid = $cmdReceiptId !== null && preg_match('/\A(?:rcp|cmd)_[0-9A-HJKMNP-TV-Z]{26}\z/', $cmdReceiptId) === 1;
+
             if (
-                $schemaInvalid
-                || $digestUnverified
-                || $targetDocId === null
-                || $cmdReceiptId === null
-                || $attemptKey === ''
-                || $returnedAttemptKey === ''
-                || ! hash_equals($attemptKey, $returnedAttemptKey)
-                || $storedH4 === ''
-                || $returnedH4 === ''
-                || ! hash_equals($storedH4, $returnedH4)
-                || $basisKeyMismatch
+                ! $schemaValid
+                || ! $digestVerified
+                || ! $basisMatches
+                || ! $attemptMatches
+                || ! $digestMatches
+                || ! $dealMatches
+                || ! $orgMatches
+                || ! $stateValid
+                || ! $versionValid
+                || ! $docIdValid
+                || ! $rcpIdValid
             ) {
+                $mismatchReason = match (true) {
+                    ! $schemaValid => 'invalid_schema_version',
+                    ! $digestVerified => 'digest_unverified',
+                    ! $orgMatches => 'org_mismatch',
+                    ! $dealMatches => 'deal_mismatch',
+                    ! $basisMatches => 'basis_mismatch',
+                    ! $attemptMatches => 'attempt_key_mismatch',
+                    ! $digestMatches => 'body_digest_mismatch',
+                    ! $stateValid => 'invalid_draft_state',
+                    ! $versionValid => 'invalid_document_version',
+                    ! $docIdValid => 'invalid_target_doc_id',
+                    default => 'invalid_cmd_receipt_id',
+                };
+
                 $fenced = $this->applyFencedOutcome(
                     accountId: $context->accountId,
                     companyId: $context->companyId,
@@ -1289,8 +1597,10 @@ final readonly class DraftIntentFencedDeliveryService
                 return [
                     'allowed' => false,
                     'outcome' => $fenced['applied'] ? 'conflict_flagged' : 'stale_worker_rejected',
+                    'posted_confirmed' => false,
                     'stale_owner' => ! $fenced['applied'],
-                    'rejection_reason' => $fenced['rejection_reason'],
+                    'rejection_reason' => $fenced['applied'] ? $mismatchReason : $fenced['rejection_reason'],
+                    'mismatch_reason' => $mismatchReason,
                     'error_code' => $fenced['applied'] ? 'commerce.receipt_verification_mismatch' : 'commerce.delivery_stale_owner_rejected',
                     'intent_id' => $intentId,
                     'operation_id' => $operationId,
@@ -1299,6 +1609,8 @@ final readonly class DraftIntentFencedDeliveryService
                     'current_fence_token' => $fenced['current_fence_token'],
                     'delivery_state' => $fenced['current_delivery_state'],
                     'link_state' => $fenced['current_link_state'],
+                    'target_doc_id' => $fenced['target_doc_id'],
+                    'cmd_receipt_id' => $fenced['cmd_receipt_id'],
                     'next_action' => 'compare_receipt_with_author',
                     'back_route' => $context->backRoute,
                     'versions' => $versions,
@@ -1313,46 +1625,78 @@ final readonly class DraftIntentFencedDeliveryService
                 ];
             }
 
-            $fenced = $this->applyFencedOutcome(
+            $finalized = $this->finalizeDraftReceipt(
                 accountId: $context->accountId,
                 companyId: $context->companyId,
                 intentId: $intentId,
                 workerId: $context->workerId,
                 expectedFenceToken: $fenceToken,
-                nextDeliveryState: 'posted_confirmed',
-                nextLinkState: 'reconciled',
-                preDispatchAborted: false,
+                expectedTenantOrgId: $frozenOrgId,
+                expectedDealId: $frozenDealId,
+                expectedBasisKeySha256: $storedBasisKey,
+                expectedAttemptKey: $attemptKey,
+                expectedBodyDigestSha256: $storedH4,
+                receiptSchemaVersion: self::RECEIPT_SCHEMA_V2,
                 targetDocId: $targetDocId,
                 cmdReceiptId: $cmdReceiptId,
-                errorCode: null,
+                targetDocState: $targetDocState,
+                targetDocVersion: $targetDocVersion,
+                receiptSource: $receiptSource,
             );
 
+            $isSuccess = $finalized['applied'] || $finalized['idempotent_replay'];
+            $rejectionReason = $finalized['rejection_reason'];
+            $isConflict = in_array($rejectionReason, [
+                'conflicting_target_for_reconciled_basis',
+                'conflicting_target_doc_id',
+                'target_doc_already_bound_to_other_basis',
+                'link_state_blocked',
+                'basis_mismatch',
+                'org_mismatch',
+                'deal_mismatch',
+                'attempt_key_mismatch',
+                'body_digest_mismatch',
+                'invalid_draft_state',
+            ], true);
+
             return [
-                'allowed' => $fenced['applied'],
-                'outcome' => $fenced['applied'] ? 'reconciled' : 'stale_worker_rejected',
-                'stale_owner' => ! $fenced['applied'],
-                'rejection_reason' => $fenced['rejection_reason'],
-                'error_code' => $fenced['applied'] ? null : 'commerce.delivery_stale_owner_rejected',
+                'allowed' => $isSuccess,
+                'outcome' => $isSuccess
+                    ? 'reconciled'
+                    : ($isConflict ? 'conflict_flagged' : 'stale_worker_rejected'),
+                'idempotent_replay' => $finalized['idempotent_replay'],
+                'posted_confirmed' => false,
+                'ui_status' => $isSuccess ? 'draft_saved' : 'reconciliation_pending',
+                'stale_owner' => ! $isSuccess && ! $isConflict,
+                'rejection_reason' => $rejectionReason,
+                'error_code' => $isSuccess
+                    ? null
+                    : ($isConflict ? 'commerce.receipt_verification_mismatch' : 'commerce.delivery_stale_owner_rejected'),
                 'intent_id' => $intentId,
                 'operation_id' => $operationId,
                 'attempt_key' => $attemptKey,
                 'body_digest_sha256' => $storedH4,
                 'fence_token' => $fenceToken,
-                'current_fence_token' => $fenced['current_fence_token'],
-                'delivery_state' => $fenced['current_delivery_state'],
-                'link_state' => $fenced['current_link_state'],
-                'target_doc_id' => $fenced['target_doc_id'],
-                'cmd_receipt_id' => $fenced['cmd_receipt_id'],
-                'next_action' => $fenced['applied'] ? 'open_draft' : 'reconcile_via_current_writer',
+                'current_fence_token' => $finalized['current_fence_token'],
+                'delivery_state' => $finalized['current_delivery_state'],
+                'link_state' => $finalized['current_link_state'],
+                'target_doc_id' => $finalized['target_doc_id'],
+                'cmd_receipt_id' => $finalized['cmd_receipt_id'],
+                'target_doc_state' => $finalized['target_doc_state'],
+                'target_doc_version' => $finalized['target_doc_version'],
+                'legacy_write_frozen' => $finalized['legacy_write_frozen'],
+                'next_action' => $isSuccess
+                    ? 'open_draft'
+                    : ($isConflict ? 'compare_receipt_with_author' : 'reconcile_via_current_writer'),
                 'back_route' => $context->backRoute,
                 'versions' => $versions,
                 'effects' => [
                     'write_requests' => $writeRequestsCount,
                     'reconcile_reads' => $reconcileReadsCount,
-                    'drafts_created' => $fenced['applied'] && $writeRequestsCount > 0 ? 1 : 0,
-                    'links_reconciled' => $fenced['applied'] ? 1 : 0,
+                    'drafts_created' => $finalized['applied'] && $writeRequestsCount > 0 ? 1 : 0,
+                    'links_reconciled' => $finalized['applied'] ? 1 : 0,
                     'dispatches_sent' => $writeRequestsCount,
-                    'state_mutated' => $fenced['applied'] ? 1 : 0,
+                    'state_mutated' => $finalized['applied'] ? 1 : 0,
                 ],
             ];
         }
@@ -1708,6 +2052,65 @@ final readonly class DraftIntentFencedDeliveryService
         }
 
         return null;
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     */
+    private function hasReplayFlagMismatch(array $response): bool
+    {
+        $flags = [];
+        foreach (['idempotency_replayed', 'meta_idempotency_replayed', 'header_idempotency_replayed'] as $key) {
+            if (array_key_exists($key, $response) && $response[$key] !== null) {
+                if (! is_bool($response[$key])) {
+                    return true;
+                }
+                $flags[] = $response[$key];
+            }
+        }
+        if (count($flags) < 2) {
+            return false;
+        }
+        $first = $flags[0];
+        foreach ($flags as $flag) {
+            if ($flag !== $first) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Extracts frozen `tenantOrgId` (`O`) and `dealId` (`D`) from the immutable `payload_jcs` of `o4`.
+     *
+     * @return array{tenant_org_id: string, deal_id: string}
+     */
+    private function extractFrozenScopeFromPayload(string $rawPayload): array
+    {
+        try {
+            $canonical = $this->canonicalizer->canonicalize($rawPayload, true);
+            /** @var mixed $decoded */
+            $decoded = json_decode($canonical, true, 64, JSON_THROW_ON_ERROR);
+        } catch (DuplicateJsonKeyException|JsonException) {
+            return ['tenant_org_id' => '', 'deal_id' => ''];
+        }
+
+        if (! is_array($decoded)) {
+            return ['tenant_org_id' => '', 'deal_id' => ''];
+        }
+
+        $orgId = is_array($decoded['basis'] ?? null) && is_string($decoded['basis']['tenantOrgId'] ?? null)
+            ? trim($decoded['basis']['tenantOrgId'])
+            : '';
+        $dealId = is_array($decoded['document'] ?? null) && is_string($decoded['document']['dealId'] ?? null)
+            ? trim($decoded['document']['dealId'])
+            : '';
+
+        return [
+            'tenant_org_id' => $orgId,
+            'deal_id' => $dealId,
+        ];
     }
 
     private function parsePositiveEpoch(mixed $value): ?int
