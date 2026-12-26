@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:aifina.commerce_invoice_draft.v2",
+  "title": "Commerce invoice draft creation request (v2 contract)",
+  "description": "Separates permanent basis identity B, snapshot revision, operation attempt k_r, and JCS body digest h_r. Does not map commercial invoices to UPD_503 without explicit Methodologist approval.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "basis",
+    "basisKeySha256",
+    "attempt",
+    "document"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "2.0"
+    },
+    "basis": {
+      "$ref": "#/$defs/basis"
+    },
+    "basisKeySha256": {
+      "$ref": "#/$defs/hex64"
+    },
+    "attempt": {
+      "$ref": "#/$defs/attempt"
+    },
+    "document": {
+      "$ref": "#/$defs/document"
+    }
+  },
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "hex64": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "prefixedUlidOrg": {
+      "type": "string",
+      "pattern": "^org_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidDir": {
+      "type": "string",
+      "pattern": "^dir_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidDoc": {
+      "type": "string",
+      "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidRcp": {
+      "type": "string",
+      "pattern": "^(rcp|cmd)_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "wireMoney": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minor", "currency"],
+      "properties": {
+        "minor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    },
+    "amounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["net", "vat", "gross"],
+      "properties": {
+        "net": { "$ref": "#/$defs/wireMoney" },
+        "vat": { "$ref": "#/$defs/wireMoney" },
+        "gross": { "$ref": "#/$defs/wireMoney" }
+      }
+    },
+    "basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Permanent uniqueness key B. Excludes revision, targetDocId, operationId, eventId, sessionId, jti, route URL, and delivery timestamps.",
+      "required": [
+        "installationId",
+        "environment",
+        "accountId",
+        "companyId",
+        "tenantOrgId",
+        "externalSystem",
+        "sourceKind",
+        "sourceId",
+        "targetKind",
+        "settlementPartId"
+      ],
+      "properties": {
+        "installationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "environment": {
+          "type": "string",
+          "enum": ["cloud", "on_prem", "staging", "local"]
+        },
+        "accountId": { "$ref": "#/$defs/uuidV7" },
+        "companyId": { "$ref": "#/$defs/uuidV7" },
+        "tenantOrgId": { "$ref": "#/$defs/prefixedUlidOrg" },
+        "externalSystem": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_]{2,64}$"
+        },
+        "sourceKind": {
+          "const": "commerce.invoice"
+        },
+        "sourceId": { "$ref": "#/$defs/uuidV7" },
+        "targetKind": {
+          "const": "commercial_invoice_draft",
+          "description": "Commercial invoice draft only. UPD_503 is strictly prohibited until Methodologist approves equivalence or separate PrimaryKind exists."
+        },
+        "settlementPartId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        }
+      }
+    },
+    "attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attemptKey",
+        "operationId",
+        "operation",
+        "snapshotRevision",
+        "leaderMode",
+        "delegationRef",
+        "bodyDigestSha256"
+      ],
+      "properties": {
+        "attemptKey": { "$ref": "#/$defs/hex64" },
+        "operationId": { "$ref": "#/$defs/uuidV7" },
+        "operation": {
+          "const": "commerce.invoice.create_draft"
+        },
+        "snapshotRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "leaderMode": {
+          "type": "string",
+          "enum": ["command", "event"]
+        },
+        "delegationRef": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "bodyDigestSha256": { "$ref": "#/$defs/hex64" }
+      },
+      "if": {
+        "properties": { "leaderMode": { "const": "event" } },
+        "required": ["leaderMode"]
+      },
+      "then": {
+        "properties": {
+          "delegationRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "vatRate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["num", "den", "code"],
+      "properties": {
+        "num": { "type": "integer", "minimum": 0 },
+        "den": { "type": "integer", "minimum": 1 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lineNo",
+        "itemCode",
+        "description",
+        "okeiUnitCode",
+        "quantityFixed6",
+        "qtyScaled11",
+        "unitPriceNet",
+        "vatRate",
+        "roundingMode",
+        "totals"
+      ],
+      "properties": {
+        "lineNo": { "type": "integer", "minimum": 1 },
+        "itemCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "okeiUnitCode": { "type": "string", "pattern": "^[0-9]{3,4}$" },
+        "quantityFixed6": {
+          "type": "string",
+          "pattern": "^-?[0-9]{1,12}\\.[0-9]{6}$"
+        },
+        "qtyScaled11": {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        },
+        "unitPriceNet": { "$ref": "#/$defs/wireMoney" },
+        "vatRate": { "$ref": "#/$defs/vatRate" },
+        "roundingMode": {
+          "type": "string",
+          "enum": ["HALF_UP", "HALF_EVEN", "DOWN", "UP", "WHOLE_UNIT_HALF_UP"]
+        },
+        "totals": { "$ref": "#/$defs/amounts" }
+      }
+    },
+    "counterparty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entityRef", "inn", "kpp"],
+      "properties": {
+        "entityRef": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "inn": { "type": "string", "pattern": "^(?:\\d{10}|\\d{12})$" },
+        "kpp": {
+          "type": ["string", "null"],
+          "pattern": "^\\d{9}$"
+        }
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Immutable Commerce snapshot payload hashed under RFC 8785 JCS into attempt.bodyDigestSha256 (h_r).",
+      "required": [
+        "dealId",
+        "directionId",
+        "accountingDirection",
+        "sourceKind",
+        "sourceNumber",
+        "economicDate",
+        "counterparty",
+        "currency",
+        "totals",
+        "lines"
+      ],
+      "properties": {
+        "dealId": { "$ref": "#/$defs/uuidV7" },
+        "directionId": { "$ref": "#/$defs/prefixedUlidDir" },
+        "accountingDirection": { "const": "receivable_sale" },
+        "sourceKind": { "const": "commerce.invoice" },
+        "sourceNumber": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "economicDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "counterparty": { "$ref": "#/$defs/counterparty" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "totals": { "$ref": "#/$defs/amounts" },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/line" }
+        }
+      }
+    },
+    "receiptV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Server-side reconciliation receipt contract (v2). idempotencyReplayed MUST match X-Idempotency-Replayed header.",
+      "required": [
+        "schemaVersion",
+        "basisKeySha256",
+        "dealId",
+        "attemptKey",
+        "bodyDigestSha256",
+        "state",
+        "documentVersion",
+        "invoiceId",
+        "cmdReceiptId",
+        "idempotencyReplayed"
+      ],
+      "properties": {
+        "schemaVersion": { "const": "2.0" },
+        "basisKeySha256": { "$ref": "#/$defs/hex64" },
+        "dealId": { "$ref": "#/$defs/uuidV7" },
+        "attemptKey": { "$ref": "#/$defs/hex64" },
+        "bodyDigestSha256": { "$ref": "#/$defs/hex64" },
+        "state": { "type": "string", "enum": ["DRAFT", "PENDING", "CONFLICT"] },
+        "documentVersion": { "type": "integer", "minimum": 1 },
+        "invoiceId": { "$ref": "#/$defs/prefixedUlidDoc" },
+        "cmdReceiptId": { "$ref": "#/$defs/prefixedUlidRcp" },
+        "idempotencyReplayed": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,1545 @@
+{
+    "contract": "urn:flexcrm:crm:aifina.commerce_invoice_draft.v2",
+    "version": "2.0",
+    "status": "draft_awaiting_methodologist_and_f05_alignment",
+    "positive": {
+        "Z287_command_X_rev4_P3": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000030",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "Z287_full_event_X_rev4_P3": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000030",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "Z288_event_leader_with_delegation": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000031",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "event",
+                "delegationRef": "del_01J00000000000000000000042",
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "Z291_distinct_basis_Y_P4": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000021",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P4"
+            },
+            "basisKeySha256": "effbe9ce01741757d356f2b68007074315bbdb032bc444836a1911b115fe81ff",
+            "attempt": {
+                "attemptKey": "0d0a88f801c572d400f9b00dcb7e61efe1630c93dadd11e97d22a1712fecd9e4",
+                "operationId": "01940000-0000-7000-8000-000000000032",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "379ca6419cf19c21570d3e650b3b50b67bdb2fa3ce418cf6e18502dc5b6af60c"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-Y",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "negative_schema": {
+        "NEG_Z287_null_deal_id": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000030",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": null,
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "NEG_Z287_short_event_missing_lines_and_rev": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000030",
+                "operation": "commerce.invoice.create_draft",
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                }
+            }
+        },
+        "NEG_kind_substitution_UPD_503": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "UPD_503",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000030",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "NEG_Z288_event_leader_without_delegation": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000031",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "event",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "NEG_money_as_json_number": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000030",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": 34050,
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "NEG_transport_field_leaked_event_id": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3",
+                "eventId": "01940000-0000-7000-8000-000000000099"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000030",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+        "NEG_missing_rounding_mode": {
+            "schemaVersion": "2.0",
+            "basis": {
+                "installationId": "inst-cloud-01",
+                "environment": "cloud",
+                "accountId": "01940000-0000-7000-8000-000000000001",
+                "companyId": "01940000-0000-7000-8000-000000000002",
+                "tenantOrgId": "org_01J00000000000000000000001",
+                "externalSystem": "EXT_DEALS",
+                "sourceKind": "commerce.invoice",
+                "sourceId": "01940000-0000-7000-8000-000000000020",
+                "targetKind": "commercial_invoice_draft",
+                "settlementPartId": "P3"
+            },
+            "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+            "attempt": {
+                "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                "operationId": "01940000-0000-7000-8000-000000000030",
+                "operation": "commerce.invoice.create_draft",
+                "snapshotRevision": 4,
+                "leaderMode": "command",
+                "delegationRef": null,
+                "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+            },
+            "document": {
+                "dealId": "01940000-0000-7000-8000-000000000012",
+                "directionId": "dir_01J00000000000000000000006",
+                "accountingDirection": "receivable_sale",
+                "sourceKind": "commerce.invoice",
+                "sourceNumber": "INV-X",
+                "economicDate": "2026-12-20",
+                "counterparty": {
+                    "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                    "inn": "7707083893",
+                    "kpp": "770801001"
+                },
+                "currency": "RUB",
+                "totals": {
+                    "net": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    },
+                    "vat": {
+                        "minor": "0",
+                        "currency": "RUB"
+                    },
+                    "gross": {
+                        "minor": "34050",
+                        "currency": "RUB"
+                    }
+                },
+                "lines": [
+                    {
+                        "lineNo": 1,
+                        "itemCode": "SKU-A",
+                        "description": "Line 1",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "10000",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "totals": {
+                            "net": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            }
+                        }
+                    },
+                    {
+                        "lineNo": 2,
+                        "itemCode": "SKU-B",
+                        "description": "Line 2",
+                        "okeiUnitCode": "796",
+                        "quantityFixed6": "1.000000",
+                        "qtyScaled11": "100000000000",
+                        "unitPriceNet": {
+                            "minor": "24050",
+                            "currency": "RUB"
+                        },
+                        "vatRate": {
+                            "num": 0,
+                            "den": 1,
+                            "code": "vat_0"
+                        },
+                        "roundingMode": "HALF_UP",
+                        "totals": {
+                            "net": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vat": {
+                                "minor": "0",
+                                "currency": "RUB"
+                            },
+                            "gross": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            }
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "semantic_conflicts": {
+        "CONFLICT_Z291_mutated_line2_23550": {
+            "expected_http_status": 409,
+            "expected_rule": "same basisKeySha256 and attemptKey k4, different bodyDigestSha256 h4' != h4; never mutate d from 34050 to 33550",
+            "payload": {
+                "schemaVersion": "2.0",
+                "basis": {
+                    "installationId": "inst-cloud-01",
+                    "environment": "cloud",
+                    "accountId": "01940000-0000-7000-8000-000000000001",
+                    "companyId": "01940000-0000-7000-8000-000000000002",
+                    "tenantOrgId": "org_01J00000000000000000000001",
+                    "externalSystem": "EXT_DEALS",
+                    "sourceKind": "commerce.invoice",
+                    "sourceId": "01940000-0000-7000-8000-000000000020",
+                    "targetKind": "commercial_invoice_draft",
+                    "settlementPartId": "P3"
+                },
+                "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+                "attempt": {
+                    "attemptKey": "1857c4c8f4e30617dd393e9a564e25849fef61d7284134dd7bc6dab9346a66cb",
+                    "operationId": "01940000-0000-7000-8000-000000000033",
+                    "operation": "commerce.invoice.create_draft",
+                    "snapshotRevision": 4,
+                    "leaderMode": "command",
+                    "delegationRef": null,
+                    "bodyDigestSha256": "37c288a7ba8800cb0e89622f0299858f46f70f66bae59b00b278aae70878acf3"
+                },
+                "document": {
+                    "dealId": "01940000-0000-7000-8000-000000000012",
+                    "directionId": "dir_01J00000000000000000000006",
+                    "accountingDirection": "receivable_sale",
+                    "sourceKind": "commerce.invoice",
+                    "sourceNumber": "INV-X",
+                    "economicDate": "2026-12-20",
+                    "counterparty": {
+                        "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                        "inn": "7707083893",
+                        "kpp": "770801001"
+                    },
+                    "currency": "RUB",
+                    "totals": {
+                        "net": {
+                            "minor": "33550",
+                            "currency": "RUB"
+                        },
+                        "vat": {
+                            "minor": "0",
+                            "currency": "RUB"
+                        },
+                        "gross": {
+                            "minor": "33550",
+                            "currency": "RUB"
+                        }
+                    },
+                    "lines": [
+                        {
+                            "lineNo": 1,
+                            "itemCode": "SKU-A",
+                            "description": "Line 1",
+                            "okeiUnitCode": "796",
+                            "quantityFixed6": "1.000000",
+                            "qtyScaled11": "100000000000",
+                            "unitPriceNet": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vatRate": {
+                                "num": 0,
+                                "den": 1,
+                                "code": "vat_0"
+                            },
+                            "roundingMode": "HALF_UP",
+                            "totals": {
+                                "net": {
+                                    "minor": "10000",
+                                    "currency": "RUB"
+                                },
+                                "vat": {
+                                    "minor": "0",
+                                    "currency": "RUB"
+                                },
+                                "gross": {
+                                    "minor": "10000",
+                                    "currency": "RUB"
+                                }
+                            }
+                        },
+                        {
+                            "lineNo": 2,
+                            "itemCode": "SKU-B",
+                            "description": "Line 2",
+                            "okeiUnitCode": "796",
+                            "quantityFixed6": "1.000000",
+                            "qtyScaled11": "100000000000",
+                            "unitPriceNet": {
+                                "minor": "23550",
+                                "currency": "RUB"
+                            },
+                            "vatRate": {
+                                "num": 0,
+                                "den": 1,
+                                "code": "vat_0"
+                            },
+                            "roundingMode": "HALF_UP",
+                            "totals": {
+                                "net": {
+                                    "minor": "23550",
+                                    "currency": "RUB"
+                                },
+                                "vat": {
+                                    "minor": "0",
+                                    "currency": "RUB"
+                                },
+                                "gross": {
+                                    "minor": "23550",
+                                    "currency": "RUB"
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        "CONFLICT_Z291_rev5_same_basis_B": {
+            "expected_http_status": 409,
+            "expected_rule": "same basisKeySha256 B, different attemptKey k5 != k4; requires comparison with rev 4 and author decision; auto-overwrite forbidden",
+            "payload": {
+                "schemaVersion": "2.0",
+                "basis": {
+                    "installationId": "inst-cloud-01",
+                    "environment": "cloud",
+                    "accountId": "01940000-0000-7000-8000-000000000001",
+                    "companyId": "01940000-0000-7000-8000-000000000002",
+                    "tenantOrgId": "org_01J00000000000000000000001",
+                    "externalSystem": "EXT_DEALS",
+                    "sourceKind": "commerce.invoice",
+                    "sourceId": "01940000-0000-7000-8000-000000000020",
+                    "targetKind": "commercial_invoice_draft",
+                    "settlementPartId": "P3"
+                },
+                "basisKeySha256": "0b5712fdc1c0b22dd780aeeb97c79e79029aa00c0cc3abdae655666d18878764",
+                "attempt": {
+                    "attemptKey": "87946c252246ef0bec380efa0e5bbdddc2791142d99f248a3700bcbc957fd81d",
+                    "operationId": "01940000-0000-7000-8000-000000000034",
+                    "operation": "commerce.invoice.create_draft",
+                    "snapshotRevision": 5,
+                    "leaderMode": "command",
+                    "delegationRef": null,
+                    "bodyDigestSha256": "aa03ae6ee21bebf39f60b65e62db757415fb3965fff8af59e0af985cdec7510a"
+                },
+                "document": {
+                    "dealId": "01940000-0000-7000-8000-000000000012",
+                    "directionId": "dir_01J00000000000000000000006",
+                    "accountingDirection": "receivable_sale",
+                    "sourceKind": "commerce.invoice",
+                    "sourceNumber": "INV-X",
+                    "economicDate": "2026-12-20",
+                    "counterparty": {
+                        "entityRef": "sales.company:01940000-0000-7000-8000-000000000003",
+                        "inn": "7707083893",
+                        "kpp": "770801001"
+                    },
+                    "currency": "RUB",
+                    "totals": {
+                        "net": {
+                            "minor": "34050",
+                            "currency": "RUB"
+                        },
+                        "vat": {
+                            "minor": "0",
+                            "currency": "RUB"
+                        },
+                        "gross": {
+                            "minor": "34050",
+                            "currency": "RUB"
+                        }
+                    },
+                    "lines": [
+                        {
+                            "lineNo": 1,
+                            "itemCode": "SKU-A",
+                            "description": "Line 1",
+                            "okeiUnitCode": "796",
+                            "quantityFixed6": "1.000000",
+                            "qtyScaled11": "100000000000",
+                            "unitPriceNet": {
+                                "minor": "10000",
+                                "currency": "RUB"
+                            },
+                            "vatRate": {
+                                "num": 0,
+                                "den": 1,
+                                "code": "vat_0"
+                            },
+                            "roundingMode": "HALF_UP",
+                            "totals": {
+                                "net": {
+                                    "minor": "10000",
+                                    "currency": "RUB"
+                                },
+                                "vat": {
+                                    "minor": "0",
+                                    "currency": "RUB"
+                                },
+                                "gross": {
+                                    "minor": "10000",
+                                    "currency": "RUB"
+                                }
+                            }
+                        },
+                        {
+                            "lineNo": 2,
+                            "itemCode": "SKU-B",
+                            "description": "Line 2",
+                            "okeiUnitCode": "796",
+                            "quantityFixed6": "1.000000",
+                            "qtyScaled11": "100000000000",
+                            "unitPriceNet": {
+                                "minor": "24050",
+                                "currency": "RUB"
+                            },
+                            "vatRate": {
+                                "num": 0,
+                                "den": 1,
+                                "code": "vat_0"
+                            },
+                            "roundingMode": "HALF_UP",
+                            "totals": {
+                                "net": {
+                                    "minor": "24050",
+                                    "currency": "RUB"
+                                },
+                                "vat": {
+                                    "minor": "0",
+                                    "currency": "RUB"
+                                },
+                                "gross": {
+                                    "minor": "24050",
+                                    "currency": "RUB"
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+    },
+    "n_minus_1_compatibility": [
+        {
+            "surface": "core.finance.document_ready.v1 (CommercialDocumentPostedEvent)",
+            "v1_behavior": "Emits document_kind=invoice or order without lines, revision, direction, INN, idempotency_key, or JCS digest; dealId nullable",
+            "v2_requirement": "Keep v1 event intact for legacy subscribers; v2 draft adapter MUST reject short event and require pinned Commerce snapshot",
+            "owner": "Commerce (C43/C44)"
+        },
+        {
+            "surface": "core.finance.document_ready.v1 (FinanceDocumentReadyV1)",
+            "v1_behavior": "Full lines + fixed6 + JCS digest, but document_kind=commercial_invoice/upd_503 and idempotency_key excludes settlementPartId P3/P4 and dealId while embedding revision",
+            "v2_requirement": "Separate basis B (no revision, includes P3/P4) from attempt k_r (includes revision) and body digest h_r; preserve v1 event for existing listeners",
+            "owner": "Commerce (C44/C46)"
+        },
+        {
+            "surface": "aifina sibling::deals::create",
+            "v1_behavior": "Requires header.kind=UPD_503 even when renderData.form=invoice; ext_identity_link uses {deal}/{doc} (includes target); meta.idempotency_replayed hardcoded false",
+            "v2_requirement": "Reject UPD_503 substitution for commercial invoice; enforce unique B without target doc; return matching idempotencyReplayed in meta and X-Idempotency-Replayed header",
+            "owner": "Aifina Bridges / Store / API (C48/C49)"
+        },
+        {
+            "surface": "flexcrm integration.aifina_entity_links",
+            "v1_behavior": "external_entity_id is uuid NOT NULL (incompatible with doc_01J... ULID); UNIQUE includes target ID; delivery_state oriented to posting",
+            "v2_requirement": "Additive text-ID link table enforcing uniqueness on B with draft lifecycle states (ready/in_flight/unknown/reconciled/conflict); keep legacy reader compatible",
+            "owner": "FlexCRM Integration (C45/C51)"
+        }
+    ],
+    "field_owners": {
+        "basis.installationId|environment|accountId|companyId": "VerticalHost / Deployment Registry",
+        "basis.tenantOrgId|externalSystem": "Access Delegation / Aifina Org Mapping",
+        "basis.sourceKind|sourceId|settlementPartId": "Commerce",
+        "basis.targetKind": "Methodologist + Aifina Docs (blocked until approved)",
+        "basisKeySha256": "Bridges (derived via RFC 8785 JCS of basis)",
+        "attempt.attemptKey|operation|snapshotRevision|bodyDigestSha256": "Commerce + Bridges",
+        "attempt.operationId": "Commerce Outbox / Flex Dispatcher",
+        "attempt.leaderMode|delegationRef": "Commerce Policy + Access Delegation (C47a)",
+        "document.*": "Commerce (immutable revision snapshot)",
+        "document.lines[].qtyScaled11": "Bridges (exact quantityFixed6 * 10^5, zero float)",
+        "receiptV2.invoiceId|cmdReceiptId|documentVersion|state|idempotencyReplayed": "Aifina CommandBus / API"
+    },
+    "rollback_and_failure_contract": {
+        "on_kind_mismatch": "Stop write synchronously (0 effects), keep F1 read-only open, return author to source rev 4 comparison",
+        "on_missing_snapshot_rev4": "Isolate request; selecting latest rev 5 is forbidden",
+        "on_missing_delegation_in_event_mode": "Fail closed before reserving operationId o4 (0 effects)",
+        "on_v1_rollback": "Keep v2 links readable, disable F3 writes, prevent legacy writer bypass",
+        "rights_profile_on_refusal": "F1 read-only (aifina.ledger.read / doc.primary.read); POST returns 403"
+    }
+}
