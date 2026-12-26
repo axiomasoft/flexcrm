@@ -4,7 +4,8 @@ import { cleanDrafts } from '~/core/drafts/storage'
 import { useDisplayDensity } from '~/composables/useDisplayDensity'
 import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
 import { readDealReturnContext, sanitizeReturnKey } from '~/core/navigation/verticals'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { flattenSidebarItems } from '~/core/navigation/navTree'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
@@ -32,6 +33,54 @@ const listRef = ref<HTMLElement | null>(null)
 const safeEntryRef = ref<HTMLElement | null>(null)
 let pendingReturnSeq = 0
 let sessionChannel: BroadcastChannel | null = null
+let themeObserver: MutationObserver | null = null
+let f2AbortController: AbortController | null = null
+const activeTheme = ref<'light' | 'dark'>('light')
+const f2RejectionCode = shallowRef<string | null>(null)
+const f2RejectedPath = shallowRef<string | null>(null)
+const f2ReturnBackRef = ref<HTMLElement | null>(null)
+
+const F2_NAV_CATALOG_VERSION = '1.0' as const
+const F2_HISTORY_OWNER = 'flexcrm_host' as const
+const F2_STANDALONE_ENTRY_PATH = '/app/accounting/invoices' as const
+const F2_ENABLED_ROUTE_PREFIX = '/vertical/aifina' as const
+const F2_ENABLED_PLACEMENT_ID = 'aifina_main_nav' as const
+const F2_ALLOWED_LOCAL_ACTIONS = Object.freeze(['view', 'open', 'pdf'] as const)
+const F2_PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+const F2_UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const F2_FILTER_STORAGE_PREFIX = 'flexcrm.f2.nav_filter.'
+const F2_SESSION_LINK_KEYS: ReadonlySet<string> = new Set([
+  'token',
+  'ticket',
+  'assertion',
+  'siblingtoken',
+  'x-sibling-token',
+  'x-axioma-sibling-token',
+  'x-flex-sibling-token',
+  'session_id',
+  'sessionid',
+  'sid',
+  'jti',
+  'returnto',
+  'returnurl',
+  'redirect',
+  'next',
+])
+const F2_FORBIDDEN_ACTION_KEYS: ReadonlySet<string> = new Set([
+  'action',
+  'op',
+  'command',
+  'commands',
+  'confirminvoice',
+  'edit',
+  'mutation',
+  'mutations',
+  'patch',
+  'draft',
+  'manualmemo',
+  'ledger.manual_memo',
+])
+
 const ready = computed(
   () =>
     !!shell.bootstrap &&
@@ -43,6 +92,248 @@ const ready = computed(
     shell.bootstrap.context.active_role_id === session.activeRoleId &&
     shell.bootstrap.context.role_epoch === session.sessionEpoch,
 )
+
+const f2IsCurrentRoute = computed(() => {
+  const normalized = route.path.replace(/\/+$/, '') || '/'
+  return (
+    normalized === F2_ENABLED_ROUTE_PREFIX ||
+    normalized.startsWith(`${F2_ENABLED_ROUTE_PREFIX}/`)
+  )
+})
+
+const f2MatchedSidebarGrants = computed(() => {
+  if (!ready.value || !shell.bootstrap) return []
+  return flattenSidebarItems(shell.bootstrap.navigation.sidebar).filter(
+    (item) => item.id === F2_ENABLED_PLACEMENT_ID || item.route === F2_ENABLED_ROUTE_PREFIX,
+  )
+})
+
+const f2PermissionsVersion = computed(() => {
+  if (session.policyEpoch !== null) return `p${session.policyEpoch}`
+  const roleEpoch = shell.bootstrap?.context.role_epoch
+  if (typeof roleEpoch === 'number') return `r${roleEpoch}`
+  return 'unknown'
+})
+
+const f2SafeBackPath = computed(() => {
+  const rawDeal = typeof route.query.deal === 'string' ? route.query.deal : null
+  if (rawDeal && F2_UUIDV7_RE.test(rawDeal)) return `/sales/deals/${rawDeal}`
+  const fallback = shell.bootstrap?.navigation.default_route
+  if (fallback && !fallback.startsWith(F2_ENABLED_ROUTE_PREFIX)) return fallback
+  return '/sales/deals'
+})
+
+const f2FilterStorageKey = computed(() => {
+  if (!session.activeAccountId || !session.activeCompanyId || !session.activeRoleId) return null
+  return `${F2_FILTER_STORAGE_PREFIX}${encodeURIComponent(
+    JSON.stringify([
+      session.activeAccountId,
+      session.activeCompanyId,
+      session.activeRoleId,
+      session.identity?.id ?? null,
+    ]),
+  )}`
+})
+
+function syncActiveTheme(): void {
+  if (typeof document === 'undefined') return
+  activeTheme.value = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'
+}
+
+function abortF2InFlight(): void {
+  if (f2AbortController) {
+    f2AbortController.abort()
+    f2AbortController = null
+  }
+}
+
+function ensureF2AbortController(): AbortController {
+  if (!f2AbortController || f2AbortController.signal.aborted) {
+    f2AbortController = new AbortController()
+  }
+  return f2AbortController
+}
+
+function saveF2AllowedFilter(filter: { period: string | null; direction: 'outgoing' }): boolean {
+  const key = f2FilterStorageKey.value
+  if (!key || typeof window === 'undefined') return false
+  if (filter.period !== null && !F2_PERIOD_RE.test(filter.period)) return false
+  if (filter.direction !== 'outgoing') return false
+  try {
+    window.sessionStorage.setItem(
+      key,
+      JSON.stringify({ period: filter.period, direction: 'outgoing', catalogVersion: F2_NAV_CATALOG_VERSION }),
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+function restoreF2AllowedFilter(): { period: string | null; direction: 'outgoing' } | null {
+  const key = f2FilterStorageKey.value
+  if (!key || !ready.value || typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(key)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    if (parsed.catalogVersion !== F2_NAV_CATALOG_VERSION || parsed.direction !== 'outgoing') return null
+    const period = parsed.period === null ? null : typeof parsed.period === 'string' && F2_PERIOD_RE.test(parsed.period) ? parsed.period : undefined
+    if (period === undefined) return null
+    return { period, direction: 'outgoing' }
+  } catch {
+    return null
+  }
+}
+
+function inspectF2RouteQuery(): {
+  rejectionCode: string | null
+  hasForbiddenKeys: boolean
+  period: string | null
+  direction: 'outgoing'
+} {
+  let rejectionCode: string | null = null
+  let hasForbiddenKeys = false
+  for (const key of Object.keys(route.query)) {
+    const lower = key.toLowerCase()
+    if (F2_SESSION_LINK_KEYS.has(lower)) {
+      hasForbiddenKeys = true
+      rejectionCode = 'f2.nav.external_session_link_forbidden'
+    } else if (F2_FORBIDDEN_ACTION_KEYS.has(lower)) {
+      hasForbiddenKeys = true
+      rejectionCode = rejectionCode ?? 'f2.nav.action_forbidden'
+    }
+  }
+  const rawSection = route.query.section
+  if (typeof rawSection === 'string' && rawSection !== 'primary_docs') {
+    rejectionCode = rejectionCode ?? 'f2.nav.pair_not_enabled'
+  }
+  const rawDirection = route.query.direction
+  if (typeof rawDirection === 'string' && rawDirection !== 'outgoing') {
+    rejectionCode = rejectionCode ?? 'f2.nav.pair_not_enabled'
+  }
+  const rawPeriod = typeof route.query.period === 'string' ? route.query.period : null
+  const period = rawPeriod && F2_PERIOD_RE.test(rawPeriod) ? rawPeriod : null
+  if (rawPeriod && !period) {
+    rejectionCode = rejectionCode ?? 'f2.nav.pair_not_enabled'
+  }
+  return { rejectionCode, hasForbiddenKeys, period, direction: 'outgoing' }
+}
+
+const f2QueryAudit = computed(() =>
+  f2IsCurrentRoute.value
+    ? inspectF2RouteQuery()
+    : { rejectionCode: null, hasForbiddenKeys: false, period: null, direction: 'outgoing' as const },
+)
+
+const f2ActiveRejection = computed(() => {
+  if (!f2IsCurrentRoute.value) return null
+  if (f2QueryAudit.value.rejectionCode) return f2QueryAudit.value.rejectionCode
+  if (f2RejectedPath.value === route.path && f2RejectionCode.value) return f2RejectionCode.value
+  return null
+})
+
+const f2NavState = computed<'authorized' | 'denied' | 'hidden' | 'none'>(() => {
+  if (!f2IsCurrentRoute.value) return 'none'
+  if (session.protectedViewHidden || session.isAccessExpired) return 'hidden'
+  if (!ready.value) return 'hidden'
+  if (f2ActiveRejection.value) return 'denied'
+  if (f2MatchedSidebarGrants.value.length !== 1) return 'denied'
+  return 'authorized'
+})
+
+const f2NavContext = computed(() => {
+  const authorized = f2NavState.value === 'authorized'
+  const activePeriod = authorized ? (f2QueryAudit.value.period ?? restoreF2AllowedFilter()?.period ?? null) : null
+  return Object.freeze({
+    catalogVersion: F2_NAV_CATALOG_VERSION,
+    historyOwner: F2_HISTORY_OWNER,
+    state: f2NavState.value,
+    routeKey: authorized ? ('primary_docs' as const) : null,
+    period: activePeriod,
+    direction: authorized ? ('outgoing' as const) : null,
+    theme: activeTheme.value,
+    allowedLocalActions: authorized ? F2_ALLOWED_LOCAL_ACTIONS : ([] as readonly string[]),
+    permissionsVersion: f2PermissionsVersion.value,
+    backPath: f2SafeBackPath.value,
+    standaloneEntryPath: F2_STANDALONE_ENTRY_PATH,
+    errorCode:
+      f2NavState.value === 'denied'
+        ? (f2ActiveRejection.value ?? 'f2.nav.pair_not_enabled')
+        : f2NavState.value === 'hidden'
+          ? 'f2.nav.role_epoch_changed'
+          : null,
+    effectsCount: 0 as const,
+    get signal(): AbortSignal | null {
+      return f2AbortController?.signal ?? null
+    },
+    saveAllowedFilter: saveF2AllowedFilter,
+    restoreAllowedFilter: restoreF2AllowedFilter,
+  })
+})
+
+provide('flexcrm:f2-nav-context', f2NavContext)
+
+watch(
+  () => [f2IsCurrentRoute.value, route.fullPath, f2NavState.value] as const,
+  ([isF2, , state], prev) => {
+    const wasF2 = prev?.[0] ?? false
+    if (!isF2) {
+      if (wasF2) abortF2InFlight()
+      f2RejectionCode.value = null
+      f2RejectedPath.value = null
+      return
+    }
+    if (f2QueryAudit.value.hasForbiddenKeys && f2QueryAudit.value.rejectionCode) {
+      abortF2InFlight()
+      f2RejectionCode.value = f2QueryAudit.value.rejectionCode
+      f2RejectedPath.value = route.path
+      const cleanQuery: Record<string, string | null | (string | null)[]> = {}
+      for (const [key, val] of Object.entries(route.query)) {
+        const lower = key.toLowerCase()
+        if (F2_SESSION_LINK_KEYS.has(lower) || F2_FORBIDDEN_ACTION_KEYS.has(lower)) continue
+        cleanQuery[key] = val as string | null | (string | null)[]
+      }
+      void router.replace({ path: route.path, query: cleanQuery, hash: route.hash })
+      void nextTick().then(() => {
+        const backBtn = f2ReturnBackRef.value as (HTMLElement | { $el?: unknown } | null)
+        const targetEl = backBtn instanceof HTMLElement
+          ? backBtn
+          : backBtn?.$el instanceof HTMLElement
+            ? backBtn.$el
+            : workspaceRef.value?.querySelector<HTMLElement>('[data-testid="f2-nav-back-btn"]') ?? null
+        targetEl?.focus({ preventScroll: true })
+      })
+      return
+    }
+    if (state === 'authorized') {
+      ensureF2AbortController()
+      if (f2QueryAudit.value.period) {
+        saveF2AllowedFilter({ period: f2QueryAudit.value.period, direction: 'outgoing' })
+      }
+    } else {
+      abortF2InFlight()
+    }
+  },
+  { flush: 'sync', immediate: true },
+)
+
+watch(
+  () => route.path,
+  (nextPath, prevPath) => {
+    if (nextPath !== prevPath) {
+      f2RejectionCode.value = null
+      f2RejectedPath.value = null
+    }
+  },
+  { flush: 'sync' },
+)
+
+function handleF2BackFromRefusal(): void {
+  f2RejectionCode.value = null
+  f2RejectedPath.value = null
+  void router.push(f2SafeBackPath.value)
+}
 const safeEntryHref = computed(() => session.resumeSafeEntry ?? '/login')
 const safeEntryAriaLabel = computed(() => {
   if (session.resumeState === 'checking' || session.resumeState === 'suspended') {
@@ -53,6 +344,7 @@ const safeEntryAriaLabel = computed(() => {
 watch(() => session.protectedViewHidden, (hidden) => {
   if (!hidden) return
   pendingReturnSeq++
+  abortF2InFlight()
   shell.setMobileDrawer(false)
   shell.setGlobalSearchOpen(false)
   if (workspaceRef.value) {
@@ -62,6 +354,7 @@ watch(() => session.protectedViewHidden, (hidden) => {
 }, { flush: 'sync' })
 watch(() => [session.queryScope, session.mappingVersion] as const, ([, nextMapping], [previousScope, prevMapping]) => {
   pendingReturnSeq++
+  abortF2InFlight()
   void queryClient.cancelQueries({ queryKey: previousScope })
   if (prevMapping !== null && nextMapping !== prevMapping) {
     shell.setMobileDrawer(false)
@@ -241,6 +534,7 @@ onMounted(() => {
       sessionChannel.onmessage = (event: MessageEvent) => {
         const applied = session.handleCrossTabSignal(event.data)
         if (applied !== 'applied') return
+        abortF2InFlight()
         shell.resetShell()
         void nextTick().then(() => {
           safeEntryRef.value?.focus({ preventScroll: true })
@@ -249,6 +543,14 @@ onMounted(() => {
     } catch {
       sessionChannel = null
     }
+  }
+  syncActiveTheme()
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    themeObserver = new MutationObserver(() => syncActiveTheme())
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
   }
   if (session.isAccessExpired && (session.identity || shell.bootstrap)) {
     session.suspendProtectedView('visibility_visible')
@@ -259,6 +561,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopListening()
+  abortF2InFlight()
+  if (themeObserver) {
+    themeObserver.disconnect()
+    themeObserver = null
+  }
   if (typeof window !== 'undefined') {
     window.removeEventListener('pagehide', handlePageHide)
     window.removeEventListener('pageshow', handlePageShow)
@@ -283,7 +590,7 @@ watch(
   },
 )
 
-defineExpose({ restoreScopedReturnPosition })
+defineExpose({ restoreScopedReturnPosition, f2NavContext })
 
 const { density, setDensity } = useDisplayDensity(() => {
   const { activeAccountId, activeCompanyId, activeRoleId, identity } = session
@@ -361,8 +668,41 @@ function toggleDensity() {
         </ShellHeader>
       </div>
 
-      <main ref="workspaceRef" class="fx-shell__workspace">
-        <div v-if="ready" :key="JSON.stringify(session.queryScope)" style="height: 100%">
+      <main
+        ref="workspaceRef"
+        class="fx-shell__workspace"
+        :data-f2-history-owner="f2IsCurrentRoute ? F2_HISTORY_OWNER : undefined"
+        :data-f2-nav-state="f2IsCurrentRoute ? f2NavState : undefined"
+        :data-f2-permissions-version="f2IsCurrentRoute ? f2PermissionsVersion : undefined"
+        :data-f2-effects-count="f2IsCurrentRoute ? '0' : undefined"
+      >
+        <div
+          v-if="ready && f2IsCurrentRoute && f2NavState === 'denied' && f2ActiveRejection"
+          role="alert"
+          data-testid="f2-nav-denied"
+          :data-f2-error-code="f2ActiveRejection"
+          :data-f2-permissions-version="f2PermissionsVersion"
+          :data-f2-back-path="f2SafeBackPath"
+          data-f2-effects-count="0"
+          class="fx-shell__safe-entry"
+        >
+          <p data-testid="f2-nav-denied-message">
+            Запрошенный раздел, действие или ссылка отклонены политикой каталога чтений F2.
+          </p>
+          <div class="fx-shell__safe-entry-actions">
+            <FxButton
+              ref="f2ReturnBackRef"
+              data-testid="f2-nav-back-btn"
+              @click="handleF2BackFromRefusal"
+            >
+              Вернуться
+            </FxButton>
+            <a :href="F2_STANDALONE_ENTRY_PATH" data-testid="f2-standalone-link">
+              Открыть бухгалтерию самостоятельно
+            </a>
+          </div>
+        </div>
+        <div v-else-if="ready" :key="JSON.stringify(session.queryScope)" style="height: 100%">
           <div ref="listRef" data-workspace-list tabindex="-1" style="height: 100%"><slot /></div>
           <WorkspacePanelHost />
         </div>
@@ -373,6 +713,9 @@ function toggleDensity() {
           role="region"
           :aria-label="safeEntryAriaLabel"
           data-testid="shell-safe-entry"
+          :data-f2-permissions-version="f2IsCurrentRoute ? f2PermissionsVersion : undefined"
+          :data-f2-back-path="f2IsCurrentRoute ? f2SafeBackPath : undefined"
+          :data-f2-effects-count="f2IsCurrentRoute ? '0' : undefined"
           class="fx-shell__safe-entry"
         >
           <p v-if="session.resumeState === 'checking' || session.resumeState === 'suspended'">
@@ -397,6 +740,13 @@ function toggleDensity() {
               >
                 Повторить проверку
               </FxButton>
+              <a
+                v-if="f2IsCurrentRoute"
+                :href="F2_STANDALONE_ENTRY_PATH"
+                data-testid="f2-safe-standalone-link"
+              >
+                Открыть бухгалтерию самостоятельно
+              </a>
               <a :href="safeEntryHref" data-testid="shell-safe-login-link">Войти заново</a>
             </div>
           </template>
