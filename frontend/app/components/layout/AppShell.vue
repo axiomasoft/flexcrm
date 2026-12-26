@@ -274,6 +274,18 @@ const f2NavContext = computed(() => {
 
 provide('flexcrm:f2-nav-context', f2NavContext)
 
+function focusF2BackButton(): void {
+  void nextTick().then(() => {
+    const backBtn = f2ReturnBackRef.value as (HTMLElement | { $el?: unknown } | null)
+    const targetEl = backBtn instanceof HTMLElement
+      ? backBtn
+      : backBtn?.$el instanceof HTMLElement
+        ? backBtn.$el
+        : workspaceRef.value?.querySelector<HTMLElement>('[data-testid="f2-nav-back-btn"]') ?? null
+    targetEl?.focus({ preventScroll: true })
+  })
+}
+
 watch(
   () => [f2IsCurrentRoute.value, route.fullPath, f2NavState.value] as const,
   ([isF2, , state], prev) => {
@@ -295,15 +307,7 @@ watch(
         cleanQuery[key] = val as string | null | (string | null)[]
       }
       void router.replace({ path: route.path, query: cleanQuery, hash: route.hash })
-      void nextTick().then(() => {
-        const backBtn = f2ReturnBackRef.value as (HTMLElement | { $el?: unknown } | null)
-        const targetEl = backBtn instanceof HTMLElement
-          ? backBtn
-          : backBtn?.$el instanceof HTMLElement
-            ? backBtn.$el
-            : workspaceRef.value?.querySelector<HTMLElement>('[data-testid="f2-nav-back-btn"]') ?? null
-        targetEl?.focus({ preventScroll: true })
-      })
+      focusF2BackButton()
       return
     }
     if (state === 'authorized') {
@@ -313,6 +317,9 @@ watch(
       }
     } else {
       abortF2InFlight()
+      if (state === 'denied' && prev?.[2] !== 'denied') {
+        focusF2BackButton()
+      }
     }
   },
   { flush: 'sync', immediate: true },
@@ -677,10 +684,10 @@ function toggleDensity() {
         :data-f2-effects-count="f2IsCurrentRoute ? '0' : undefined"
       >
         <div
-          v-if="ready && f2IsCurrentRoute && f2NavState === 'denied' && f2ActiveRejection"
+          v-if="ready && f2IsCurrentRoute && f2NavState === 'denied'"
           role="alert"
           data-testid="f2-nav-denied"
-          :data-f2-error-code="f2ActiveRejection"
+          :data-f2-error-code="f2NavContext.errorCode ?? 'f2.nav.pair_not_enabled'"
           :data-f2-permissions-version="f2PermissionsVersion"
           :data-f2-back-path="f2SafeBackPath"
           data-f2-effects-count="0"

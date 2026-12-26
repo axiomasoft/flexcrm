@@ -443,10 +443,94 @@ describe('C41b Z286 host history integration with F2 navigation catalog', () => 
     s2.wrapper.unmount()
 
     const s3 = await mountShellAt('/vertical/aifina', makeBootstrap({ duplicateAifina: true }))
-    expect(s3.getContext()!.state).toBe('denied')
-    expect(s3.getContext()!.errorCode).toBe('f2.nav.pair_not_enabled')
-    expect(s3.getContext()!.signal).toBeNull()
+    const s3Ctx = s3.wrapper.findComponent(AppShell).vm.f2NavContext
+    expect(s3Ctx.state).toBe('denied')
+    expect(s3Ctx.errorCode).toBe('f2.nav.pair_not_enabled')
+    expect(s3Ctx.signal).toBeNull()
+    expect(s3Ctx.effectsCount).toBe(0)
+    expect(s3.wrapper.find('[data-testid="f2-stub-slot"]').exists()).toBe(false)
+    const s3Denied = s3.wrapper.get('[data-testid="f2-nav-denied"]')
+    expect(s3Denied.attributes('data-f2-error-code')).toBe('f2.nav.pair_not_enabled')
+    expect(s3Denied.attributes('data-f2-permissions-version')).toBe('p7')
+    expect(s3Denied.attributes('data-f2-back-path')).toBe('/sales/deals')
+    expect(s3Denied.attributes('data-f2-effects-count')).toBe('0')
+    expect(s3.wrapper.get('[data-testid="f2-standalone-link"]').attributes('href')).toBe(
+      '/app/accounting/invoices',
+    )
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('f2-nav-back-btn')
     s3.wrapper.unmount()
+  })
+
+  it('fails closed with standalone fallback when aifina_main_nav grant is missing (omitAifina) or revoked mid-session', async () => {
+    const missing = await mountShellAt(
+      `/vertical/aifina?period=2026-12&direction=outgoing&deal=${DEAL_D}`,
+      makeBootstrap({ omitAifina: true }),
+    )
+    const missingCtx = missing.wrapper.findComponent(AppShell).vm.f2NavContext
+    expect(missingCtx.state).toBe('denied')
+    expect(missingCtx.errorCode).toBe('f2.nav.pair_not_enabled')
+    expect(missingCtx.signal).toBeNull()
+    expect(missingCtx.effectsCount).toBe(0)
+    expect(missing.wrapper.find('[data-testid="f2-stub-slot"]').exists()).toBe(false)
+    const missingDenied = missing.wrapper.get('[data-testid="f2-nav-denied"]')
+    expect(missingDenied.attributes('data-f2-error-code')).toBe('f2.nav.pair_not_enabled')
+    expect(missingDenied.attributes('data-f2-permissions-version')).toBe('p7')
+    expect(missingDenied.attributes('data-f2-back-path')).toBe(`/sales/deals/${DEAL_D}`)
+    expect(missingDenied.attributes('data-f2-effects-count')).toBe('0')
+    expect(missing.wrapper.get('[data-testid="f2-standalone-link"]').attributes('href')).toBe(
+      '/app/accounting/invoices',
+    )
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('f2-nav-back-btn')
+
+    await missing.wrapper.get('[data-testid="f2-nav-back-btn"]').trigger('click')
+    await flushPromises()
+    expect(missing.router.currentRoute.value.path).toBe(`/sales/deals/${DEAL_D}`)
+    missing.wrapper.unmount()
+
+    // Mid-session rollback: remove aifina_main_nav from active bootstrap
+    const rollback = await mountShellAt(
+      `/vertical/aifina?section=primary_docs&period=2026-12&direction=outgoing&deal=${DEAL_D}`,
+    )
+    const initialSignal = rollback.getContext()!.signal!
+    expect(initialSignal.aborted).toBe(false)
+    expect(rollback.wrapper.find('[data-testid="f2-stub-slot"]').exists()).toBe(true)
+
+    rollback.session.$patch({ policyEpoch: 8 })
+    rollback.shell.$patch({ bootstrap: makeBootstrap({ omitAifina: true, roleEpoch: 1 }) })
+    await flushPromises()
+    await nextTick()
+
+    expect(initialSignal.aborted).toBe(true)
+    const rollbackCtx = rollback.wrapper.findComponent(AppShell).vm.f2NavContext
+    expect(rollbackCtx.state).toBe('denied')
+    expect(rollbackCtx.errorCode).toBe('f2.nav.pair_not_enabled')
+    expect(rollbackCtx.signal).toBeNull()
+    expect(rollbackCtx.permissionsVersion).toBe('p8')
+    expect(rollbackCtx.effectsCount).toBe(0)
+    expect(rollback.wrapper.find('[data-testid="f2-stub-slot"]').exists()).toBe(false)
+    const rollbackDenied = rollback.wrapper.get('[data-testid="f2-nav-denied"]')
+    expect(rollbackDenied.attributes('data-f2-error-code')).toBe('f2.nav.pair_not_enabled')
+    expect(rollbackDenied.attributes('data-f2-permissions-version')).toBe('p8')
+    expect(rollbackDenied.attributes('data-f2-back-path')).toBe(`/sales/deals/${DEAL_D}`)
+    expect(rollbackDenied.attributes('data-f2-effects-count')).toBe('0')
+    expect(rollback.wrapper.get('[data-testid="f2-standalone-link"]').attributes('href')).toBe(
+      '/app/accounting/invoices',
+    )
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('f2-nav-back-btn')
+
+    // Re-enable grant: allowed filter restores without ticket and zero effects
+    rollback.session.$patch({ policyEpoch: 9 })
+    rollback.shell.$patch({ bootstrap: makeBootstrap({ roleEpoch: 1 }) })
+    await flushPromises()
+    await nextTick()
+
+    const restoredCtx = rollback.wrapper.findComponent(AppShell).vm.f2NavContext
+    expect(restoredCtx.state).toBe('authorized')
+    expect(restoredCtx.permissionsVersion).toBe('p9')
+    expect(restoredCtx.restoreAllowedFilter()).toEqual({ period: '2026-12', direction: 'outgoing' })
+    expect(restoredCtx.effectsCount).toBe(0)
+    expect(rollback.wrapper.find('[data-testid="f2-stub-slot"]').exists()).toBe(true)
+    rollback.wrapper.unmount()
   })
 
   it('handles 503 unavailable resume without dropping standalone ticket-free fallback', async () => {
