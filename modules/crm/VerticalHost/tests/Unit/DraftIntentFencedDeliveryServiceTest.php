@@ -1454,7 +1454,7 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
         self::assertSame(self::DOC_D_001, $store->getLinkTargetDocId(self::INTENT_ID));
         self::assertSame(self::RCP_Q4_001, $store->links[self::INTENT_ID]['cmd_receipt_id']);
 
-        // Submit same k4 with foreign h4 (Z291: 34050 -> 33550) -> rejected, existing d untouched.
+        // Submit same k4 with foreign h4 (Z291: 34050 -> 33550) on already-reconciled basis -> conflict_flagged (C51-B3), existing d untouched.
         $foreignH4 = $svc->applyVerifiedReceipt(
             claimed: $c1[0],
             context: $this->makeContext('worker-1'),
@@ -1476,9 +1476,120 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
             receiptSource: 'c49b_query',
         );
         self::assertFalse($foreignH4['allowed']);
+        self::assertSame('conflict_flagged', $foreignH4['outcome']);
+        self::assertFalse($foreignH4['stale_owner']);
+        self::assertSame('body_digest_mismatch', $foreignH4['rejection_reason']);
         self::assertSame('body_digest_mismatch', $foreignH4['mismatch_reason']);
+        self::assertSame('commerce.receipt_verification_mismatch', $foreignH4['error_code']);
+        self::assertSame('compare_receipt_with_author', $foreignH4['next_action']);
         self::assertSame(0, $foreignH4['effects']['state_mutated']);
         self::assertSame(self::DOC_D_001, $store->getLinkTargetDocId(self::INTENT_ID));
+
+        // Part A2 (C51-B1 + C51-B3): Stale worker-1 (fence=1) after worker-2 (fence=2) takeover & finalization.
+        $staleNow = new DateTimeImmutable('2026-12-27T03:12:00Z');
+        $staleClock = static function () use (&$staleNow): DateTimeImmutable {
+            return $staleNow;
+        };
+        $staleStore = new C50aInMemoryFencedDeliveryConnection();
+        $staleStore->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $staleSvc = new DraftIntentFencedDeliveryService($staleStore, $this->jcs, $staleClock);
+
+        $w1Claim = $staleSvc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+        self::assertSame(1, $w1Claim[0]['fence_token']);
+
+        // Lease expires; worker-2 takes over (fence=2) while still unreconciled.
+        $staleNow = $staleNow->modify('+60 seconds');
+        $w2Claim = $staleSvc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+        self::assertSame(2, $w2Claim[0]['fence_token']);
+
+        // Simulate stale worker-1 arriving with fence=1 (pre-takeover claim snapshot under clock skew).
+        $staleW1Claim = $w1Claim[0];
+        $staleW1Claim['locked_until'] = $staleNow->modify('+30 seconds')->format('Y-m-d\TH:i:s.u\Z');
+
+        // Stale worker-1 submits foreign h4 while worker-2 owns fence=2 -> stale_worker_rejected (C51-B3 control).
+        $staleForeignH4 = $staleSvc->applyVerifiedReceipt(
+            claimed: $staleW1Claim,
+            context: $this->makeContext('worker-1'),
+            rawReceipt: [
+                'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+                'outcome' => 'committed',
+                'digestVerified' => true,
+                'orgId' => self::TENANT_ORG_ID,
+                'dealId' => self::DEAL_ID,
+                'basisKeySha256' => (string) $payload['basisKeySha256'],
+                'attemptKey' => (string) $payload['attempt']['attemptKey'],
+                'bodyDigestSha256' => str_repeat('e', 64),
+                'state' => 'DRAFT',
+                'documentVersion' => 1,
+                'invoiceId' => self::DOC_D_001,
+                'cmdReceiptId' => self::RCP_Q4_001,
+                'policyEpoch' => 7,
+            ],
+            receiptSource: 'c49b_query',
+        );
+        self::assertFalse($staleForeignH4['allowed']);
+        self::assertSame('stale_worker_rejected', $staleForeignH4['outcome']);
+        self::assertTrue($staleForeignH4['stale_owner']);
+        self::assertSame('stale_fence_token', $staleForeignH4['rejection_reason']);
+        self::assertSame('commerce.delivery_stale_owner_rejected', $staleForeignH4['error_code']);
+        self::assertSame(0, $staleForeignH4['effects']['state_mutated']);
+
+        // Current worker-2 finalizes (d, q4) with fence=2.
+        $validReceipt = [
+            'schemaVersion' => DraftIntentFencedDeliveryService::RECEIPT_SCHEMA_V2,
+            'outcome' => 'committed',
+            'digestVerified' => true,
+            'orgId' => self::TENANT_ORG_ID,
+            'dealId' => self::DEAL_ID,
+            'basisKeySha256' => (string) $payload['basisKeySha256'],
+            'attemptKey' => (string) $payload['attempt']['attemptKey'],
+            'bodyDigestSha256' => (string) $payload['attempt']['bodyDigestSha256'],
+            'state' => 'DRAFT',
+            'documentVersion' => 1,
+            'invoiceId' => self::DOC_D_001,
+            'cmdReceiptId' => self::RCP_Q4_001,
+            'policyEpoch' => 7,
+        ];
+        $w2Final = $staleSvc->applyVerifiedReceipt(
+            claimed: $w2Claim[0],
+            context: $this->makeContext('worker-2'),
+            rawReceipt: $validReceipt,
+            receiptSource: 'c49b_query',
+        );
+        self::assertTrue($w2Final['allowed']);
+        self::assertSame('reconciled', $w2Final['outcome']);
+        self::assertSame('delivered_awaiting_posting', $w2Final['delivery_state']);
+
+        // Late reply from stale worker-1 (fence=1) with exact same (d, q4) AFTER finalization -> rejected as stale_fence_token (C51-B1).
+        $w1LateAfterFinal = $staleSvc->applyVerifiedReceipt(
+            claimed: $staleW1Claim,
+            context: $this->makeContext('worker-1'),
+            rawReceipt: $validReceipt,
+            receiptSource: 'c49b_query',
+        );
+        self::assertFalse($w1LateAfterFinal['allowed']);
+        self::assertFalse($w1LateAfterFinal['idempotent_replay']);
+        self::assertSame('stale_worker_rejected', $w1LateAfterFinal['outcome']);
+        self::assertTrue($w1LateAfterFinal['stale_owner']);
+        self::assertSame('stale_fence_token', $w1LateAfterFinal['rejection_reason']);
+        self::assertSame('commerce.delivery_stale_owner_rejected', $w1LateAfterFinal['error_code']);
+        self::assertSame('reconcile_via_current_writer', $w1LateAfterFinal['next_action']);
+        self::assertSame(0, $w1LateAfterFinal['effects']['links_reconciled']);
+        self::assertSame(0, $w1LateAfterFinal['effects']['state_mutated']);
+
+        // Replay from finalizing worker-2 (fence=2) with exact same (d, q4) -> still idempotent_replay=true.
+        $w2Replay = $staleSvc->applyVerifiedReceipt(
+            claimed: $w2Claim[0],
+            context: $this->makeContext('worker-2'),
+            rawReceipt: $validReceipt,
+            receiptSource: 'c49b_query',
+        );
+        self::assertTrue($w2Replay['allowed']);
+        self::assertTrue($w2Replay['idempotent_replay']);
+        self::assertSame('reconciled', $w2Replay['outcome']);
+        self::assertSame('already_reconciled', $w2Replay['rejection_reason']);
+        self::assertSame(0, $w2Replay['effects']['links_reconciled']);
+        self::assertSame(0, $w2Replay['effects']['state_mutated']);
 
         // Part B: Fresh uncertain intent rejects every mismatch (D, O, B, h4, POSTED state, docVersion=0, missing orgId).
         $badReceipts = [
@@ -2164,6 +2275,10 @@ final class C50aInMemoryFencedDeliveryConnection extends Connection
         }
         if ($link['link_state'] === 'reconciled' || in_array($intent['delivery_state'], ['delivered_awaiting_posting', 'posted_confirmed'], true)) {
             if ($link['target_doc_id'] === $targetDocId && $link['cmd_receipt_id'] === $cmdReceiptId) {
+                if ((int) $intent['fence_token'] !== $expectedFence) {
+                    return $resp(false, false, 'stale_fence_token');
+                }
+
                 return $resp(false, true, 'already_reconciled');
             }
 

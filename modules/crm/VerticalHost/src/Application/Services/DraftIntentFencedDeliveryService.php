@@ -1594,14 +1594,16 @@ final readonly class DraftIntentFencedDeliveryService
                     errorCode: 'commerce.receipt_verification_mismatch',
                 );
 
+                $isConflictOutcome = $fenced['applied'] || $fenced['rejection_reason'] === 'already_confirmed';
+
                 return [
                     'allowed' => false,
-                    'outcome' => $fenced['applied'] ? 'conflict_flagged' : 'stale_worker_rejected',
+                    'outcome' => $isConflictOutcome ? 'conflict_flagged' : 'stale_worker_rejected',
                     'posted_confirmed' => false,
-                    'stale_owner' => ! $fenced['applied'],
-                    'rejection_reason' => $fenced['applied'] ? $mismatchReason : $fenced['rejection_reason'],
+                    'stale_owner' => ! $isConflictOutcome,
+                    'rejection_reason' => $isConflictOutcome ? $mismatchReason : $fenced['rejection_reason'],
                     'mismatch_reason' => $mismatchReason,
-                    'error_code' => $fenced['applied'] ? 'commerce.receipt_verification_mismatch' : 'commerce.delivery_stale_owner_rejected',
+                    'error_code' => $isConflictOutcome ? 'commerce.receipt_verification_mismatch' : 'commerce.delivery_stale_owner_rejected',
                     'intent_id' => $intentId,
                     'operation_id' => $operationId,
                     'attempt_key' => $attemptKey,
