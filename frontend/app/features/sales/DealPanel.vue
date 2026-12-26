@@ -100,6 +100,56 @@ export interface DealInvoiceLinkItem {
   status?: string
   revision?: string
   snapshot?: string
+  allowedActions?: readonly string[]
+}
+
+export interface F1InvoicePdfRequest {
+  dealUuid: string
+  invoiceId: string
+  revision?: string
+  snapshot?: string
+}
+
+export interface F1InvoicePdfResponse {
+  dealUuid: string
+  invoiceId: string
+  orgId: string
+  role: string
+  revision?: string
+  snapshot?: string
+  contentType: string
+  bytes: Uint8Array
+  sha256Hex?: string
+  /** Optional raw reference returned by a faulty upstream; MUST be rejected if non-empty. */
+  externalUrl?: string | null
+}
+
+export type F1InvoicePdfLoader = (
+  request: F1InvoicePdfRequest,
+  signal: AbortSignal,
+) => Promise<F1InvoicePdfResponse>
+
+export type F1PdfViewerState = 'idle' | 'loading' | 'ready' | 'unavailable' | 'forbidden' | 'conflict' | 'error'
+
+const FORBIDDEN_PDF_SCHEME_RE = /^(?:vault|https?|file|javascript|data):/i
+const PDF_HEADER_RE = /^%PDF-[12]\.\d/
+
+function hasValidPdfBytes(bytes: Uint8Array): boolean {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 8) return false
+  const head = new TextDecoder('ascii', { fatal: false }).decode(bytes.subarray(0, 10))
+  if (!PDF_HEADER_RE.test(head)) return false
+  const tailStart = Math.max(0, bytes.byteLength - 2048)
+  const tail = new TextDecoder('ascii', { fatal: false }).decode(bytes.subarray(tailStart))
+  return tail.includes('%%EOF')
+}
+
+function pdfMediaTypeIsValid(raw: string): boolean {
+  const media = raw.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  return media === 'application/pdf'
+}
+
+function containsVaultScheme(text: string): boolean {
+  return /vault:\/\//i.test(text)
 }
 
 const props = withDefaults(
@@ -147,6 +197,7 @@ const props = withDefaults(
     f1InvoiceRows?: readonly DealInvoiceLinkItem[]
     f1ClientGeneration?: number
     f1ReturnKey?: string | null
+    f1PdfLoader?: F1InvoicePdfLoader
   }>(),
   {
     amountRedacted: false,
@@ -185,6 +236,7 @@ const props = withDefaults(
     f1InvoiceRows: () => [],
     f1ClientGeneration: undefined,
     f1ReturnKey: null,
+    f1PdfLoader: undefined,
   },
 )
 
@@ -226,6 +278,7 @@ const emit = defineEmits<{
     effectsCount: 0
   }]
   requestSavedFilter: [payload: { companyId: string; filterKey: string; generation: number }]
+  pdfViewerClosed: [payload: { dealUuid: string; invoiceId: string | null; focusTarget: 'row' | 'list' | 'heading' | 'none'; generation: number; effectsCount: 0 }]
   dirtyChange: [dirty: boolean]
 }>()
 
@@ -235,6 +288,15 @@ const heading = ref<HTMLElement | null>(null)
 const f1HostRef = ref<HTMLElement | null>(null)
 const f1ListRef = ref<HTMLElement | null>(null)
 const f1BlockedNotice = ref<string | null>(null)
+const pdfState = ref<F1PdfViewerState>('idle')
+const pdfMessage = ref<string | null>(null)
+const pdfObjectUrl = ref<string | null>(null)
+const pdfInvoiceId = ref<string | null>(null)
+const pdfRevision = ref<string | null>(null)
+const pdfSnapshot = ref<string | null>(null)
+let pdfAbortController: AbortController | null = null
+let pdfRequestSeq = 0
+let lastPdfInvoiceId: string | null = null
 const pickingClient = ref(false)
 const picked = ref(emptyClientPickerValue())
 const pendingLostStageId = ref<string | null>(null)
@@ -575,6 +637,241 @@ function syncFieldsFromDeal(deal: DealRecord | null) {
   patchIdempotencyKey.value = null
 }
 
+function canOpenInvoicePdf(inv: DealInvoiceLinkItem): boolean {
+  if (!isF1ModuleEnabled.value || !props.f1PdfLoader) return false
+  if (inv.allowedActions === undefined) return false
+  return inv.allowedActions.includes('pdf')
+}
+
+function revokePdfObjectUrl(): void {
+  if (pdfAbortController) {
+    pdfAbortController.abort()
+    pdfAbortController = null
+  }
+  if (pdfObjectUrl.value) {
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(pdfObjectUrl.value)
+    }
+    pdfObjectUrl.value = null
+  }
+}
+
+function clearPdfViewer(nextState: F1PdfViewerState = 'idle', message: string | null = null): void {
+  ++pdfRequestSeq
+  revokePdfObjectUrl()
+  pdfState.value = nextState
+  pdfMessage.value = message
+  pdfInvoiceId.value = null
+  pdfRevision.value = null
+  pdfSnapshot.value = null
+}
+
+function abortInvoicePdf(): void {
+  clearPdfViewer('unavailable', 'Загрузка PDF прервана. Вернитесь к строке или запросите документ у ответственного.')
+}
+
+function closeInvoicePdf(options: { restoreFocus?: boolean } = {}): 'row' | 'list' | 'heading' | 'none' {
+  const targetInvoiceId = pdfInvoiceId.value ?? lastPdfInvoiceId
+  clearPdfViewer('idle', null)
+  const focusTarget = options.restoreFocus !== false ? restoreInvoiceFocus(targetInvoiceId) : 'none'
+  if (props.deal) {
+    emit('pdfViewerClosed', {
+      dealUuid: props.deal.id,
+      invoiceId: targetInvoiceId,
+      focusTarget,
+      generation: currentF1Generation(),
+      effectsCount: 0,
+    })
+  }
+  return focusTarget
+}
+
+function rejectPdfAccess(
+  nextState: F1PdfViewerState,
+  reason: string,
+  message: string,
+): false {
+  clearPdfViewer(nextState, message)
+  emit('f1NavigationBlocked', { reason, eventName: 'invoice-pdf' })
+  return false
+}
+
+async function openInvoicePdf(options: {
+  invoiceId: string
+  revision?: string
+  snapshot?: string
+  expectedGeneration?: number
+  rawUrl?: unknown
+}): Promise<boolean> {
+  const activeGeneration = currentF1Generation()
+  lastPdfInvoiceId = options.invoiceId
+  if (props.forbidden || !props.deal || !isF1ModuleEnabled.value) {
+    return rejectPdfAccess(
+      'unavailable',
+      'pdf_module_or_deal_unavailable',
+      'Просмотр PDF недоступен. Вернитесь к строке или запросите документ у ответственного.',
+    )
+  }
+  if (options.expectedGeneration !== undefined && options.expectedGeneration !== activeGeneration) {
+    return rejectPdfAccess(
+      'conflict',
+      'stale_generation',
+      'Устаревшее поколение ответа. Обновите список счетов.',
+    )
+  }
+  if (typeof options.rawUrl === 'string' && options.rawUrl.trim().length > 0) {
+    if (FORBIDDEN_PDF_SCHEME_RE.test(options.rawUrl.trim())) {
+      return rejectPdfAccess(
+        'unavailable',
+        'pdf_external_scheme_forbidden',
+        'Внешняя ссылка хранилища запрещена. Закройте просмотр и запросите документ у ответственного.',
+      )
+    }
+  }
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(options.invoiceId)) {
+    return rejectPdfAccess(
+      'error',
+      'invalid_invoice_id',
+      'Некорректный идентификатор счёта. Вернитесь к списку.',
+    )
+  }
+  const row = props.f1InvoiceRows.find((item) => item.invoiceId === options.invoiceId)
+  if (!row) {
+    return rejectPdfAccess(
+      'unavailable',
+      'pdf_row_not_found',
+      'Счёт недоступен в текущем списке. Вернитесь к сделке.',
+    )
+  }
+  if (!props.f1PdfLoader || !row.allowedActions?.includes('pdf')) {
+    return rejectPdfAccess(
+      'unavailable',
+      'pdf_viewer_unavailable',
+      'Просмотр PDF недоступен для этого счёта или роли. Запросите документ у ответственного.',
+    )
+  }
+  const expectedRevision = options.revision ?? row.revision
+  const expectedSnapshot = options.snapshot ?? row.snapshot
+  const dealId = props.deal.id
+  const expectedCompany = session.activeCompanyId
+  const expectedRole = session.activeRoleId
+
+  clearPdfViewer('loading', 'Загрузка PDF…')
+  const seq = pdfRequestSeq
+  const controller = new AbortController()
+  pdfAbortController = controller
+  pdfInvoiceId.value = options.invoiceId
+  pdfRevision.value = expectedRevision ?? null
+  pdfSnapshot.value = expectedSnapshot ?? null
+
+  const isCurrent = () =>
+    seq === pdfRequestSeq &&
+    !controller.signal.aborted &&
+    activeGeneration === currentF1Generation() &&
+    props.deal?.id === dealId &&
+    session.activeCompanyId === expectedCompany &&
+    session.activeRoleId === expectedRole
+
+  try {
+    const resp = await props.f1PdfLoader(
+      {
+        dealUuid: dealId,
+        invoiceId: options.invoiceId,
+        ...(expectedRevision !== undefined ? { revision: expectedRevision } : {}),
+        ...(expectedSnapshot !== undefined ? { snapshot: expectedSnapshot } : {}),
+      },
+      controller.signal,
+    )
+    if (!isCurrent()) return false
+    if (
+      (typeof resp.externalUrl === 'string' && resp.externalUrl.trim().length > 0) ||
+      !pdfMediaTypeIsValid(resp.contentType)
+    ) {
+      return rejectPdfAccess(
+        'unavailable',
+        'pdf_invalid_response',
+        'Получен неподдерживаемый формат или внешняя ссылка. Закройте просмотр или запросите документ у ответственного.',
+      )
+    }
+    if (
+      resp.dealUuid !== dealId ||
+      resp.invoiceId !== options.invoiceId ||
+      (expectedCompany && resp.orgId !== expectedCompany) ||
+      (expectedRole && resp.role !== expectedRole) ||
+      (expectedRevision !== undefined && resp.revision !== undefined && resp.revision !== expectedRevision) ||
+      (expectedSnapshot !== undefined && resp.snapshot !== undefined && resp.snapshot !== expectedSnapshot)
+    ) {
+      return rejectPdfAccess(
+        'conflict',
+        'pdf_binding_mismatch',
+        'Вложение не соответствует выбранному счёту или версии. Закройте просмотр и обновите список.',
+      )
+    }
+    if (!hasValidPdfBytes(resp.bytes)) {
+      return rejectPdfAccess(
+        'error',
+        'pdf_invalid_bytes',
+        'Файл PDF повреждён или имеет неверный формат. Запросите документ у ответственного.',
+      )
+    }
+    const rawPreview = new TextDecoder('ascii', { fatal: false }).decode(
+      resp.bytes.subarray(0, Math.min(resp.bytes.byteLength, 4096)),
+    )
+    if (containsVaultScheme(rawPreview)) {
+      return rejectPdfAccess(
+        'unavailable',
+        'pdf_vault_scheme_leaked',
+        'Ответ содержит запрещённую ссылку хранилища. Запросите документ у ответственного.',
+      )
+    }
+    if (!isCurrent()) return false
+    const copy = new Uint8Array(resp.bytes.byteLength)
+    copy.set(resp.bytes)
+    const blob = new Blob([copy], { type: 'application/pdf' })
+    pdfObjectUrl.value = URL.createObjectURL(blob)
+    pdfState.value = 'ready'
+    pdfMessage.value = null
+    pdfRevision.value = resp.revision ?? expectedRevision ?? null
+    pdfSnapshot.value = resp.snapshot ?? expectedSnapshot ?? null
+    return true
+  } catch (err) {
+    if (seq !== pdfRequestSeq) return false
+    const status = typeof (err as { status?: unknown } | null)?.status === 'number'
+      ? (err as { status: number }).status
+      : 0
+    if (controller.signal.aborted) {
+      clearPdfViewer(
+        'unavailable',
+        'Загрузка PDF прервана. Вернитесь к строке или запросите документ у ответственного.',
+      )
+      return false
+    }
+    if (status === 403) {
+      return rejectPdfAccess(
+        'forbidden',
+        'pdf_forbidden',
+        'Нет права на просмотр файла счёта. Закройте просмотр и запросите документ у ответственного.',
+      )
+    }
+    if (status === 409) {
+      return rejectPdfAccess(
+        'conflict',
+        'pdf_conflict',
+        'Версия файла изменилась. Закройте просмотр и обновите список счетов.',
+      )
+    }
+    return rejectPdfAccess(
+      'unavailable',
+      'pdf_unavailable',
+      'PDF недоступен. Закройте просмотр и вернитесь к строке или запросите документ у ответственного.',
+    )
+  } finally {
+    if (pdfAbortController === controller) {
+      pdfAbortController = null
+    }
+  }
+}
+
 function resetAllLocalState(deal: DealRecord | null) {
   pickingClient.value = false
   picked.value = emptyClientPickerValue()
@@ -588,6 +885,8 @@ function resetAllLocalState(deal: DealRecord | null) {
   lostIdempotencyKey.value = null
   closeIdempotencyKey.value = null
   f1BlockedNotice.value = null
+  clearPdfViewer('idle', null)
+  lastPdfInvoiceId = null
   mobileTab.value = 'data'
   syncFieldsFromDeal(deal)
 }
@@ -769,6 +1068,18 @@ defineExpose({
   resolveVerifiedReturn,
   requestSavedFilterForCurrentCompany,
   restoreInvoiceFocus,
+  openInvoicePdf,
+  closeInvoicePdf,
+  abortInvoicePdf,
+  pdfViewerState: computed(() => ({
+    state: pdfState.value,
+    invoiceId: pdfInvoiceId.value,
+    revision: pdfRevision.value,
+    snapshot: pdfSnapshot.value,
+    hasObjectUrl: pdfObjectUrl.value !== null,
+    objectUrl: pdfObjectUrl.value,
+    message: pdfMessage.value,
+  })),
   hasDirtyDraft: computed(() => fieldsDirty.value),
   currentF1Generation,
 })
@@ -853,6 +1164,11 @@ function resetFieldDrafts() {
 
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && !props.overlayOpen && !event.defaultPrevented) {
+    if (pdfState.value !== 'idle') {
+      event.preventDefault()
+      closeInvoicePdf({ restoreFocus: true })
+      return
+    }
     emit('close')
   }
 }
@@ -880,6 +1196,8 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  clearPdfViewer('idle', null)
+  lastPdfInvoiceId = null
   window.removeEventListener('keydown', onKeydown)
   if (f1HostRef.value) {
     f1HostRef.value.removeEventListener('aifina:open-invoice', onHostOpenInvoice)
@@ -1189,6 +1507,22 @@ onBeforeUnmount(() => {
               >
                 №{{ inv.number }}<span v-if="inv.date"> от {{ inv.date }}</span>
               </button>
+              <button
+                v-if="canOpenInvoicePdf(inv)"
+                type="button"
+                class="deal-f1-invoice-pdf-btn"
+                :data-f1-invoice-pdf-id="inv.invoiceId"
+                @click="openInvoicePdf({ invoiceId: inv.invoiceId, revision: inv.revision, snapshot: inv.snapshot })"
+              >
+                PDF
+              </button>
+              <span
+                v-else-if="inv.allowedActions !== undefined && !inv.allowedActions.includes('pdf')"
+                class="deal-f1-invoice-pdf-unavailable"
+                :data-f1-invoice-pdf-unavailable="inv.invoiceId"
+              >
+                PDF недоступен — запросите у ответственного
+              </span>
             </li>
           </ul>
           <div
@@ -1200,6 +1534,44 @@ onBeforeUnmount(() => {
             aria-label="Связанные счета"
           >
             <FxText size="xs" muted>Счёт недоступен в текущем списке.</FxText>
+          </div>
+          <div
+            v-if="isF1ModuleEnabled && pdfState !== 'idle'"
+            class="deal-f1-pdf-panel"
+            :data-state="pdfState"
+            data-testid="deal-f1-pdf-panel"
+          >
+            <FxFlex justify="space-between" align="center" gap="xs">
+              <FxText size="xs" weight="semibold">
+                Просмотр PDF<span v-if="pdfInvoiceId"> · {{ pdfInvoiceId }}</span><span v-if="pdfRevision"> · rev {{ pdfRevision }}</span>
+              </FxText>
+              <FxButton
+                size="small"
+                quaternary
+                data-testid="deal-f1-pdf-close"
+                @click="closeInvoicePdf({ restoreFocus: true })"
+              >
+                Закрыть PDF
+              </FxButton>
+            </FxFlex>
+            <FxAlert
+              v-if="pdfMessage"
+              :type="pdfState === 'loading' ? 'info' : 'warning'"
+              :title="pdfMessage"
+              data-testid="deal-f1-pdf-notice"
+            />
+            <object
+              v-if="pdfState === 'ready' && pdfObjectUrl"
+              :data="pdfObjectUrl"
+              type="application/pdf"
+              class="deal-f1-pdf-object"
+              data-testid="deal-f1-pdf-viewer"
+              aria-label="Просмотр счёта PDF"
+            >
+              <FxText size="xs" muted>
+                Встроенный просмотр PDF не поддерживается браузером. Закройте просмотр и запросите документ у ответственного.
+              </FxText>
+            </object>
           </div>
           <FxButton
             v-if="isF1ModuleEnabled && (f1ActiveInvoiceId || f1ReturnKey)"
