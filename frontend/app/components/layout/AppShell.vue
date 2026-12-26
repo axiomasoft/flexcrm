@@ -541,6 +541,7 @@ onMounted(() => {
       sessionChannel.onmessage = (event: MessageEvent) => {
         const applied = session.handleCrossTabSignal(event.data)
         if (applied !== 'applied') return
+        cleanDrafts(session.identity?.id)
         abortF2InFlight()
         shell.resetShell()
         void nextTick().then(() => {

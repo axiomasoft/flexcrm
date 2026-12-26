@@ -1,3 +1,181 @@
+<script lang="ts">
+import { registerProtectedViewCleanup } from '~/stores/session.store'
+
+export type DraftAttemptStage =
+  | 'idle'
+  | 'checking'
+  | 'pending'
+  | 'unknown'
+  | 'committed'
+  | 'conflict'
+  | 'forbidden'
+  | 'stale_epoch'
+  | 'unavailable'
+
+export interface DraftAttemptSourceRef {
+  readonly sourceKind: string
+  readonly sourceId: string
+  readonly settlementPartId?: string | null
+}
+
+/**
+ * Lookup request sent strictly to the host server adapter.
+ * NEVER carries `attemptKey` (`k4`), `bodyDigestSha256` (`h4`), launch tokens, or tab state.
+ */
+export interface DraftAttemptLookupRequest {
+  readonly dealUuid: string
+  readonly source: DraftAttemptSourceRef
+  readonly accountId: string
+  readonly companyId: string
+  readonly roleId: string
+  readonly mappingVersion: number | null
+  readonly policyEpoch: number | null
+  readonly grantEpoch: number | null
+  readonly generation: number
+  readonly workerId?: string | null
+  readonly reconcile: true
+}
+
+/**
+ * Sanitized reconciliation result returned by the host server adapter (C49b + C51).
+ * The server resolves `k4` and verifies `h4`, `d`, `q4`, and worker lease ownership.
+ */
+export interface DraftAttemptServerResult {
+  readonly outcome: 'committed' | 'pending' | 'unknown' | 'conflict' | 'forbidden' | 'stale_epoch' | 'unavailable'
+  readonly attemptId?: string | null
+  readonly orgId?: string | null
+  readonly companyId?: string | null
+  readonly dealId?: string | null
+  readonly sourceKind?: string | null
+  readonly sourceId?: string | null
+  readonly settlementPartId?: string | null
+  readonly invoiceId?: string | null
+  readonly cmdReceiptId?: string | null
+  readonly targetDocState?: string | null
+  readonly documentVersion?: number | null
+  readonly digestVerified?: boolean
+  readonly receiptSchemaVersion?: string | null
+  readonly workerCurrent?: boolean
+  readonly staleFenceToken?: boolean
+  readonly linkCommitted?: boolean
+  readonly retryAllowed?: boolean
+  readonly seatAcquired?: boolean
+  readonly seatReadOnlyOverQuota?: boolean
+  readonly policyEpoch?: number | null
+  readonly mappingVersion?: number | null
+  readonly postedConfirmed?: boolean
+  readonly rightsVersion?: string | number | null
+  readonly comparisonNotice?: string | null
+  readonly backRoute?: string | null
+  readonly httpStatus?: number
+  readonly errorCode?: string | null
+}
+
+export type DraftAttemptLookupPort = (
+  request: DraftAttemptLookupRequest,
+  signal: AbortSignal,
+) => Promise<DraftAttemptServerResult>
+
+/**
+ * Minimal target and stage passed to the widget once the server confirms `q4`/`d`/`h4`.
+ * Contains zero `k4`, zero `h4`, zero tokens, and never asserts accounting posting.
+ */
+export interface WidgetDraftTarget {
+  readonly invoiceId: string
+  readonly cmdReceiptId: string
+  readonly documentVersion: number
+  readonly stage: 'draft_saved'
+  readonly targetDocState: 'DRAFT'
+  readonly dealUuid: string
+  readonly source: DraftAttemptSourceRef
+  readonly postedConfirmed: false
+  readonly retryAllowed: false
+}
+
+export interface PersistedDraftAttemptEntry {
+  readonly scopeKey: string
+  readonly accountId: string
+  readonly companyId: string
+  readonly roleId: string
+  readonly mappingVersion: number | null
+  readonly policyEpoch: number | null
+  readonly grantEpoch: number | null
+  readonly dealUuid: string
+  readonly source: DraftAttemptSourceRef
+  readonly stage: DraftAttemptStage
+  readonly message: string | null
+  readonly attemptId: string | null
+  readonly target: WidgetDraftTarget | null
+  readonly rightsVersion: string | number | null
+  readonly seatAcquired: false
+  readonly retryAllowed: false
+  readonly postedConfirmed: false
+  readonly backRoute: string
+  readonly lastHttpStatus: number | null
+  readonly lastErrorCode: string | null
+  readonly updatedAt: number
+}
+
+// Stored OUTSIDE component instances so pending/unknown_outcome survives resize, close, or remount
+// within the exact same verified scope, and is wiped immediately on session/scope/epoch drift.
+const pendingDraftAttemptRegistry = new Map<string, PersistedDraftAttemptEntry>()
+let draftAttemptCleanupRegistered = false
+
+export type DraftExitDecision = 'cancel' | 'discard' | 'leave_for_reconciliation' | 'saved_in_origin'
+
+export interface DraftSaveBeforeExitResult {
+  readonly status: 'confirmed' | 'pending_reconciliation' | 'paused_f3_disabled' | 'forbidden' | 'stale_epoch' | 'conflict'
+  readonly attemptId?: string | null
+  readonly companyId?: string | null
+  readonly policyEpoch?: number | null
+  readonly message?: string | null
+}
+
+export type DraftSaveBeforeExitPort = (
+  input: {
+    readonly dealUuid: string
+    readonly source: DraftAttemptSourceRef | null
+    readonly companyId: string
+    readonly roleId: string
+    readonly accountId: string
+    readonly policyEpoch: number | null
+    readonly mappingVersion: number | null
+    readonly draftNote: string
+  },
+  signal: AbortSignal,
+) => Promise<DraftSaveBeforeExitResult>
+
+export interface PersistedDraftInputEntry {
+  readonly scopeKey: string
+  readonly companyId: string
+  readonly dealUuid: string
+  readonly draftNote: string
+  readonly dirty: boolean
+  readonly pendingExitTargetCompanyId: string | null
+}
+
+// Stored OUTSIDE component instances so dirty P3 input & exit fate survive resize/remount
+// within the exact same verified scope, and are wiped immediately on discard/revocation/scope switch.
+const pendingDraftInputRegistry = new Map<string, PersistedDraftInputEntry>()
+
+export function clearPendingDraftInputRegistry(): void {
+  pendingDraftInputRegistry.clear()
+}
+
+export function clearPendingDraftAttemptRegistry(): void {
+  pendingDraftAttemptRegistry.clear()
+  pendingDraftInputRegistry.clear()
+}
+
+function ensureDraftAttemptCleanupRegistered(): void {
+  if (draftAttemptCleanupRegistered) return
+  draftAttemptCleanupRegistered = true
+  registerProtectedViewCleanup(() => {
+    clearPendingDraftAttemptRegistry()
+  })
+}
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
@@ -206,6 +384,13 @@ const props = withDefaults(
     f1ReadActionHost?: F1ReadActionHost
     f1InvoicesTabLabel?: string
     f1FilterLabel?: string | null
+    draftAttemptLookup?: DraftAttemptLookupPort
+    draftAttemptSource?: DraftAttemptSourceRef | null
+    draftAttemptWorkerId?: string | null
+    draftAttemptBackRoute?: string | null
+    f3DeliveryEnabled?: boolean
+    isLegacyWidget?: boolean
+    draftSaveBeforeExit?: DraftSaveBeforeExitPort
   }>(),
   {
     amountRedacted: false,
@@ -248,6 +433,13 @@ const props = withDefaults(
     f1ReadActionHost: undefined,
     f1InvoicesTabLabel: 'Счета',
     f1FilterLabel: null,
+    draftAttemptLookup: undefined,
+    draftAttemptSource: null,
+    draftAttemptWorkerId: null,
+    draftAttemptBackRoute: null,
+    f3DeliveryEnabled: true,
+    isLegacyWidget: false,
+    draftSaveBeforeExit: undefined,
   },
 )
 
@@ -311,6 +503,64 @@ const emit = defineEmits<{
   }]
   requestSavedFilter: [payload: { companyId: string; filterKey: string; generation: number }]
   pdfViewerClosed: [payload: { dealUuid: string; invoiceId: string | null; focusTarget: 'row' | 'list' | 'heading' | 'none'; generation: number; effectsCount: 0 }]
+  draftAttemptUpdated: [payload: {
+    stage: DraftAttemptStage
+    dealUuid: string
+    companyId: string | null
+    attemptId: string | null
+    target: WidgetDraftTarget | null
+    rightsVersion: string | number | null
+    policyEpoch: number | null
+    mappingVersion: number | null
+    backRoute: string
+    seatAcquired: false
+    retryAllowed: false
+    postedConfirmed: false
+    commandsSent: 0
+    effectsCount: 0
+  }]
+  openVerifiedDraft: [payload: {
+    route: HostInvoiceRoute
+    target: WidgetDraftTarget
+    generation: number
+    mappingVersion: number | null
+    policyEpoch: number | null
+    postedConfirmed: false
+    retryAllowed: false
+    seatAcquired: false
+    commandsSent: 0
+    effectsCount: 0
+  }]
+  exitDraftPrompted: [payload: {
+    dealUuid: string
+    fromCompanyId: string | null
+    toCompanyId: string | null
+    hasAcceptedAttempt: boolean
+    commandsSent: 0
+    effectsCount: 0
+  }]
+  exitDraftResolved: [payload: {
+    decision: DraftExitDecision
+    dealUuid: string
+    fromCompanyId: string | null
+    toCompanyId: string | null
+    serverAttemptPreserved: boolean
+    attemptId: string | null
+    rightsVersion: string | number | null
+    localInputCleared: boolean
+    commandsSent: number
+    effectsCount: 0
+  }]
+  exitDraftRevoked: [payload: {
+    dealUuid: string
+    fromCompanyId: string | null
+    rightsVersion: string | number | null
+    serverAttemptPreserved: boolean
+    localInputCleared: true
+    disclosedFieldsCount: 0
+    commandsSent: 0
+    effectsCount: 0
+  }]
   dirtyChange: [dirty: boolean]
 }>()
 
@@ -326,6 +576,48 @@ const f2FormNotice = ref<string | null>(null)
 const f2FormReturnKey = ref<string | null>(null)
 const f2FormHistoryMode = ref<'push' | 'replace' | null>(null)
 const f2FormMappingVersion = ref<number | null>(null)
+const f2FormOpenedFromAttempt = ref(false)
+const draftOpenBtnRef = ref<HTMLElement | null>(null)
+const draftP3InputRef = ref<HTMLInputElement | null>(null)
+const draftP3Note = ref<string>('')
+const draftP3Dirty = ref(false)
+const exitDialogOpen = ref(false)
+const pendingExitCompanyId = ref<string | null>(null)
+const exitBusy = ref(false)
+const exitNotice = ref<string | null>(null)
+const exitNoticeType = ref<'info' | 'warning' | 'error'>('info')
+let exitAbortController: AbortController | null = null
+let exitSaveSeq = 0
+let allowNextScopeSwitchOnce = false
+let unregisterScopeSwitchGuard: (() => void) | null = null
+const draftAttemptState = ref<DraftAttemptStage>('idle')
+const draftAttemptMessage = ref<string | null>(null)
+const draftAttemptId = ref<string | null>(null)
+const draftAttemptTarget = ref<WidgetDraftTarget | null>(null)
+const draftAttemptRightsVersion = ref<string | number | null>(null)
+const draftAttemptLastBackRoute = ref<string>('/sales/deals')
+let draftAttemptAbortController: AbortController | null = null
+let draftAttemptSeq = 0
+let lastDraftAttemptScopeKey: string | null = null
+const FORBIDDEN_TAB_LOOKUP_KEYS: ReadonlySet<string> = new Set([
+  'attemptkey',
+  'attempt_key',
+  'k4',
+  'bodydigestsha256',
+  'body_digest_sha256',
+  'h4',
+  'basiskeysha256',
+  'basis_key_sha256',
+  'token',
+  'ticket',
+  'launchtoken',
+  'launch_token',
+  'sessionid',
+  'session_id',
+])
+const DRAFT_DOC_ID_RE = /^[a-z]{3,4}_[0-7][0-9A-HJKMNP-TV-Z]{25}$|^[A-Za-z0-9_-]{1,128}$/
+const DRAFT_RECEIPT_ID_RE = /^(rcp|cmd)_[0-9A-HJKMNP-TV-Z]{26}$|^[A-Za-z0-9_-]{1,128}$/
+const DRAFT_BACK_ROUTE_RE = /^\/(?:sales|crm)(?:\/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=-]*)?$/
 const pdfState = ref<F1PdfViewerState>('idle')
 const pdfMessage = ref<string | null>(null)
 const pdfObjectUrl = ref<string | null>(null)
@@ -573,6 +865,993 @@ function clearF2ReadForm(nextState: 'idle' | 'blocked' = 'idle', notice: string 
   f2FormReturnKey.value = null
   f2FormHistoryMode.value = null
   f2FormMappingVersion.value = null
+  f2FormOpenedFromAttempt.value = false
+}
+
+function sanitizeDraftBackRoute(raw?: string | null): string {
+  if (typeof raw !== 'string') return '/sales/deals'
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.startsWith('//') || !DRAFT_BACK_ROUTE_RE.test(trimmed)) return '/sales/deals'
+  if (trimmed.includes('..') || /[\u0000-\u001f\u007f\\]/.test(trimmed)) return '/sales/deals'
+  return trimmed
+}
+
+function resolvedDraftAttemptSource(): DraftAttemptSourceRef | null {
+  if (props.draftAttemptSource?.sourceKind && props.draftAttemptSource?.sourceId) {
+    return Object.freeze({
+      sourceKind: props.draftAttemptSource.sourceKind.trim(),
+      sourceId: props.draftAttemptSource.sourceId.trim(),
+      ...(props.draftAttemptSource.settlementPartId
+        ? { settlementPartId: props.draftAttemptSource.settlementPartId.trim() }
+        : {}),
+    })
+  }
+  if (props.deal?.sourceRef?.type && props.deal?.sourceRef?.id) {
+    return Object.freeze({
+      sourceKind: props.deal.sourceRef.type.trim(),
+      sourceId: props.deal.sourceRef.id.trim(),
+    })
+  }
+  if (props.deal?.id) {
+    return Object.freeze({
+      sourceKind: 'crm.deal',
+      sourceId: props.deal.id,
+    })
+  }
+  return null
+}
+
+function currentDraftAttemptScopeKey(): string | null {
+  if (
+    !props.deal ||
+    !session.activeAccountId ||
+    !session.activeCompanyId ||
+    !session.activeRoleId ||
+    session.protectedViewHidden
+  ) {
+    return null
+  }
+  const src = resolvedDraftAttemptSource()
+  if (!src) return null
+  return JSON.stringify([
+    session.activeAccountId,
+    session.activeCompanyId,
+    session.activeRoleId,
+    session.identity?.id ?? null,
+    session.sessionEpoch,
+    session.contextEpoch,
+    session.mappingVersion ?? null,
+    session.policyEpoch ?? null,
+    session.grantEpoch ?? null,
+    props.deal.id,
+    src.sourceKind,
+    src.sourceId,
+    src.settlementPartId ?? null,
+  ])
+}
+
+function abortDraftAttemptRequest(): void {
+  ++draftAttemptSeq
+  if (draftAttemptAbortController) {
+    draftAttemptAbortController.abort()
+    draftAttemptAbortController = null
+  }
+}
+
+function resetDraftAttemptView(nextState: DraftAttemptStage = 'idle', message: string | null = null): void {
+  abortDraftAttemptRequest()
+  draftAttemptState.value = nextState
+  draftAttemptMessage.value = message
+  draftAttemptId.value = null
+  draftAttemptTarget.value = null
+  draftAttemptRightsVersion.value = null
+  draftAttemptLastBackRoute.value = sanitizeDraftBackRoute(props.draftAttemptBackRoute)
+}
+
+function applyDraftAttemptEntry(entry: PersistedDraftAttemptEntry): void {
+  draftAttemptState.value = entry.stage
+  draftAttemptMessage.value = entry.message
+  draftAttemptId.value = entry.attemptId
+  draftAttemptTarget.value = entry.target
+  draftAttemptRightsVersion.value = entry.rightsVersion
+  draftAttemptLastBackRoute.value = entry.backRoute
+}
+
+function persistAndEmitDraftAttempt(
+  scopeKey: string | null,
+  next: Omit<PersistedDraftAttemptEntry, 'scopeKey' | 'updatedAt'>,
+): void {
+  const entry: PersistedDraftAttemptEntry = Object.freeze({
+    ...next,
+    scopeKey: scopeKey ?? '',
+    updatedAt: Date.now(),
+  })
+  if (scopeKey && next.stage !== 'idle') {
+    pendingDraftAttemptRegistry.set(scopeKey, entry)
+  }
+  applyDraftAttemptEntry(entry)
+  emit('draftAttemptUpdated', {
+    stage: entry.stage,
+    dealUuid: entry.dealUuid,
+    companyId: entry.companyId || null,
+    attemptId: entry.attemptId,
+    target: entry.target,
+    rightsVersion: entry.rightsVersion,
+    policyEpoch: entry.policyEpoch,
+    mappingVersion: entry.mappingVersion,
+    backRoute: entry.backRoute,
+    seatAcquired: false,
+    retryAllowed: false,
+    postedConfirmed: false,
+    commandsSent: 0,
+    effectsCount: 0,
+  })
+}
+
+function restoreDraftAttemptFromRegistry(): void {
+  ensureDraftAttemptCleanupRegistered()
+  const scopeKey = currentDraftAttemptScopeKey()
+  if (!scopeKey) {
+    lastDraftAttemptScopeKey = null
+    resetDraftAttemptView('idle', null)
+    return
+  }
+  lastDraftAttemptScopeKey = scopeKey
+  const saved = pendingDraftAttemptRegistry.get(scopeKey)
+  if (
+    saved &&
+    saved.companyId === session.activeCompanyId &&
+    saved.accountId === session.activeAccountId &&
+    saved.roleId === session.activeRoleId &&
+    saved.mappingVersion === (session.mappingVersion ?? null) &&
+    saved.policyEpoch === (session.policyEpoch ?? null) &&
+    saved.grantEpoch === (session.grantEpoch ?? null) &&
+    saved.dealUuid === props.deal?.id
+  ) {
+    applyDraftAttemptEntry(saved)
+    return
+  }
+  resetDraftAttemptView('idle', null)
+}
+
+const hasActiveDraftOrAttempt = computed(
+  () =>
+    draftP3Dirty.value ||
+    fieldsDirty.value ||
+    draftAttemptState.value === 'checking' ||
+    draftAttemptState.value === 'pending' ||
+    draftAttemptState.value === 'unknown',
+)
+
+const hasAcceptedPendingAttempt = computed(
+  () =>
+    draftAttemptId.value !== null &&
+    (draftAttemptState.value === 'checking' ||
+      draftAttemptState.value === 'pending' ||
+      draftAttemptState.value === 'unknown'),
+)
+
+const isDraftWriteBlocked = computed(() => props.isLegacyWidget || !props.f3DeliveryEnabled)
+
+function syncDraftP3ToRegistry(): void {
+  ensureDraftAttemptCleanupRegistered()
+  const scopeKey = currentDraftAttemptScopeKey()
+  if (!scopeKey || !props.deal || !session.activeCompanyId) return
+  if (!draftP3Dirty.value && !exitDialogOpen.value) {
+    pendingDraftInputRegistry.delete(scopeKey)
+    return
+  }
+  pendingDraftInputRegistry.set(scopeKey, Object.freeze({
+    scopeKey,
+    companyId: session.activeCompanyId,
+    dealUuid: props.deal.id,
+    draftNote: draftP3Note.value,
+    dirty: draftP3Dirty.value,
+    pendingExitTargetCompanyId: pendingExitCompanyId.value,
+  }))
+}
+
+function restoreDraftP3FromRegistry(): void {
+  ensureDraftAttemptCleanupRegistered()
+  const scopeKey = currentDraftAttemptScopeKey()
+  if (!scopeKey || !props.deal || !session.activeCompanyId) {
+    draftP3Note.value = ''
+    draftP3Dirty.value = false
+    exitDialogOpen.value = false
+    pendingExitCompanyId.value = null
+    return
+  }
+  const saved = pendingDraftInputRegistry.get(scopeKey)
+  if (saved && saved.companyId === session.activeCompanyId && saved.dealUuid === props.deal.id) {
+    draftP3Note.value = saved.draftNote
+    draftP3Dirty.value = saved.dirty
+    pendingExitCompanyId.value = saved.pendingExitTargetCompanyId
+    exitDialogOpen.value = saved.pendingExitTargetCompanyId !== null
+    return
+  }
+  draftP3Note.value = ''
+  draftP3Dirty.value = false
+  pendingExitCompanyId.value = null
+  exitDialogOpen.value = false
+}
+
+function abortExitSaveRequest(): void {
+  ++exitSaveSeq
+  if (exitAbortController) {
+    exitAbortController.abort()
+    exitAbortController = null
+  }
+  exitBusy.value = false
+}
+
+function clearLocalDraftInput(options?: { readonly clearRegistry?: boolean }): void {
+  abortExitSaveRequest()
+  draftP3Note.value = ''
+  draftP3Dirty.value = false
+  editTitle.value = props.deal?.title ?? ''
+  editAmount.value =
+    props.deal?.amount_minor !== undefined && props.deal?.amount_minor !== null
+      ? String(props.deal.amount_minor)
+      : ''
+  fieldsDirty.value = false
+  patchIdempotencyKey.value = null
+  exitDialogOpen.value = false
+  pendingExitCompanyId.value = null
+  exitNotice.value = null
+  if (options?.clearRegistry !== false) {
+    pendingDraftInputRegistry.clear()
+  }
+}
+
+function onDraftP3Input(value: string): boolean {
+  if (props.isLegacyWidget) {
+    emit('f1NavigationBlocked', { reason: 'legacy_widget_read_only', eventName: 'draft-p3-input' })
+    return false
+  }
+  if (props.forbidden || session.protectedViewHidden || !session.activeCompanyId) {
+    return false
+  }
+  draftP3Note.value = value
+  draftP3Dirty.value = true
+  exitNotice.value = null
+  syncDraftP3ToRegistry()
+  emit('dirtyChange', true)
+  return true
+}
+
+function requestCompanySwitchWithDraftCheck(targetCompanyId: string | null): boolean {
+  if (!hasActiveDraftOrAttempt.value) {
+    return true
+  }
+  if (props.deal && targetCompanyId && targetCompanyId === session.activeCompanyId) {
+    return true
+  }
+  pendingExitCompanyId.value = targetCompanyId ?? 'other_company'
+  exitDialogOpen.value = true
+  exitNotice.value = null
+  syncDraftP3ToRegistry()
+  if (props.deal) {
+    emit('exitDraftPrompted', {
+      dealUuid: props.deal.id,
+      fromCompanyId: session.activeCompanyId,
+      toCompanyId: targetCompanyId,
+      hasAcceptedAttempt: hasAcceptedPendingAttempt.value,
+      commandsSent: 0,
+      effectsCount: 0,
+    })
+  }
+  return false
+}
+
+async function cancelCompanySwitch(): Promise<void> {
+  abortExitSaveRequest()
+  const targetCompanyId = pendingExitCompanyId.value
+  exitDialogOpen.value = false
+  pendingExitCompanyId.value = null
+  exitNotice.value = null
+  syncDraftP3ToRegistry()
+  if (props.deal) {
+    emit('exitDraftResolved', {
+      decision: 'cancel',
+      dealUuid: props.deal.id,
+      fromCompanyId: session.activeCompanyId,
+      toCompanyId: targetCompanyId,
+      serverAttemptPreserved: hasAcceptedPendingAttempt.value,
+      attemptId: draftAttemptId.value,
+      rightsVersion: draftAttemptRightsVersion.value ?? session.policyEpoch ?? null,
+      localInputCleared: false,
+      commandsSent: 0,
+      effectsCount: 0,
+    })
+  }
+  await nextTick()
+  draftP3InputRef.value?.focus()
+}
+
+function confirmDiscardDraftExit(): void {
+  const targetCompanyId = pendingExitCompanyId.value
+  const hadAttempt = draftAttemptId.value !== null
+  const preservedAttemptId = draftAttemptId.value
+  const rightsVersion = draftAttemptRightsVersion.value ?? session.policyEpoch ?? null
+  clearLocalDraftInput({ clearRegistry: true })
+  allowNextScopeSwitchOnce = true
+  if (props.deal) {
+    emit('exitDraftResolved', {
+      decision: 'discard',
+      dealUuid: props.deal.id,
+      fromCompanyId: session.activeCompanyId,
+      toCompanyId: targetCompanyId,
+      serverAttemptPreserved: hadAttempt,
+      attemptId: preservedAttemptId,
+      rightsVersion,
+      localInputCleared: true,
+      commandsSent: 0,
+      effectsCount: 0,
+    })
+  }
+  emit('dirtyChange', false)
+}
+
+function leaveAttemptForReconciliation(): void {
+  const targetCompanyId = pendingExitCompanyId.value
+  const preservedAttemptId = draftAttemptId.value
+  const rightsVersion = draftAttemptRightsVersion.value ?? session.policyEpoch ?? null
+  clearLocalDraftInput({ clearRegistry: true })
+  allowNextScopeSwitchOnce = true
+  if (props.deal) {
+    emit('exitDraftResolved', {
+      decision: 'leave_for_reconciliation',
+      dealUuid: props.deal.id,
+      fromCompanyId: session.activeCompanyId,
+      toCompanyId: targetCompanyId,
+      serverAttemptPreserved: preservedAttemptId !== null,
+      attemptId: preservedAttemptId,
+      rightsVersion,
+      localInputCleared: true,
+      commandsSent: 0,
+      effectsCount: 0,
+    })
+  }
+  emit('dirtyChange', false)
+}
+
+async function saveDraftAndWaitBeforeExit(): Promise<boolean> {
+  if (props.isLegacyWidget) {
+    exitNoticeType.value = 'warning'
+    exitNotice.value = 'Старый виджет работает только на чтение: запись запрещена.'
+    emit('f1NavigationBlocked', { reason: 'legacy_widget_read_only', eventName: 'draft-save-exit' })
+    return false
+  }
+  if (!props.f3DeliveryEnabled) {
+    exitNoticeType.value = 'warning'
+    exitNotice.value = hasAcceptedPendingAttempt.value
+      ? 'Доставка F3 отключена: попытка o4 на паузе, новых документов нет.'
+      : 'Доставка F3 отключена: новые отправки остановлены.'
+    emit('f1NavigationBlocked', { reason: 'f3_delivery_disabled', eventName: 'draft-save-exit' })
+    return false
+  }
+  if (
+    !props.draftSaveBeforeExit ||
+    !props.deal ||
+    props.forbidden ||
+    session.protectedViewHidden ||
+    !session.activeAccountId ||
+    !session.activeCompanyId ||
+    !session.activeRoleId
+  ) {
+    exitNoticeType.value = 'warning'
+    exitNotice.value = 'Сохранение недоступно. Отмените уход или выйдите без отправки.'
+    return false
+  }
+
+  const expectedDealId = props.deal.id
+  const expectedCompany = session.activeCompanyId
+  const expectedRole = session.activeRoleId
+  const expectedAccount = session.activeAccountId
+  const expectedPolicyEpoch = session.policyEpoch ?? null
+  const expectedMapping = session.mappingVersion ?? null
+  const expectedContextEpoch = session.contextEpoch
+  const targetCompanyId = pendingExitCompanyId.value
+
+  abortExitSaveRequest()
+  const seq = exitSaveSeq
+  const controller = new AbortController()
+  exitAbortController = controller
+  exitBusy.value = true
+  exitNotice.value = null
+
+  const isCurrent = () =>
+    seq === exitSaveSeq &&
+    !controller.signal.aborted &&
+    !session.protectedViewHidden &&
+    props.deal?.id === expectedDealId &&
+    session.activeAccountId === expectedAccount &&
+    session.activeCompanyId === expectedCompany &&
+    session.activeRoleId === expectedRole &&
+    (session.policyEpoch ?? null) === expectedPolicyEpoch &&
+    (session.mappingVersion ?? null) === expectedMapping &&
+    session.contextEpoch === expectedContextEpoch
+
+  try {
+    const res = await props.draftSaveBeforeExit(
+      {
+        dealUuid: expectedDealId,
+        source: resolvedDraftAttemptSource(),
+        companyId: expectedCompany,
+        roleId: expectedRole,
+        accountId: expectedAccount,
+        policyEpoch: expectedPolicyEpoch,
+        mappingVersion: expectedMapping,
+        draftNote: draftP3Note.value,
+      },
+      controller.signal,
+    )
+    if (!isCurrent()) {
+      return false
+    }
+    if (res.companyId && res.companyId !== expectedCompany) {
+      exitNoticeType.value = 'warning'
+      exitNotice.value = 'Старый ответ другой компании скрыт.'
+      emit('f1NavigationBlocked', { reason: 'company_mismatch', eventName: 'draft-save-exit' })
+      return false
+    }
+    if (
+      res.policyEpoch !== undefined &&
+      res.policyEpoch !== null &&
+      expectedPolicyEpoch !== null &&
+      res.policyEpoch !== expectedPolicyEpoch
+    ) {
+      exitNoticeType.value = 'warning'
+      exitNotice.value = 'Права изменились. Старый ответ скрыт.'
+      emit('f1NavigationBlocked', { reason: 'stale_policy_epoch', eventName: 'draft-save-exit' })
+      return false
+    }
+    if (res.status === 'confirmed') {
+      clearLocalDraftInput({ clearRegistry: true })
+      allowNextScopeSwitchOnce = true
+      emit('exitDraftResolved', {
+        decision: 'saved_in_origin',
+        dealUuid: expectedDealId,
+        fromCompanyId: expectedCompany,
+        toCompanyId: targetCompanyId,
+        serverAttemptPreserved: true,
+        attemptId: res.attemptId ?? draftAttemptId.value,
+        rightsVersion: expectedPolicyEpoch,
+        localInputCleared: true,
+        commandsSent: 1,
+        effectsCount: 0,
+      })
+      emit('dirtyChange', false)
+      return true
+    }
+    if (res.status === 'pending_reconciliation') {
+      exitNoticeType.value = 'info'
+      exitNotice.value = res.message || 'Попытка принята и остаётся на сверке в исходной компании.'
+      return false
+    }
+    exitNoticeType.value = res.status === 'forbidden' ? 'error' : 'warning'
+    exitNotice.value = res.message || 'Сохранение не подтверждено. Повторная команда не отправлена.'
+    return false
+  } catch {
+    if (!isCurrent()) return false
+    exitNoticeType.value = 'warning'
+    exitNotice.value = 'Не удалось дождаться подтверждения. Вы можете оставить попытку на сверке.'
+    return false
+  } finally {
+    if (exitAbortController === controller) {
+      exitAbortController = null
+    }
+    exitBusy.value = false
+  }
+}
+
+function purgeDraftAttemptsForContextChange(): void {
+  // Never keep A's attempt state across company/role/mapping/policyEpoch/grantEpoch/session switches.
+  const hadLocalInput = draftP3Dirty.value || fieldsDirty.value || exitDialogOpen.value
+  const hadAttempt = draftAttemptId.value !== null
+  const prevDealId = props.deal?.id ?? null
+  const prevCompany = session.activeCompanyId
+  const prevRights = draftAttemptRightsVersion.value ?? session.policyEpoch ?? null
+  clearPendingDraftAttemptRegistry()
+  lastDraftAttemptScopeKey = null
+  resetDraftAttemptView('idle', null)
+  clearLocalDraftInput({ clearRegistry: true })
+  if (hadLocalInput && prevDealId && (session.protectedViewHidden || props.forbidden)) {
+    emit('exitDraftRevoked', {
+      dealUuid: prevDealId,
+      fromCompanyId: prevCompany,
+      rightsVersion: prevRights,
+      serverAttemptPreserved: hadAttempt,
+      localInputCleared: true,
+      disclosedFieldsCount: 0,
+      commandsSent: 0,
+      effectsCount: 0,
+    })
+  }
+}
+
+async function reconcilePendingDraftAttempt(callerOptions?: Record<string, unknown>): Promise<boolean> {
+  ensureDraftAttemptCleanupRegistered()
+  // Reject any attempt to pass k4/attemptKey/h4/tokens from browser tab, DOM, or query params.
+  if (callerOptions && typeof callerOptions === 'object') {
+    for (const key of Object.keys(callerOptions)) {
+      if (FORBIDDEN_TAB_LOOKUP_KEYS.has(key.toLowerCase())) {
+        emit('f1NavigationBlocked', { reason: 'tab_key_forbidden', eventName: 'draft-attempt-lookup' })
+        return false
+      }
+    }
+  }
+  const backRoute = sanitizeDraftBackRoute(props.draftAttemptBackRoute)
+  if (props.forbidden || !props.deal || !isF1ModuleEnabled.value || session.protectedViewHidden) {
+    resetDraftAttemptView('forbidden', 'Уточнение результата недоступно для текущей сделки или роли.')
+    emit('f1NavigationBlocked', { reason: 'attempt_lookup_forbidden', eventName: 'draft-attempt-lookup' })
+    return false
+  }
+  if (!session.activeAccountId || !session.activeCompanyId || !session.activeRoleId) {
+    resetDraftAttemptView('forbidden', 'Выберите компанию и роль для уточнения результата.')
+    emit('f1NavigationBlocked', { reason: 'scope_missing', eventName: 'draft-attempt-lookup' })
+    return false
+  }
+  const source = resolvedDraftAttemptSource()
+  if (!source) {
+    resetDraftAttemptView('unavailable', 'Источник сделки не определён для сверки попытки.')
+    emit('f1NavigationBlocked', { reason: 'attempt_source_missing', eventName: 'draft-attempt-lookup' })
+    return false
+  }
+  if (!props.draftAttemptLookup) {
+    resetDraftAttemptView('unavailable', 'Сервис сверки попыток недоступен.')
+    emit('f1NavigationBlocked', { reason: 'attempt_lookup_unavailable', eventName: 'draft-attempt-lookup' })
+    return false
+  }
+
+  const scopeKey = currentDraftAttemptScopeKey()
+  if (!scopeKey) return false
+  lastDraftAttemptScopeKey = scopeKey
+
+  const expectedAccount = session.activeAccountId
+  const expectedCompany = session.activeCompanyId
+  const expectedRole = session.activeRoleId
+  const expectedDealId = props.deal.id
+  const expectedMapping = session.mappingVersion ?? null
+  const expectedPolicyEpoch = session.policyEpoch ?? null
+  const expectedGrantEpoch = session.grantEpoch ?? null
+  const expectedSessionEpoch = session.sessionEpoch
+  const expectedContextEpoch = session.contextEpoch
+  const expectedGeneration = currentF1Generation()
+
+  abortDraftAttemptRequest()
+  const seq = draftAttemptSeq
+  const controller = new AbortController()
+  draftAttemptAbortController = controller
+
+  const baseEntry = {
+    accountId: expectedAccount,
+    companyId: expectedCompany,
+    roleId: expectedRole,
+    mappingVersion: expectedMapping,
+    policyEpoch: expectedPolicyEpoch,
+    grantEpoch: expectedGrantEpoch,
+    dealUuid: expectedDealId,
+    source,
+    seatAcquired: false as const,
+    retryAllowed: false as const,
+    postedConfirmed: false as const,
+    backRoute,
+  }
+
+  // First state is ALWAYS "Уточняем результат" before awaiting server response (Z289).
+  persistAndEmitDraftAttempt(scopeKey, {
+    ...baseEntry,
+    stage: 'checking',
+    message: 'Уточняем результат',
+    attemptId: draftAttemptId.value,
+    target: null,
+    rightsVersion: draftAttemptRightsVersion.value,
+    lastHttpStatus: null,
+    lastErrorCode: null,
+  })
+
+  const isCurrent = () =>
+    seq === draftAttemptSeq &&
+    !controller.signal.aborted &&
+    !session.protectedViewHidden &&
+    props.deal?.id === expectedDealId &&
+    session.activeAccountId === expectedAccount &&
+    session.activeCompanyId === expectedCompany &&
+    session.activeRoleId === expectedRole &&
+    (session.mappingVersion ?? null) === expectedMapping &&
+    (session.policyEpoch ?? null) === expectedPolicyEpoch &&
+    (session.grantEpoch ?? null) === expectedGrantEpoch &&
+    session.sessionEpoch === expectedSessionEpoch &&
+    session.contextEpoch === expectedContextEpoch &&
+    currentF1Generation() === expectedGeneration
+
+  const request: DraftAttemptLookupRequest = Object.freeze({
+    dealUuid: expectedDealId,
+    source,
+    accountId: expectedAccount,
+    companyId: expectedCompany,
+    roleId: expectedRole,
+    mappingVersion: expectedMapping,
+    policyEpoch: expectedPolicyEpoch,
+    grantEpoch: expectedGrantEpoch,
+    generation: expectedGeneration,
+    ...(props.draftAttemptWorkerId ? { workerId: props.draftAttemptWorkerId } : {}),
+    reconcile: true,
+  })
+
+  try {
+    const res = await props.draftAttemptLookup(request, controller.signal)
+    if (!isCurrent()) {
+      return false
+    }
+
+    const resBackRoute = sanitizeDraftBackRoute(res.backRoute ?? backRoute)
+    const resRights = res.rightsVersion ?? expectedPolicyEpoch ?? null
+    const safeAttemptId =
+      typeof res.attemptId === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(res.attemptId.trim())
+        ? res.attemptId.trim()
+        : null
+
+    // Enforce strict company, deal, mapping, and policyEpoch binding on the server response (Z292).
+    if (res.companyId && res.companyId !== expectedCompany) {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'stale_epoch',
+        message: 'Старый ответ другой компании скрыт. Выполните новое чтение в текущей компании.',
+        attemptId: null,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: res.httpStatus ?? 409,
+        lastErrorCode: 'company_mismatch',
+      })
+      emit('f1NavigationBlocked', { reason: 'company_mismatch', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+    if (res.dealId && res.dealId !== expectedDealId) {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'conflict',
+        message: 'Ответ относится к другой сделке и скрыт.',
+        attemptId: null,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: res.httpStatus ?? 409,
+        lastErrorCode: 'deal_mismatch',
+      })
+      emit('f1NavigationBlocked', { reason: 'deal_mismatch', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+    if (
+      res.policyEpoch !== undefined &&
+      res.policyEpoch !== null &&
+      expectedPolicyEpoch !== null &&
+      res.policyEpoch !== expectedPolicyEpoch
+    ) {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'stale_epoch',
+        message: 'Права изменились. Старый ответ скрыт — выполните новое чтение.',
+        attemptId: null,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: 409,
+        lastErrorCode: 'policy_epoch_stale',
+      })
+      emit('f1NavigationBlocked', { reason: 'stale_policy_epoch', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+    if (
+      res.mappingVersion !== undefined &&
+      res.mappingVersion !== null &&
+      expectedMapping !== null &&
+      res.mappingVersion !== expectedMapping
+    ) {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'stale_epoch',
+        message: 'Связь компании изменилась. Старый ответ скрыт — выберите компанию заново.',
+        attemptId: null,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: 409,
+        lastErrorCode: 'mapping_mismatch',
+      })
+      emit('f1NavigationBlocked', { reason: 'mapping_mismatch', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+
+    if (res.outcome === 'committed') {
+      // Stale worker response MUST never finalize link or unlock "Открыть" (Z289).
+      if (res.staleFenceToken === true || res.workerCurrent === false) {
+        persistAndEmitDraftAttempt(scopeKey, {
+          ...baseEntry,
+          backRoute: resBackRoute,
+          stage: 'unknown',
+          message: 'Ответ устаревшего обработчика отклонён. Уточните результат текущим работником.',
+          attemptId: safeAttemptId,
+          target: null,
+          rightsVersion: resRights,
+          lastHttpStatus: 409,
+          lastErrorCode: 'stale_fence_token',
+        })
+        emit('f1NavigationBlocked', { reason: 'stale_fence_token', eventName: 'draft-attempt-lookup' })
+        return false
+      }
+      const docState = typeof res.targetDocState === 'string' ? res.targetDocState.trim() : ''
+      const invoiceId = typeof res.invoiceId === 'string' ? res.invoiceId.trim() : ''
+      const cmdReceiptId = typeof res.cmdReceiptId === 'string' ? res.cmdReceiptId.trim() : ''
+      const docVersion = res.documentVersion
+      const validDoc =
+        res.digestVerified === true &&
+        res.receiptSchemaVersion === '2.0' &&
+        DRAFT_DOC_ID_RE.test(invoiceId) &&
+        DRAFT_RECEIPT_ID_RE.test(cmdReceiptId) &&
+        (docState === 'DRAFT' || docState === 'draft') &&
+        typeof docVersion === 'number' &&
+        Number.isInteger(docVersion) &&
+        docVersion >= 1
+
+      if (!validDoc) {
+        const isDigestOrStateConflict = res.digestVerified === false || (docState !== '' && docState !== 'DRAFT' && docState !== 'draft')
+        persistAndEmitDraftAttempt(scopeKey, {
+          ...baseEntry,
+          backRoute: resBackRoute,
+          stage: isDigestOrStateConflict ? 'conflict' : 'unknown',
+          message: isDigestOrStateConflict
+            ? 'Расхождение отпечатка или статуса документа — требуется проверка.'
+            : 'Неполная квитанция сверки — повторная команда заблокирована.',
+          attemptId: safeAttemptId,
+          target: null,
+          rightsVersion: resRights,
+          lastHttpStatus: res.httpStatus ?? (isDigestOrStateConflict ? 409 : 202),
+          lastErrorCode: isDigestOrStateConflict ? 'receipt_verification_conflict' : 'incomplete_receipt_v2',
+        })
+        emit('f1NavigationBlocked', {
+          reason: isDigestOrStateConflict ? 'receipt_verification_conflict' : 'incomplete_receipt_v2',
+          eventName: 'draft-attempt-lookup',
+        })
+        return false
+      }
+
+      // Pass ONLY the sanitized target and stage to the widget (no k4, no h4, postedConfirmed=false).
+      const target: WidgetDraftTarget = Object.freeze({
+        invoiceId,
+        cmdReceiptId,
+        documentVersion: docVersion,
+        stage: 'draft_saved',
+        targetDocState: 'DRAFT',
+        dealUuid: expectedDealId,
+        source,
+        postedConfirmed: false,
+        retryAllowed: false,
+      })
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'committed',
+        message: 'Черновик сохранён',
+        attemptId: safeAttemptId,
+        target,
+        rightsVersion: resRights,
+        lastHttpStatus: res.httpStatus ?? 200,
+        lastErrorCode: null,
+      })
+      return true
+    }
+
+    if (res.outcome === 'pending') {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'pending',
+        message: 'Уточняем результат',
+        attemptId: safeAttemptId,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: res.httpStatus ?? 202,
+        lastErrorCode: res.errorCode ?? null,
+      })
+      return true
+    }
+
+    if (res.outcome === 'conflict') {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'conflict',
+        message: res.comparisonNotice?.trim() || 'Конфликт основания или отпечатка — требуется проверка.',
+        attemptId: safeAttemptId,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: res.httpStatus ?? 409,
+        lastErrorCode: res.errorCode ?? 'attempt_conflict',
+      })
+      emit('f1NavigationBlocked', { reason: res.errorCode ?? 'attempt_conflict', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+
+    if (res.outcome === 'stale_epoch') {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'stale_epoch',
+        message: 'Права изменились. Старый ответ скрыт — выполните новое чтение.',
+        attemptId: null,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: res.httpStatus ?? 409,
+        lastErrorCode: res.errorCode ?? 'policy_epoch_stale',
+      })
+      emit('f1NavigationBlocked', { reason: 'stale_policy_epoch', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+
+    if (res.outcome === 'forbidden') {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'forbidden',
+        message: 'Недостаточно прав для уточнения результата.',
+        attemptId: null,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: res.httpStatus ?? 403,
+        lastErrorCode: res.errorCode ?? 'forbidden',
+      })
+      emit('f1NavigationBlocked', { reason: 'attempt_lookup_forbidden', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+
+    if (res.outcome === 'unavailable') {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        backRoute: resBackRoute,
+        stage: 'unavailable',
+        message: 'Сервис сверки недоступен. Повторите уточнение позже.',
+        attemptId: safeAttemptId,
+        target: null,
+        rightsVersion: resRights,
+        lastHttpStatus: res.httpStatus ?? 503,
+        lastErrorCode: res.errorCode ?? 'unavailable',
+      })
+      return false
+    }
+
+    persistAndEmitDraftAttempt(scopeKey, {
+      ...baseEntry,
+      backRoute: resBackRoute,
+      stage: 'unknown',
+      message: res.comparisonNotice?.trim() || 'Результат неизвестен — повторная команда заблокирована.',
+      attemptId: safeAttemptId,
+      target: null,
+      rightsVersion: resRights,
+      lastHttpStatus: res.httpStatus ?? 202,
+      lastErrorCode: res.errorCode ?? 'unknown_outcome',
+    })
+    return false
+  } catch (err) {
+    if (seq !== draftAttemptSeq || controller.signal.aborted || !isCurrent()) return false
+    const typed = err as { status?: unknown; code?: unknown } | null
+    const status = typeof typed?.status === 'number' ? typed.status : null
+    const code = typeof typed?.code === 'string' && typed.code ? typed.code : null
+    if (status === 401 || status === 403) {
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        stage: 'forbidden',
+        message: 'Недостаточно прав для уточнения результата.',
+        attemptId: null,
+        target: null,
+        rightsVersion: expectedPolicyEpoch,
+        lastHttpStatus: status,
+        lastErrorCode: code ?? 'forbidden',
+      })
+      emit('f1NavigationBlocked', { reason: 'attempt_lookup_forbidden', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+    if (status === 409) {
+      const isEpoch = Boolean(code && code.includes('epoch'))
+      persistAndEmitDraftAttempt(scopeKey, {
+        ...baseEntry,
+        stage: isEpoch ? 'stale_epoch' : 'conflict',
+        message: isEpoch
+          ? 'Права изменились. Старый ответ скрыт — выполните новое чтение.'
+          : 'Конфликт основания или отпечатка — требуется проверка.',
+        attemptId: null,
+        target: null,
+        rightsVersion: expectedPolicyEpoch,
+        lastHttpStatus: 409,
+        lastErrorCode: code ?? 'conflict',
+      })
+      emit('f1NavigationBlocked', { reason: isEpoch ? 'stale_policy_epoch' : 'attempt_conflict', eventName: 'draft-attempt-lookup' })
+      return false
+    }
+    persistAndEmitDraftAttempt(scopeKey, {
+      ...baseEntry,
+      stage: 'unavailable',
+      message: 'Сервис сверки недоступен. Повторите уточнение позже.',
+      attemptId: draftAttemptId.value,
+      target: null,
+      rightsVersion: expectedPolicyEpoch,
+      lastHttpStatus: status ?? 503,
+      lastErrorCode: code ?? 'unavailable',
+    })
+    return false
+  } finally {
+    if (draftAttemptAbortController === controller) {
+      draftAttemptAbortController = null
+    }
+  }
+}
+
+function openVerifiedDraftTarget(): boolean {
+  const target = draftAttemptTarget.value
+  if (
+    draftAttemptState.value !== 'committed' ||
+    !target ||
+    !props.deal ||
+    props.forbidden ||
+    session.protectedViewHidden ||
+    !session.activeCompanyId ||
+    !session.activeRoleId ||
+    target.dealUuid !== props.deal.id
+  ) {
+    emit('f1NavigationBlocked', { reason: 'verified_draft_unavailable', eventName: 'draft-open' })
+    return false
+  }
+  const activeScopeKey = currentDraftAttemptScopeKey()
+  if (!activeScopeKey || activeScopeKey !== lastDraftAttemptScopeKey) {
+    purgeDraftAttemptsForContextChange()
+    emit('f1NavigationBlocked', { reason: 'stale_scope', eventName: 'draft-open' })
+    return false
+  }
+  const draftInvoice: DealInvoiceLinkItem = {
+    invoiceId: target.invoiceId,
+    number: target.invoiceId,
+    status: 'DRAFT',
+    revision: `v${target.documentVersion}`,
+    allowedActions: ['view'],
+  }
+  const activeGeneration = currentF1Generation()
+  const activeMapping = session.mappingVersion
+  const route = buildHostInvoiceFormLocation(
+    Object.freeze({
+      kind: 'invoice',
+      dealUuid: props.deal.id,
+      invoiceId: target.invoiceId,
+      orgId: session.activeCompanyId,
+      role: session.activeRoleId,
+      snapshot: `v${target.documentVersion}`,
+      revision: `v${target.documentVersion}`,
+      version: 'v1',
+    }),
+    { accountId: session.activeAccountId, companyId: session.activeCompanyId },
+    null,
+  )
+  f2FormState.value = 'open'
+  f2FormInvoice.value = draftInvoice
+  f2FormHistoryMode.value = 'push'
+  f2FormMappingVersion.value = activeMapping
+  f2FormOpenedFromAttempt.value = true
+  f2FormNotice.value = 'Черновик сохранён (F2): просмотр документа без повторной команды.'
+
+  emit('openVerifiedDraft', {
+    route,
+    target,
+    generation: activeGeneration,
+    mappingVersion: activeMapping,
+    policyEpoch: session.policyEpoch ?? null,
+    postedConfirmed: false,
+    retryAllowed: false,
+    seatAcquired: false,
+    commandsSent: 0,
+    effectsCount: 0,
+  })
+  return true
 }
 
 function openInvoiceReadForm(
@@ -694,8 +1973,17 @@ function openInvoiceReadForm(
 
 function closeInvoiceReadForm(options?: { readonly restoreFocus?: boolean }): 'row' | 'list' | 'heading' | 'none' {
   const closedInvoiceId = f2FormInvoice.value?.invoiceId ?? props.f1ActiveInvoiceId ?? null
+  const openedFromAttempt = f2FormOpenedFromAttempt.value
   clearF2ReadForm('idle', null)
-  const focusTarget = options?.restoreFocus === false ? 'none' : restoreInvoiceFocus(closedInvoiceId)
+  let focusTarget: 'row' | 'list' | 'heading' | 'none' = 'none'
+  if (options?.restoreFocus !== false) {
+    if (openedFromAttempt && draftOpenBtnRef.value) {
+      draftOpenBtnRef.value.focus()
+      focusTarget = 'list'
+    } else {
+      focusTarget = restoreInvoiceFocus(closedInvoiceId)
+    }
+  }
   if (props.deal) {
     emit('closeInvoiceForm', {
       dealUuid: props.deal.id,
@@ -1328,6 +2616,99 @@ watch(
 )
 
 watch(
+  [
+    () => session.activeAccountId,
+    () => session.activeCompanyId,
+    () => session.activeRoleId,
+    () => session.mappingVersion,
+    () => session.policyEpoch,
+    () => session.grantEpoch,
+    () => session.sessionEpoch,
+    () => session.contextEpoch,
+    () => session.protectedViewHidden,
+  ],
+  (next, prev) => {
+    if (
+      next[0] !== prev[0] ||
+      next[1] !== prev[1] ||
+      next[2] !== prev[2] ||
+      next[3] !== prev[3] ||
+      next[4] !== prev[4] ||
+      next[5] !== prev[5] ||
+      next[6] !== prev[6] ||
+      next[7] !== prev[7] ||
+      next[8] !== prev[8]
+    ) {
+      purgeDraftAttemptsForContextChange()
+    }
+  },
+  { flush: 'sync' },
+)
+
+watch(
+  () => [props.deal?.id, props.draftAttemptSource?.sourceId, props.draftAttemptSource?.sourceKind] as const,
+  () => {
+    restoreDraftAttemptFromRegistry()
+    restoreDraftP3FromRegistry()
+  },
+  { immediate: true },
+)
+
+watch(
+  () => session.protectedViewHidden,
+  (hidden) => {
+    if (!hidden) return
+    const hadLocalInput = draftP3Dirty.value || fieldsDirty.value || exitDialogOpen.value
+    const hadAttempt = draftAttemptId.value !== null
+    const dealId = props.deal?.id ?? ''
+    const fromCompanyId = session.activeCompanyId
+    const rightsVersion = draftAttemptRightsVersion.value ?? session.policyEpoch ?? null
+    clearPendingDraftAttemptRegistry()
+    resetDraftAttemptView('idle', null)
+    clearLocalDraftInput({ clearRegistry: true })
+    if (hadLocalInput && dealId) {
+      emit('exitDraftRevoked', {
+        dealUuid: dealId,
+        fromCompanyId,
+        rightsVersion,
+        serverAttemptPreserved: hadAttempt,
+        localInputCleared: true,
+        disclosedFieldsCount: 0,
+        commandsSent: 0,
+        effectsCount: 0,
+      })
+    }
+  },
+  { flush: 'sync' },
+)
+
+watch(
+  () => props.forbidden,
+  (isForbidden) => {
+    if (!isForbidden) return
+    const hadLocalInput = draftP3Dirty.value || fieldsDirty.value || exitDialogOpen.value
+    const hadAttempt = draftAttemptId.value !== null
+    const dealId = props.deal?.id ?? ''
+    clearPendingDraftAttemptRegistry()
+    resetDraftAttemptView('idle', null)
+    clearLocalDraftInput({ clearRegistry: true })
+    if (hadLocalInput && dealId) {
+      emit('exitDraftRevoked', {
+        dealUuid: dealId,
+        fromCompanyId: session.activeCompanyId,
+        rightsVersion: session.policyEpoch ?? null,
+        serverAttemptPreserved: hadAttempt,
+        localInputCleared: true,
+        disclosedFieldsCount: 0,
+        commandsSent: 0,
+        effectsCount: 0,
+      })
+    }
+  },
+  { flush: 'sync' },
+)
+
+watch(
   () => JSON.stringify(session.queryScope),
   () => {
     resetAllLocalState(null)
@@ -1491,7 +2872,34 @@ defineExpose({
   abortInvoicePdf,
   openInvoiceReadForm,
   closeInvoiceReadForm,
+  reconcilePendingDraftAttempt,
+  openVerifiedDraftTarget,
+  onDraftP3Input,
+  requestCompanySwitchWithDraftCheck,
+  cancelCompanySwitch,
+  confirmDiscardDraftExit,
+  leaveAttemptForReconciliation,
+  saveDraftAndWaitBeforeExit,
   loadDealInvoicesViaC28,
+  draftExitViewState: computed(() => ({
+    draftP3Note: draftP3Note.value,
+    draftP3Dirty: draftP3Dirty.value,
+    exitDialogOpen: exitDialogOpen.value,
+    pendingExitCompanyId: pendingExitCompanyId.value,
+    isDraftWriteBlocked: isDraftWriteBlocked.value,
+    hasActiveDraftOrAttempt: hasActiveDraftOrAttempt.value,
+  })),
+  draftAttemptViewState: computed(() => ({
+    stage: draftAttemptState.value,
+    message: draftAttemptMessage.value,
+    attemptId: draftAttemptId.value,
+    target: draftAttemptTarget.value,
+    rightsVersion: draftAttemptRightsVersion.value,
+    backRoute: draftAttemptLastBackRoute.value,
+    seatAcquired: false as const,
+    retryAllowed: false as const,
+    postedConfirmed: false as const,
+  })),
   f1ListState: computed(() => f1ListState.value),
   f2FormViewState: computed(() => ({
     state: f2FormState.value,
@@ -1620,6 +3028,13 @@ function onPageShow(event: PageTransitionEvent) {
 }
 
 onMounted(() => {
+  unregisterScopeSwitchGuard = session.registerScopeSwitchGuard(() => {
+    if (allowNextScopeSwitchOnce) {
+      allowNextScopeSwitchOnce = false
+      return true
+    }
+    return requestCompanySwitchWithDraftCheck(null)
+  })
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('pageshow', onPageShow)
   if (f1HostRef.value) {
@@ -1635,6 +3050,10 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  unregisterScopeSwitchGuard?.()
+  unregisterScopeSwitchGuard = null
+  abortExitSaveRequest()
+  abortDraftAttemptRequest()
   clearF1LoadedList('idle', null)
   clearPdfViewer('idle', null)
   lastPdfInvoiceId = null
@@ -1940,6 +3359,15 @@ onBeforeUnmount(() => {
                 </span>
               </nav>
               <FxButton
+                v-if="draftAttemptLookup"
+                size="tiny"
+                secondary
+                data-testid="deal-draft-reconcile-btn"
+                @click="reconcilePendingDraftAttempt()"
+              >
+                Уточнить результат
+              </FxButton>
+              <FxButton
                 v-if="f1ReadActionHost"
                 size="tiny"
                 quaternary
@@ -1949,6 +3377,112 @@ onBeforeUnmount(() => {
                 Обновить
               </FxButton>
             </FxFlex>
+          </div>
+          <FxAlert
+            v-if="isF1ModuleEnabled && isLegacyWidget"
+            type="warning"
+            title="Старый виджет работает только на чтение — запись черновика заблокирована."
+            data-testid="deal-legacy-widget-notice"
+          />
+          <FxAlert
+            v-if="isF1ModuleEnabled && !f3DeliveryEnabled"
+            type="warning"
+            :title="hasAcceptedPendingAttempt ? 'Доставка F3 отключена: принятая попытка на паузе, новых документов нет.' : 'Доставка F3 отключена: новые отправки остановлены.'"
+            data-testid="deal-f3-paused-notice"
+          />
+          <div
+            v-if="isF1ModuleEnabled && (draftAttemptLookup || draftSaveBeforeExit || isLegacyWidget || !f3DeliveryEnabled)"
+            class="deal-draft-p3-editor"
+            data-testid="deal-draft-p3-editor"
+          >
+            <input
+              ref="draftP3InputRef"
+              type="text"
+              class="deal-draft-p3-input"
+              :value="draftP3Note"
+              :disabled="isLegacyWidget || forbidden || session.protectedViewHidden"
+              placeholder="Комментарий к вводу P3"
+              data-testid="deal-draft-p3-input"
+              @input="onDraftP3Input(($event.target as HTMLInputElement).value)"
+            />
+          </div>
+          <div
+            v-if="isF1ModuleEnabled && exitDialogOpen"
+            role="alertdialog"
+            aria-label="Несохранённый ввод перед сменой компании"
+            class="deal-exit-draft-dialog"
+            data-testid="deal-exit-draft-dialog"
+          >
+            <FxText size="xs" weight="semibold">
+              Есть несохранённый ввод или ожидающая попытка. Выберите действие перед сменой компании.
+            </FxText>
+            <FxAlert v-if="exitNotice" :type="exitNoticeType" :title="exitNotice" data-testid="deal-exit-draft-notice" />
+            <FxFlex gap="xs" wrap>
+              <FxButton
+                size="tiny"
+                type="primary"
+                data-testid="deal-exit-cancel-btn"
+                @click="cancelCompanySwitch()"
+              >
+                Вернуться к вводу
+              </FxButton>
+              <FxButton
+                v-if="draftSaveBeforeExit"
+                size="tiny"
+                secondary
+                :disabled="exitBusy || isDraftWriteBlocked"
+                data-testid="deal-exit-save-btn"
+                @click="saveDraftAndWaitBeforeExit()"
+              >
+                Сохранить в А
+              </FxButton>
+              <FxButton
+                v-if="hasAcceptedPendingAttempt"
+                size="tiny"
+                secondary
+                data-testid="deal-exit-keep-pending-btn"
+                @click="leaveAttemptForReconciliation()"
+              >
+                Оставить на сверке
+              </FxButton>
+              <FxButton
+                size="tiny"
+                quaternary
+                data-testid="deal-exit-discard-btn"
+                @click="confirmDiscardDraftExit()"
+              >
+                Выйти без сохранения
+              </FxButton>
+            </FxFlex>
+          </div>
+          <div
+            v-if="isF1ModuleEnabled && draftAttemptState !== 'idle'"
+            class="deal-draft-attempt-panel"
+            :data-state="draftAttemptState"
+            data-testid="deal-draft-attempt-panel"
+            aria-live="polite"
+          >
+            <FxFlex justify="space-between" align="center" gap="xs" wrap>
+              <FxText size="xs" weight="semibold" data-testid="deal-draft-attempt-status">
+                {{ draftAttemptMessage }}
+              </FxText>
+              <button
+                v-if="draftAttemptState === 'committed' && draftAttemptTarget"
+                ref="draftOpenBtnRef"
+                type="button"
+                class="deal-draft-open-btn"
+                data-testid="deal-draft-open-btn"
+                @click="openVerifiedDraftTarget()"
+              >
+                Открыть
+              </button>
+            </FxFlex>
+            <FxText v-if="draftAttemptId" size="xs" muted data-testid="deal-draft-attempt-id">
+              Попытка: {{ draftAttemptId }}
+            </FxText>
+            <FxText v-if="draftAttemptState === 'committed' && draftAttemptTarget" size="xs" muted data-testid="deal-draft-target-summary">
+              {{ draftAttemptTarget.invoiceId }} · {{ draftAttemptTarget.cmdReceiptId }} · DRAFT v{{ draftAttemptTarget.documentVersion }}
+            </FxText>
           </div>
           <FxAlert
             v-if="isF1ModuleEnabled && f1ListError"
