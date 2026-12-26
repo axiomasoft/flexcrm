@@ -146,6 +146,7 @@ let updates: BroadcastChannel | undefined
 const collapsedDays = reactive(new Set<string>())
 let loadRequest: AbortController | undefined
 let commandRequest: AbortController | undefined
+const seenCursors = new Set<string>()
 let scrollTop = 0
 let openTriggerId: string | undefined
 
@@ -286,6 +287,7 @@ function clearProjection() {
   reviewStates.clear()
   commands.clear()
   collapsedDays.clear()
+  seenCursors.clear()
   emit('unread', 0, scope)
 }
 
@@ -297,10 +299,14 @@ function stopRequests() {
   eligible.clear()
 }
 
-watch(() => session.queryScope, () => {
-  stopRequests()
-  clearProjection()
-}, { flush: 'sync' })
+watch(
+  [() => session.queryScope, () => session.protectedViewHidden, () => session.isAccessExpired],
+  () => {
+    stopRequests()
+    clearProjection()
+  },
+  { flush: 'sync' },
+)
 
 async function restorePosition() {
   await nextTick()
@@ -308,7 +314,22 @@ async function restorePosition() {
 }
 
 async function refresh(append = false, preserve = false, useSavedScroll = false) {
-  if (scope !== JSON.stringify(session.queryScope)) return
+  if (
+    scope !== JSON.stringify(session.queryScope) ||
+    session.protectedViewHidden ||
+    session.isAccessExpired
+  ) return
+  if (append) {
+    if (!cursor.value || seenCursors.has(cursor.value)) {
+      cursor.value = null
+      partial.value = true
+      notice.value = 'Курсор устарел. Обновите список уведомлений.'
+      return
+    }
+    seenCursors.add(cursor.value)
+  } else {
+    seenCursors.clear()
+  }
   loadRequest?.abort()
   eligible.clear()
   const request = new AbortController()
@@ -335,6 +356,12 @@ async function refresh(append = false, preserve = false, useSavedScroll = false)
     const nextRows = append ? [...rows.value, ...page.items] : [...page.items]
     let incomplete = page.partial
     while (!append && nextRows.length < depth && page.next_cursor) {
+      if (seenCursors.has(page.next_cursor)) {
+        incomplete = true
+        page = { ...page, next_cursor: null }
+        break
+      }
+      seenCursors.add(page.next_cursor)
       page = await inbox.list(filter, page.next_cursor, signal)
       nextRows.push(...page.items)
       incomplete ||= page.partial
@@ -342,7 +369,12 @@ async function refresh(append = false, preserve = false, useSavedScroll = false)
     signal.throwIfAborted()
     reviewStates.clear()
     rows.value = nextRows
-    cursor.value = page.next_cursor
+    if (page.next_cursor && seenCursors.has(page.next_cursor)) {
+      cursor.value = null
+      incomplete = true
+    } else {
+      cursor.value = page.next_cursor
+    }
     unread.value = page.unread_count
     partial.value = incomplete
     loaded.value = true

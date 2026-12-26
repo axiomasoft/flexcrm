@@ -7,7 +7,12 @@ import { FxTextField, FxModal, FxEmpty } from '~/components/ui/controls'
 import FxIcon from '~/components/ui/FxIcon.vue'
 import type { SidebarEntry } from '~/core/contracts/shell.contracts'
 import { useSessionStore } from '~/stores/session.store'
-import { useShellStore } from '~/stores/shell.store'
+import {
+  getScopedSearchProvider,
+  getSearchTargetVerifier,
+  useShellStore,
+  type ScopedSearchHit,
+} from '~/stores/shell.store'
 
 type SearchHitKind = 'section' | 'page' | 'tab'
 
@@ -133,14 +138,32 @@ const router = useRouter()
 const session = useSessionStore()
 const shell = useShellStore()
 
+const F1_FORBIDDEN_SEARCH_COMMANDS = new Set([
+  'new_receipt',
+  'create_invoice',
+  'create_document',
+  'ledger.manual_memo',
+  'post_entry',
+])
+
 const query = ref('')
 const activeIndex = ref(0)
+const remoteHits = ref<SearchHit[]>([])
+const remoteTotalCount = ref<number | null>(null)
+const remoteCursor = ref<string | null>(null)
+const remoteStatus = ref<'idle' | 'loading' | 'ready' | 'denied' | 'unavailable' | 'stale_cursor'>('idle')
+const remoteNotice = ref('')
+const seenCursors = new Set<string>()
 let savedScroll: SavedScrollState | null = null
 let savedTrigger: HTMLElement | null = null
 let scopeChangedWhileOpen = false
 let searchAbort: AbortController | null = null
+let searchSeq = 0
+let openSeq = 0
+const searchListRef = ref<HTMLElement | null>(null)
 
 const scopedBootstrap = computed(() => {
+  if (session.protectedViewHidden || session.isAccessExpired) return null
   const boot = shell.bootstrap
   if (!boot) return null
   if (
@@ -161,8 +184,122 @@ const searchEnabled = computed(
 const scopeKey = computed(() => JSON.stringify(session.queryScope))
 
 function cancelPendingSearch(): void {
+  searchSeq++
+  openSeq++
   searchAbort?.abort()
   searchAbort = null
+}
+
+function clearSearchResults(): void {
+  remoteHits.value = []
+  remoteTotalCount.value = null
+  remoteCursor.value = null
+  remoteStatus.value = 'idle'
+  remoteNotice.value = ''
+  seenCursors.clear()
+  activeIndex.value = 0
+}
+
+function isSafeSearchHit(hit: ScopedSearchHit): boolean {
+  if (!hit.route.startsWith('/') || hit.route.startsWith('//')) return false
+  const lower = `${hit.key} ${hit.title} ${hit.route}`.toLowerCase()
+  for (const forbidden of F1_FORBIDDEN_SEARCH_COMMANDS) {
+    if (lower.includes(forbidden)) return false
+  }
+  return true
+}
+
+async function runScopedSearch(opts?: { append?: boolean; cursor?: string | null }): Promise<void> {
+  const provider = getScopedSearchProvider()
+  if (!provider || !scopedBootstrap.value || !searchEnabled.value) return
+  const append = Boolean(opts?.append)
+  const requestedCursor = append ? (opts?.cursor ?? remoteCursor.value) : null
+  if (append && (!requestedCursor || seenCursors.has(requestedCursor))) {
+    remoteStatus.value = 'stale_cursor'
+    remoteCursor.value = null
+    remoteNotice.value = 'Курсор устарел. Повторите поиск.'
+    return
+  }
+  if (!append) {
+    seenCursors.clear()
+    remoteCursor.value = null
+    remoteHits.value = []
+    remoteTotalCount.value = null
+  } else if (requestedCursor) {
+    seenCursors.add(requestedCursor)
+  }
+
+  searchAbort?.abort()
+  const controller = new AbortController()
+  searchAbort = controller
+  const seq = ++searchSeq
+  const expectedScope = scopeKey.value
+  const expectedGen = session.clientGeneration
+  const expectedPolicy = session.policyEpoch
+  const expectedQuery = query.value
+  remoteStatus.value = 'loading'
+  remoteNotice.value = ''
+
+  try {
+    const res = await provider({
+      query: expectedQuery,
+      cursor: requestedCursor,
+      scopeKey: expectedScope,
+      generation: expectedGen,
+      policyEpoch: expectedPolicy,
+      signal: controller.signal,
+    })
+    if (
+      seq !== searchSeq ||
+      controller.signal.aborted ||
+      scopeKey.value !== expectedScope ||
+      session.clientGeneration !== expectedGen ||
+      session.policyEpoch !== expectedPolicy ||
+      session.protectedViewHidden ||
+      session.isAccessExpired ||
+      query.value !== expectedQuery
+    ) {
+      return
+    }
+    if (
+      res.scopeKey !== expectedScope ||
+      res.generation !== expectedGen ||
+      (res.policyEpoch !== undefined && res.policyEpoch !== expectedPolicy)
+    ) {
+      clearSearchResults()
+      remoteStatus.value = 'denied'
+      remoteNotice.value = 'Выдача устарела после смены области или прав.'
+      return
+    }
+    const safeItems = res.items.filter(isSafeSearchHit).map<SearchHit>((item) => ({
+      ...item,
+      searchText: `${item.title} ${item.context} ${item.route}`.toLowerCase(),
+    }))
+    if (res.nextCursor && (res.nextCursor === requestedCursor || seenCursors.has(res.nextCursor))) {
+      remoteCursor.value = null
+      remoteNotice.value = 'Повторный курсор остановлен. Обновите поиск.'
+    } else {
+      remoteCursor.value = res.nextCursor
+    }
+    remoteHits.value = append ? [...remoteHits.value, ...safeItems] : safeItems
+    remoteTotalCount.value = res.totalCount
+    remoteStatus.value = 'ready'
+    activeIndex.value = 0
+    await nextTick()
+    await nextTick()
+    if (seq === searchSeq && safeItems.length > 0 && shell.globalSearchOpen) {
+      const key = safeItems[0]!.key
+      const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(key) : key.replace(/["\\]/g, '\\$&')
+      const root = searchListRef.value ?? (typeof document !== 'undefined' ? document : null)
+      const firstRow = root?.querySelector<HTMLElement>(`[data-search-hit-key="${escaped}"]`)
+      firstRow?.focus({ preventScroll: true })
+    }
+  } catch {
+    if (seq !== searchSeq || controller.signal.aborted) return
+    clearSearchResults()
+    remoteStatus.value = 'unavailable'
+    remoteNotice.value = 'Поиск временно недоступен. Повторите попытку.'
+  }
 }
 
 function captureRestorePoint(): void {
@@ -201,11 +338,16 @@ async function restoreAfterClose(): Promise<void> {
 }
 
 watch(
-  () => session.queryScope,
+  [
+    () => session.queryScope,
+    () => session.protectedViewHidden,
+    () => session.policyEpoch,
+    () => session.isAccessExpired,
+  ],
   () => {
     cancelPendingSearch()
+    clearSearchResults()
     query.value = ''
-    activeIndex.value = 0
     scopeChangedWhileOpen = true
     savedScroll = null
     savedTrigger = null
@@ -225,8 +367,12 @@ watch(
       scopeChangedWhileOpen = false
       activeIndex.value = 0
       captureRestorePoint()
+      if (getScopedSearchProvider()) {
+        void runScopedSearch({ append: false })
+      }
     } else {
       cancelPendingSearch()
+      clearSearchResults()
     }
   },
   { flush: 'sync' },
@@ -236,7 +382,11 @@ watch(query, () => {
   activeIndex.value = 0
   cancelPendingSearch()
   if (shell.globalSearchOpen) {
-    searchAbort = new AbortController()
+    if (getScopedSearchProvider()) {
+      void runScopedSearch({ append: false })
+    } else {
+      searchAbort = new AbortController()
+    }
   }
 })
 
@@ -250,16 +400,27 @@ watch([cmdK, ctrlK], ([a, b]) => {
   }
 })
 
+const hasRemoteProvider = computed(() => getScopedSearchProvider() !== null)
+
 const allHits = computed<SearchHit[]>(() => {
-  const entries = scopedBootstrap.value?.navigation.sidebar ?? []
+  if (!scopedBootstrap.value) return []
+  if (hasRemoteProvider.value) return remoteHits.value
+  const entries = scopedBootstrap.value.navigation.sidebar ?? []
   return collectHits(entries)
 })
 
 const filteredHits = computed<SearchHit[]>(() => {
+  if (hasRemoteProvider.value) return allHits.value
   const q = query.value.trim().toLowerCase()
   if (!q) return allHits.value.slice(0, 12)
   return allHits.value.filter((h) => h.searchText.includes(q)).slice(0, 18)
 })
+
+const visibleTotalCount = computed<number>(() =>
+  hasRemoteProvider.value
+    ? (remoteTotalCount.value ?? remoteHits.value.length)
+    : filteredHits.value.length,
+)
 
 const groupedHits = computed<SearchGroup[]>(() =>
   GROUP_ORDER.map(({ kind, label }) => ({
@@ -282,10 +443,48 @@ function handleUpdateShow(open: boolean): void {
 
 async function openHit(hit: SearchHit): Promise<void> {
   const originScope = scopeKey.value
+  const originGen = session.clientGeneration
+  const originPolicy = session.policyEpoch
+  const myOpenSeq = ++openSeq
+  if (!scopedBootstrap.value || session.protectedViewHidden || session.isAccessExpired) {
+    clearSearchResults()
+    shell.setGlobalSearchOpen(false)
+    return
+  }
+  const verifier = getSearchTargetVerifier()
+  if (verifier) {
+    const controller = new AbortController()
+    const outcome = await verifier({
+      hit,
+      scopeKey: originScope,
+      generation: originGen,
+      policyEpoch: originPolicy,
+      signal: controller.signal,
+    })
+    if (
+      myOpenSeq !== openSeq ||
+      originScope !== scopeKey.value ||
+      originGen !== session.clientGeneration ||
+      originPolicy !== session.policyEpoch ||
+      session.protectedViewHidden ||
+      session.isAccessExpired
+    ) {
+      return
+    }
+    if (outcome !== 'allow') {
+      clearSearchResults()
+      remoteStatus.value = outcome === 'deny' ? 'denied' : 'unavailable'
+      remoteNotice.value =
+        outcome === 'deny'
+          ? 'Доступ к объекту отозван. Повторите поиск.'
+          : 'Не удалось проверить доступ к объекту.'
+      return
+    }
+  }
   cancelPendingSearch()
+  clearSearchResults()
   shell.setGlobalSearchOpen(false)
   query.value = ''
-  activeIndex.value = 0
   if (originScope !== scopeKey.value) return
   await router.push(hit.route)
 }
@@ -316,8 +515,10 @@ function handleKeydown(event: KeyboardEvent): void {
 
 function handleResetQuery(): void {
   query.value = ''
-  activeIndex.value = 0
+  clearSearchResults()
 }
+
+defineExpose({ runScopedSearch, clearSearchResults, openHit, remoteTotalCount, remoteCursor, remoteStatus, remoteNotice, visibleTotalCount })
 </script>
 
 <template>
@@ -336,6 +537,13 @@ function handleResetQuery(): void {
         <span v-if="scopedBootstrap?.context.company_name" class="fx-search__scope">
           {{ scopedBootstrap.context.company_name }}
         </span>
+        <span
+          v-if="scopedBootstrap && (remoteStatus === 'ready' || !hasRemoteProvider)"
+          data-testid="search-result-count"
+          class="fx-search__scope"
+        >
+          {{ visibleTotalCount }}
+        </span>
       </div>
     </template>
     <div :key="scopeKey" class="fx-search">
@@ -353,8 +561,13 @@ function handleResetQuery(): void {
         </template>
       </FxTextField>
 
+      <p v-if="remoteNotice" role="alert" data-testid="search-notice" class="fx-search__notice">
+        {{ remoteNotice }}
+      </p>
+
       <div
         v-if="groupedHits.length > 0"
+        ref="searchListRef"
         class="fx-search__list"
         role="listbox"
         aria-label="Результаты поиска"
@@ -371,6 +584,7 @@ function handleResetQuery(): void {
             :key="hit.key"
             text
             role="option"
+            :data-search-hit-key="hit.key"
             :aria-selected="hit.key === activeHitKey"
             class="fx-search__row"
             :class="{ '--active': hit.key === activeHitKey }"

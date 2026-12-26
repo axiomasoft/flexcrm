@@ -1,5 +1,6 @@
 import { installedNavigation } from '~/core/navigation/verticals'
 import { defineStore } from 'pinia'
+import { shallowRef } from 'vue'
 import { getApiClient } from '~/core/api/clientSingleton'
 import type {
   ShellBootstrap,
@@ -41,6 +42,61 @@ function readStorageArray(key: string): string[] | null {
 
 let bootstrapSeq = 0
 
+export interface ScopedSearchHit {
+  readonly key: string
+  readonly kind: 'section' | 'page' | 'tab'
+  readonly title: string
+  readonly context: string
+  readonly route: string
+  readonly icon: string
+}
+
+export interface ScopedSearchResponse {
+  readonly items: readonly ScopedSearchHit[]
+  readonly totalCount: number
+  readonly nextCursor: string | null
+  readonly scopeKey: string
+  readonly generation: number
+  readonly policyEpoch?: number | null
+}
+
+export interface ScopedSearchQuery {
+  readonly query: string
+  readonly cursor: string | null
+  readonly scopeKey: string
+  readonly generation: number
+  readonly policyEpoch: number | null
+  readonly signal: AbortSignal
+}
+
+export type ScopedSearchProvider = (input: ScopedSearchQuery) => Promise<ScopedSearchResponse>
+export type ScopedSearchTargetVerifier = (input: {
+  readonly hit: ScopedSearchHit
+  readonly scopeKey: string
+  readonly generation: number
+  readonly policyEpoch: number | null
+  readonly signal: AbortSignal
+}) => Promise<'allow' | 'deny' | 'unavailable'>
+
+const activeScopedSearchProvider = shallowRef<ScopedSearchProvider | null>(null)
+const activeSearchTargetVerifier = shallowRef<ScopedSearchTargetVerifier | null>(null)
+
+export function registerScopedSearchProvider(provider: ScopedSearchProvider | null): void {
+  activeScopedSearchProvider.value = provider
+}
+
+export function getScopedSearchProvider(): ScopedSearchProvider | null {
+  return activeScopedSearchProvider.value
+}
+
+export function registerSearchTargetVerifier(verifier: ScopedSearchTargetVerifier | null): void {
+  activeSearchTargetVerifier.value = verifier
+}
+
+export function getSearchTargetVerifier(): ScopedSearchTargetVerifier | null {
+  return activeSearchTargetVerifier.value
+}
+
 export const useShellStore = defineStore('shell', {
   state: () => ({
     bootstrap: null as ShellBootstrap | null,
@@ -55,23 +111,35 @@ export const useShellStore = defineStore('shell', {
   }),
 
   getters: {
-    sidebarEntries: (state): SidebarEntry[] => state.bootstrap?.navigation.sidebar ?? [],
+    sidebarEntries(state): SidebarEntry[] {
+      const session = useSessionStore()
+      if (session.protectedViewHidden || session.isAccessExpired) return []
+      return state.bootstrap?.navigation.sidebar ?? []
+    },
     defaultRoute: (state): string =>
       state.bootstrap?.navigation.default_route ?? '/messenger/chats',
     tenantVars: (state): Readonly<Record<string, string>> | undefined =>
       state.bootstrap?.tenant.theme_patch?.vars,
     activeMatch(state): ActiveNavMatch | null {
+      const session = useSessionStore()
+      if (session.protectedViewHidden || session.isAccessExpired) return null
       return findActiveNavMatch(state.bootstrap?.navigation.sidebar ?? [], state.currentPath)
     },
     activeTopMenu(state): TopNavItem[] {
+      const session = useSessionStore()
+      if (session.protectedViewHidden || session.isAccessExpired) return []
       const match = findActiveNavMatch(state.bootstrap?.navigation.sidebar ?? [], state.currentPath)
       return match?.shortcuts ?? match?.section.top_menu ?? []
     },
     activeWorkspaceRail(state): WorkspaceRailConfig | null {
+      const session = useSessionStore()
+      if (session.protectedViewHidden || session.isAccessExpired) return null
       const match = findActiveNavMatch(state.bootstrap?.navigation.sidebar ?? [], state.currentPath)
       return match?.section.workspace_rail ?? null
     },
     activeBreadcrumbs(state): string[] {
+      const session = useSessionStore()
+      if (session.protectedViewHidden || session.isAccessExpired) return []
       const match = findActiveNavMatch(state.bootstrap?.navigation.sidebar ?? [], state.currentPath)
       return buildSectionBreadcrumbs(match)
     },
@@ -154,6 +222,16 @@ export const useShellStore = defineStore('shell', {
     },
 
     resolveSectionTarget(entry: SidebarEntry): string {
+      const session = useSessionStore()
+      if (session.protectedViewHidden || session.isAccessExpired) {
+        return '/login'
+      }
+      const allowedIds = new Set(
+        flattenSidebarItems(this.bootstrap?.navigation.sidebar ?? []).map((item) => item.id),
+      )
+      if (!allowedIds.has(entry.id)) {
+        return this.defaultRoute
+      }
       if (entry.id && this.lastRouteBySection[entry.id]) {
         return this.lastRouteBySection[entry.id]!
       }
