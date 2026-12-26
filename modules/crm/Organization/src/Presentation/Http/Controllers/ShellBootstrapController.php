@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtensionPort;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Http\JsonResponse;
@@ -17,9 +18,28 @@ use Illuminate\Http\Request;
  */
 final readonly class ShellBootstrapController
 {
+    private const string ENTRY_ID_PATTERN = '/^[a-z][a-z0-9_-]{1,63}$/D';
+    private const string VERTICAL_ROUTE_PATTERN = '/^\/vertical\/[a-z][a-z0-9-]*(?:\/[a-z0-9_-]+)*$/D';
+    private const string ICON_PATTERN = '/^[a-z][a-z0-9-]{0,63}$/D';
+
+    /** @var array<string, string> */
+    private const array SUPPORTED_ADAPTER_VERSIONS = [
+        'manifest_schema_version' => '2.0',
+        'adapter_version' => 'v1',
+        'ui_schema_version' => 'aifina.ui/v2',
+        'transport_version' => 'v1',
+    ];
+
+    /** @var list<string> */
+    private const array ALLOWED_SURFACE_MODES = ['standard', 'embedded_rail', 'iframe'];
+
+    /** @var list<string> */
+    private const array ALLOWED_SECTION_GROUPS = ['secondary', 'more'];
+
     public function __construct(
         private OrgTransaction $transactions,
         private PgConnectionResolver $connections,
+        private ?ShellNavigationExtensionPort $navExtensions = null,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -108,13 +128,26 @@ final readonly class ShellBootstrapController
             $accountSlug = (string) ($routeMeta['account_slug'] ?? '') ?: 'tenant';
             $subdomainHost = (string) ($routeMeta['subdomain_host'] ?? '') ?: $request->getHttpHost();
 
-            $capabilitiesHash = hash('sha256', implode(':', [
+            $baseSidebar = self::buildSidebar($proof);
+            $projected = self::projectVerticalEntries($proof, $this->navExtensions, $baseSidebar);
+            $sidebar = [...$baseSidebar, ...$projected];
+
+            $hashParts = [
                 $proof->companyId(),
                 $proof->roleId(),
                 (string) $proof->roleRevision(),
                 (string) $proof->policyEpoch(),
                 implode(',', $proof->effectivePermissions()),
-            ]));
+            ];
+            if ($projected !== []) {
+                $extTokens = array_map(
+                    static fn (array $item): string => (string) $item['id'].'='.(string) $item['route'],
+                    $projected,
+                );
+                sort($extTokens);
+                $hashParts[] = 'ext:'.implode(',', $extTokens);
+            }
+            $capabilitiesHash = hash('sha256', implode(':', $hashParts));
 
             return [
                 'schema_version' => 'ui-bootstrap/v1',
@@ -140,7 +173,7 @@ final readonly class ShellBootstrapController
                 ],
                 'navigation' => [
                     'default_route' => '/messenger/chats',
-                    'sidebar' => self::buildSidebar($proof),
+                    'sidebar' => $sidebar,
                 ],
                 'topbar_actions' => [
                     'global_search_enabled' => true,
@@ -312,6 +345,134 @@ final readonly class ShellBootstrapController
         }
 
         return $sidebar;
+    }
+
+    /**
+     * Projects verified read-only vertical entries into the sidebar without duplicates, top_menu clones,
+     * quick_create actions, unsafe routes, or incompatible adapter versions. Fails closed on errors.
+     *
+     * @param list<array<string, mixed>> $existingSidebar
+     * @return list<array<string, mixed>>
+     */
+    private static function projectVerticalEntries(
+        AccessProof $proof,
+        ?ShellNavigationExtensionPort $navExtensions,
+        array $existingSidebar,
+    ): array {
+        if ($navExtensions === null) {
+            return [];
+        }
+
+        try {
+            $candidates = $navExtensions->navigationEntries($proof);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $seenIds = [];
+        $seenRoutes = [];
+        self::collectExistingKeys($existingSidebar, $seenIds, $seenRoutes);
+
+        $projected = [];
+        foreach ($candidates as $candidate) {
+            if (array_key_exists('compatibility', $candidate)) {
+                if (!self::isCompatibleVersionTuple($candidate['compatibility'])) {
+                    continue;
+                }
+            }
+
+            $id = $candidate['id'] ?? null;
+            $title = $candidate['title'] ?? null;
+            $route = $candidate['route'] ?? null;
+            if (!is_string($id) || preg_match(self::ENTRY_ID_PATTERN, $id) !== 1) {
+                continue;
+            }
+            if (!is_string($title)) {
+                continue;
+            }
+            $cleanTitle = trim($title);
+            if ($cleanTitle === '' || mb_strlen($cleanTitle, 'UTF-8') > 80 || preg_match('/[\x00-\x1f\x7f]/', $cleanTitle) === 1) {
+                continue;
+            }
+            if (!is_string($route) || preg_match(self::VERTICAL_ROUTE_PATTERN, $route) !== 1) {
+                continue;
+            }
+            if (isset($seenIds[$id]) || isset($seenRoutes[$route])) {
+                continue;
+            }
+
+            $sectionGroup = $candidate['section_group'] ?? 'secondary';
+            if (!is_string($sectionGroup) || !in_array($sectionGroup, self::ALLOWED_SECTION_GROUPS, true)) {
+                $sectionGroup = 'secondary';
+            }
+
+            $entry = [
+                'id' => $id,
+                'type' => 'item',
+                'section_group' => $sectionGroup,
+                'title' => $cleanTitle,
+                'route' => $route,
+            ];
+
+            $icon = $candidate['icon'] ?? null;
+            if (is_string($icon) && preg_match(self::ICON_PATTERN, $icon) === 1) {
+                $entry['icon'] = $icon;
+            }
+
+            $surfaceMode = $candidate['surface_mode'] ?? null;
+            if (is_string($surfaceMode) && in_array($surfaceMode, self::ALLOWED_SURFACE_MODES, true)) {
+                $entry['surface_mode'] = $surfaceMode;
+            }
+
+            // Never project top_menu, quick_create, children, commands, or arbitrary keys into F1 navigation.
+            $seenIds[$id] = true;
+            $seenRoutes[$route] = true;
+            $projected[] = $entry;
+        }
+
+        usort(
+            $projected,
+            static fn (array $a, array $b): int => $a['id'] <=> $b['id'],
+        );
+
+        return $projected;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $entries
+     * @param array<string, bool> $seenIds
+     * @param array<string, bool> $seenRoutes
+     */
+    private static function collectExistingKeys(array $entries, array &$seenIds, array &$seenRoutes): void
+    {
+        foreach ($entries as $entry) {
+            if (isset($entry['id']) && is_string($entry['id'])) {
+                $seenIds[$entry['id']] = true;
+            }
+            if (isset($entry['route']) && is_string($entry['route'])) {
+                $seenRoutes[$entry['route']] = true;
+            }
+            if (isset($entry['children']) && is_array($entry['children']) && array_is_list($entry['children'])) {
+                /** @var list<array<string, mixed>> $children */
+                $children = $entry['children'];
+                self::collectExistingKeys($children, $seenIds, $seenRoutes);
+            }
+        }
+    }
+
+    private static function isCompatibleVersionTuple(mixed $tuple): bool
+    {
+        if (!is_array($tuple)) {
+            return false;
+        }
+        foreach (self::SUPPORTED_ADAPTER_VERSIONS as $key => $expected) {
+            $value = $tuple[$key] ?? null;
+            if (!is_string($value) || $value !== $expected) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static function initials(string $name): string

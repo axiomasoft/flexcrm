@@ -7,6 +7,7 @@ namespace FlexCrm\Modules\Organization\Tests\Unit;
 use FlexChassis\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
+use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtensionPort;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\ShellBootstrapController;
 use Illuminate\Database\Connection;
@@ -88,6 +89,192 @@ final class ShellBootstrapControllerTest extends TestCase
         self::assertSame(self::COMPANY_A, $data['context']['company_id']);
         self::assertSame('Confirmed Company A', $data['context']['company_name']);
         self::assertSame('Confirmed Company A', $data['tenant']['display_name']);
+    }
+
+    #[Test]
+    public function projectsSingleDeduplicatedVerticalItemWithoutTopMenuOrCommands(): void
+    {
+        $ext = new class implements ShellNavigationExtensionPort {
+            public function navigationEntries(AccessProof $proof): array
+            {
+                return [
+                    [
+                        'id' => 'aifina_main_nav',
+                        'type' => 'item',
+                        'section_group' => 'secondary',
+                        'title' => 'Бухгалтерия',
+                        'icon' => 'landmark-ledger',
+                        'route' => '/vertical/aifina',
+                        'top_menu' => [['id' => 'dup', 'title' => 'Дубль', 'route' => '/vertical/aifina']],
+                        'quick_create' => ['title' => 'Создать поступление', 'action' => 'new_receipt'],
+                        'compatibility' => [
+                            'manifest_schema_version' => '2.0',
+                            'adapter_version' => 'v1',
+                            'ui_schema_version' => 'aifina.ui/v2',
+                            'transport_version' => 'v1',
+                        ],
+                    ],
+                    // Duplicate id must be ignored
+                    [
+                        'id' => 'aifina_main_nav',
+                        'title' => 'Дубль',
+                        'route' => '/vertical/aifina/other',
+                    ],
+                    // Duplicate route must be ignored
+                    [
+                        'id' => 'aifina_main_nav_dup',
+                        'title' => 'Дубль маршрута',
+                        'route' => '/vertical/aifina',
+                    ],
+                    // Unsafe route must be ignored
+                    [
+                        'id' => 'aifina_bad_route',
+                        'title' => 'Внешний',
+                        'route' => 'https://evil.example/app?ticket=1',
+                    ],
+                    // Incompatible adapter version must be ignored
+                    [
+                        'id' => 'aifina_old',
+                        'title' => 'Старый',
+                        'route' => '/vertical/aifina-old',
+                        'compatibility' => [
+                            'manifest_schema_version' => '1.0',
+                            'adapter_version' => 'v1',
+                            'ui_schema_version' => 'aifina.ui/v2',
+                            'transport_version' => 'v1',
+                        ],
+                    ],
+                ];
+            }
+        };
+
+        $controller = new ShellBootstrapController(
+            $this->passthroughTransaction(),
+            new PgConnectionResolver($this->stubConnection()),
+            $ext,
+        );
+
+        $request = Request::create('/api/v1/ui/bootstrap', 'GET', server: ['HTTP_HOST' => 'app.example']);
+        $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $this->makeProof(self::COMPANY_A));
+        $request->attributes->set('flexcrm.tenant_route_meta', [
+            'companies' => [(object) ['company_id' => self::COMPANY_A, 'name' => 'Co A', 'is_primary' => true]],
+            'account_slug' => 'tenant-u',
+        ]);
+
+        $response = $controller($request);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+
+        /** @var array<string, mixed> $data */
+        $data = $response->getData(true);
+        $sidebar = $data['navigation']['sidebar'];
+        $matches = array_values(array_filter(
+            $sidebar,
+            static fn (array $item): bool => str_starts_with((string) ($item['route'] ?? ''), '/vertical/'),
+        ));
+
+        self::assertCount(1, $matches);
+        self::assertSame('aifina_main_nav', $matches[0]['id']);
+        self::assertSame('/vertical/aifina', $matches[0]['route']);
+        self::assertArrayNotHasKey('top_menu', $matches[0]);
+        self::assertArrayNotHasKey('quick_create', $matches[0]);
+        self::assertArrayNotHasKey('compatibility', $matches[0]);
+
+        foreach ($sidebar as $item) {
+            foreach (($item['top_menu'] ?? []) as $topItem) {
+                self::assertStringNotContainsString('/vertical/aifina', (string) ($topItem['route'] ?? ''));
+            }
+        }
+    }
+
+    #[Test]
+    public function revocationBetweenTwoBootstrapReadsRemovesItemAndChangesCapabilitiesHash(): void
+    {
+        $granted = true;
+        $ext = new class($granted) implements ShellNavigationExtensionPort {
+            public function __construct(private bool &$granted) {}
+
+            public function navigationEntries(AccessProof $proof): array
+            {
+                if (!$this->granted) {
+                    return [];
+                }
+
+                return [
+                    [
+                        'id' => 'aifina_main_nav',
+                        'title' => 'Бухгалтерия',
+                        'route' => '/vertical/aifina',
+                    ],
+                ];
+            }
+        };
+
+        $controller = new ShellBootstrapController(
+            $this->passthroughTransaction(),
+            new PgConnectionResolver($this->stubConnection()),
+            $ext,
+        );
+
+        $makeReq = function (): Request {
+            $req = Request::create('/api/v1/ui/bootstrap', 'GET', server: ['HTTP_HOST' => 'app.example']);
+            $req->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $this->makeProof(self::COMPANY_A));
+            $req->attributes->set('flexcrm.tenant_route_meta', [
+                'companies' => [(object) ['company_id' => self::COMPANY_A, 'name' => 'Co A', 'is_primary' => true]],
+                'account_slug' => 'tenant-u',
+            ]);
+
+            return $req;
+        };
+
+        /** @var array<string, mixed> $first */
+        $first = $controller($makeReq())->getData(true);
+        $granted = false;
+        /** @var array<string, mixed> $second */
+        $second = $controller($makeReq())->getData(true);
+
+        $firstIds = array_column($first['navigation']['sidebar'], 'id');
+        $secondIds = array_column($second['navigation']['sidebar'], 'id');
+
+        self::assertCount(1, array_filter($firstIds, static fn (string $id): bool => $id === 'aifina_main_nav'));
+        self::assertCount(0, array_filter($secondIds, static fn (string $id): bool => $id === 'aifina_main_nav'));
+        self::assertNotSame(
+            $first['context']['ui_capabilities_hash'],
+            $second['context']['ui_capabilities_hash'],
+        );
+    }
+
+    #[Test]
+    public function failingNavigationExtensionPortFailsClosedWithoutBreakingCrmBootstrap(): void
+    {
+        $ext = new class implements ShellNavigationExtensionPort {
+            public function navigationEntries(AccessProof $proof): array
+            {
+                throw new \RuntimeException('vertical host unavailable');
+            }
+        };
+
+        $controller = new ShellBootstrapController(
+            $this->passthroughTransaction(),
+            new PgConnectionResolver($this->stubConnection()),
+            $ext,
+        );
+
+        $request = Request::create('/api/v1/ui/bootstrap', 'GET', server: ['HTTP_HOST' => 'app.example']);
+        $request->attributes->set(AccessProof::REQUEST_ATTRIBUTE, $this->makeProof(self::COMPANY_A));
+        $request->attributes->set('flexcrm.tenant_route_meta', [
+            'companies' => [(object) ['company_id' => self::COMPANY_A, 'name' => 'Co A', 'is_primary' => true]],
+            'account_slug' => 'tenant-u',
+        ]);
+
+        $response = $controller($request);
+        self::assertSame(200, $response->getStatusCode());
+
+        /** @var array<string, mixed> $data */
+        $data = $response->getData(true);
+        $ids = array_column($data['navigation']['sidebar'], 'id');
+        self::assertContains('sales', $ids);
+        self::assertNotContains('aifina_main_nav', $ids);
     }
 
     private function passthroughTransaction(): OrgTransaction
