@@ -437,6 +437,19 @@ final readonly class SiblingSsoDelegationService
 
         $accessToken = $this->tokenIssuer->issueOboAccessToken($oboClaims);
 
+        // Re-verify installation readability and grant epoch before handing back the minted OBO token (C36a).
+        if (
+            ! $this->isInstalledAppReadable($accountId, $appSlug, $installedAppId)
+            || $this->readAppGrantEpoch($accountId, $app->id) > $issuedGrantEpoch
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_grant_epoch_revoked',
+                detail: 'Sibling app grant epoch or installation state changed before OBO token handoff.',
+                httpStatusOverride: 401,
+            );
+        }
+
         return [
             'access_token' => $accessToken,
             'token_type' => 'Bearer',
@@ -552,6 +565,20 @@ final readonly class SiblingSsoDelegationService
                 category: ProblemCategory::NotFound,
                 errorCode: 'vertical_host.app_not_installed',
                 detail: sprintf('Sibling application "%s" is not installed for this account.', $appSlug),
+            );
+        }
+
+        // Role revocation alone must never advance the purchased app seat counter (C36a, host.md §3).
+        if (
+            $seatEpoch !== null
+            && in_array($reasonCode, ['role_revoked', 'role_changed'], true)
+            && $minValidAppSeatEpoch > $seatEpoch
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.role_revocation_must_not_bump_seat_epoch',
+                detail: 'Role revocation must not increment min_valid_app_seat_epoch above the current seat epoch.',
+                httpStatusOverride: 422,
             );
         }
 
@@ -1110,6 +1137,22 @@ final readonly class SiblingSsoDelegationService
             context: ['app_slug' => $app->slug, 'placement_code' => $placementCode],
             httpStatusOverride: 422,
         );
+    }
+
+    #[\NoDiscard]
+    public function currentAppGrantEpoch(string $accountId, string $installedAppId): int
+    {
+        return $this->readAppGrantEpoch($accountId, $installedAppId);
+    }
+
+    #[\NoDiscard]
+    public function isInstalledAppReadable(string $accountId, string $appSlug, string $expectedInstalledAppId): bool
+    {
+        $installed = $this->installedApps->findBySlug($accountId, $appSlug);
+
+        return $installed !== null
+            && hash_equals($installed->id, $expectedInstalledAppId)
+            && $installed->lifecycleState->allowsRead();
     }
 
     private function readAppGrantEpoch(string $accountId, string $installedAppId): int

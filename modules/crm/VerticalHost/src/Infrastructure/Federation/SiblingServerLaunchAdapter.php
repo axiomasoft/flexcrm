@@ -90,6 +90,8 @@ final class SiblingServerLaunchAdapter
      *   app_seat_epoch: int,
      *   assignment_version: int,
      *   app_grant_epoch: int,
+     *   sso_app_grant_epoch: int,
+     *   mapping_version: ?int,
      *   issued_at_unix: int,
      *   expires_at_unix: int,
      *   status: 'active'
@@ -412,6 +414,19 @@ final class SiblingServerLaunchAdapter
 
         /** @var int $aifinaPolicyEpoch */
         $aifinaPolicyEpoch = $live['aifina_policy_epoch'];
+        $ssoGrantEpoch = $this->ssoService->currentAppGrantEpoch($oboAccountId, $live['installed_app_id']);
+        if (! $this->ssoService->isInstalledAppReadable($oboAccountId, $appSlug, $live['installed_app_id'])) {
+            $this->failExchangeClosed($exchangeId, 'vertical_host.app_not_active', $correlationId, $internalCtx, $appSlug, $placementCode, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'vertical_host.app_not_active',
+                detail: 'Sibling application is no longer installed in a readable state.',
+                httpStatusOverride: 409,
+            );
+        }
+        $initialMappingVersion = isset($live['mapping_version']) && $live['mapping_version'] >= 1
+            ? $live['mapping_version']
+            : null;
         $contextHandle = 'obo_ctx_'.UuidV7::generate();
 
         $this->oboContexts[$contextHandle] = [
@@ -435,6 +450,8 @@ final class SiblingServerLaunchAdapter
             'app_seat_epoch' => $live['app_seat_epoch'],
             'assignment_version' => $live['assignment_version'],
             'app_grant_epoch' => $live['app_grant_epoch'],
+            'sso_app_grant_epoch' => $ssoGrantEpoch,
+            'mapping_version' => $initialMappingVersion,
             'issued_at_unix' => $oboIat,
             'expires_at_unix' => $oboExp,
             'status' => 'active',
@@ -538,6 +555,8 @@ final class SiblingServerLaunchAdapter
             );
         }
 
+        $this->assertSsoGrantAndInstallationActive($contextHandle, $entry, $ctx, 'sibling.assert_context', $correlationId, $startedAt);
+
         if (
             ! hash_equals($entry['account_id'], $ctx->accountId->value)
             || ! hash_equals($entry['actor_user_id'], $ctx->actorUserId->value)
@@ -598,6 +617,31 @@ final class SiblingServerLaunchAdapter
                 detail: 'Active role, seat allocation, seat expiry, or installed app changed; delegation terminated before 900s.',
                 httpStatusOverride: 403,
             );
+        }
+
+        if ($entry['mapping_version'] !== null) {
+            $liveMapping = $live['mapping_version'] ?? null;
+            if (! is_int($liveMapping) || $liveMapping < 1) {
+                $this->closeContext($contextHandle, 'auth.sibling_mapping_version_unknown');
+                $this->emitLog($correlationId, 'sibling.assert_context', 'revoked', 'auth.sibling_mapping_version_unknown', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+                throw new DomainProblem(
+                    category: ProblemCategory::Unavailable,
+                    errorCode: 'auth.sibling_mapping_version_unknown',
+                    detail: 'Confirmed company link mapping version (m) is unknown or non-positive; delegation closed.',
+                    httpStatusOverride: 503,
+                );
+            }
+            if ($liveMapping !== $entry['mapping_version']) {
+                $this->closeContext($contextHandle, 'auth.policy_epoch_stale');
+                $this->emitLog($correlationId, 'sibling.assert_context', 'revoked', 'auth.policy_epoch_stale', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+                throw new DomainProblem(
+                    category: ProblemCategory::PreconditionFailed,
+                    errorCode: 'auth.policy_epoch_stale',
+                    detail: 'Confirmed company link mapping version changed; delegation terminated before 900s.',
+                    context: ['wire_code' => 'axioma.auth.policy_epoch_stale'],
+                    httpStatusOverride: 409,
+                );
+            }
         }
 
         if (
@@ -740,6 +784,25 @@ final class SiblingServerLaunchAdapter
             if (
                 hash_equals($entry['account_id'], $accountId)
                 && hash_equals($entry['company_id'], $companyId)
+                && hash_equals($entry['installed_app_id'], $installedAppId)
+            ) {
+                $this->closeContext($handle, $reasonCode);
+                ++$closed;
+            }
+        }
+
+        return $closed;
+    }
+
+    public function closeAllForInstallation(
+        string $accountId,
+        string $installedAppId,
+        string $reasonCode = 'app_grant_epoch_revoked',
+    ): int {
+        $closed = 0;
+        foreach ($this->oboContexts as $handle => $entry) {
+            if (
+                hash_equals($entry['account_id'], $accountId)
                 && hash_equals($entry['installed_app_id'], $installedAppId)
             ) {
                 $this->closeContext($handle, $reasonCode);
@@ -894,6 +957,21 @@ final class SiblingServerLaunchAdapter
                 detail: 'Confirmed company link mapping version (m) is unknown or non-positive; delegation closed.',
                 httpStatusOverride: 503,
             );
+        }
+        if ($entry['mapping_version'] !== null && $mappingVersion !== $entry['mapping_version']) {
+            $this->closeContext($contextHandle, 'auth.policy_epoch_stale');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.policy_epoch_stale', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'auth.policy_epoch_stale',
+                detail: 'Confirmed company link mapping version changed; delegation closed before forwarding.',
+                context: ['wire_code' => 'axioma.auth.policy_epoch_stale'],
+                httpStatusOverride: 409,
+            );
+        }
+        if ($entry['mapping_version'] === null) {
+            $this->oboContexts[$contextHandle]['mapping_version'] = $mappingVersion;
+            $entry['mapping_version'] = $mappingVersion;
         }
         $this->assertPositiveReadVersions($contextHandle, $entry, $live, $ctx, $operation, $correlationId, $startedAt);
 
@@ -1133,6 +1211,7 @@ final class SiblingServerLaunchAdapter
                 httpStatusOverride: 401,
             );
         }
+        $this->assertSsoGrantAndInstallationActive($contextHandle, $entry, $ctx, $operation, $correlationId, $startedAt);
         $postLive = $this->resolveLiveStateForRead($contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], $correlationId, $startedAt);
         $this->assertPositiveReadVersions($contextHandle, $entry, $postLive, $ctx, $operation, $correlationId, $startedAt);
         if (($postLive['mapping_version'] ?? null) !== $mappingVersion) {
@@ -1206,6 +1285,57 @@ final class SiblingServerLaunchAdapter
                 errorCode: $errorCode,
                 detail: sprintf('Sibling API rejected delegated read with HTTP %d; delegation closed.', $status),
                 httpStatusOverride: $status,
+            );
+        }
+
+        // 13. Post-response re-verification before handing back an already-received response (C36a, Z281).
+        if (! isset($this->oboContexts[$contextHandle])) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_context_closed',
+                detail: 'Server-side sibling delegation context was closed while upstream response was in flight; response discarded.',
+                httpStatusOverride: 401,
+            );
+        }
+        $afterNowUnix = $this->nowUtc()->getTimestamp();
+        if ($afterNowUnix >= $exp || $afterNowUnix >= $entry['expires_at_unix']) {
+            $this->closeContext($contextHandle, 'auth.sibling_confirmation_window_invalid');
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_confirmation_window_invalid',
+                detail: 'Confirmation or OBO delegation expired while upstream response was in flight; response discarded.',
+                httpStatusOverride: 401,
+            );
+        }
+        $this->assertSsoGrantAndInstallationActive($contextHandle, $entry, $ctx, $operation, $correlationId, $startedAt);
+        $afterLive = $this->resolveLiveStateForRead($contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], $correlationId, $startedAt);
+        $afterAifinaEpoch = $afterLive['aifina_policy_epoch'] ?? null;
+        $afterSeatExpiry = $this->parseUtcTimestamp($afterLive['seat_expires_at']);
+        if (
+            ! is_int($afterAifinaEpoch)
+            || $afterAifinaEpoch < 1
+            || $afterSeatExpiry === null
+            || $afterSeatExpiry <= $this->nowUtc()
+            || ! hash_equals($entry['company_id'], $afterLive['active_company_id'])
+            || ! hash_equals($entry['active_role_id'], $afterLive['active_role_id'])
+            || ! hash_equals($entry['installed_app_id'], $afterLive['installed_app_id'])
+            || ! hash_equals($entry['app_seat_allocation_id'], $afterLive['app_seat_allocation_id'])
+            || $afterLive['policy_epoch'] !== $entry['crm_policy_epoch']
+            || $afterAifinaEpoch !== $entry['aifina_policy_epoch']
+            || $afterLive['rev_epoch'] !== $entry['rev_epoch']
+            || $afterLive['role_epoch'] !== $entry['role_epoch']
+            || $afterLive['app_seat_epoch'] !== $entry['app_seat_epoch']
+            || $afterLive['assignment_version'] !== $entry['assignment_version']
+            || $afterLive['app_grant_epoch'] !== $entry['app_grant_epoch']
+            || ($afterLive['mapping_version'] ?? null) !== $mappingVersion
+        ) {
+            $this->closeContext($contextHandle, 'sibling.response_scope_changed');
+            $this->emitLog($correlationId, $operation, 'revoked', 'sibling.response_scope_changed', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'sibling.response_scope_changed',
+                detail: 'Active scope, role, seat, installation, grant, or mapping changed while upstream response was in flight; response discarded.',
+                httpStatusOverride: 409,
             );
         }
 
@@ -1626,7 +1756,8 @@ final class SiblingServerLaunchAdapter
      *   policy_epoch: int,
      *   role_epoch: int,
      *   app_seat_epoch: int,
-     *   aifina_policy_epoch: ?int
+     *   aifina_policy_epoch: ?int,
+     *   mapping_version?: int
      * }
      */
     private function resolveLiveStateOrFail(
@@ -2216,6 +2347,53 @@ final class SiblingServerLaunchAdapter
             return (new DateTimeImmutable($raw))->setTimezone(new DateTimeZone('UTC'));
         } catch (Throwable) {
             return null;
+        }
+    }
+
+    /**
+     * Verifies authoritative SSO `app_grant_epoch` and installation readability regardless of webhook delivery (`C36a`).
+     *
+     * @param array{
+     *   account_id: string,
+     *   installed_app_id: string,
+     *   app_slug: string,
+     *   placement_code: string,
+     *   sso_app_grant_epoch: int
+     * } $entry
+     */
+    private function assertSsoGrantAndInstallationActive(
+        string $contextHandle,
+        array $entry,
+        OperationContext $ctx,
+        string $operation,
+        string $correlationId,
+        int $startedAt,
+    ): void {
+        if (! $this->ssoService->isInstalledAppReadable($entry['account_id'], $entry['app_slug'], $entry['installed_app_id'])) {
+            $this->closeContext($contextHandle, 'vertical_host.app_not_active');
+            $this->emitLog($correlationId, $operation, 'revoked', 'vertical_host.app_not_active', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'vertical_host.app_not_active',
+                detail: 'Sibling application installation is no longer active/readable; delegation closed.',
+                httpStatusOverride: 409,
+            );
+        }
+
+        $currentGrantEpoch = $this->ssoService->currentAppGrantEpoch($entry['account_id'], $entry['installed_app_id']);
+        if ($currentGrantEpoch > $entry['sso_app_grant_epoch']) {
+            $this->closeContext($contextHandle, 'auth.sibling_grant_epoch_revoked');
+            $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_grant_epoch_revoked', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_grant_epoch_revoked',
+                detail: 'Sibling app grant epoch advanced since delegation opened; old grant closed regardless of webhook delivery.',
+                context: [
+                    'issued_epoch' => $entry['sso_app_grant_epoch'],
+                    'current_epoch' => $currentGrantEpoch,
+                ],
+                httpStatusOverride: 401,
+            );
         }
     }
 
