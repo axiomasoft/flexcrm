@@ -81,7 +81,10 @@ type ScreenStatus =
   | 'load_failed'
   | 'receiver_unavailable'
 
+type LandingReadState = 'idle' | 'loading' | 'ready' | 'empty' | 'denied' | 'unavailable'
+
 const status = shallowRef<ScreenStatus>('loading')
+const landingReadState = shallowRef<LandingReadState>('idle')
 const activeComponent = shallowRef<Component | null>(null)
 const errorCode = shallowRef<string>(F1_ADAPTER_UNSUPPORTED_ERROR_CODE)
 const errorMessage = shallowRef('')
@@ -104,12 +107,39 @@ const safeStandaloneUrl = computed(() => resolveSafeStandaloneEntryUrl(props.sta
 const resolvedTheme = computed(() => props.theme ?? observedTheme.value)
 const resolvedDensity = computed(() => props.density ?? observedDensity.value)
 const resolvedLocale = computed(() => shell.bootstrap?.context.locale ?? 'ru')
+const bootstrapMatchesSession = computed(() => {
+  const b = shell.bootstrap
+  if (!b) return false
+  return (
+    b.tenant.account_id === session.activeAccountId &&
+    b.context.company_id === session.activeCompanyId &&
+    b.context.active_role_id === session.activeRoleId &&
+    b.context.role_epoch === session.sessionEpoch
+  )
+})
 const hasBootstrapGrant = computed(() => {
   if (typeof props.accessGranted === 'boolean') return props.accessGranted
-  if (!shell.bootstrap) return false
+  if (!bootstrapMatchesSession.value || !shell.bootstrap) return false
   return flattenSidebarItems(shell.bootstrap.navigation.sidebar).some(
     (item) => item.id === 'aifina_main_nav' || item.route === '/vertical/aifina',
   )
+})
+const hasExplicitTransport = computed(() => props.transport != null || getF1HostTransport() != null)
+const landingBreadcrumbs = computed(() => {
+  const crumbs = shell.activeBreadcrumbs.filter((c) => c && c.trim() && c !== 'FlexCRM')
+  return crumbs.length > 0 ? crumbs : ['Бухгалтерия']
+})
+const activeRoleLabel = computed(() =>
+  bootstrapMatchesSession.value ? (shell.bootstrap?.context.active_role_name ?? '') : '',
+)
+const resolvedAllowedFallbackRoute = computed(() => {
+  const entries = shell.bootstrap ? flattenSidebarItems(shell.bootstrap.navigation.sidebar) : []
+  const firstNonAifina = entries.find(
+    (item) => item.route && item.id !== 'aifina_main_nav' && !item.route.startsWith('/vertical/aifina'),
+  )
+  if (firstNonAifina?.route) return firstNonAifina.route
+  if (shell.defaultRoute && !shell.defaultRoute.startsWith('/vertical/aifina')) return shell.defaultRoute
+  return F1_ALLOWED_LIST_FALLBACK_ROUTE
 })
 const resolvedGeneration = computed(() =>
   Math.max(1, Number.isSafeInteger(session.contextEpoch) ? session.contextEpoch + 1 : activeNodeGeneration),
@@ -155,6 +185,7 @@ function abortActive(): void {
 function clearView(): void {
   activeComponent.value = null
   mismatchedKeys.value = []
+  landingReadState.value = 'idle'
 }
 
 function showFailure(
@@ -173,6 +204,93 @@ function showFailure(
 function returnToAllowedList(): void {
   restoreHostFocus()
   void router.push(F1_ALLOWED_LIST_FALLBACK_ROUTE)
+}
+
+function restoreAllowedNavFocus(): void {
+  if (typeof document === 'undefined') return
+  const altNav = document.querySelector<HTMLElement>(
+    '[data-sidebar-item]:not([data-sidebar-item="aifina_main_nav"])',
+  )
+  if (altNav && altNav.isConnected) {
+    altNav.focus({ preventScroll: true })
+    return
+  }
+  const list = document.querySelector<HTMLElement>('[data-workspace-list]')
+  list?.focus({ preventScroll: true })
+}
+
+function returnToAllowedNav(): void {
+  restoreAllowedNavFocus()
+  void router.push(resolvedAllowedFallbackRoute.value)
+}
+
+function isEmptyScreenPayload(data: unknown): boolean {
+  if (data == null) return true
+  if (Array.isArray(data)) return data.length === 0
+  if (typeof data !== 'object') return false
+  const rec = data as Record<string, unknown>
+  if (Array.isArray(rec.rows)) return rec.rows.length === 0
+  if (Array.isArray(rec.invoices)) return rec.invoices.length === 0
+  if (Array.isArray(rec.items)) return rec.items.length === 0
+  const nested = rec.data
+  if (nested && typeof nested === 'object') {
+    const inner = nested as Record<string, unknown>
+    if (Array.isArray(inner.rows)) return inner.rows.length === 0
+    if (Array.isArray(inner.invoices)) return inner.invoices.length === 0
+    if (Array.isArray(inner.items)) return inner.items.length === 0
+  }
+  return false
+}
+
+async function runLandingScreenRead(
+  seq: number,
+  scopeSnapshot: string,
+  generation: number,
+  signal: AbortSignal,
+): Promise<void> {
+  landingReadState.value = 'loading'
+  const res = await dispatchOrdinaryRead(
+    {
+      callId: `landing-screen-${generation}-${seq}`,
+      generation,
+      scopeKey: scopeSnapshot,
+      receiver: 'form',
+      operation: 'invoice.screen',
+    },
+    { signal },
+  )
+  if (seq !== loadSeq || currentScopeKey() !== scopeSnapshot || signal.aborted || !res) {
+    return
+  }
+  if (res.status === 'ok') {
+    landingReadState.value = isEmptyScreenPayload(res.data) ? 'empty' : 'ready'
+    return
+  }
+  if (res.status === 'error' && (res.httpStatus === 401 || res.httpStatus === 403)) {
+    showFailure(
+      'denied',
+      res.code || 'vertical_host.aifina_access_denied',
+      res.message || 'В текущей организации или роли нет доступа к разделу бухгалтерии.',
+      ['landing_read'],
+    )
+    return
+  }
+  if (
+    res.status === 'receiver_unavailable' ||
+    (res.status === 'error' && res.httpStatus === 503)
+  ) {
+    showFailure(
+      'receiver_unavailable',
+      'aifina.f1.receiver_unavailable',
+      res.message,
+      ['landing_read'],
+    )
+    return
+  }
+  if (res.status === 'cancelled') {
+    return
+  }
+  landingReadState.value = 'unavailable'
 }
 
 async function dispatchOrdinaryRead(
@@ -209,6 +327,8 @@ async function dispatchOrdinaryRead(
 defineExpose({
   dispatchOrdinaryRead,
   returnToAllowedList,
+  returnToAllowedNav,
+  landingReadState,
   activeReadHost,
 })
 
@@ -317,6 +437,9 @@ async function loadVertical(): Promise<void> {
     activeComponent.value = markRaw(validation.component)
     registerReceiver(scopeSnapshot, activeNodeGeneration)
     status.value = 'ready'
+    if (props.placementId === 'aifina_main_nav' && hasExplicitTransport.value) {
+      void runLandingScreenRead(seq, scopeSnapshot, activeNodeGeneration, controller.signal)
+    }
   } catch {
     if (seq !== loadSeq || currentScopeKey() !== scopeSnapshot || controller.signal.aborted) {
       return
@@ -344,7 +467,19 @@ watch(
   },
 )
 
+function handlePageShow(event: PageTransitionEvent): void {
+  if (!event.persisted) return
+  loadSeq++
+  abortActive()
+  clearView()
+  status.value = 'loading'
+  void loadVertical()
+}
+
 onMounted(() => {
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pageshow', handlePageShow)
+  }
   if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
     lastTriggerEl = document.activeElement
   }
@@ -370,6 +505,9 @@ onBeforeUnmount(() => {
   loadSeq++
   abortActive()
   clearView()
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('pageshow', handlePageShow)
+  }
   if (domObserver) {
     domObserver.disconnect()
     domObserver = null
@@ -398,14 +536,27 @@ onBeforeUnmount(() => {
           <FxText size="xs" muted>
             Код: {{ errorCode }}. При необходимости самостоятельного входа используйте собственную учётную запись.
           </FxText>
-          <a
-            :href="safeStandaloneUrl"
-            rel="noopener noreferrer"
-            class="aifina-vertical__standalone-link"
-            data-testid="aifina-standalone-entry"
-          >
-            Открыть самостоятельно без билета
-          </a>
+          <FxText size="xs" muted data-testid="aifina-accountant-contact">
+            Для получения доступа обратитесь к ответственному бухгалтеру или администратору организации.
+          </FxText>
+          <FxFlex gap="sm" align="center" wrap>
+            <FxButton
+              size="small"
+              secondary
+              data-testid="aifina-return-nav-btn"
+              @click="returnToAllowedNav"
+            >
+              Перейти к доступному разделу
+            </FxButton>
+            <a
+              :href="safeStandaloneUrl"
+              rel="noopener noreferrer"
+              class="aifina-vertical__standalone-link"
+              data-testid="aifina-standalone-entry"
+            >
+              Открыть самостоятельно без билета
+            </a>
+          </FxFlex>
         </FxFlex>
       </FxAlert>
     </template>
@@ -508,31 +659,94 @@ onBeforeUnmount(() => {
       </FxAlert>
     </template>
 
-    <component
-      :is="activeComponent"
+    <div
       v-else-if="status === 'ready' && activeComponent && abortController"
-      :versions="F1_SUPPORTED_VERSIONS"
-      :server-issued-versions="F1_SUPPORTED_VERSIONS"
-      :placement-id="placementId"
-      :node-id="nodeId"
-      :generation="resolvedGeneration"
-      :target="target"
-      :theme="resolvedTheme"
-      :locale="resolvedLocale"
-      :density="resolvedDensity"
-      :navigator="navigatorPort"
-      :transport="resolvedTransport"
-      :signal="abortController.signal"
-      :on-read-action="dispatchOrdinaryRead"
-      :check-unsaved-changes="checkUnsavedChanges"
-      :standalone-href="safeStandaloneUrl"
-    />
+      class="aifina-vertical__ready"
+    >
+      <div
+        v-if="placementId === 'aifina_main_nav'"
+        class="aifina-vertical__context"
+        data-testid="aifina-landing-context"
+      >
+        <nav aria-label="Путь раздела" class="aifina-vertical__breadcrumbs" data-testid="aifina-breadcrumbs">
+          <span v-for="(crumb, idx) in landingBreadcrumbs" :key="`${idx}-${crumb}`">
+            <span v-if="idx > 0" aria-hidden="true"> / </span>{{ crumb }}
+          </span>
+          <span v-if="activeRoleLabel" class="aifina-vertical__role" data-testid="aifina-landing-role">
+            · {{ activeRoleLabel }}
+          </span>
+        </nav>
+        <FxFlex
+          v-if="!target"
+          gap="sm"
+          align="center"
+          wrap
+          class="aifina-vertical__empty-bar"
+          data-testid="aifina-no-deal-choice"
+        >
+          <FxText v-if="landingReadState === 'empty'" size="xs" muted data-testid="aifina-landing-empty">
+            Нет доступных документов. Выберите разрешённую сделку для просмотра счетов.
+          </FxText>
+          <FxText v-else size="xs" muted>
+            Сделка не выбрана — выберите разрешённую сделку.
+          </FxText>
+          <FxButton
+            size="tiny"
+            secondary
+            data-testid="aifina-choose-deal-btn"
+            @click="returnToAllowedList"
+          >
+            Выбрать сделку
+          </FxButton>
+        </FxFlex>
+      </div>
+      <component
+        :is="activeComponent"
+        :versions="F1_SUPPORTED_VERSIONS"
+        :server-issued-versions="F1_SUPPORTED_VERSIONS"
+        :placement-id="placementId"
+        :node-id="nodeId"
+        :generation="resolvedGeneration"
+        :target="target"
+        :theme="resolvedTheme"
+        :locale="resolvedLocale"
+        :density="resolvedDensity"
+        :navigator="navigatorPort"
+        :transport="resolvedTransport"
+        :signal="abortController.signal"
+        :on-read-action="dispatchOrdinaryRead"
+        :check-unsaved-changes="checkUnsavedChanges"
+        :standalone-href="safeStandaloneUrl"
+      />
+    </div>
   </FxSurface>
 </template>
 
 <style scoped>
 .aifina-vertical {
   min-width: 0;
+}
+.aifina-vertical__ready {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aifina-vertical__context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+.aifina-vertical__breadcrumbs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.aifina-vertical__role {
+  color: var(--color-text);
 }
 .aifina-vertical__standalone-link {
   color: var(--color-link);

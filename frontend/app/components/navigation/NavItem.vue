@@ -42,6 +42,7 @@ const hasBadge = computed(() => (props.entry.badge_count ?? 0) > 0)
         <FxButton
           text
           class="fx-nav-item__link"
+          :data-sidebar-item="entry.id"
           :aria-label="
             collapsed
               ? hasBadge

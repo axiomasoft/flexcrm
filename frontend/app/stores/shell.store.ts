@@ -12,6 +12,7 @@ import {
   buildSectionBreadcrumbs,
   collectDefaultExpandedGroupIds,
   findActiveNavMatch,
+  flattenSidebarItems,
 } from '~/core/navigation/navTree'
 import { useSessionStore } from './session.store'
 
@@ -116,6 +117,14 @@ export const useShellStore = defineStore('shell', {
           this.resetShell()
         }
         this.bootstrap = { ...data, navigation: installedNavigation(data.navigation) }
+        const allowedSectionIds = new Set(
+          flattenSidebarItems(this.bootstrap.navigation.sidebar).map((item) => item.id),
+        )
+        for (const sectionId of Object.keys(this.lastRouteBySection)) {
+          if (!allowedSectionIds.has(sectionId)) {
+            delete this.lastRouteBySection[sectionId]
+          }
+        }
         session.activeCompanyId = data.context.company_id
         session.activeRoleId = data.context.active_role_id
         session.sessionEpoch = data.context.role_epoch

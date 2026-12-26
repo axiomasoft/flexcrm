@@ -330,6 +330,7 @@ describe('C27a: Aifina vertical profile gating & C25/C26 compatibility (Z271)', 
 
   it('aborts active signal and discards stale module load after scope/role change', async () => {
     const { pinia, session } = setupStores()
+    const shell = useShellStore()
     const router = makeRouter()
     const pendingResolvers: Array<(mod: F1HostModuleShape) => void> = []
     let mountCount = 0
@@ -363,6 +364,15 @@ describe('C27a: Aifina vertical profile gating & C25/C26 compatibility (Z271)', 
     // Switch role/epoch before first load resolves
     session.activeRoleId = 'role-manager'
     session.contextEpoch = 3
+    if (shell.bootstrap) {
+      shell.bootstrap = {
+        ...shell.bootstrap,
+        context: {
+          ...shell.bootstrap.context,
+          active_role_id: 'role-manager',
+        },
+      }
+    }
     await flushPromises()
     expect(pendingResolvers).toHaveLength(2)
 

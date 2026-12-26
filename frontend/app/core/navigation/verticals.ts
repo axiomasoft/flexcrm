@@ -866,6 +866,10 @@ export function installedNavigation(nav: ShellBootstrap['navigation'], names = i
   function filter(entries: SidebarEntry[]): SidebarEntry[] {
     return entries.filter(keep).flatMap((entry) => {
       const item = { ...entry }
+      // F1 accounting entry never exposes standalone quick-create commands in the host menu (C29, Z274).
+      if (item.id === 'aifina_main_nav' || (item.route && /^\/vertical\/aifina(?:\/|$)/.test(item.route))) {
+        delete item.quick_create
+      }
       if (item.children) item.children = filter(item.children)
       if (item.type === 'group' && !item.children?.length) return []
       if (item.top_menu)
