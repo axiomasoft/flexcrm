@@ -18,8 +18,11 @@ use Illuminate\Database\ConnectionInterface;
  * - Adds `integration.aifina_apply_draft_fenced_outcome_v2` enforcing `fence_token`,
  *   `lease_owner_id`, active `locked_until > p_now`, and non-reset of `uncertain` without
  *   proven absence (`S01`, `S04`, `S06`, `S07`, `S08`, `S09`).
- *
- * Preserves all v1 and C46 RPCs unchanged for N-1 compatibility.
+ * - Hardens v1 worker/export RPCs (`aifina_claim_sync_intents_v1`,
+ *   `aifina_apply_fenced_outcome_v1`, `aifina_pull_account62_batch_v1`,
+ *   `aifina_list_account62_cursor_window_v1`, `aifina_commit_account62_cursor_ack_v1`) to
+ *   exclude `commerce.invoice.create_draft.v2` rows while keeping v1 signatures and behavior
+ *   unchanged for N-1 compatibility (`C50A-B1`).
  */
 return new class extends FlexTenantMigration
 {
@@ -204,7 +207,12 @@ return new class extends FlexTenantMigration
                     WHERE b.account_id = cl.account_id
                       AND b.company_id = cl.company_id
                       AND b.basis_key_sha256 = cl.basis_key_sha256
-                      AND b.link_state NOT IN ('reconciled', 'conflict')
+                      AND b.link_state NOT IN (
+                          'reconciled',
+                          'conflict',
+                          'isolated_zero_targets',
+                          'isolated_ambiguous_multiple'
+                      )
                     RETURNING b.id
                 )
                 SELECT
@@ -410,7 +418,11 @@ return new class extends FlexTenantMigration
                            END,
                            updated_at = p_now
                      WHERE b.id = v_link.id
-                       AND b.link_state <> 'reconciled'
+                       AND b.link_state NOT IN (
+                           'reconciled',
+                           'isolated_zero_targets',
+                           'isolated_ambiguous_multiple'
+                       )
                     RETURNING * INTO v_link;
                 END IF;
 
@@ -425,14 +437,359 @@ return new class extends FlexTenantMigration
             END;
             $$;
 
+            -- C50A-B1: Prevent legacy v1 workers and account-62 cursor export RPCs from
+            -- claiming, mutating, or acknowledging v2 draft intents in `integration.aifina_sync_intents`.
+            CREATE OR REPLACE FUNCTION integration.aifina_claim_sync_intents_v1(
+                p_account_id uuid,
+                p_now timestamptz,
+                p_lease_until timestamptz,
+                p_limit integer
+            ) RETURNS TABLE (
+                id uuid,
+                account_id uuid,
+                company_id uuid,
+                operation_id uuid,
+                idempotency_key char(64),
+                source_event_type text,
+                source_entity_ref text,
+                document_revision integer,
+                accounting_account_code text,
+                total_net_minor bigint,
+                total_vat_minor bigint,
+                total_gross_minor bigint,
+                payload_jcs jsonb,
+                payload_jcs_sha256 char(64),
+                prior_delivery_state text,
+                delivery_state text,
+                fence_token bigint,
+                attempt_count integer,
+                cursor_seq bigint
+            )
+            LANGUAGE plpgsql
+            SECURITY DEFINER
+            SET search_path = pg_catalog, integration, pg_temp
+            AS $$
+            #variable_conflict use_column
+            DECLARE
+                v_ctx_account_id uuid;
+            BEGIN
+                v_ctx_account_id := COALESCE(
+                    access.ctx_account_id(),
+                    NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid
+                );
+                IF v_ctx_account_id IS NULL OR v_ctx_account_id IS DISTINCT FROM p_account_id THEN
+                    RAISE EXCEPTION 'S08 tenant binding mismatch on integration.aifina_claim_sync_intents_v1'
+                        USING ERRCODE = '42501';
+                END IF;
+
+                RETURN QUERY
+                WITH candidate AS (
+                    SELECT
+                        s.id,
+                        s.delivery_state AS prior_state
+                    FROM integration.aifina_sync_intents AS s
+                    WHERE s.account_id = p_account_id
+                      AND s.source_event_type <> 'commerce.invoice.create_draft.v2'
+                      AND (
+                          s.delivery_state = 'pending'
+                          OR (s.delivery_state IN ('in_flight', 'uncertain') AND (s.locked_until IS NULL OR s.locked_until <= p_now))
+                      )
+                    ORDER BY s.cursor_seq ASC
+                    LIMIT GREATEST(1, LEAST(100, p_limit))
+                    FOR UPDATE SKIP LOCKED
+                ),
+                claimed AS (
+                    UPDATE integration.aifina_sync_intents AS u
+                    SET delivery_state = CASE WHEN c.prior_state = 'uncertain' THEN 'uncertain' ELSE 'in_flight' END,
+                        fence_token = u.fence_token + 1,
+                        locked_until = p_lease_until,
+                        attempt_count = u.attempt_count + 1,
+                        updated_at = p_now
+                    FROM candidate AS c
+                    WHERE u.id = c.id
+                    RETURNING
+                        u.id,
+                        u.account_id,
+                        u.company_id,
+                        u.operation_id,
+                        u.idempotency_key,
+                        u.source_event_type,
+                        u.source_entity_ref,
+                        u.document_revision,
+                        u.accounting_account_code,
+                        u.total_net_minor,
+                        u.total_vat_minor,
+                        u.total_gross_minor,
+                        u.payload_jcs,
+                        u.payload_jcs_sha256,
+                        c.prior_state,
+                        u.delivery_state,
+                        u.fence_token,
+                        u.attempt_count,
+                        u.cursor_seq
+                )
+                SELECT * FROM claimed ORDER BY claimed.cursor_seq ASC;
+            END;
+            $$;
+
+            CREATE OR REPLACE FUNCTION integration.aifina_apply_fenced_outcome_v1(
+                p_intent_id uuid,
+                p_expected_fence_token bigint,
+                p_next_delivery_state text,
+                p_journal_entry_id uuid,
+                p_error_code text,
+                p_now timestamptz
+            ) RETURNS TABLE (affected_rows integer)
+            LANGUAGE plpgsql
+            SECURITY DEFINER
+            SET search_path = pg_catalog, integration, pg_temp
+            AS $$
+            #variable_conflict use_column
+            DECLARE
+                v_ctx_account_id uuid;
+                v_rows integer := 0;
+            BEGIN
+                v_ctx_account_id := COALESCE(
+                    access.ctx_account_id(),
+                    NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid
+                );
+                IF v_ctx_account_id IS NULL THEN
+                    RAISE EXCEPTION 'S08 missing tenant context on integration.aifina_apply_fenced_outcome_v1'
+                        USING ERRCODE = '42501';
+                END IF;
+
+                UPDATE integration.aifina_sync_intents AS s
+                SET delivery_state = p_next_delivery_state,
+                    aifina_journal_entry_id = COALESCE(p_journal_entry_id, s.aifina_journal_entry_id),
+                    last_error_code = p_error_code,
+                    locked_until = NULL,
+                    updated_at = p_now
+                WHERE s.id = p_intent_id
+                  AND s.account_id = v_ctx_account_id
+                  AND s.source_event_type <> 'commerce.invoice.create_draft.v2'
+                  AND s.fence_token = p_expected_fence_token
+                  AND s.delivery_state <> 'posted_confirmed';
+
+                GET DIAGNOSTICS v_rows = ROW_COUNT;
+                RETURN QUERY SELECT v_rows;
+            END;
+            $$;
+
+            CREATE OR REPLACE FUNCTION integration.aifina_pull_account62_batch_v1(
+                p_account_id uuid,
+                p_company_id uuid,
+                p_after_cursor_seq bigint,
+                p_limit integer
+            ) RETURNS TABLE (
+                id uuid,
+                account_id uuid,
+                company_id uuid,
+                operation_id uuid,
+                idempotency_key char(64),
+                source_event_type text,
+                source_entity_ref text,
+                document_revision integer,
+                accounting_account_code text,
+                total_net_minor bigint,
+                total_vat_minor bigint,
+                total_gross_minor bigint,
+                payload_jcs jsonb,
+                payload_jcs_sha256 char(64),
+                delivery_state text,
+                aifina_journal_entry_id uuid,
+                cursor_seq bigint
+            )
+            LANGUAGE plpgsql
+            SECURITY DEFINER
+            SET search_path = pg_catalog, integration, pg_temp
+            AS $$
+            #variable_conflict use_column
+            DECLARE
+                v_ctx_account_id uuid;
+            BEGIN
+                v_ctx_account_id := COALESCE(
+                    access.ctx_account_id(),
+                    NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid
+                );
+                IF v_ctx_account_id IS NULL OR v_ctx_account_id IS DISTINCT FROM p_account_id THEN
+                    RAISE EXCEPTION 'S08 tenant binding mismatch on integration.aifina_pull_account62_batch_v1'
+                        USING ERRCODE = '42501';
+                END IF;
+
+                RETURN QUERY
+                SELECT
+                    s.id,
+                    s.account_id,
+                    s.company_id,
+                    s.operation_id,
+                    s.idempotency_key,
+                    s.source_event_type,
+                    s.source_entity_ref,
+                    s.document_revision,
+                    s.accounting_account_code,
+                    s.total_net_minor,
+                    s.total_vat_minor,
+                    s.total_gross_minor,
+                    s.payload_jcs,
+                    s.payload_jcs_sha256,
+                    s.delivery_state,
+                    s.aifina_journal_entry_id,
+                    s.cursor_seq
+                FROM integration.aifina_sync_intents AS s
+                WHERE s.account_id = p_account_id
+                  AND s.company_id = p_company_id
+                  AND s.source_event_type <> 'commerce.invoice.create_draft.v2'
+                  AND s.accounting_account_code LIKE '62%'
+                  AND s.cursor_seq > p_after_cursor_seq
+                ORDER BY s.cursor_seq ASC
+                LIMIT GREATEST(1, LEAST(500, p_limit));
+            END;
+            $$;
+
+            CREATE OR REPLACE FUNCTION integration.aifina_list_account62_cursor_window_v1(
+                p_account_id uuid,
+                p_company_id uuid,
+                p_after_cursor_seq bigint,
+                p_up_to_cursor_seq bigint
+            ) RETURNS TABLE (
+                cursor_seq bigint,
+                operation_id uuid,
+                idempotency_key char(64),
+                document_revision integer,
+                accounting_account_code text,
+                total_gross_minor bigint,
+                payload_jcs_sha256 char(64)
+            )
+            LANGUAGE plpgsql
+            SECURITY DEFINER
+            SET search_path = pg_catalog, integration, pg_temp
+            AS $$
+            #variable_conflict use_column
+            DECLARE
+                v_ctx_account_id uuid;
+            BEGIN
+                v_ctx_account_id := COALESCE(
+                    access.ctx_account_id(),
+                    NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid
+                );
+                IF v_ctx_account_id IS NULL OR v_ctx_account_id IS DISTINCT FROM p_account_id THEN
+                    RAISE EXCEPTION 'S08 tenant binding mismatch on integration.aifina_list_account62_cursor_window_v1'
+                        USING ERRCODE = '42501';
+                END IF;
+
+                RETURN QUERY
+                SELECT
+                    s.cursor_seq,
+                    s.operation_id,
+                    s.idempotency_key,
+                    s.document_revision,
+                    s.accounting_account_code,
+                    s.total_gross_minor,
+                    s.payload_jcs_sha256
+                FROM integration.aifina_sync_intents AS s
+                WHERE s.account_id = p_account_id
+                  AND s.company_id = p_company_id
+                  AND s.source_event_type <> 'commerce.invoice.create_draft.v2'
+                  AND s.accounting_account_code LIKE '62%'
+                  AND s.cursor_seq > p_after_cursor_seq
+                  AND s.cursor_seq <= p_up_to_cursor_seq
+                ORDER BY s.cursor_seq ASC;
+            END;
+            $$;
+
+            CREATE OR REPLACE FUNCTION integration.aifina_commit_account62_cursor_ack_v1(
+                p_account_id uuid,
+                p_company_id uuid,
+                p_stream_code text,
+                p_after_cursor_seq bigint,
+                p_up_to_cursor_seq bigint,
+                p_new_acked_seq bigint,
+                p_ack_operation_id uuid,
+                p_receipt_sha256 text,
+                p_now timestamptz
+            ) RETURNS TABLE (transitioned_count integer)
+            LANGUAGE plpgsql
+            SECURITY DEFINER
+            SET search_path = pg_catalog, integration, pg_temp
+            AS $$
+            #variable_conflict use_column
+            DECLARE
+                v_ctx_account_id uuid;
+                v_transitioned integer := 0;
+            BEGIN
+                v_ctx_account_id := COALESCE(
+                    access.ctx_account_id(),
+                    NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid
+                );
+                IF v_ctx_account_id IS NULL OR v_ctx_account_id IS DISTINCT FROM p_account_id THEN
+                    RAISE EXCEPTION 'S08 tenant binding mismatch on integration.aifina_commit_account62_cursor_ack_v1'
+                        USING ERRCODE = '42501';
+                END IF;
+
+                UPDATE integration.aifina_sync_intents AS s
+                SET delivery_state = 'delivered_awaiting_posting',
+                    fence_token = s.fence_token + 1,
+                    locked_until = NULL,
+                    updated_at = p_now
+                WHERE s.account_id = p_account_id
+                  AND s.company_id = p_company_id
+                  AND s.source_event_type <> 'commerce.invoice.create_draft.v2'
+                  AND s.accounting_account_code LIKE '62%'
+                  AND s.cursor_seq > p_after_cursor_seq
+                  AND s.cursor_seq <= p_up_to_cursor_seq
+                  AND s.delivery_state IN ('pending', 'in_flight');
+
+                GET DIAGNOSTICS v_transitioned = ROW_COUNT;
+
+                INSERT INTO integration.aifina_export_cursors (
+                    account_id,
+                    company_id,
+                    stream_code,
+                    acked_cursor_seq,
+                    last_ack_operation_id,
+                    last_ack_receipt_sha256,
+                    acked_at,
+                    updated_at
+                ) VALUES (
+                    p_account_id,
+                    p_company_id,
+                    p_stream_code,
+                    p_new_acked_seq,
+                    p_ack_operation_id,
+                    p_receipt_sha256,
+                    p_now,
+                    p_now
+                )
+                ON CONFLICT (account_id, company_id, stream_code)
+                DO UPDATE SET
+                    acked_cursor_seq = GREATEST(integration.aifina_export_cursors.acked_cursor_seq, EXCLUDED.acked_cursor_seq),
+                    last_ack_operation_id = EXCLUDED.last_ack_operation_id,
+                    last_ack_receipt_sha256 = EXCLUDED.last_ack_receipt_sha256,
+                    acked_at = EXCLUDED.acked_at,
+                    updated_at = EXCLUDED.updated_at;
+
+                RETURN QUERY SELECT v_transitioned;
+            END;
+            $$;
+
             REVOKE ALL ON FUNCTION
                 integration.aifina_claim_draft_intents_v2(uuid, uuid, text, timestamptz, timestamptz, integer),
-                integration.aifina_apply_draft_fenced_outcome_v2(uuid, uuid, uuid, text, bigint, text, text, boolean, text, text, text, timestamptz)
+                integration.aifina_apply_draft_fenced_outcome_v2(uuid, uuid, uuid, text, bigint, text, text, boolean, text, text, text, timestamptz),
+                integration.aifina_claim_sync_intents_v1(uuid, timestamptz, timestamptz, integer),
+                integration.aifina_apply_fenced_outcome_v1(uuid, bigint, text, uuid, text, timestamptz),
+                integration.aifina_pull_account62_batch_v1(uuid, uuid, bigint, integer),
+                integration.aifina_list_account62_cursor_window_v1(uuid, uuid, bigint, bigint),
+                integration.aifina_commit_account62_cursor_ack_v1(uuid, uuid, text, bigint, bigint, bigint, uuid, text, timestamptz)
             FROM PUBLIC;
 
             GRANT EXECUTE ON FUNCTION
                 integration.aifina_claim_draft_intents_v2(uuid, uuid, text, timestamptz, timestamptz, integer),
-                integration.aifina_apply_draft_fenced_outcome_v2(uuid, uuid, uuid, text, bigint, text, text, boolean, text, text, text, timestamptz)
+                integration.aifina_apply_draft_fenced_outcome_v2(uuid, uuid, uuid, text, bigint, text, text, boolean, text, text, text, timestamptz),
+                integration.aifina_claim_sync_intents_v1(uuid, timestamptz, timestamptz, integer),
+                integration.aifina_apply_fenced_outcome_v1(uuid, bigint, text, uuid, text, timestamptz),
+                integration.aifina_pull_account62_batch_v1(uuid, uuid, bigint, integer),
+                integration.aifina_list_account62_cursor_window_v1(uuid, uuid, bigint, bigint),
+                integration.aifina_commit_account62_cursor_ack_v1(uuid, uuid, text, bigint, bigint, bigint, uuid, text, timestamptz)
             TO crm_core_runtime, crm_core_worker;
             SQL);
     }

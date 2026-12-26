@@ -275,7 +275,7 @@ final readonly class DraftIntentFencedDeliveryService
 
         // 4. Re-check runtime context after remote I/O (Z292: company switch A->B->A or p7->p9 revocation).
         $postContext = $postResponseContextResolver !== null ? $postResponseContextResolver() : $context;
-        $suppressionReason = $this->detectPostResponseContextDrift($context, $postContext);
+        $suppressionReason = $this->detectPostResponseContextDrift($context, $postContext, (string) ($claimed['leader_mode'] ?? ''));
         if ($suppressionReason !== null) {
             return [
                 'allowed' => false,
@@ -494,7 +494,7 @@ final readonly class DraftIntentFencedDeliveryService
         }
 
         $postContext = $postResponseContextResolver !== null ? $postResponseContextResolver() : $context;
-        $suppressionReason = $this->detectPostResponseContextDrift($context, $postContext);
+        $suppressionReason = $this->detectPostResponseContextDrift($context, $postContext, (string) ($claimed['leader_mode'] ?? ''));
         if ($suppressionReason !== null) {
             return [
                 'allowed' => false,
@@ -545,6 +545,7 @@ final readonly class DraftIntentFencedDeliveryService
         $intentId = (string) ($claimed['id'] ?? '');
         $operationId = (string) ($claimed['operation_id'] ?? '');
         $attemptKey = trim((string) ($claimed['attempt_key'] ?? ''));
+        $storedBasisKey = trim((string) ($claimed['basis_key_sha256'] ?? ''));
         $storedH4 = trim((string) ($claimed['payload_jcs_sha256'] ?? ''));
         $fenceToken = (int) ($claimed['fence_token'] ?? 0);
         $versions = $context->versions();
@@ -555,7 +556,16 @@ final readonly class DraftIntentFencedDeliveryService
             : '';
         $returnedAttemptKey = isset($response['attempt_key']) && is_string($response['attempt_key'])
             ? trim($response['attempt_key'])
-            : $attemptKey;
+            : '';
+        $hasReturnedBasisKey = array_key_exists('basis_key_sha256', $response);
+        $returnedBasisKey = $hasReturnedBasisKey && is_string($response['basis_key_sha256'])
+            ? trim($response['basis_key_sha256'])
+            : '';
+        $basisKeyMismatch = $hasReturnedBasisKey && (
+            $storedBasisKey === ''
+            || $returnedBasisKey === ''
+            || ! hash_equals($storedBasisKey, $returnedBasisKey)
+        );
         $targetDocId = isset($response['invoice_id']) && is_string($response['invoice_id']) && trim($response['invoice_id']) !== ''
             ? trim($response['invoice_id'])
             : null;
@@ -567,8 +577,13 @@ final readonly class DraftIntentFencedDeliveryService
             if (
                 $targetDocId === null
                 || $cmdReceiptId === null
+                || $attemptKey === ''
+                || $returnedAttemptKey === ''
                 || ! hash_equals($attemptKey, $returnedAttemptKey)
-                || ($returnedH4 === '' || ! hash_equals($storedH4, $returnedH4))
+                || $storedH4 === ''
+                || $returnedH4 === ''
+                || ! hash_equals($storedH4, $returnedH4)
+                || $basisKeyMismatch
             ) {
                 $fenced = $this->applyFencedOutcome(
                     accountId: $context->accountId,
@@ -750,9 +765,17 @@ final readonly class DraftIntentFencedDeliveryService
         DraftDeliveryContext $context,
         bool $requiresReconciliation,
     ): ?array {
-        // 1. Active lease still valid right now.
-        $lockedUntilRaw = (string) ($claimed['locked_until'] ?? '');
-        if ($lockedUntilRaw === '' || $this->nowUtc() >= new DateTimeImmutable($lockedUntilRaw)) {
+        // 1. Active lease still valid right now (fail closed on missing/malformed timestamp).
+        $lockedUntilRaw = trim((string) ($claimed['locked_until'] ?? ''));
+        $lockedUntil = null;
+        if ($lockedUntilRaw !== '') {
+            try {
+                $lockedUntil = new DateTimeImmutable($lockedUntilRaw);
+            } catch (Throwable) {
+                $lockedUntil = null;
+            }
+        }
+        if ($lockedUntil === null || $this->nowUtc() >= $lockedUntil) {
             return [
                 'problem' => new DomainProblem(
                     category: ProblemCategory::Conflict,
@@ -764,7 +787,9 @@ final readonly class DraftIntentFencedDeliveryService
             ];
         }
 
-        if ((string) ($claimed['lease_owner_id'] ?? '') !== $context->workerId) {
+        $leaseOwner = trim((string) ($claimed['lease_owner_id'] ?? ''));
+        $workerId = trim($context->workerId);
+        if ($leaseOwner === '' || $workerId === '' || $leaseOwner !== $workerId) {
             return [
                 'problem' => new DomainProblem(
                     category: ProblemCategory::Conflict,
@@ -816,70 +841,76 @@ final readonly class DraftIntentFencedDeliveryService
             ];
         }
 
-        // 5. Assignment, mapping (`m3`), policy (`p7`), and seat (`s6`) freshness checks.
-        $admittedAssignment = $claimed['admission_assignment_epoch'] ?? null;
-        if ($admittedAssignment !== null && (int) $admittedAssignment !== $context->assignmentEpoch) {
+        // 5. Assignment, mapping (`m3`), policy (`p7`), and seat (`s6`) freshness checks (strict fail-closed).
+        $admittedAssignment = $this->parsePositiveEpoch($claimed['admission_assignment_epoch'] ?? null);
+        if ($admittedAssignment === null || $context->assignmentEpoch < 1 || $admittedAssignment !== $context->assignmentEpoch) {
             return [
                 'problem' => new DomainProblem(
                     category: ProblemCategory::Conflict,
                     errorCode: 'commerce.delivery_assignment_changed',
-                    detail: 'Company/tenant assignment epoch changed since intent reservation.',
+                    detail: 'Company/tenant assignment epoch is missing, invalid, or changed since intent reservation.',
                     httpStatusOverride: 409,
                 ),
                 'next_action' => 'reconcile_after_assignment_check',
             ];
         }
 
-        $admittedMapping = $claimed['admission_mapping_version'] ?? null;
-        if ($admittedMapping !== null && (int) $admittedMapping !== $context->mappingVersion) {
+        $admittedMapping = $this->parsePositiveEpoch($claimed['admission_mapping_version'] ?? null);
+        if ($admittedMapping === null || $context->mappingVersion < 1 || $admittedMapping !== $context->mappingVersion) {
             return [
                 'problem' => new DomainProblem(
                     category: ProblemCategory::Conflict,
                     errorCode: 'commerce.delivery_mapping_changed',
-                    detail: 'Mapping version m3 changed since intent reservation.',
+                    detail: 'Mapping version m3 is missing, invalid, or changed since intent reservation.',
                     httpStatusOverride: 409,
                 ),
                 'next_action' => 'reconcile_after_mapping_check',
             ];
         }
 
-        $admittedCrmPolicy = $claimed['admission_crm_policy_epoch'] ?? null;
-        $admittedAifinaPolicy = $claimed['admission_aifina_policy_epoch'] ?? null;
-        $policyMismatch = $requiresReconciliation
-            ? (
-                ($admittedCrmPolicy !== null && $context->crmPolicyEpoch < (int) $admittedCrmPolicy)
-                || ($admittedAifinaPolicy !== null && $context->aifinaPolicyEpoch < (int) $admittedAifinaPolicy)
-            )
-            : (
-                ($admittedCrmPolicy !== null && (int) $admittedCrmPolicy !== $context->crmPolicyEpoch)
-                || ($admittedAifinaPolicy !== null && (int) $admittedAifinaPolicy !== $context->aifinaPolicyEpoch)
-            );
+        $admittedCrmPolicy = $this->parsePositiveEpoch($claimed['admission_crm_policy_epoch'] ?? null);
+        $admittedAifinaPolicy = $this->parsePositiveEpoch($claimed['admission_aifina_policy_epoch'] ?? null);
+        $policyInvalid = $admittedCrmPolicy === null
+            || $admittedAifinaPolicy === null
+            || $context->crmPolicyEpoch < 1
+            || $context->aifinaPolicyEpoch < 1
+            || $context->roleEpoch < 1
+            || $context->appGrantEpoch < 1;
+        $policyMismatch = $policyInvalid || (
+            $requiresReconciliation
+                ? ($context->crmPolicyEpoch < $admittedCrmPolicy || $context->aifinaPolicyEpoch < $admittedAifinaPolicy)
+                : ($admittedCrmPolicy !== $context->crmPolicyEpoch || $admittedAifinaPolicy !== $context->aifinaPolicyEpoch)
+        );
         if ($policyMismatch) {
             return [
                 'problem' => new DomainProblem(
                     category: ProblemCategory::Authorization,
                     errorCode: 'commerce.delivery_policy_epoch_stale',
-                    detail: 'Policy epoch changed since intent reservation; re-admission required.',
+                    detail: 'Policy, role, or grant epoch is missing, invalid, or changed since intent reservation; re-admission required.',
                     httpStatusOverride: 403,
                 ),
                 'next_action' => 'reauthorize_in_active_company',
             ];
         }
 
-        $admittedSeatEpoch = $claimed['admission_app_seat_epoch'] ?? null;
+        $admittedSeatEpoch = $this->parsePositiveEpoch($claimed['admission_app_seat_epoch'] ?? null);
         if (
-            ! $requiresReconciliation
-            && (
-                ! $context->aifinaLeaseConfirmed
-                || $context->seatReadOnlyOverQuota
-                || ($admittedSeatEpoch !== null && (int) $admittedSeatEpoch !== $context->appSeatEpoch)
+            $admittedSeatEpoch === null
+            || $context->appSeatEpoch < 1
+            || (
+                ! $requiresReconciliation
+                && (
+                    ! $context->aifinaLeaseConfirmed
+                    || $context->seatReadOnlyOverQuota
+                    || $admittedSeatEpoch !== $context->appSeatEpoch
+                )
             )
         ) {
             return [
                 'problem' => new DomainProblem(
                     category: ProblemCategory::Authorization,
                     errorCode: 'commerce.delivery_seat_unavailable',
-                    detail: 'Aifina seat lease s6 is unconfirmed, over-quota, or stale; waiting does not free a seat.',
+                    detail: 'Aifina seat lease s6 is missing, invalid, unconfirmed, over-quota, or stale; waiting does not free a seat.',
                     httpStatusOverride: 403,
                 ),
                 'next_action' => 'wait_confirmed_seat_release',
@@ -961,15 +992,22 @@ final readonly class DraftIntentFencedDeliveryService
         $payloadH4 = is_string($decoded['attempt']['bodyDigestSha256'] ?? null) ? trim($decoded['attempt']['bodyDigestSha256']) : '';
         $payloadAttemptKey = is_string($decoded['attempt']['attemptKey'] ?? null) ? trim($decoded['attempt']['attemptKey']) : '';
         $payloadOpId = is_string($decoded['attempt']['operationId'] ?? null) ? trim($decoded['attempt']['operationId']) : '';
-        $payloadBasisKey = is_string($decoded['basisKeySha256'] ?? null) ? trim($decoded['basisKeySha256']) : null;
+        $payloadBasisKey = is_string($decoded['basisKeySha256'] ?? null) ? trim($decoded['basisKeySha256']) : '';
 
         if (
             $storedH4 === ''
+            || $payloadH4 === ''
+            || $storedAttemptKey === ''
+            || $payloadAttemptKey === ''
+            || $storedOperationId === ''
+            || $payloadOpId === ''
+            || $storedBasisKey === ''
+            || $payloadBasisKey === ''
             || ! hash_equals($storedH4, $computedH4)
             || ! hash_equals($storedH4, $payloadH4)
             || ! hash_equals($storedAttemptKey, $payloadAttemptKey)
             || ! hash_equals($storedOperationId, $payloadOpId)
-            || ($payloadBasisKey !== null && $storedBasisKey !== '' && ! hash_equals($storedBasisKey, $payloadBasisKey))
+            || ! hash_equals($storedBasisKey, $payloadBasisKey)
         ) {
             return [
                 'problem' => new DomainProblem(
@@ -985,15 +1023,45 @@ final readonly class DraftIntentFencedDeliveryService
         return null;
     }
 
+    private function parsePositiveEpoch(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value >= 1 ? $value : null;
+        }
+        if (is_string($value) && preg_match('/\A[1-9][0-9]*\z/', $value) === 1) {
+            return (int) $value;
+        }
+
+        return null;
+    }
+
     private function detectPostResponseContextDrift(
         DraftDeliveryContext $before,
         DraftDeliveryContext $after,
+        string $intentLeaderMode,
     ): ?string {
         if ($after->accountId !== $before->accountId || $after->companyId !== $before->companyId) {
             return 'company_context_switched';
         }
         if ($after->grantRevoked || $after->sessionRevoked) {
             return 'grant_or_session_revoked';
+        }
+        if ($intentLeaderMode === 'event' && ($after->delegationRevoked || ! $after->backgroundDelegationApproved)) {
+            return 'delegation_revoked_or_unapproved';
+        }
+        if ($after->configuredLeaderMode !== $intentLeaderMode) {
+            return 'leader_mode_changed';
+        }
+        if (
+            $after->crmPolicyEpoch < 1
+            || $after->aifinaPolicyEpoch < 1
+            || $after->appGrantEpoch < 1
+            || $after->roleEpoch < 1
+            || $after->assignmentEpoch < 1
+            || $after->mappingVersion < 1
+            || $after->appSeatEpoch < 1
+        ) {
+            return 'policy_or_grant_epoch_invalid';
         }
         if (
             $after->crmPolicyEpoch !== $before->crmPolicyEpoch

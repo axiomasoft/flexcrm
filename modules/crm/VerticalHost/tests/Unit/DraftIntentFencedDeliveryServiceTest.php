@@ -399,6 +399,236 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
         self::assertSame(0, $writeCalls);
     }
 
+    #[Test]
+    public function c50a_b2_fail_closed_on_null_or_zero_epochs_empty_keys_and_in_flight_delegation_revocation(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T01:40:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+
+        $payload = $this->loadZ287Payload();
+        $store = new C50aInMemoryFencedDeliveryConnection();
+        $store->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc = new DraftIntentFencedDeliveryService($store, $this->jcs, $clock);
+
+        $writeCalls = 0;
+        $neverSend = static function () use (&$writeCalls): array {
+            ++$writeCalls;
+
+            return ['status' => 'confirmed'];
+        };
+
+        // 1. NULL in any of the 5 admission_* epochs must fail closed with zero writes.
+        $nullEpochCases = [
+            'admission_assignment_epoch' => 'commerce.delivery_assignment_changed',
+            'admission_mapping_version' => 'commerce.delivery_mapping_changed',
+            'admission_crm_policy_epoch' => 'commerce.delivery_policy_epoch_stale',
+            'admission_aifina_policy_epoch' => 'commerce.delivery_policy_epoch_stale',
+            'admission_app_seat_epoch' => 'commerce.delivery_seat_unavailable',
+        ];
+        foreach ($nullEpochCases as $column => $expectedErrorCode) {
+            $claimed = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+            self::assertCount(1, $claimed);
+            $broken = $claimed[0];
+            $broken[$column] = null;
+
+            $res = $svc->deliverClaimedIntent($broken, $this->makeContext('worker-1'), $neverSend);
+            self::assertFalse($res['allowed'], "NULL {$column} must fail closed");
+            self::assertSame($expectedErrorCode, $res['error_code']);
+            self::assertSame(0, $res['effects']['write_requests']);
+            self::assertSame(0, $writeCalls);
+        }
+
+        // 2. Zero in any of the 7 context versions must fail closed with zero writes.
+        $zeroContextCases = [
+            ['ctx' => $this->makeContext('worker-1', assignmentEpoch: 0), 'code' => 'commerce.delivery_assignment_changed'],
+            ['ctx' => $this->makeContext('worker-1', mappingVersion: 0), 'code' => 'commerce.delivery_mapping_changed'],
+            ['ctx' => $this->makeContext('worker-1', crmPolicyEpoch: 0), 'code' => 'commerce.delivery_policy_epoch_stale'],
+            ['ctx' => $this->makeContext('worker-1', aifinaPolicyEpoch: 0), 'code' => 'commerce.delivery_policy_epoch_stale'],
+            ['ctx' => $this->makeContext('worker-1', roleEpoch: 0), 'code' => 'commerce.delivery_policy_epoch_stale'],
+            ['ctx' => $this->makeContext('worker-1', appGrantEpoch: 0), 'code' => 'commerce.delivery_policy_epoch_stale'],
+            ['ctx' => $this->makeContext('worker-1', appSeatEpoch: 0), 'code' => 'commerce.delivery_seat_unavailable'],
+        ];
+        foreach ($zeroContextCases as $idx => $case) {
+            $claimed = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+            self::assertCount(1, $claimed, "Claim failed for zero-epoch case {$idx}");
+            $res = $svc->deliverClaimedIntent($claimed[0], $case['ctx'], $neverSend);
+            self::assertFalse($res['allowed'], "Zero context epoch case {$idx} must fail closed");
+            self::assertSame($case['code'], $res['error_code']);
+            self::assertSame(0, $res['effects']['write_requests']);
+            self::assertSame(0, $writeCalls);
+        }
+
+        // 3. Missing basisKeySha256 in payload_jcs or empty attempt_key / operation_id must fail closed.
+        $claimedMissingBasis = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+        $payloadNoBasis = $payload;
+        unset($payloadNoBasis['basisKeySha256']);
+        $brokenNoBasis = $claimedMissingBasis[0];
+        $brokenNoBasis['payload_jcs'] = $this->jcs->canonicalizeValue($payloadNoBasis, true);
+        $resNoBasis = $svc->deliverClaimedIntent($brokenNoBasis, $this->makeContext('worker-1'), $neverSend);
+        self::assertFalse($resNoBasis['allowed']);
+        self::assertSame('commerce.delivery_h4_mismatch', $resNoBasis['error_code']);
+        self::assertSame(0, $writeCalls);
+
+        $claimedEmptyKey = $svc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+        $payloadEmptyKey = $payload;
+        $payloadEmptyKey['attempt']['attemptKey'] = '';
+        $brokenEmptyKey = $claimedEmptyKey[0];
+        $brokenEmptyKey['attempt_key'] = '';
+        $brokenEmptyKey['payload_jcs'] = $this->jcs->canonicalizeValue($payloadEmptyKey, true);
+        $resEmptyKey = $svc->deliverClaimedIntent($brokenEmptyKey, $this->makeContext('worker-1'), $neverSend);
+        self::assertFalse($resEmptyKey['allowed']);
+        self::assertSame('commerce.delivery_h4_mismatch', $resEmptyKey['error_code']);
+        self::assertSame(0, $writeCalls);
+
+        // 4. Background leader_mode='event' with delegationRevoked=true (and backgroundDelegationApproved=false)
+        //    in postResponseContextResolver must suppress the response with zero state mutation.
+        foreach ([
+            ['delegationRevoked' => true, 'backgroundDelegationApproved' => true],
+            ['delegationRevoked' => false, 'backgroundDelegationApproved' => false],
+        ] as $postFlags) {
+            $eventStore = new C50aInMemoryFencedDeliveryConnection();
+            $eventPayload = $payload;
+            $eventPayload['attempt']['leaderMode'] = 'event';
+            $eventPayload['attempt']['delegationRef'] = 'dlg_01940000_active';
+            $eventStore->seedPendingV2Intent($eventPayload, self::INTENT_ID, $this->jcs);
+            $eventSvc = new DraftIntentFencedDeliveryService($eventStore, $this->jcs, $clock);
+
+            $cEvent = $eventSvc->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-bg', 10, 30);
+            self::assertCount(1, $cEvent);
+
+            $eventCtx = $this->makeContext(
+                workerId: 'worker-bg',
+                configuredLeaderMode: 'event',
+                backgroundDelegationApproved: true,
+            );
+            $resSuppressed = $eventSvc->deliverClaimedIntent(
+                claimed: $cEvent[0],
+                context: $eventCtx,
+                externalSender: static fn (array $req): array => [
+                    'status' => 'confirmed',
+                    'attempt_key' => $req['attempt_key'],
+                    'body_digest_sha256' => $req['body_digest_sha256'],
+                    'invoice_id' => 'doc_event_late',
+                    'cmd_receipt_id' => 'rcpt_event_late',
+                ],
+                postResponseContextResolver: fn (): DraftDeliveryContext => $this->makeContext(
+                    workerId: 'worker-bg',
+                    configuredLeaderMode: 'event',
+                    backgroundDelegationApproved: $postFlags['backgroundDelegationApproved'],
+                    delegationRevoked: $postFlags['delegationRevoked'],
+                ),
+            );
+
+            self::assertFalse($resSuppressed['allowed']);
+            self::assertTrue($resSuppressed['response_hidden']);
+            self::assertSame('response_suppressed_context_changed', $resSuppressed['outcome']);
+            self::assertSame('delegation_revoked_or_unapproved', $resSuppressed['rejection_reason']);
+            self::assertSame(0, $resSuppressed['effects']['state_mutated']);
+            self::assertNull($eventStore->getLinkTargetDocId(self::INTENT_ID));
+        }
+    }
+
+    #[Test]
+    public function c50a_b3_missing_null_or_mismatched_attempt_key_or_basis_key_flags_conflict_fail_closed(): void
+    {
+        $now = new DateTimeImmutable('2026-12-27T01:50:00Z');
+        $clock = static fn (): DateTimeImmutable => $now;
+        $payload = $this->loadZ287Payload();
+
+        // Case 1: confirmed response missing attempt_key entirely.
+        $store1 = new C50aInMemoryFencedDeliveryConnection();
+        $store1->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc1 = new DraftIntentFencedDeliveryService($store1, $this->jcs, $clock);
+        $c1 = $svc1->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+
+        $rMissing = $svc1->deliverClaimedIntent(
+            claimed: $c1[0],
+            context: $this->makeContext('worker-1'),
+            externalSender: static fn (array $req): array => [
+                'status' => 'confirmed',
+                'body_digest_sha256' => $req['body_digest_sha256'],
+                'invoice_id' => 'doc_missing_k4',
+                'cmd_receipt_id' => 'rcpt_missing_k4',
+            ],
+        );
+        self::assertFalse($rMissing['allowed']);
+        self::assertSame('conflict_flagged', $rMissing['outcome']);
+        self::assertSame('commerce.receipt_verification_mismatch', $rMissing['error_code']);
+        self::assertSame('discrepancy_flagged', $rMissing['delivery_state']);
+        self::assertSame('conflict', $rMissing['link_state']);
+        self::assertSame(0, $rMissing['effects']['links_reconciled']);
+        self::assertNull($store1->getLinkTargetDocId(self::INTENT_ID));
+
+        // Case 2: reconciler 'found' response with attempt_key => null.
+        $store2 = new C50aInMemoryFencedDeliveryConnection();
+        $store2->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $store2->intents[self::INTENT_ID]['delivery_state'] = 'uncertain';
+        $svc2 = new DraftIntentFencedDeliveryService($store2, $this->jcs, $clock);
+        $c2 = $svc2->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-2', 10, 30);
+
+        $rNull = $svc2->deliverClaimedIntent(
+            claimed: $c2[0],
+            context: $this->makeContext('worker-2'),
+            externalSender: static fn (): array => throw new RuntimeException('Must not send write during reconciliation'),
+            reconciler: static fn (array $req): array => [
+                'status' => 'found',
+                'attempt_key' => null,
+                'body_digest_sha256' => $req['expected_h4'],
+                'invoice_id' => 'doc_null_k4',
+                'cmd_receipt_id' => 'rcpt_null_k4',
+            ],
+        );
+        self::assertFalse($rNull['allowed']);
+        self::assertSame('conflict_flagged', $rNull['outcome']);
+        self::assertSame('commerce.receipt_verification_mismatch', $rNull['error_code']);
+        self::assertSame(0, $rNull['effects']['links_reconciled']);
+
+        // Case 3: confirmed response with mismatched attempt_key.
+        $store3 = new C50aInMemoryFencedDeliveryConnection();
+        $store3->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc3 = new DraftIntentFencedDeliveryService($store3, $this->jcs, $clock);
+        $c3 = $svc3->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+
+        $rMismatch = $svc3->deliverClaimedIntent(
+            claimed: $c3[0],
+            context: $this->makeContext('worker-1'),
+            externalSender: static fn (array $req): array => [
+                'status' => 'confirmed',
+                'attempt_key' => str_repeat('9', 64),
+                'body_digest_sha256' => $req['body_digest_sha256'],
+                'invoice_id' => 'doc_wrong_k4',
+                'cmd_receipt_id' => 'rcpt_wrong_k4',
+            ],
+        );
+        self::assertFalse($rMismatch['allowed']);
+        self::assertSame('conflict_flagged', $rMismatch['outcome']);
+        self::assertSame('commerce.receipt_verification_mismatch', $rMismatch['error_code']);
+        self::assertSame(0, $rMismatch['effects']['links_reconciled']);
+
+        // Case 4: confirmed response with mismatched basis_key_sha256.
+        $store4 = new C50aInMemoryFencedDeliveryConnection();
+        $store4->seedPendingV2Intent($payload, self::INTENT_ID, $this->jcs);
+        $svc4 = new DraftIntentFencedDeliveryService($store4, $this->jcs, $clock);
+        $c4 = $svc4->claimBatchWithLease(self::ACCOUNT_ID, self::COMPANY_A, 'worker-1', 10, 30);
+
+        $rBasisMismatch = $svc4->deliverClaimedIntent(
+            claimed: $c4[0],
+            context: $this->makeContext('worker-1'),
+            externalSender: static fn (array $req): array => [
+                'status' => 'confirmed',
+                'attempt_key' => $req['attempt_key'],
+                'body_digest_sha256' => $req['body_digest_sha256'],
+                'basis_key_sha256' => str_repeat('e', 64),
+                'invoice_id' => 'doc_wrong_basis',
+                'cmd_receipt_id' => 'rcpt_wrong_basis',
+            ],
+        );
+        self::assertFalse($rBasisMismatch['allowed']);
+        self::assertSame('conflict_flagged', $rBasisMismatch['outcome']);
+        self::assertSame('commerce.receipt_verification_mismatch', $rBasisMismatch['error_code']);
+        self::assertSame(0, $rBasisMismatch['effects']['links_reconciled']);
+    }
+
     private function makeContext(
         string $workerId,
         string $companyId = self::COMPANY_A,
@@ -410,9 +640,12 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
         int $crmPolicyEpoch = 7,
         int $aifinaPolicyEpoch = 7,
         int $appSeatEpoch = 6,
+        int $roleEpoch = 1,
+        int $appGrantEpoch = 1,
         bool $aifinaLeaseConfirmed = true,
         bool $seatReadOnlyOverQuota = false,
         bool $grantRevoked = false,
+        bool $delegationRevoked = false,
         bool $reconciliationEnabled = true,
     ): DraftDeliveryContext {
         return new DraftDeliveryContext(
@@ -427,13 +660,13 @@ final class DraftIntentFencedDeliveryServiceTest extends TestCase
             crmPolicyEpoch: $crmPolicyEpoch,
             aifinaPolicyEpoch: $aifinaPolicyEpoch,
             appSeatEpoch: $appSeatEpoch,
-            roleEpoch: 1,
-            appGrantEpoch: 1,
+            roleEpoch: $roleEpoch,
+            appGrantEpoch: $appGrantEpoch,
             aifinaLeaseConfirmed: $aifinaLeaseConfirmed,
             seatReadOnlyOverQuota: $seatReadOnlyOverQuota,
             grantRevoked: $grantRevoked,
             sessionRevoked: false,
-            delegationRevoked: false,
+            delegationRevoked: $delegationRevoked,
             reconciliationEnabled: $reconciliationEnabled,
             backRoute: '/crm/deals',
         );
