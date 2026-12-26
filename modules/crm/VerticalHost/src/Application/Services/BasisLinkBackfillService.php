@@ -84,6 +84,7 @@ final readonly class BasisLinkBackfillService
         $verified = 0;
         $isolatedZero = 0;
         $isolatedAmb = 0;
+        $hasOtherBlockingState = false;
         $lastKey = $resumeAfterBasisKey;
         $rows = [];
         $pastResume = $resumeAfterBasisKey === null;
@@ -103,6 +104,26 @@ final readonly class BasisLinkBackfillService
             );
 
             if (! $pastResume) {
+                $existingBeforeResume = $this->basisLinks->findByBasisKey($accountId, $companyId, $basisKey);
+                if ($existingBeforeResume === null) {
+                    $hasOtherBlockingState = true;
+                } else {
+                    switch ($existingBeforeResume->linkState) {
+                        case 'reconciled':
+                            ++$verified;
+                            break;
+                        case 'isolated_zero_targets':
+                            ++$isolatedZero;
+                            break;
+                        case 'isolated_ambiguous_multiple':
+                            ++$isolatedAmb;
+                            break;
+                        default:
+                            $hasOtherBlockingState = true;
+                            break;
+                    }
+                }
+
                 if ($basisKey === $resumeAfterBasisKey) {
                     $pastResume = true;
                 }
@@ -208,12 +229,20 @@ final readonly class BasisLinkBackfillService
                 ++$skippedExisting;
             }
 
-            match ($outcome['link_state']) {
-                'reconciled' => ++$verified,
-                'isolated_zero_targets' => ++$isolatedZero,
-                'isolated_ambiguous_multiple' => ++$isolatedAmb,
-                default => null,
-            };
+            switch ($outcome['link_state']) {
+                case 'reconciled':
+                    ++$verified;
+                    break;
+                case 'isolated_zero_targets':
+                    ++$isolatedZero;
+                    break;
+                case 'isolated_ambiguous_multiple':
+                    ++$isolatedAmb;
+                    break;
+                default:
+                    $hasOtherBlockingState = true;
+                    break;
+            }
 
             $lastKey = $basisKey;
             $rowSummary = [
@@ -231,9 +260,11 @@ final readonly class BasisLinkBackfillService
             }
         }
 
-        $readyToCutover = $pendingIntentsTailCount === 0
+        $readyToCutover = $pastResume
+            && $pendingIntentsTailCount === 0
             && $isolatedZero === 0
-            && $isolatedAmb === 0;
+            && $isolatedAmb === 0
+            && ! $hasOtherBlockingState;
 
         return [
             'processed' => $processed,

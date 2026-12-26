@@ -119,7 +119,259 @@ final class BasisLinkBackfillServiceTest extends TestCase
         self::assertSame(2, $res3['processed']);
         self::assertSame(0, $res3['inserted']);
         self::assertSame(2, $res3['skipped_existing']);
+        self::assertSame(1, $res3['verified_reconciled']);
+        self::assertSame(1, $res3['isolated_zero_targets']);
+        self::assertSame(1, $res3['isolated_ambiguous_multiple']);
         self::assertFalse($res3['ready_to_cutover']);
+    }
+
+    #[Test]
+    public function resume_after_isolated_zero_targets_keeps_cutover_blocked(): void
+    {
+        $repo = $this->inMemoryRepo();
+        $service = new BasisLinkBackfillService($repo);
+        $clock = static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-26T12:00:00Z', new DateTimeZone('UTC'));
+
+        $items = [
+            $this->item('01940000-0000-7000-8000-000000003001', '01950000-0000-7000-8000-00000000b001', '01940000-0000-7000-8000-000000000301'),
+            $this->item('01940000-0000-7000-8000-000000003002', '01950000-0000-7000-8000-00000000b002', '01940000-0000-7000-8000-000000000302'),
+        ];
+
+        $witness = static fn (array $item): array => match ($item['source_id']) {
+            '01940000-0000-7000-8000-000000003001' => [
+                'candidates' => [],
+                'evidence_ref' => null,
+            ],
+            default => [
+                'candidates' => [self::DOC_1],
+                'evidence_ref' => 'owner_attestation:c45c-b1-row2',
+                'cmd_receipt_id' => 'rcp_01J00000000000000000000002',
+            ],
+        };
+
+        $checkpoint = null;
+        try {
+            $_ = $service->run(
+                accountId: self::ACCOUNT_ID,
+                companyId: self::COMPANY_ID,
+                items: $items,
+                witnessResolver: $witness,
+                pendingIntentsTailCount: 0,
+                onCheckpoint: static function (string $key, int $count) use (&$checkpoint): void {
+                    $checkpoint = $key;
+                    if ($count === 1) {
+                        throw new RuntimeException('simulated crash after isolated row 1');
+                    }
+                },
+                clock: $clock,
+            );
+            self::fail('Expected simulated crash after isolated row 1');
+        } catch (RuntimeException) {
+            self::assertNotNull($checkpoint);
+        }
+
+        $resumed = $service->run(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            items: $items,
+            witnessResolver: $witness,
+            pendingIntentsTailCount: 0,
+            resumeAfterBasisKey: $checkpoint,
+            clock: $clock,
+        );
+
+        self::assertSame(1, $resumed['processed']);
+        self::assertSame(1, $resumed['inserted']);
+        self::assertSame(0, $resumed['skipped_existing']);
+        self::assertSame(1, $resumed['verified_reconciled']);
+        self::assertSame(1, $resumed['isolated_zero_targets']);
+        self::assertSame(0, $resumed['isolated_ambiguous_multiple']);
+        self::assertFalse($resumed['ready_to_cutover']);
+    }
+
+    #[Test]
+    public function resume_with_unknown_checkpoint_or_missing_prior_row_fails_closed(): void
+    {
+        $repo = $this->inMemoryRepo();
+        $service = new BasisLinkBackfillService($repo);
+        $clock = static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-26T12:00:00Z', new DateTimeZone('UTC'));
+
+        $row1 = $this->item('01940000-0000-7000-8000-000000004001', null, '01940000-0000-7000-8000-000000000401');
+        $row2 = $this->item('01940000-0000-7000-8000-000000004002', null, '01940000-0000-7000-8000-000000000402');
+        $items = [$row1, $row2];
+        $witness = static fn (): array => [
+            'candidates' => [self::DOC_1],
+            'evidence_ref' => 'owner_attestation:c45c-b1-ok',
+            'cmd_receipt_id' => 'rcp_01J00000000000000000000003',
+        ];
+
+        // Unknown checkpoint must fail closed even with pendingIntentsTailCount=0
+        $unknown = $service->run(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            items: $items,
+            witnessResolver: $witness,
+            pendingIntentsTailCount: 0,
+            resumeAfterBasisKey: str_repeat('0', 64),
+            clock: $clock,
+        );
+        self::assertSame(0, $unknown['processed']);
+        self::assertFalse($unknown['ready_to_cutover']);
+
+        // Missing persisted row before valid checkpoint must also fail closed
+        $row1Key = BasisLink::computeBasisKeySha256(
+            installationId: $row1['installation_id'],
+            environment: $row1['environment'],
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            tenantOrgId: $row1['tenant_org_id'],
+            externalSystem: $row1['external_system'],
+            sourceKind: $row1['source_kind'],
+            sourceId: $row1['source_id'],
+            targetKind: $row1['target_kind'],
+            settlementPartId: $row1['settlement_part_id'],
+        );
+        $missingPrior = $service->run(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            items: $items,
+            witnessResolver: $witness,
+            pendingIntentsTailCount: 0,
+            resumeAfterBasisKey: $row1Key,
+            clock: $clock,
+        );
+        self::assertSame(1, $missingPrior['processed']);
+        self::assertSame(1, $missingPrior['verified_reconciled']);
+        self::assertFalse($missingPrior['ready_to_cutover']);
+    }
+
+    #[Test]
+    public function resume_after_non_reconciled_blocking_state_fails_closed(): void
+    {
+        $repo = $this->inMemoryRepo();
+        $service = new BasisLinkBackfillService($repo);
+        $clock = static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-26T12:00:00Z', new DateTimeZone('UTC'));
+        $now = $clock();
+
+        $row1 = $this->item('01940000-0000-7000-8000-000000005001', null, '01940000-0000-7000-8000-000000000501');
+        $row2 = $this->item('01940000-0000-7000-8000-000000005002', null, '01940000-0000-7000-8000-000000000502');
+        $row1Key = BasisLink::computeBasisKeySha256(
+            installationId: $row1['installation_id'],
+            environment: $row1['environment'],
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            tenantOrgId: $row1['tenant_org_id'],
+            externalSystem: $row1['external_system'],
+            sourceKind: $row1['source_kind'],
+            sourceId: $row1['source_id'],
+            targetKind: $row1['target_kind'],
+            settlementPartId: $row1['settlement_part_id'],
+        );
+
+        $_ = $repo->upsert(new BasisLink(
+            id: '01940000-0000-7000-8000-000000005999',
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            installationId: $row1['installation_id'],
+            environment: $row1['environment'],
+            tenantOrgId: $row1['tenant_org_id'],
+            externalSystem: $row1['external_system'],
+            sourceKind: $row1['source_kind'],
+            sourceId: $row1['source_id'],
+            targetKind: $row1['target_kind'],
+            settlementPartId: $row1['settlement_part_id'],
+            basisKeySha256: $row1Key,
+            targetDocId: null,
+            legacyExternalEntityId: null,
+            cmdReceiptId: null,
+            snapshotRevision: 1,
+            attemptKey: null,
+            bodyDigestSha256: null,
+            operationId: $row1['operation_id'],
+            linkState: 'conflict',
+            origin: 'legacy_backfill',
+            evidenceRef: null,
+            isolationReason: 'remote_conflict',
+            ownerRole: 'Bridges',
+            legacyWriteFrozen: false,
+            createdAt: $now,
+            updatedAt: $now,
+        ));
+
+        $res = $service->run(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            items: [$row1, $row2],
+            witnessResolver: static fn (): array => [
+                'candidates' => [self::DOC_2],
+                'evidence_ref' => 'owner_attestation:c45c-b1-conflict-row2',
+                'cmd_receipt_id' => 'rcp_01J00000000000000000000004',
+            ],
+            pendingIntentsTailCount: 0,
+            resumeAfterBasisKey: $row1Key,
+            clock: $clock,
+        );
+
+        self::assertSame(1, $res['processed']);
+        self::assertSame(1, $res['verified_reconciled']);
+        self::assertFalse($res['ready_to_cutover']);
+    }
+
+    #[Test]
+    public function resume_after_reconciled_row_with_all_reconciled_and_zero_tail_is_ready(): void
+    {
+        $repo = $this->inMemoryRepo();
+        $service = new BasisLinkBackfillService($repo);
+        $clock = static fn (): DateTimeImmutable => new DateTimeImmutable('2026-12-26T12:00:00Z', new DateTimeZone('UTC'));
+
+        $items = [
+            $this->item('01940000-0000-7000-8000-000000006001', null, '01940000-0000-7000-8000-000000000601'),
+            $this->item('01940000-0000-7000-8000-000000006002', null, '01940000-0000-7000-8000-000000000602'),
+        ];
+
+        $witness = static fn (array $item): array => [
+            'candidates' => [$item['source_id'] === '01940000-0000-7000-8000-000000006001' ? self::DOC_1 : self::DOC_2],
+            'evidence_ref' => 'owner_attestation:c45c-b1-clean',
+            'cmd_receipt_id' => 'rcp_01J00000000000000000000005',
+        ];
+
+        $checkpoint = null;
+        try {
+            $_ = $service->run(
+                accountId: self::ACCOUNT_ID,
+                companyId: self::COMPANY_ID,
+                items: $items,
+                witnessResolver: $witness,
+                pendingIntentsTailCount: 0,
+                onCheckpoint: static function (string $key, int $count) use (&$checkpoint): void {
+                    $checkpoint = $key;
+                    if ($count === 1) {
+                        throw new RuntimeException('simulated crash after clean row 1');
+                    }
+                },
+                clock: $clock,
+            );
+            self::fail('Expected simulated crash after clean row 1');
+        } catch (RuntimeException) {
+            self::assertNotNull($checkpoint);
+        }
+
+        $resumed = $service->run(
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_ID,
+            items: $items,
+            witnessResolver: $witness,
+            pendingIntentsTailCount: 0,
+            resumeAfterBasisKey: $checkpoint,
+            clock: $clock,
+        );
+
+        self::assertSame(1, $resumed['processed']);
+        self::assertSame(1, $resumed['inserted']);
+        self::assertSame(2, $resumed['verified_reconciled']);
+        self::assertSame(0, $resumed['isolated_zero_targets']);
+        self::assertSame(0, $resumed['isolated_ambiguous_multiple']);
+        self::assertTrue($resumed['ready_to_cutover']);
     }
 
     #[Test]
