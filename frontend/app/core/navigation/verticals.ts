@@ -3,8 +3,10 @@ import { flattenSidebarItems } from './navTree'
 
 export const AIFINA_VERTICAL_NAME = 'aifina'
 export const AIFINA_HOST_INVOICES_PREFIX = '/vertical/aifina/invoices'
+export const AIFINA_HOST_INVOICE_FORM_SUFFIX = 'form'
 export const AIFINA_EMBED_ROUTE = '/app/accounting/invoices'
 export const F1_CONTRACT_VERSION = 'v1' as const
+export const F2_FORM_CONTRACT_VERSION = 'v2' as const
 
 const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const INVOICE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
@@ -31,6 +33,7 @@ const FORBIDDEN_PATH_SEGMENTS: ReadonlySet<string> = new Set([
 const FORBIDDEN_PAYLOAD_KEYS: ReadonlySet<string> = new Set([
   'command',
   'commands',
+  'confirminvoice',
   'edit',
   'mutation',
   'mutations',
@@ -117,6 +120,7 @@ export interface F1ScopeDescriptor {
   readonly roleId: string | null
   readonly userId: string | null
   readonly sessionEpoch: number
+  readonly mappingVersion?: number | null
 }
 
 export interface F1DealReturnContext {
@@ -262,13 +266,17 @@ export function sanitizeFilterKey(raw: unknown): string | null {
 }
 
 export function buildF1ScopeKey(scope: F1ScopeDescriptor): string {
-  return JSON.stringify([
+  const parts: Array<string | number | null> = [
     scope.accountId ?? null,
     scope.companyId ?? null,
     scope.roleId ?? null,
     scope.userId ?? null,
     scope.sessionEpoch,
-  ])
+  ]
+  if (scope.mappingVersion !== undefined) {
+    parts.push(scope.mappingVersion)
+  }
+  return JSON.stringify(parts)
 }
 
 export function parseF1InvoiceOpenTarget(raw: unknown): F1InvoiceOpenTarget | null {
@@ -329,6 +337,242 @@ export function isHostInvoicePath(path: string): boolean {
 export function isEmbedInvoicePath(path: string): boolean {
   const normalized = path.replace(/\/+$/, '') || '/'
   return normalized === AIFINA_EMBED_ROUTE || normalized.startsWith(`${AIFINA_EMBED_ROUTE}/`)
+}
+
+export function isHostInvoiceFormPath(path: string): boolean {
+  const normalized = path.replace(/\/+$/, '') || '/'
+  return /^\/vertical\/aifina\/invoices\/[^/]+\/form$/.test(normalized)
+}
+
+export function parseHostInvoiceFormRoute(path: string): { invoiceId: string } | null {
+  if (typeof path !== 'string' || !path.startsWith('/')) return null
+  if (/[\u0000-\u001f\u007f\s\\?#]/.test(path)) return null
+  if (path.includes('..') || /%2f|%5c/i.test(path)) return null
+  const match = /^\/vertical\/aifina\/invoices\/([^/]+)\/form\/?$/.exec(path)
+  if (!match) return null
+  let invoiceId = match[1]!
+  try {
+    invoiceId = decodeURIComponent(invoiceId)
+  } catch {
+    return null
+  }
+  if (!INVOICE_ID_RE.test(invoiceId)) return null
+  if (FORBIDDEN_PATH_SEGMENTS.has(invoiceId.toLowerCase())) return null
+  return { invoiceId }
+}
+
+export function buildHostInvoiceFormLocation(
+  target: F1InvoiceOpenTarget,
+  scope: { readonly accountId?: string | null; readonly companyId?: string | null },
+  returnKey?: string | null,
+): HostInvoiceRoute {
+  const base = buildHostInvoiceLocation(target, scope, returnKey)
+  return {
+    path: `${base.path}/${AIFINA_HOST_INVOICE_FORM_SUFFIX}`,
+    query: base.query,
+  }
+}
+
+export interface HostInvoiceFormConversion {
+  readonly route: HostInvoiceRoute
+  readonly historyMode: 'replace'
+  readonly strippedConfirmInvoice: boolean
+  readonly strippedOtherKeys: boolean
+  readonly effectsCount: 0
+}
+
+/**
+ * Normalizes a legacy invoice/form address (`/app/accounting/invoices/{id}[/form]?...`) to the
+ * single read-only F2 host target `/vertical/aifina/invoices/{id}/form`.
+ * Explicitly strips `confirmInvoice` so F2 NEVER triggers a write command, intent, draft, or dispatch.
+ */
+export function convertEmbedInvoiceFormRouteToHost(
+  rawPathOrUrl: string,
+  options?: {
+    readonly dealUuidFallback?: string
+    readonly expectedOrgId?: string | null
+    readonly expectedRoleId?: string | null
+  },
+): HostInvoiceFormConversion | null {
+  if (typeof rawPathOrUrl !== 'string' || !rawPathOrUrl.startsWith('/')) return null
+  if (rawPathOrUrl.startsWith('//')) return null
+  if (/[\u0000-\u001f\u007f\s\\#]/.test(rawPathOrUrl)) return null
+  if (rawPathOrUrl.includes('..') || /%2f|%5c/i.test(rawPathOrUrl)) return null
+
+  const qIndex = rawPathOrUrl.indexOf('?')
+  const rawPath = qIndex >= 0 ? rawPathOrUrl.slice(0, qIndex) : rawPathOrUrl
+  const rawQuery = qIndex >= 0 ? rawPathOrUrl.slice(qIndex + 1) : ''
+
+  let normalizedPath = rawPath.replace(/\/+$/, '') || '/'
+  if (normalizedPath.endsWith(`/${AIFINA_HOST_INVOICE_FORM_SUFFIX}`)) {
+    normalizedPath = normalizedPath.slice(0, -(AIFINA_HOST_INVOICE_FORM_SUFFIX.length + 1))
+  }
+  if (isHostInvoicePath(normalizedPath)) {
+    const parsedHost = parseHostInvoiceRoute(normalizedPath)
+    if (!parsedHost) return null
+    normalizedPath = `${AIFINA_EMBED_ROUTE}/${encodeURIComponent(parsedHost.invoiceId)}`
+  }
+
+  let strippedConfirmInvoice = false
+  let strippedOtherKeys = false
+  const filteredParams = new URLSearchParams()
+  if (rawQuery) {
+    const params = new URLSearchParams(rawQuery)
+    for (const [key, value] of params.entries()) {
+      const lower = key.toLowerCase()
+      if (lower === 'confirminvoice') {
+        strippedConfirmInvoice = true
+        continue
+      }
+      if (FORBIDDEN_PAYLOAD_KEYS.has(lower)) {
+        return null
+      }
+      if (!ALLOWED_EMBED_QUERY_KEYS.has(key) && key !== 'deal' && key !== 'workspace' && key !== 'company') {
+        strippedOtherKeys = true
+        continue
+      }
+      if (key === 'deal') {
+        filteredParams.set('dealUuid', value)
+      } else if (key === 'workspace' || key === 'company') {
+        // Scope comes from authoritative session bootstrap, not legacy query hints.
+        strippedOtherKeys = true
+      } else {
+        filteredParams.set(key, value)
+      }
+    }
+  }
+
+  const rebuilt = filteredParams.toString()
+    ? `${normalizedPath}?${filteredParams.toString()}`
+    : normalizedPath
+  const converted = convertEmbedInvoiceRouteToHost(rebuilt, options)
+  if (!converted) return null
+
+  return {
+    route: {
+      path: `${converted.path}/${AIFINA_HOST_INVOICE_FORM_SUFFIX}`,
+      query: converted.query,
+    },
+    historyMode: 'replace',
+    strippedConfirmInvoice,
+    strippedOtherKeys,
+    effectsCount: 0,
+  }
+}
+
+export type HostInvoiceFormResolution =
+  | (Extract<HostInvoiceResolution, { readonly status: 'authorized' }> & {
+      readonly historyMode: 'push' | 'replace'
+      readonly confirmInvoiceBlocked: boolean
+      readonly intentsCreated: 0
+      readonly draftsCreated: 0
+      readonly leasesAcquired: 0
+      readonly dispatchesSent: 0
+    })
+  | {
+      readonly status:
+        | Exclude<HostInvoiceResolution['status'], 'authorized'>
+        | 'mapping_mismatch'
+      readonly historyMode: 'replace'
+      readonly confirmInvoiceBlocked: boolean
+      readonly removeFromHistory: boolean
+      readonly fallback: 'list' | 'company_picker' | 'retry' | 'choice'
+      readonly effectsCount: 0
+      readonly intentsCreated: 0
+      readonly draftsCreated: 0
+      readonly leasesAcquired: 0
+      readonly dispatchesSent: 0
+    }
+
+/**
+ * Resolves the dedicated F2 read-only draft-form route (`/vertical/aifina/invoices/{id}/form`)
+ * with strict `m3` (`mappingVersion`) and generation checks. Guarantees zero writes, zero intents,
+ * zero drafts, zero leases, and zero dispatches — even when `confirmInvoice` is supplied (`C40a`, `Z285`).
+ */
+export async function resolveHostInvoiceFormTarget(input: {
+  readonly path: string
+  readonly query: Readonly<Record<string, unknown>>
+  readonly scope: F1ScopeDescriptor
+  readonly expectedMappingVersion: number | null
+  readonly clientGeneration: number
+  readonly expectedOrgId?: string | null
+  readonly expectedRoleId?: string | null
+  readonly installedVerticals?: readonly string[]
+  readonly verifier: HostInvoiceVerifier
+  readonly isCurrent: () => boolean
+  readonly signal?: AbortSignal
+  readonly storage?: Storage | null
+  readonly now?: number
+}): Promise<HostInvoiceFormResolution> {
+  const zeroEffects = {
+    effectsCount: 0 as const,
+    intentsCreated: 0 as const,
+    draftsCreated: 0 as const,
+    leasesAcquired: 0 as const,
+    dispatchesSent: 0 as const,
+  }
+  const hasConfirmInvoice = Object.keys(input.query).some((k) => k.toLowerCase() === 'confirminvoice')
+  if (
+    input.expectedMappingVersion === null ||
+    input.scope.mappingVersion === undefined ||
+    input.scope.mappingVersion === null ||
+    input.scope.mappingVersion !== input.expectedMappingVersion
+  ) {
+    return {
+      status: 'mapping_mismatch',
+      historyMode: 'replace',
+      confirmInvoiceBlocked: hasConfirmInvoice,
+      removeFromHistory: true,
+      fallback: 'company_picker',
+      ...zeroEffects,
+    }
+  }
+
+  const parsedForm = parseHostInvoiceFormRoute(input.path)
+  if (!parsedForm) {
+    return {
+      status: 'invalid_route',
+      historyMode: 'replace',
+      confirmInvoiceBlocked: hasConfirmInvoice,
+      removeFromHistory: true,
+      fallback: 'list',
+      ...zeroEffects,
+    }
+  }
+
+  const cleanedQuery: Record<string, unknown> = {}
+  for (const key of Object.keys(input.query)) {
+    if (key.toLowerCase() === 'confirminvoice') continue
+    cleanedQuery[key] = input.query[key]
+  }
+
+  const basePath = `${AIFINA_HOST_INVOICES_PREFIX}/${encodeURIComponent(parsedForm.invoiceId)}`
+  const baseRes = await resolveHostInvoiceTarget({
+    ...input,
+    path: basePath,
+    query: cleanedQuery,
+    isCurrent: () =>
+      input.isCurrent() &&
+      input.scope.mappingVersion === input.expectedMappingVersion,
+  })
+
+  if (baseRes.status !== 'authorized') {
+    return {
+      status: baseRes.status,
+      historyMode: 'replace',
+      confirmInvoiceBlocked: hasConfirmInvoice,
+      removeFromHistory: baseRes.removeFromHistory,
+      fallback: baseRes.fallback,
+      ...zeroEffects,
+    }
+  }
+
+  return {
+    ...baseRes,
+    historyMode: hasConfirmInvoice || baseRes.returnKeyStripped ? 'replace' : 'push',
+    confirmInvoiceBlocked: hasConfirmInvoice,
+    ...zeroEffects,
+  }
 }
 
 export function convertEmbedInvoiceRouteToHost(

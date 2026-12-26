@@ -60,9 +60,14 @@ watch(() => session.protectedViewHidden, (hidden) => {
     workspaceRef.value.scrollLeft = 0
   }
 }, { flush: 'sync' })
-watch(() => session.queryScope, (_, previous) => {
+watch(() => [session.queryScope, session.mappingVersion] as const, ([, nextMapping], [previousScope, prevMapping]) => {
   pendingReturnSeq++
-  void queryClient.cancelQueries({ queryKey: previous })
+  void queryClient.cancelQueries({ queryKey: previousScope })
+  if (prevMapping !== null && nextMapping !== prevMapping) {
+    shell.setMobileDrawer(false)
+    shell.setGlobalSearchOpen(false)
+    return
+  }
   shell.setMobileDrawer(false)
   shell.setGlobalSearchOpen(false)
   if (workspaceRef.value) {

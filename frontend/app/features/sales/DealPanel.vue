@@ -6,7 +6,9 @@ import FxSurface from '~/components/ui/FxSurface.vue'
 import { FxFlex, FxInput, FxSelect, FxTag, FxText } from '~/components/ui/controls'
 import {
   AIFINA_HOST_INVOICES_PREFIX,
+  buildHostInvoiceFormLocation,
   buildHostInvoiceLocation,
+  convertEmbedInvoiceFormRouteToHost,
   convertEmbedInvoiceRouteToHost,
   hasForbiddenF1PayloadKeys,
   parseF1InvoiceOpenTarget,
@@ -272,6 +274,27 @@ const emit = defineEmits<{
   openQuote: [payload: { dealId: string; dealVersion: number }]
   openInvoice: [payload: { target: F1InvoiceOpenTarget; route: HostInvoiceRoute; returnContext: F1DealReturnContext | null; generation: number }]
   openLegacyInvoiceRoute: [payload: { route: HostInvoiceRoute; generation: number }]
+  openInvoiceForm: [payload: {
+    route: HostInvoiceRoute
+    invoice: DealInvoiceLinkItem
+    returnContext: F1DealReturnContext | null
+    historyMode: 'push' | 'replace'
+    confirmInvoiceBlocked: boolean
+    generation: number
+    mappingVersion: number | null
+    effectsCount: 0
+    intentsCreated: 0
+    draftsCreated: 0
+    leasesAcquired: 0
+    dispatchesSent: 0
+  }]
+  closeInvoiceForm: [payload: {
+    dealUuid: string
+    invoiceId: string | null
+    focusTarget: 'row' | 'list' | 'heading' | 'none'
+    generation: number
+    effectsCount: 0
+  }]
   returnFromInvoice: [payload: { dealUuid: string; invoiceId?: string; generation: number }]
   f1NavigationBlocked: [payload: { reason: string; eventName: string }]
   verifiedReturn: [payload: {
@@ -297,6 +320,12 @@ const heading = ref<HTMLElement | null>(null)
 const f1HostRef = ref<HTMLElement | null>(null)
 const f1ListRef = ref<HTMLElement | null>(null)
 const f1BlockedNotice = ref<string | null>(null)
+const f2FormState = ref<'idle' | 'open' | 'blocked'>('idle')
+const f2FormInvoice = ref<DealInvoiceLinkItem | null>(null)
+const f2FormNotice = ref<string | null>(null)
+const f2FormReturnKey = ref<string | null>(null)
+const f2FormHistoryMode = ref<'push' | 'replace' | null>(null)
+const f2FormMappingVersion = ref<number | null>(null)
 const pdfState = ref<F1PdfViewerState>('idle')
 const pdfMessage = ref<string | null>(null)
 const pdfObjectUrl = ref<string | null>(null)
@@ -529,6 +558,171 @@ function currentF1Scope(): F1ScopeDescriptor {
     sessionEpoch: session.sessionEpoch,
   }
 }
+
+function currentF2Scope(): F1ScopeDescriptor {
+  return {
+    ...currentF1Scope(),
+    mappingVersion: session.mappingVersion,
+  }
+}
+
+function clearF2ReadForm(nextState: 'idle' | 'blocked' = 'idle', notice: string | null = null): void {
+  f2FormState.value = nextState
+  f2FormInvoice.value = null
+  f2FormNotice.value = notice
+  f2FormReturnKey.value = null
+  f2FormHistoryMode.value = null
+  f2FormMappingVersion.value = null
+}
+
+function openInvoiceReadForm(
+  invoice: DealInvoiceLinkItem,
+  options?: {
+    readonly rawPath?: string
+    readonly confirmInvoice?: boolean
+    readonly expectedGeneration?: number
+    readonly expectedMappingVersion?: number | null
+  },
+): boolean {
+  const activeGeneration = currentF1Generation()
+  const activeMapping = session.mappingVersion
+  if (props.forbidden || !props.deal || !isF1ModuleEnabled.value) {
+    clearF2ReadForm('blocked', 'Форма просмотра недоступна.')
+    emit('f1NavigationBlocked', { reason: 'module_or_deal_unavailable', eventName: 'invoice-form' })
+    return false
+  }
+  if (options?.expectedGeneration !== undefined && options.expectedGeneration !== activeGeneration) {
+    clearF2ReadForm('blocked', 'Устаревшее поколение ответа. Обновите список счетов.')
+    emit('f1NavigationBlocked', { reason: 'stale_generation', eventName: 'invoice-form' })
+    return false
+  }
+  if (
+    options?.expectedMappingVersion !== undefined &&
+    options.expectedMappingVersion !== activeMapping
+  ) {
+    clearF2ReadForm('blocked', 'Связь компании изменилась. Выберите компанию заново.')
+    emit('f1NavigationBlocked', { reason: 'mapping_mismatch', eventName: 'invoice-form' })
+    return false
+  }
+  if (!session.activeCompanyId || !session.activeRoleId) {
+    clearF2ReadForm('blocked', 'Выберите компанию и роль для просмотра формы.')
+    emit('f1NavigationBlocked', { reason: 'scope_missing', eventName: 'invoice-form' })
+    return false
+  }
+
+  let historyMode: 'push' | 'replace' = 'push'
+  let confirmInvoiceBlocked = options?.confirmInvoice === true
+  let route: HostInvoiceRoute
+  const returnKey = makeReturnKey()
+  const returnContext = saveDealReturnContext({
+    returnKey,
+    dealUuid: props.deal.id,
+    invoiceId: invoice.invoiceId,
+    filterKey: props.f1ReturnFilterKey,
+    page: props.f1ReturnPage,
+    scrollTop: props.f1ReturnScrollTop,
+    scrollLeft: props.f1ReturnScrollLeft,
+    scope: currentF2Scope(),
+    clientGeneration: activeGeneration,
+  })
+
+  if (options?.rawPath) {
+    const converted = convertEmbedInvoiceFormRouteToHost(options.rawPath, {
+      dealUuidFallback: props.deal.id,
+      expectedOrgId: session.activeCompanyId,
+      expectedRoleId: session.activeRoleId,
+    })
+    if (!converted) {
+      clearF2ReadForm('blocked', 'Неподдерживаемый адрес формы счёта.')
+      emit('f1NavigationBlocked', { reason: 'invalid_legacy_form_route', eventName: 'invoice-form' })
+      return false
+    }
+    historyMode = converted.historyMode
+    confirmInvoiceBlocked = confirmInvoiceBlocked || converted.strippedConfirmInvoice
+    const query: Record<string, string> = { ...converted.route.query }
+    if (session.activeAccountId) query.workspace = session.activeAccountId
+    if (session.activeCompanyId) query.company = session.activeCompanyId
+    if (returnContext) query.returnKey = returnContext.returnKey
+    route = { path: converted.route.path, query }
+  } else {
+    const target: F1InvoiceOpenTarget = Object.freeze({
+      kind: 'invoice',
+      dealUuid: props.deal.id,
+      invoiceId: invoice.invoiceId,
+      orgId: session.activeCompanyId,
+      role: session.activeRoleId,
+      snapshot: invoice.snapshot ?? 'current',
+      revision: invoice.revision ?? 'r1',
+      version: 'v1',
+    })
+    route = buildHostInvoiceFormLocation(
+      target,
+      { accountId: session.activeAccountId, companyId: session.activeCompanyId },
+      returnContext?.returnKey ?? null,
+    )
+    if (confirmInvoiceBlocked) {
+      historyMode = 'replace'
+    }
+  }
+
+  f2FormState.value = 'open'
+  f2FormInvoice.value = invoice
+  f2FormReturnKey.value = returnContext?.returnKey ?? null
+  f2FormHistoryMode.value = historyMode
+  f2FormMappingVersion.value = activeMapping
+  f2FormNotice.value = confirmInvoiceBlocked
+    ? 'Режим просмотра (F2): параметр confirmInvoice отклонён — намерения, черновики, аренды и отправки не создавались.'
+    : 'Режим просмотра (F2): создание и отправка недоступны.'
+  f1BlockedNotice.value = null
+
+  emit('openInvoiceForm', {
+    route,
+    invoice,
+    returnContext,
+    historyMode,
+    confirmInvoiceBlocked,
+    generation: activeGeneration,
+    mappingVersion: activeMapping,
+    effectsCount: 0,
+    intentsCreated: 0,
+    draftsCreated: 0,
+    leasesAcquired: 0,
+    dispatchesSent: 0,
+  })
+  return true
+}
+
+function closeInvoiceReadForm(options?: { readonly restoreFocus?: boolean }): 'row' | 'list' | 'heading' | 'none' {
+  const closedInvoiceId = f2FormInvoice.value?.invoiceId ?? props.f1ActiveInvoiceId ?? null
+  clearF2ReadForm('idle', null)
+  const focusTarget = options?.restoreFocus === false ? 'none' : restoreInvoiceFocus(closedInvoiceId)
+  if (props.deal) {
+    emit('closeInvoiceForm', {
+      dealUuid: props.deal.id,
+      invoiceId: closedInvoiceId,
+      focusTarget,
+      generation: currentF1Generation(),
+      effectsCount: 0,
+    })
+  }
+  return focusTarget
+}
+
+watch(
+  [() => session.mappingVersion, () => session.contextEpoch, () => session.activeCompanyId, () => session.activeRoleId],
+  ([nextMapping, nextEpoch, nextCompany, nextRole], [prevMapping, prevEpoch, prevCompany, prevRole]) => {
+    if (f2FormState.value === 'idle') return
+    if (nextMapping !== prevMapping) {
+      clearF2ReadForm('blocked', 'Связь компании изменилась. Выберите компанию заново.')
+      emit('f1NavigationBlocked', { reason: 'mapping_mismatch', eventName: 'invoice-form' })
+      return
+    }
+    if (nextEpoch !== prevEpoch || nextCompany !== prevCompany || nextRole !== prevRole) {
+      clearF2ReadForm('idle', null)
+    }
+  },
+  { flush: 'sync' },
+)
 
 function currentF1Generation(): number {
   return props.f1ClientGeneration ?? session.contextEpoch
@@ -1295,8 +1489,18 @@ defineExpose({
   openInvoicePdf,
   closeInvoicePdf,
   abortInvoicePdf,
+  openInvoiceReadForm,
+  closeInvoiceReadForm,
   loadDealInvoicesViaC28,
   f1ListState: computed(() => f1ListState.value),
+  f2FormViewState: computed(() => ({
+    state: f2FormState.value,
+    invoice: f2FormInvoice.value,
+    notice: f2FormNotice.value,
+    historyMode: f2FormHistoryMode.value,
+    mappingVersion: f2FormMappingVersion.value,
+    returnKey: f2FormReturnKey.value,
+  })),
   pdfViewerState: computed(() => ({
     state: pdfState.value,
     invoiceId: pdfInvoiceId.value,
@@ -1775,6 +1979,14 @@ onBeforeUnmount(() => {
                 №{{ inv.number }}<span v-if="inv.date"> от {{ inv.date }}</span><span v-if="inv.balanceMinor !== undefined"> · {{ inv.balanceMinor }} {{ inv.currency === 'RUB' ? 'копеек' : (inv.currency ?? 'minor') }} к оплате</span>
               </button>
               <button
+                type="button"
+                class="deal-f1-invoice-form-btn"
+                :data-f1-invoice-form-id="inv.invoiceId"
+                @click="openInvoiceReadForm(inv)"
+              >
+                Открыть форму
+              </button>
+              <button
                 v-if="canOpenInvoicePdf(inv)"
                 type="button"
                 class="deal-f1-invoice-pdf-btn"
@@ -1848,6 +2060,36 @@ onBeforeUnmount(() => {
                 Встроенный просмотр PDF не поддерживается браузером. Закройте просмотр и запросите документ у ответственного.
               </FxText>
             </object>
+          </div>
+          <div
+            v-if="isF1ModuleEnabled && f2FormState !== 'idle'"
+            class="deal-f2-form-panel"
+            :data-state="f2FormState"
+            data-testid="deal-f2-form-panel"
+            aria-label="Форма просмотра счёта"
+          >
+            <FxFlex justify="space-between" align="center" gap="xs">
+              <FxText size="xs" weight="semibold">
+                Форма счёта<span v-if="f2FormInvoice"> · №{{ f2FormInvoice.number }}</span><span v-if="f2FormInvoice?.revision"> · {{ f2FormInvoice.revision }}</span>
+              </FxText>
+              <FxButton
+                size="small"
+                quaternary
+                data-testid="deal-f2-form-close"
+                @click="closeInvoiceReadForm({ restoreFocus: true })"
+              >
+                Закрыть форму
+              </FxButton>
+            </FxFlex>
+            <FxText v-if="f2FormState === 'open' && f2FormInvoice?.balanceMinor !== undefined" size="xs" data-testid="deal-f2-form-balance">
+              Остаток: {{ f2FormInvoice.balanceMinor }} {{ f2FormInvoice.currency === 'RUB' ? 'копеек RUB' : (f2FormInvoice.currency ?? 'minor') }}
+            </FxText>
+            <FxAlert
+              v-if="f2FormNotice"
+              :type="f2FormState === 'blocked' ? 'warning' : 'info'"
+              :title="f2FormNotice"
+              data-testid="deal-f2-form-notice"
+            />
           </div>
           <FxButton
             v-if="isF1ModuleEnabled && (f1ActiveInvoiceId || f1ReturnKey)"

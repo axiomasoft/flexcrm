@@ -1,10 +1,13 @@
 import {
   AIFINA_HOST_INVOICES_PREFIX,
+  convertEmbedInvoiceFormRouteToHost,
   convertEmbedInvoiceRouteToHost,
   getHostInvoiceVerifier,
   isEmbedInvoicePath,
+  isHostInvoiceFormPath,
   isHostInvoicePath,
   parseHostInvoiceRoute,
+  resolveHostInvoiceFormTarget,
   resolveHostInvoiceTarget,
   routeInstalled,
   sanitizeHostInvoiceQuery,
@@ -40,7 +43,15 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
 
   if (!authenticated) {
     let redirectTarget: string | undefined = to.fullPath && to.fullPath !== '/' ? to.fullPath : undefined
-    if (isHostInvoicePath(path)) {
+    if (isHostInvoiceFormPath(path)) {
+      const converted = convertEmbedInvoiceFormRouteToHost(to.fullPath)
+      if (!converted) {
+        redirectTarget = undefined
+      } else {
+        const qs = new URLSearchParams(converted.route.query).toString()
+        redirectTarget = qs ? `${converted.route.path}?${qs}` : converted.route.path
+      }
+    } else if (isHostInvoicePath(path)) {
       const parsed = parseHostInvoiceRoute(path)
       const cleaned = sanitizeHostInvoiceQuery(to.query as Record<string, unknown>)
       if (!parsed || cleaned.forbiddenInput || cleaned.invalidDealUuid) {
@@ -113,6 +124,74 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
       },
       { replace: true },
     )
+  }
+
+  if (isHostInvoiceFormPath(path)) {
+    const scopeFallback: Record<string, string> = boot
+      ? { workspace: boot.tenant.account_id, company: boot.context.company_id }
+      : {}
+    const verifier = getHostInvoiceVerifier()
+    if (!verifier) {
+      return navigateTo(
+        { path: '/sales', query: { tab: 'deals', view: 'list', ...scopeFallback } },
+        { replace: true },
+      )
+    }
+    const scope = {
+      accountId: boot?.tenant.account_id ?? session.activeAccountId,
+      companyId: boot?.context.company_id ?? session.activeCompanyId,
+      roleId: boot?.context.active_role_id ?? session.activeRoleId,
+      userId: session.identity?.id ?? null,
+      sessionEpoch: session.sessionEpoch,
+      mappingVersion: session.mappingVersion,
+    }
+    const generation = session.contextEpoch
+    const expectedMapping = session.mappingVersion
+    const formResolution = await resolveHostInvoiceFormTarget({
+      path,
+      query: to.query as Record<string, unknown>,
+      scope,
+      expectedMappingVersion: expectedMapping,
+      clientGeneration: generation,
+      expectedOrgId: scope.companyId,
+      expectedRoleId: scope.roleId,
+      verifier,
+      isCurrent: () =>
+        session.contextEpoch === generation &&
+        session.mappingVersion === expectedMapping &&
+        session.activeAccountId === scope.accountId &&
+        session.activeCompanyId === scope.companyId &&
+        session.activeRoleId === scope.roleId &&
+        session.sessionEpoch === scope.sessionEpoch,
+    })
+    if (formResolution.status === 'unavailable') {
+      throw createError({
+        statusCode: 503,
+        message: 'Не удалось проверить доступ к форме счёта. Повторите попытку.',
+      })
+    }
+    if (formResolution.status !== 'authorized') {
+      if (formResolution.fallback === 'company_picker') {
+        return navigateTo({ path: '/storefront' }, { replace: true })
+      }
+      return navigateTo(
+        { path: '/sales', query: { tab: 'deals', view: 'list', ...scopeFallback } },
+        { replace: true },
+      )
+    }
+    if (formResolution.confirmInvoiceBlocked || formResolution.returnKeyStripped) {
+      const cleaned = convertEmbedInvoiceFormRouteToHost(to.fullPath, {
+        dealUuidFallback: formResolution.dealUuid,
+        expectedOrgId: scope.companyId,
+        expectedRoleId: scope.roleId,
+      })
+      const nextQuery: Record<string, string> = cleaned
+        ? { ...cleaned.route.query, ...scopeFallback, deal: formResolution.dealUuid }
+        : { ...scopeFallback, deal: formResolution.dealUuid }
+      if (formResolution.returnKeyStripped) delete nextQuery.returnKey
+      return navigateTo({ path, query: nextQuery }, { replace: true })
+    }
+    return
   }
 
   if (isHostInvoicePath(path)) {
