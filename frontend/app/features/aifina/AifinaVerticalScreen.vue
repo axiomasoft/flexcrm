@@ -32,6 +32,15 @@ import {
   type F1HostVersionTuple,
   type F1ReadTransportPort,
 } from './f1HostContract'
+import {
+  F1_ALLOWED_LIST_FALLBACK_ROUTE,
+  createTransportBackedReadHandler,
+  defaultF1ReadActionHost,
+  type F1OrdinaryReadRequest,
+  type F1OrdinaryReadResponse,
+  type F1ReadActionHost,
+  type F1ReadDispatchOptions,
+} from './f1ReadActionReceiver'
 
 const props = withDefaults(
   defineProps<{
@@ -41,6 +50,7 @@ const props = withDefaults(
     serverVersions?: Partial<F1HostVersionTuple> | null
     loader?: () => Promise<F1HostModuleShape>
     transport?: F1ReadTransportPort | null
+    readActionHost?: F1ReadActionHost
     theme?: 'light' | 'dark'
     density?: 'comfortable' | 'compact'
     accessGranted?: boolean
@@ -52,6 +62,7 @@ const props = withDefaults(
     serverVersions: undefined,
     loader: undefined,
     transport: undefined,
+    readActionHost: undefined,
     theme: undefined,
     density: undefined,
     accessGranted: undefined,
@@ -62,7 +73,13 @@ const session = useSessionStore()
 const shell = useShellStore()
 const router = useRouter()
 
-type ScreenStatus = 'loading' | 'ready' | 'denied' | 'incompatible' | 'load_failed'
+type ScreenStatus =
+  | 'loading'
+  | 'ready'
+  | 'denied'
+  | 'incompatible'
+  | 'load_failed'
+  | 'receiver_unavailable'
 
 const status = shallowRef<ScreenStatus>('loading')
 const activeComponent = shallowRef<Component | null>(null)
@@ -77,6 +94,11 @@ let abortController: AbortController | null = null
 let domObserver: MutationObserver | null = null
 let lastTriggerEl: HTMLElement | null = null
 let activeNodeGeneration = 1
+let unregisterReadReceiver: (() => void) | null = null
+
+const activeReadHost = computed<F1ReadActionHost>(
+  () => props.readActionHost ?? defaultF1ReadActionHost,
+)
 
 const safeStandaloneUrl = computed(() => resolveSafeStandaloneEntryUrl(props.standaloneHref))
 const resolvedTheme = computed(() => props.theme ?? observedTheme.value)
@@ -106,7 +128,24 @@ function syncDomPreferences(): void {
     densityEl?.getAttribute('data-display-density') === 'compact' ? 'compact' : 'comfortable'
 }
 
+function unregisterReceiver(): void {
+  if (unregisterReadReceiver) {
+    unregisterReadReceiver()
+    unregisterReadReceiver = null
+  }
+}
+
+function registerReceiver(scopeSnapshot: string, generation: number): void {
+  unregisterReceiver()
+  const handler = createTransportBackedReadHandler(resolvedTransport.value)
+  unregisterReadReceiver = activeReadHost.value.register(handler, {
+    scopeKey: scopeSnapshot,
+    generation,
+  })
+}
+
 function abortActive(): void {
+  unregisterReceiver()
   if (abortController) {
     abortController.abort()
     abortController = null
@@ -119,7 +158,7 @@ function clearView(): void {
 }
 
 function showFailure(
-  nextStatus: 'denied' | 'incompatible' | 'load_failed',
+  nextStatus: 'denied' | 'incompatible' | 'load_failed' | 'receiver_unavailable',
   code: string,
   message: string,
   keys: readonly string[] = [],
@@ -130,6 +169,48 @@ function showFailure(
   mismatchedKeys.value = keys
   status.value = nextStatus
 }
+
+function returnToAllowedList(): void {
+  restoreHostFocus()
+  void router.push(F1_ALLOWED_LIST_FALLBACK_ROUTE)
+}
+
+async function dispatchOrdinaryRead(
+  request: Omit<F1OrdinaryReadRequest, 'scopeKey' | 'generation' | 'receiver'> & {
+    readonly scopeKey?: string
+    readonly generation?: number
+    readonly receiver?: string
+  },
+  options?: F1ReadDispatchOptions,
+): Promise<F1OrdinaryReadResponse | null> {
+  const fullRequest: F1OrdinaryReadRequest = {
+    ...request,
+    scopeKey: request.scopeKey ?? currentScopeKey(),
+    generation: request.generation ?? activeNodeGeneration,
+    receiver: request.receiver ?? 'form',
+  }
+  return activeReadHost.value.dispatch(fullRequest, {
+    signal: options?.signal ?? abortController?.signal,
+    onDeliver: options?.onDeliver,
+    onReceiverUnavailable: (unavailable) => {
+      options?.onReceiverUnavailable?.(unavailable)
+      if (status.value === 'ready') {
+        showFailure(
+          'receiver_unavailable',
+          'aifina.f1.receiver_unavailable',
+          unavailable.message,
+          ['receiver'],
+        )
+      }
+    },
+  })
+}
+
+defineExpose({
+  dispatchOrdinaryRead,
+  returnToAllowedList,
+  activeReadHost,
+})
 
 function currentScopeKey(): string {
   return JSON.stringify([
@@ -234,6 +315,7 @@ async function loadVertical(): Promise<void> {
       return
     }
     activeComponent.value = markRaw(validation.component)
+    registerReceiver(scopeSnapshot, activeNodeGeneration)
     status.value = 'ready'
   } catch {
     if (seq !== loadSeq || currentScopeKey() !== scopeSnapshot || controller.signal.aborted) {
@@ -395,6 +477,37 @@ onBeforeUnmount(() => {
       </FxAlert>
     </template>
 
+    <template v-else-if="status === 'receiver_unavailable'">
+      <FxAlert
+        type="warning"
+        title="Получатель чтения недоступен"
+        data-testid="aifina-receiver-unavailable"
+        :data-error-code="errorCode"
+      >
+        <FxFlex direction="column" gap="xs">
+          <FxText size="sm">{{ errorMessage }}</FxText>
+          <FxFlex gap="sm" align="center" wrap>
+            <FxButton
+              size="small"
+              secondary
+              data-testid="aifina-return-to-list-btn"
+              @click="returnToAllowedList"
+            >
+              Вернуться к списку
+            </FxButton>
+            <FxButton
+              size="small"
+              secondary
+              data-testid="aifina-retry-btn"
+              @click="loadVertical"
+            >
+              Подключить снова
+            </FxButton>
+          </FxFlex>
+        </FxFlex>
+      </FxAlert>
+    </template>
+
     <component
       :is="activeComponent"
       v-else-if="status === 'ready' && activeComponent && abortController"
@@ -410,6 +523,7 @@ onBeforeUnmount(() => {
       :navigator="navigatorPort"
       :transport="resolvedTransport"
       :signal="abortController.signal"
+      :on-read-action="dispatchOrdinaryRead"
       :check-unsaved-changes="checkUnsavedChanges"
       :standalone-href="safeStandaloneUrl"
     />
