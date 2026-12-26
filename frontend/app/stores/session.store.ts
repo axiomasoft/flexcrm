@@ -342,6 +342,7 @@ export const useSessionStore = defineStore('session', {
         return 'applied'
       }
       this.suspendProtectedView('cross_tab_revoked')
+      this.resumeState = delivered ? 'denied' : 'unavailable'
       this.resumeOperatorNotice = notice
       this.resumeErrorCode = typeof msg.code === 'string' ? msg.code : 'session.revoked_other_tab'
       this.resumeSafeEntry = '/login'

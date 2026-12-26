@@ -476,7 +476,7 @@ describe('C37a: sleep/resume suspension, bfcache revalidation, and cross-tab rev
     expect(session.protectedViewHidden).toBe(false)
     expect(wrapper.find('[data-testid="protected-slot"]').exists()).toBe(true)
 
-    // Same account revocation with delivered=false -> hides view immediately and exposes operator notice.
+    // Same account revocation with delivered=false -> hides view immediately and exposes operator notice and /login in DOM.
     sender.postMessage({
       type: 'revoked',
       accountId: ACCOUNT_A,
@@ -487,7 +487,16 @@ describe('C37a: sleep/resume suspension, bfcache revalidation, and cross-tab rev
     })
     await nextTick()
     expect(session.protectedViewHidden).toBe(true)
+    expect(session.resumeState).toBe('unavailable')
     expect(session.resumeOperatorNotice).toContain('delivered=false')
+    const operatorNoticeEl = wrapper.find('[data-testid="shell-operator-notice"]')
+    expect(operatorNoticeEl.exists()).toBe(true)
+    expect(operatorNoticeEl.text()).toContain('delivered=false')
+    const loginLinkEl = wrapper.find('[data-testid="shell-safe-login-link"]')
+    expect(loginLinkEl.exists()).toBe(true)
+    expect(loginLinkEl.attributes('href')).toBe('/login')
+    expect(wrapper.find('[data-testid="shell-resume-retry"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Выполняется повторная проверка доступа')
     assertNoProtectedContentOrLabels(wrapper)
 
     // New admission arrives at p9.
@@ -523,6 +532,24 @@ describe('C37a: sleep/resume suspension, bfcache revalidation, and cross-tab rev
     expect(session.policyEpoch).toBe(9)
     expect(session.grantEpoch).toBe(2)
 
+    // Confirmed revocation (delivered=true) moves directly to denied with /login and without retry button.
+    sender.postMessage({
+      type: 'revoked',
+      accountId: ACCOUNT_A,
+      eventId: 'evt-rev-confirmed',
+      delivered: true,
+      code: 'grant_revoked',
+      admissionSeq: session.lastAdmissionSeq,
+    })
+    await nextTick()
+    expect(session.protectedViewHidden).toBe(true)
+    expect(session.resumeState).toBe('denied')
+    expect(wrapper.find('[data-testid="shell-resume-retry"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="shell-operator-notice"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="shell-safe-login-link"]').attributes('href')).toBe('/login')
+    expect(wrapper.text()).not.toContain('Выполняется повторная проверка доступа')
+    assertNoProtectedContentOrLabels(wrapper)
+
     // Explicit logout in another tab closes view immediately.
     sender.postMessage({
       type: 'logout',
@@ -534,6 +561,7 @@ describe('C37a: sleep/resume suspension, bfcache revalidation, and cross-tab rev
     expect(session.resumeState).toBe('denied')
     expect(session.resumeErrorCode).toBe('session.logged_out_other_tab')
     expect(session.identity).toBeNull()
+    expect(wrapper.find('[data-testid="shell-safe-login-link"]').attributes('href')).toBe('/login')
     assertNoProtectedContentOrLabels(wrapper)
 
     sender.close()

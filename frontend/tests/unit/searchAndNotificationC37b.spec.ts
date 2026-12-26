@@ -406,14 +406,16 @@ describe('C37b: search and notification target revalidation, stale query/cursor 
     expect(seenUrls.some((u) => u.includes('/api/v1/notifications?'))).toBe(true)
 
     // Load more with next_cursor=NOTIF_2; server returns repeated cursor NOTIF_2 -> stops cursor loop.
-    const loadMoreBtn = wrapper.findAll('button').find((b) => b.text().includes('Показать ещё'))
-    if (loadMoreBtn) {
-      await loadMoreBtn.trigger('click')
-      await flushPromises()
-      await nextTick()
-      const loadMoreAfter = wrapper.findAll('button').find((b) => b.text().includes('Показать ещё'))
-      expect(loadMoreAfter).toBeUndefined()
-    }
+    const loadMoreBtn = document.body.querySelector<HTMLButtonElement>('button.notification-center__next')
+    expect(loadMoreBtn).not.toBeNull()
+    expect(loadMoreBtn!.textContent).toContain('Загрузить ещё')
+    loadMoreBtn!.click()
+    await flushPromises()
+    await nextTick()
+
+    expect(seenUrls.some((u) => u.includes(`after_id=${NOTIF_2}`))).toBe(true)
+    const loadMoreAfter = document.body.querySelector<HTMLButtonElement>('button.notification-center__next')
+    expect(loadMoreAfter).toBeNull()
 
     // Suspend protected view -> unread count immediately resets to 0!
     session.suspendProtectedView('visibility_hidden')
