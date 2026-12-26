@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = import.meta.dirname
+const axiomaUiVue = process.env.AXIOMA_UI_VUE_DIR || resolve(root, '../../packages/axioma-ui/vue')
 const componentDirs = ['ui', 'navigation', 'layout']
 
 const verticals = [...new Set((process.env.FLEXCRM_VERTICALS ?? '').split(',').filter(Boolean))]
@@ -56,6 +57,13 @@ export default defineNuxtConfig({
     '#theme': resolve(root, 'theme/theme.config.ts'),
     // Resolve the SPA preload helper from this package even in a nested checkout.
     'unhead/lazy': fileURLToPath(import.meta.resolve('unhead/lazy')),
+    '@axioma/ui-vue/action-form': resolve(axiomaUiVue, 'src/components/AxZ3ActionForm.vue'),
+    '@axioma/ui-vue/button': resolve(axiomaUiVue, 'src/components/AxButton.vue'),
+    '@axioma/ui-vue/field': resolve(axiomaUiVue, 'src/components/AxField.vue'),
+    '@axioma/ui-vue/provider': resolve(axiomaUiVue, 'src/components/AxThemeScope.vue'),
+    '@axioma/ui-vue/action': resolve(axiomaUiVue, 'src/action/index.ts'),
+    '@axioma/ui-vue/theme': resolve(axiomaUiVue, 'src/theme/index.ts'),
+    '@axioma/ui-vue': resolve(axiomaUiVue, 'src/index.ts'),
   },
 
   imports: { dirs: [] },
@@ -105,6 +113,9 @@ export default defineNuxtConfig({
   css: ['~/assets/styles/main.scss'],
 
   vite: {
+    resolve: {
+      dedupe: ['vue', 'naive-ui'],
+    },
     define: { __FLEXCRM_VERTICALS__: JSON.stringify(verticals) },
     plugins: [
       {

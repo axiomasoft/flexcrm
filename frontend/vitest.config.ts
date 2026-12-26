@@ -12,6 +12,7 @@ const vaulterThemeAlias = existsSync(vaulterThemeCss)
   ? {}
   : { '@vaulter/vue/theme.css': resolve(import.meta.dirname, 'node_modules/@vaulter/vue/dist/vaulter-vue.css') }
 const hasChatom = existsSync(resolve(import.meta.dirname, 'node_modules/@axiomasoft/chatom/package.json'))
+const axiomaUiVue = process.env.AXIOMA_UI_VUE_DIR || resolve(import.meta.dirname, '../../packages/axioma-ui/vue')
 export default defineConfig({
   plugins: [
     vue(),
@@ -44,12 +45,20 @@ export default defineConfig({
     },
   ],
   resolve: {
+    dedupe: ['vue', 'naive-ui'],
     conditions: ['browser', 'module', 'import', 'default'],
     alias: {
       ...vaulterThemeAlias,
       '~': resolve(import.meta.dirname, 'app'),
       '@': resolve(import.meta.dirname, 'app'),
       '#theme': resolve(import.meta.dirname, 'theme/theme.config.ts'),
+      '@axioma/ui-vue/action-form': resolve(axiomaUiVue, 'src/components/AxZ3ActionForm.vue'),
+      '@axioma/ui-vue/button': resolve(axiomaUiVue, 'src/components/AxButton.vue'),
+      '@axioma/ui-vue/field': resolve(axiomaUiVue, 'src/components/AxField.vue'),
+      '@axioma/ui-vue/provider': resolve(axiomaUiVue, 'src/components/AxThemeScope.vue'),
+      '@axioma/ui-vue/action': resolve(axiomaUiVue, 'src/action/index.ts'),
+      '@axioma/ui-vue/theme': resolve(axiomaUiVue, 'src/theme/index.ts'),
+      '@axioma/ui-vue': resolve(axiomaUiVue, 'src/index.ts'),
       vueuc: ui.resolve('vueuc/es/index.js'),
       vooks: ui.resolve('vooks/es/index.js'),
       vdirs: ui.resolve('vdirs/es/index.js'),
