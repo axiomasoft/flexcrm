@@ -1,9 +1,22 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FxAlert from '~/components/ui/FxAlert.vue'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxSurface from '~/components/ui/FxSurface.vue'
 import { FxFlex, FxInput, FxSelect, FxTag, FxText } from '~/components/ui/controls'
+import {
+  AIFINA_HOST_INVOICES_PREFIX,
+  buildHostInvoiceLocation,
+  convertEmbedInvoiceRouteToHost,
+  hasForbiddenF1PayloadKeys,
+  parseF1InvoiceOpenTarget,
+  routeInstalled,
+  saveDealReturnContext,
+  type F1DealReturnContext,
+  type F1InvoiceOpenTarget,
+  type F1ScopeDescriptor,
+  type HostInvoiceRoute,
+} from '~/core/navigation/verticals'
 import { useSessionStore } from '~/stores/session.store'
 import ActivityTimeline, { type DealTimelineEntry } from './ActivityTimeline.vue'
 import ClientPicker, { emptyClientPickerValue, formatMinorAmount, newSalesIdempotencyKey, type SalesApi } from './ClientPicker.vue'
@@ -77,6 +90,15 @@ export interface LostReasonOption {
   is_active?: boolean
 }
 
+export interface DealInvoiceLinkItem {
+  invoiceId: string
+  number: string
+  date?: string
+  status?: string
+  revision?: string
+  snapshot?: string
+}
+
 const props = withDefaults(
   defineProps<{
     api?: SalesApi
@@ -113,6 +135,14 @@ const props = withDefaults(
     error?: string | null
     errorStatus?: number | null
     validationDetails?: string[]
+    f1InvoiceModuleInstalled?: boolean
+    f1ReturnFilterKey?: string | null
+    f1ReturnPage?: number | null
+    f1ReturnScrollTop?: number
+    f1ReturnScrollLeft?: number
+    f1ActiveInvoiceId?: string | null
+    f1InvoiceRows?: readonly DealInvoiceLinkItem[]
+    f1ClientGeneration?: number
   }>(),
   {
     amountRedacted: false,
@@ -142,6 +172,14 @@ const props = withDefaults(
     error: null,
     errorStatus: null,
     validationDetails: () => [],
+    f1InvoiceModuleInstalled: undefined,
+    f1ReturnFilterKey: null,
+    f1ReturnPage: null,
+    f1ReturnScrollTop: 0,
+    f1ReturnScrollLeft: 0,
+    f1ActiveInvoiceId: null,
+    f1InvoiceRows: () => [],
+    f1ClientGeneration: undefined,
   },
 )
 
@@ -166,11 +204,19 @@ const emit = defineEmits<{
   saveFields: [payload: { dealId: string; version: number; fields: Record<string, unknown>; idempotencyKey: string }]
   refresh: [dealId: string]
   openQuote: [payload: { dealId: string; dealVersion: number }]
+  openInvoice: [payload: { target: F1InvoiceOpenTarget; route: HostInvoiceRoute; returnContext: F1DealReturnContext | null; generation: number }]
+  openLegacyInvoiceRoute: [payload: { route: HostInvoiceRoute; generation: number }]
+  returnFromInvoice: [payload: { dealUuid: string; invoiceId?: string; generation: number }]
+  f1NavigationBlocked: [payload: { reason: string; eventName: string }]
+  dirtyChange: [dirty: boolean]
 }>()
 
 const session = useSessionStore()
 
 const heading = ref<HTMLElement | null>(null)
+const f1HostRef = ref<HTMLElement | null>(null)
+const f1ListRef = ref<HTMLElement | null>(null)
+const f1BlockedNotice = ref<string | null>(null)
 const pickingClient = ref(false)
 const picked = ref(emptyClientPickerValue())
 const pendingLostStageId = ref<string | null>(null)
@@ -189,6 +235,233 @@ const stageIdempotencyKey = ref<string | null>(null)
 const stageIdempotencyTarget = ref<string | null>(null)
 const lostIdempotencyKey = ref<string | null>(null)
 const closeIdempotencyKey = ref<string | null>(null)
+
+const isF1ModuleEnabled = computed(() =>
+  props.f1InvoiceModuleInstalled !== undefined
+    ? props.f1InvoiceModuleInstalled
+    : routeInstalled(AIFINA_HOST_INVOICES_PREFIX),
+)
+
+function currentF1Scope(): F1ScopeDescriptor {
+  return {
+    accountId: session.activeAccountId,
+    companyId: session.activeCompanyId,
+    roleId: session.activeRoleId,
+    userId: session.identity?.id ?? null,
+    sessionEpoch: session.sessionEpoch,
+  }
+}
+
+function currentF1Generation(): number {
+  return props.f1ClientGeneration ?? session.contextEpoch
+}
+
+function makeReturnKey(): string {
+  const bytes = new Uint8Array(16)
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes)
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  }
+  return `ret_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`
+}
+
+function handleF1OpenInvoiceEvent(event: Event, expectedGeneration?: number): boolean {
+  const custom = event as CustomEvent<unknown>
+  const activeGeneration = currentF1Generation()
+  if (props.forbidden || !props.deal) {
+    event.preventDefault()
+    event.stopPropagation()
+    f1BlockedNotice.value = 'Сделка недоступна для перехода к счёту.'
+    emit('f1NavigationBlocked', { reason: 'deal_unavailable', eventName: event.type })
+    return false
+  }
+  if (!isF1ModuleEnabled.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    f1BlockedNotice.value = 'Модуль счетов отключён.'
+    emit('f1NavigationBlocked', { reason: 'module_disabled', eventName: event.type })
+    return false
+  }
+  if (expectedGeneration !== undefined && expectedGeneration !== activeGeneration) {
+    event.preventDefault()
+    event.stopPropagation()
+    f1BlockedNotice.value = 'Устаревшее поколение ответа. Обновите список счетов.'
+    emit('f1NavigationBlocked', { reason: 'stale_generation', eventName: event.type })
+    return false
+  }
+  const detail = custom.detail
+  if (hasForbiddenF1PayloadKeys(detail)) {
+    event.preventDefault()
+    event.stopPropagation()
+    f1BlockedNotice.value = 'Запрещённая команда или параметр в переходе F1.'
+    emit('f1NavigationBlocked', { reason: 'forbidden_payload', eventName: event.type })
+    return false
+  }
+  const target = parseF1InvoiceOpenTarget(detail)
+  if (!target) {
+    event.preventDefault()
+    event.stopPropagation()
+    f1BlockedNotice.value = 'Некорректная цель счёта.'
+    emit('f1NavigationBlocked', { reason: 'invalid_target', eventName: event.type })
+    return false
+  }
+  if (target.dealUuid !== props.deal.id) {
+    event.preventDefault()
+    event.stopPropagation()
+    f1BlockedNotice.value = 'Счёт относится к другой сделке.'
+    emit('f1NavigationBlocked', { reason: 'deal_mismatch', eventName: event.type })
+    return false
+  }
+  if (session.activeCompanyId && target.orgId !== session.activeCompanyId) {
+    event.preventDefault()
+    event.stopPropagation()
+    f1BlockedNotice.value = 'Счёт относится к другой компании.'
+    emit('f1NavigationBlocked', { reason: 'company_mismatch', eventName: event.type })
+    return false
+  }
+  if (session.activeRoleId && target.role !== session.activeRoleId) {
+    event.preventDefault()
+    event.stopPropagation()
+    f1BlockedNotice.value = 'Роль счёта не соответствует текущей сессии.'
+    emit('f1NavigationBlocked', { reason: 'role_mismatch', eventName: event.type })
+    return false
+  }
+  const returnKey = makeReturnKey()
+  const returnContext = saveDealReturnContext({
+    returnKey,
+    dealUuid: target.dealUuid,
+    invoiceId: target.invoiceId,
+    filterKey: props.f1ReturnFilterKey,
+    page: props.f1ReturnPage,
+    scrollTop: props.f1ReturnScrollTop,
+    scrollLeft: props.f1ReturnScrollLeft,
+    scope: currentF1Scope(),
+    clientGeneration: activeGeneration,
+  })
+  const route = buildHostInvoiceLocation(
+    target,
+    { accountId: session.activeAccountId, companyId: session.activeCompanyId },
+    returnContext?.returnKey ?? null,
+  )
+  f1BlockedNotice.value = null
+  emit('openInvoice', { target, route, returnContext, generation: activeGeneration })
+  return true
+}
+
+function handleF1BlockedLedgerEvent(event: Event): void {
+  event.preventDefault()
+  event.stopPropagation()
+  f1BlockedNotice.value = 'Переход во внешнюю бухгалтерию запрещён в режиме F1.'
+  emit('f1NavigationBlocked', { reason: 'external_ledger_forbidden', eventName: event.type })
+}
+
+function handleF1ReturnToDealEvent(event: Event, expectedGeneration?: number): boolean {
+  const activeGeneration = currentF1Generation()
+  if (props.forbidden || !props.deal) return false
+  if (expectedGeneration !== undefined && expectedGeneration !== activeGeneration) {
+    emit('f1NavigationBlocked', { reason: 'stale_generation', eventName: event.type })
+    return false
+  }
+  const detail = (event as CustomEvent<unknown>).detail
+  if (!detail || typeof detail !== 'object' || Array.isArray(detail) || hasForbiddenF1PayloadKeys(detail)) {
+    emit('f1NavigationBlocked', { reason: 'invalid_return_event', eventName: event.type })
+    return false
+  }
+  const rec = detail as Record<string, unknown>
+  if (rec.dealUuid !== props.deal.id) {
+    emit('f1NavigationBlocked', { reason: 'deal_mismatch', eventName: event.type })
+    return false
+  }
+  const invoiceId = typeof rec.invoiceId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(rec.invoiceId)
+    ? rec.invoiceId
+    : undefined
+  emit('returnFromInvoice', { dealUuid: props.deal.id, invoiceId, generation: activeGeneration })
+  return true
+}
+
+function openLegacyInvoiceRoute(rawPath: string, expectedGeneration?: number): boolean {
+  const activeGeneration = currentF1Generation()
+  if (props.forbidden || !props.deal || !isF1ModuleEnabled.value) {
+    f1BlockedNotice.value = 'Переход к счёту недоступен.'
+    emit('f1NavigationBlocked', { reason: 'module_or_deal_unavailable', eventName: 'legacy-route' })
+    return false
+  }
+  if (expectedGeneration !== undefined && expectedGeneration !== activeGeneration) {
+    f1BlockedNotice.value = 'Устаревшее поколение ответа. Обновите список счетов.'
+    emit('f1NavigationBlocked', { reason: 'stale_generation', eventName: 'legacy-route' })
+    return false
+  }
+  const converted = convertEmbedInvoiceRouteToHost(rawPath, {
+    dealUuidFallback: props.deal.id,
+    expectedOrgId: session.activeCompanyId,
+    expectedRoleId: session.activeRoleId,
+  })
+  if (!converted) {
+    f1BlockedNotice.value = 'Неподдерживаемый адрес счёта.'
+    emit('f1NavigationBlocked', { reason: 'invalid_legacy_route', eventName: 'legacy-route' })
+    return false
+  }
+  const invoiceId = converted.path.slice(`${AIFINA_HOST_INVOICES_PREFIX}/`.length)
+  const returnKey = converted.query.returnKey ?? makeReturnKey()
+  const returnContext = saveDealReturnContext({
+    returnKey,
+    dealUuid: converted.query.deal ?? props.deal.id,
+    invoiceId: decodeURIComponent(invoiceId),
+    filterKey: props.f1ReturnFilterKey,
+    page: props.f1ReturnPage,
+    scrollTop: props.f1ReturnScrollTop,
+    scrollLeft: props.f1ReturnScrollLeft,
+    scope: currentF1Scope(),
+    clientGeneration: activeGeneration,
+  })
+  const query: Record<string, string> = { ...converted.query }
+  if (session.activeAccountId) query.workspace = session.activeAccountId
+  if (session.activeCompanyId) query.company = session.activeCompanyId
+  if (returnContext) query.returnKey = returnContext.returnKey
+  f1BlockedNotice.value = null
+  emit('openLegacyInvoiceRoute', {
+    route: { path: converted.path, query },
+    generation: activeGeneration,
+  })
+  return true
+}
+
+function restoreInvoiceFocus(invoiceId?: string | null): 'row' | 'list' | 'heading' | 'none' {
+  const targetId = invoiceId ?? props.f1ActiveInvoiceId
+  if (targetId && f1ListRef.value) {
+    const rowBtn = f1ListRef.value.querySelector<HTMLElement>(
+      `[data-f1-invoice-id="${CSS.escape(targetId)}"]`,
+    )
+    if (rowBtn) {
+      rowBtn.focus()
+      return 'row'
+    }
+    f1ListRef.value.focus()
+    return 'list'
+  }
+  if (f1ListRef.value) {
+    f1ListRef.value.focus()
+    return 'list'
+  }
+  if (heading.value) {
+    heading.value.focus()
+    return 'heading'
+  }
+  return 'none'
+}
+
+watch(fieldsDirty, (dirty) => {
+  emit('dirtyChange', dirty)
+})
+
+watch(
+  [() => props.f1ActiveInvoiceId, () => props.f1InvoiceRows?.length ?? 0],
+  async ([nextId]) => {
+    if (!nextId) return
+    await nextTick()
+    restoreInvoiceFocus(nextId)
+  },
+)
 
 function syncFieldsFromDeal(deal: DealRecord | null) {
   editTitle.value = deal?.title ?? ''
@@ -211,6 +484,7 @@ function resetAllLocalState(deal: DealRecord | null) {
   stageIdempotencyTarget.value = null
   lostIdempotencyKey.value = null
   closeIdempotencyKey.value = null
+  f1BlockedNotice.value = null
   mobileTab.value = 'data'
   syncFieldsFromDeal(deal)
 }
@@ -384,7 +658,15 @@ function onStageClick(stage: DealStageSummary) {
   })
 }
 
-defineExpose({ onStageClick })
+defineExpose({
+  onStageClick,
+  handleF1OpenInvoiceEvent,
+  handleF1ReturnToDealEvent,
+  openLegacyInvoiceRoute,
+  restoreInvoiceFocus,
+  hasDirtyDraft: computed(() => fieldsDirty.value),
+  currentF1Generation,
+})
 
 function confirmLostMove() {
   if (!props.deal || props.forbidden || !pendingLostStageId.value || props.busy) return
@@ -470,11 +752,35 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
+function onHostOpenInvoice(event: Event) {
+  handleF1OpenInvoiceEvent(event)
+}
+
+function onHostReturnToDeal(event: Event) {
+  handleF1ReturnToDealEvent(event)
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKeydown)
-  heading.value?.focus()
+  if (f1HostRef.value) {
+    f1HostRef.value.addEventListener('aifina:open-invoice', onHostOpenInvoice)
+    f1HostRef.value.addEventListener('aifina:open-full-ledger', handleF1BlockedLedgerEvent)
+    f1HostRef.value.addEventListener('aifina:return-to-deal', onHostReturnToDeal)
+  }
+  if (props.f1ActiveInvoiceId) {
+    void nextTick().then(() => restoreInvoiceFocus(props.f1ActiveInvoiceId))
+  } else {
+    heading.value?.focus()
+  }
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  if (f1HostRef.value) {
+    f1HostRef.value.removeEventListener('aifina:open-invoice', onHostOpenInvoice)
+    f1HostRef.value.removeEventListener('aifina:open-full-ledger', handleF1BlockedLedgerEvent)
+    f1HostRef.value.removeEventListener('aifina:return-to-deal', onHostReturnToDeal)
+  }
+})
 </script>
 
 <template>
@@ -735,7 +1041,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <FxText size="xs" muted>Связанный чат Chatom: {{ deal.sourceRef.id }}</FxText>
         </div>
 
-        <div class="deal-items-entry" :class="{ 'mobile-hidden': mobileTab !== 'items' }" data-testid="deal-items-section">
+        <div ref="f1HostRef" class="deal-items-entry" :class="{ 'mobile-hidden': mobileTab !== 'items' }" data-testid="deal-items-section">
           <FxFlex justify="space-between" align="center" gap="xs">
             <FxText as="h3" size="sm" weight="semibold">Позиции и предложения</FxText>
             <FxButton
@@ -748,6 +1054,46 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               Открыть предложения
             </FxButton>
           </FxFlex>
+          <FxAlert
+            v-if="f1BlockedNotice"
+            type="warning"
+            :title="f1BlockedNotice"
+            data-testid="deal-f1-blocked-notice"
+          />
+          <ul
+            v-if="isF1ModuleEnabled && f1InvoiceRows.length > 0"
+            ref="f1ListRef"
+            tabindex="-1"
+            class="deal-f1-invoices"
+            data-testid="deal-f1-invoices-list"
+            aria-label="Связанные счета"
+          >
+            <li v-for="inv in f1InvoiceRows" :key="inv.invoiceId">
+              <button
+                type="button"
+                class="deal-f1-invoice-btn"
+                :data-f1-invoice-id="inv.invoiceId"
+                :aria-current="f1ActiveInvoiceId === inv.invoiceId ? 'true' : undefined"
+                @click="
+                  openLegacyInvoiceRoute(
+                    `/app/accounting/invoices/${encodeURIComponent(inv.invoiceId)}?dealUuid=${encodeURIComponent(deal.id)}${inv.snapshot ? `&snapshot=${encodeURIComponent(inv.snapshot)}` : ''}${inv.revision ? `&revision=${encodeURIComponent(inv.revision)}` : ''}`,
+                  )
+                "
+              >
+                №{{ inv.number }}<span v-if="inv.date"> от {{ inv.date }}</span>
+              </button>
+            </li>
+          </ul>
+          <div
+            v-else-if="isF1ModuleEnabled && f1ActiveInvoiceId"
+            ref="f1ListRef"
+            tabindex="-1"
+            class="deal-f1-invoices-empty"
+            data-testid="deal-f1-invoices-list"
+            aria-label="Связанные счета"
+          >
+            <FxText size="xs" muted>Счёт недоступен в текущем списке.</FxText>
+          </div>
         </div>
 
         <div class="deal-history" :class="{ 'mobile-hidden': mobileTab !== 'data' }" data-testid="deal-stage-history">
