@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use Closure;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
@@ -56,6 +57,10 @@ final readonly class AiFinaEntityAuthorityAdapter
         private ?string $poolOwnerContact = null,
         private ?Closure $redactedStatusAuthorizer = null,
         private bool $allowRedactedBadgeWithoutSeat = true,
+        private bool $f1ReadOnlyProfile = true,
+        private string $adapterVersion = AiFinaFederatedModule::ADAPTER_V1_VERSION,
+        private string $uiSchemaVersion = AiFinaFederatedModule::UI_SCHEMA_VERSION,
+        private string $transportVersion = AiFinaFederatedModule::TRANSPORT_VERSION,
     ) {}
 
     /**
@@ -129,9 +134,13 @@ final readonly class AiFinaEntityAuthorityAdapter
                     'total_gross_minor' => $link->totalGrossMinor,
                     'currency' => $link->currency,
                     'accounting_account_code' => $link->accountingAccountCode,
-                    'deeplink_placement' => $this->deeplinkPlacementForLink($link),
                     'redacted' => false,
                 ];
+
+                $deeplinkPlacement = $this->deeplinkPlacementForLink($link, $effectiveCapabilities);
+                if ($deeplinkPlacement !== null) {
+                    $card['deeplink_placement'] = $deeplinkPlacement;
+                }
 
                 if ($fieldPolicy !== null && $this->fieldPolicyEnforcer !== null) {
                     $card = $this->fieldPolicyEnforcer->projectRead($fieldPolicy, $card);
@@ -430,16 +439,62 @@ final readonly class AiFinaEntityAuthorityAdapter
         };
     }
 
-    private function deeplinkPlacementForLink(ExternalEntityLink $link): string
+    /**
+     * Resolves a unique, authorized entity-card tab placement under the strict v1 adapter.
+     * Returns `null` for unknown targets, missing capabilities, version mismatch, closed F1 placements,
+     * or ambiguous multiple matches — never falls back to `aifina_company_reconciliation_tab`.
+     *
+     * @param list<string> $effectiveCapabilities
+     */
+    private function deeplinkPlacementForLink(ExternalEntityLink $link, array $effectiveCapabilities): ?string
     {
-        $localEntityType = explode(':', $link->localEntityRef, 2)[0];
-        foreach ($this->federatedModule->placements() as $placement) {
-            if ($placement->slot === PlacementSlot::ENTITY_CARD_TAB && in_array($localEntityType, $placement->targetEntityTypes, true)) {
-                return $placement->placementId;
-            }
+        $strippedRef = $this->stripUrnPrefix($link->localEntityRef);
+        $parts = explode(':', $strippedRef, 2);
+        if (count($parts) !== 2) {
+            return null;
+        }
+        [$localEntityType, $localEntityId] = $parts;
+        if (preg_match('/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/D', $localEntityType) !== 1) {
+            return null;
+        }
+        if (trim($localEntityId) === '' || preg_match('/\s/', $localEntityId) === 1) {
+            return null;
         }
 
-        return 'aifina_company_reconciliation_tab';
+        try {
+            $manifest = $this->federatedModule->readManifestJson();
+            $schemaVersion = isset($manifest['manifest_schema_version']) && is_string($manifest['manifest_schema_version'])
+                ? $manifest['manifest_schema_version']
+                : '';
+            $this->federatedModule->assertAdapterV1Versions(
+                manifestSchemaVersion: $schemaVersion,
+                adapterVersion: $this->adapterVersion,
+                uiSchemaVersion: $this->uiSchemaVersion,
+                transportVersion: $this->transportVersion,
+            );
+            $placements = $this->federatedModule->placements();
+        } catch (DomainProblem) {
+            return null;
+        }
+
+        $matches = [];
+        foreach ($placements as $placement) {
+            if ($placement->slot !== PlacementSlot::ENTITY_CARD_TAB) {
+                continue;
+            }
+            if (! in_array($localEntityType, $placement->targetEntityTypes, true)) {
+                continue;
+            }
+            if ($this->f1ReadOnlyProfile && ! in_array($placement->placementId, AiFinaFederatedModule::F1_ENABLED_PLACEMENT_CODES, true)) {
+                continue;
+            }
+            if ($placement->requiredPermission === null || ! in_array($placement->requiredPermission, $effectiveCapabilities, true)) {
+                continue;
+            }
+            $matches[] = $placement->placementId;
+        }
+
+        return count($matches) === 1 ? $matches[0] : null;
     }
 
     private function stripUrnPrefix(string $raw): string

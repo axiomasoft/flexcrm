@@ -10,6 +10,7 @@ use FlexChassis\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaEntityAuthorityAdapter;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
 use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
 use FlexCrm\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Operations\OperationContext;
@@ -236,6 +237,172 @@ final class AiFinaEntityAuthorityAdapterTest extends TestCase
         ], $okExists);
     }
 
+    #[Test]
+    public function z270RemovesReconciliationFallbackAndValidatesDeeplinkUnderV1Adapter(): void
+    {
+        $now = new DateTimeImmutable('2026-12-16T10:00:00Z', new DateTimeZone('UTC'));
+        $dealInvId = '01960000-0000-7000-8000-000000004001';
+        $companyInvId = '01960000-0000-7000-8000-000000004002';
+        $ks2InvId = '01960000-0000-7000-8000-000000004003';
+        $unknownInvId = '01960000-0000-7000-8000-000000004004';
+        $malformedInvId = '01960000-0000-7000-8000-000000004005';
+
+        $links = [
+            $this->makeLink($now, '01960000-0000-7000-8000-00000000cc01', $dealInvId, 'sales.deal:01960000-0000-7000-8000-000000000555'),
+            $this->makeLink($now, '01960000-0000-7000-8000-00000000cc02', $companyInvId, 'sales.company:01960000-0000-7000-8000-000000000201'),
+            $this->makeLink($now, '01960000-0000-7000-8000-00000000cc03', $ks2InvId, 'construction.ks2_act:01960000-0000-7000-8000-000000000444'),
+            $this->makeLink($now, '01960000-0000-7000-8000-00000000cc04', $unknownInvId, 'unknown.entity:01960000-0000-7000-8000-000000000999'),
+            $this->makeLink($now, '01960000-0000-7000-8000-00000000cc05', $malformedInvId, 'invalid_without_colon'),
+        ];
+        $repo = $this->makeLinksRepoFromList($links);
+        $refs = [
+            EntityRef::of('aifina.invoice', $dealInvId),
+            EntityRef::of('aifina.invoice', $companyInvId),
+            EntityRef::of('aifina.invoice', $ks2InvId),
+            EntityRef::of('aifina.invoice', $unknownInvId),
+            EntityRef::of('aifina.invoice', $malformedInvId),
+        ];
+
+        $accountantCtx = $this->makeContext(self::ACCOUNTANT_ID, ['plan:base', 'app:accounting'], [self::COMPANY_A], 6);
+
+        // 1. Default F1 profile: only sales.deal with aifina.ledger.read gets deeplink_placement.
+        //    sales.company, construction.ks2_act, unknown.entity, and malformed ref never route to reconciliation.
+        $f1Adapter = new AiFinaEntityAuthorityAdapter(links: $repo);
+        $f1Batch = $f1Adapter->resolveSummaryBatch(
+            refs: $refs,
+            ctx: $accountantCtx,
+            activeCapabilities: ['aifina.ledger.read', 'aifina.reconciliation.read'],
+        );
+
+        self::assertSame('aifina_deal_postings_tab', $f1Batch['aifina.invoice:'.$dealInvId]['summary']['deeplink_placement']);
+        self::assertArrayNotHasKey('deeplink_placement', $f1Batch['aifina.invoice:'.$companyInvId]['summary']);
+        self::assertArrayNotHasKey('deeplink_placement', $f1Batch['aifina.invoice:'.$ks2InvId]['summary']);
+        self::assertArrayNotHasKey('deeplink_placement', $f1Batch['aifina.invoice:'.$unknownInvId]['summary']);
+        self::assertArrayNotHasKey('deeplink_placement', $f1Batch['aifina.invoice:'.$malformedInvId]['summary']);
+        self::assertStringNotContainsString('aifina_company_reconciliation_tab', json_encode($f1Batch, JSON_THROW_ON_ERROR));
+
+        // 2. Without aifina.ledger.read, even sales.deal emits no deeplink_placement.
+        $noLedgerBatch = $f1Adapter->resolveSummaryBatch(
+            refs: [EntityRef::of('aifina.invoice', $dealInvId)],
+            ctx: $accountantCtx,
+            activeCapabilities: ['aifina.reconciliation.read'],
+        );
+        self::assertSame('ok', $noLedgerBatch['aifina.invoice:'.$dealInvId]['status']);
+        self::assertArrayNotHasKey('deeplink_placement', $noLedgerBatch['aifina.invoice:'.$dealInvId]['summary']);
+
+        // 3. Without C14 seat, no deeplink_placement and no financial leak.
+        $noSeatCtx = $this->makeContext(self::OWNER_ID, ['plan:base'], [self::COMPANY_A], 6);
+        $noSeatBatch = $f1Adapter->resolveSummaryBatch(
+            refs: $refs,
+            ctx: $noSeatCtx,
+            activeCapabilities: ['aifina.ledger.read', 'aifina.reconciliation.read'],
+        );
+        foreach ($noSeatBatch as $entry) {
+            self::assertArrayNotHasKey('deeplink_placement', $entry['summary']);
+        }
+
+        // 4. Separate legacy profile (f1ReadOnlyProfile: false):
+        //    - sales.company + aifina.reconciliation.read -> aifina_company_reconciliation_tab
+        //    - sales.company + ONLY aifina.ledger.read -> omitted
+        //    - unknown.entity / malformed -> STILL omitted (fallback removed everywhere)
+        $legacyAdapter = new AiFinaEntityAuthorityAdapter(
+            links: $repo,
+            f1ReadOnlyProfile: false,
+        );
+        $legacyFull = $legacyAdapter->resolveSummaryBatch(
+            refs: $refs,
+            ctx: $accountantCtx,
+            activeCapabilities: ['aifina.ledger.read', 'aifina.reconciliation.read'],
+        );
+        self::assertSame('aifina_deal_postings_tab', $legacyFull['aifina.invoice:'.$dealInvId]['summary']['deeplink_placement']);
+        self::assertSame('aifina_company_reconciliation_tab', $legacyFull['aifina.invoice:'.$companyInvId]['summary']['deeplink_placement']);
+        self::assertSame('aifina_ks2_accounting_tab', $legacyFull['aifina.invoice:'.$ks2InvId]['summary']['deeplink_placement']);
+        self::assertArrayNotHasKey('deeplink_placement', $legacyFull['aifina.invoice:'.$unknownInvId]['summary']);
+        self::assertArrayNotHasKey('deeplink_placement', $legacyFull['aifina.invoice:'.$malformedInvId]['summary']);
+
+        $legacyLedgerOnly = $legacyAdapter->resolveSummaryBatch(
+            refs: [EntityRef::of('aifina.invoice', $companyInvId)],
+            ctx: $accountantCtx,
+            activeCapabilities: ['aifina.ledger.read'],
+        );
+        self::assertArrayNotHasKey('deeplink_placement', $legacyLedgerOnly['aifina.invoice:'.$companyInvId]['summary']);
+
+        // 5. Incompatible adapter version disables deeplink_placement; restoring v1 recovers it.
+        $badVersionAdapter = new AiFinaEntityAuthorityAdapter(
+            links: $repo,
+            adapterVersion: 'v2',
+        );
+        $badVersionBatch = $badVersionAdapter->resolveSummaryBatch(
+            refs: [EntityRef::of('aifina.invoice', $dealInvId)],
+            ctx: $accountantCtx,
+            activeCapabilities: ['aifina.ledger.read', 'aifina.reconciliation.read'],
+        );
+        self::assertArrayNotHasKey('deeplink_placement', $badVersionBatch['aifina.invoice:'.$dealInvId]['summary']);
+
+        // 6. Ambiguous manifest (two entity.card.tab placements targeting sales.deal) emits no deeplink.
+        $ambiguousManifest = (new AiFinaFederatedModule())->readManifestJson();
+        $ambiguousManifest['placements'][] = [
+            'placement_code' => 'aifina_deal_postings_tab_dup',
+            'slot' => 'entity.card.tab',
+            'i18n_title_key' => 'apps.aifina.tab.deal_postings_dup',
+            'icon' => 'receipt-russian-ruble',
+            'priority' => 70,
+            'target_filter' => ['entity_types' => ['sales.deal']],
+            'access_gate' => [
+                'require_app_seat' => true,
+                'required_capabilities' => ['aifina.ledger.read'],
+                'min_tariff_feature' => 'accounting.aifina_federation.enabled',
+            ],
+            'render_mode' => 'native_packman_panel',
+        ];
+        $tmpPath = sys_get_temp_dir().'/aifina_c25c_'.bin2hex(random_bytes(8)).'.json';
+        file_put_contents($tmpPath, json_encode($ambiguousManifest, JSON_THROW_ON_ERROR));
+        try {
+            $ambiguousAdapter = new AiFinaEntityAuthorityAdapter(
+                links: $repo,
+                federatedModule: new AiFinaFederatedModule($tmpPath),
+                f1ReadOnlyProfile: false,
+            );
+            $ambiguousBatch = $ambiguousAdapter->resolveSummaryBatch(
+                refs: [EntityRef::of('aifina.invoice', $dealInvId)],
+                ctx: $accountantCtx,
+                activeCapabilities: ['aifina.ledger.read', 'aifina.reconciliation.read'],
+            );
+            self::assertArrayNotHasKey('deeplink_placement', $ambiguousBatch['aifina.invoice:'.$dealInvId]['summary']);
+        } finally {
+            if (is_file($tmpPath)) {
+                unlink($tmpPath);
+            }
+        }
+    }
+
+    private function makeLink(
+        DateTimeImmutable $now,
+        string $id,
+        string $externalId,
+        string $localEntityRef,
+    ): ExternalEntityLink {
+        return new ExternalEntityLink(
+            id: $id,
+            accountId: self::ACCOUNT_ID,
+            companyId: self::COMPANY_A,
+            externalEntityType: 'aifina.invoice',
+            externalEntityId: $externalId,
+            externalDocNumber: '184',
+            externalDocDate: '2026-12-16',
+            externalStatus: 'posted',
+            localEntityRef: $localEntityRef,
+            linkRole: 'primary_source',
+            accountingAccountCode: '62.01',
+            totalNetMinor: 208333,
+            totalVatMinor: 41667,
+            totalGrossMinor: 250000,
+            currency: 'RUB',
+            lastOperationId: '01960000-0000-7000-8000-00000000dd01',
+            lastSyncedAt: $now,
+        );
+    }
+
     private function makeLinksRepo(DateTimeImmutable $now): ExternalEntityLinkRepository
     {
         $links = [
@@ -298,6 +465,14 @@ final class AiFinaEntityAuthorityAdapterTest extends TestCase
             ),
         ];
 
+        return $this->makeLinksRepoFromList($links);
+    }
+
+    /**
+     * @param list<ExternalEntityLink> $links
+     */
+    private function makeLinksRepoFromList(array $links): ExternalEntityLinkRepository
+    {
         return new readonly class($links) implements ExternalEntityLinkRepository
         {
             /** @param list<ExternalEntityLink> $links */
