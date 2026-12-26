@@ -10,7 +10,10 @@ import {
   convertEmbedInvoiceRouteToHost,
   hasForbiddenF1PayloadKeys,
   parseF1InvoiceOpenTarget,
+  readDealReturnContext,
   routeInstalled,
+  sanitizeExternalReturnParam,
+  sanitizeFilterKey,
   saveDealReturnContext,
   type F1DealReturnContext,
   type F1InvoiceOpenTarget,
@@ -143,6 +146,7 @@ const props = withDefaults(
     f1ActiveInvoiceId?: string | null
     f1InvoiceRows?: readonly DealInvoiceLinkItem[]
     f1ClientGeneration?: number
+    f1ReturnKey?: string | null
   }>(),
   {
     amountRedacted: false,
@@ -180,6 +184,7 @@ const props = withDefaults(
     f1ActiveInvoiceId: null,
     f1InvoiceRows: () => [],
     f1ClientGeneration: undefined,
+    f1ReturnKey: null,
   },
 )
 
@@ -208,6 +213,19 @@ const emit = defineEmits<{
   openLegacyInvoiceRoute: [payload: { route: HostInvoiceRoute; generation: number }]
   returnFromInvoice: [payload: { dealUuid: string; invoiceId?: string; generation: number }]
   f1NavigationBlocked: [payload: { reason: string; eventName: string }]
+  verifiedReturn: [payload: {
+    dealUuid: string
+    invoiceId: string | null
+    filterKey: string | null
+    page: number | null
+    scrollTop: number
+    scrollLeft: number
+    focusTarget: 'row' | 'list' | 'heading' | 'none'
+    source: 'button' | 'keyboard' | 'event'
+    generation: number
+    effectsCount: 0
+  }]
+  requestSavedFilter: [payload: { companyId: string; filterKey: string; generation: number }]
   dirtyChange: [dirty: boolean]
 }>()
 
@@ -424,6 +442,91 @@ function openLegacyInvoiceRoute(rawPath: string, expectedGeneration?: number): b
     generation: activeGeneration,
   })
   return true
+}
+
+function resolveVerifiedReturn(options: {
+  source: 'button' | 'keyboard' | 'event'
+  returnKey?: string | null
+  returnTo?: unknown
+  invoiceId?: string | null
+  expectedGeneration?: number
+}): {
+  ok: boolean
+  focusTarget: 'row' | 'list' | 'heading' | 'none'
+  returnContext: F1DealReturnContext | null
+} {
+  const activeGeneration = currentF1Generation()
+  if (props.forbidden || !props.deal) {
+    emit('f1NavigationBlocked', { reason: 'deal_unavailable', eventName: `return:${options.source}` })
+    return { ok: false, focusTarget: 'none', returnContext: null }
+  }
+  if (options.expectedGeneration !== undefined && options.expectedGeneration !== activeGeneration) {
+    f1BlockedNotice.value = 'Устаревшее поколение ответа. Обновите список счетов.'
+    emit('f1NavigationBlocked', { reason: 'stale_generation', eventName: `return:${options.source}` })
+    return { ok: false, focusTarget: 'none', returnContext: null }
+  }
+  if (options.returnTo !== undefined && options.returnTo !== null) {
+    const safeTo = sanitizeExternalReturnParam(options.returnTo)
+    if (!safeTo || !safeTo.startsWith('/sales')) {
+      f1BlockedNotice.value = 'Внешний адрес возврата запрещён.'
+      emit('f1NavigationBlocked', { reason: 'external_return_forbidden', eventName: `return:${options.source}` })
+      return { ok: false, focusTarget: 'none', returnContext: null }
+    }
+  }
+  const keyToRead = options.returnKey ?? props.f1ReturnKey
+  const targetInvoiceId = options.invoiceId ?? props.f1ActiveInvoiceId ?? null
+  const ctx = keyToRead
+    ? readDealReturnContext(keyToRead, currentF1Scope(), activeGeneration, {
+        dealUuid: props.deal.id,
+        ...(targetInvoiceId ? { invoiceId: targetInvoiceId } : {}),
+      })
+    : null
+  const resolvedInvoiceId = ctx?.invoiceId ?? targetInvoiceId
+  const focusTarget = restoreInvoiceFocus(resolvedInvoiceId)
+  if (ctx?.filterKey && session.activeCompanyId) {
+    emit('requestSavedFilter', {
+      companyId: session.activeCompanyId,
+      filterKey: ctx.filterKey,
+      generation: activeGeneration,
+    })
+  }
+  f1BlockedNotice.value = null
+  emit('verifiedReturn', {
+    dealUuid: props.deal.id,
+    invoiceId: resolvedInvoiceId,
+    filterKey: ctx?.filterKey ?? null,
+    page: ctx?.page ?? null,
+    scrollTop: ctx?.scrollTop ?? 0,
+    scrollLeft: ctx?.scrollLeft ?? 0,
+    focusTarget,
+    source: options.source,
+    generation: activeGeneration,
+    effectsCount: 0,
+  })
+  return { ok: true, focusTarget, returnContext: ctx }
+}
+
+function requestSavedFilterForCurrentCompany(rawFilterKey: unknown): boolean {
+  const activeGeneration = currentF1Generation()
+  if (props.forbidden || !session.activeCompanyId) return false
+  const filterKey = sanitizeFilterKey(rawFilterKey)
+  if (!filterKey) {
+    emit('f1NavigationBlocked', { reason: 'invalid_filter_key', eventName: 'saved-filter' })
+    return false
+  }
+  emit('requestSavedFilter', {
+    companyId: session.activeCompanyId,
+    filterKey,
+    generation: activeGeneration,
+  })
+  return true
+}
+
+function onF1HostKeydown(event: KeyboardEvent): void {
+  if (event.altKey && event.key === 'ArrowLeft') {
+    event.preventDefault()
+    resolveVerifiedReturn({ source: 'keyboard' })
+  }
 }
 
 function restoreInvoiceFocus(invoiceId?: string | null): 'row' | 'list' | 'heading' | 'none' {
@@ -663,6 +766,8 @@ defineExpose({
   handleF1OpenInvoiceEvent,
   handleF1ReturnToDealEvent,
   openLegacyInvoiceRoute,
+  resolveVerifiedReturn,
+  requestSavedFilterForCurrentCompany,
   restoreInvoiceFocus,
   hasDirtyDraft: computed(() => fieldsDirty.value),
   currentF1Generation,
@@ -766,6 +871,7 @@ onMounted(() => {
     f1HostRef.value.addEventListener('aifina:open-invoice', onHostOpenInvoice)
     f1HostRef.value.addEventListener('aifina:open-full-ledger', handleF1BlockedLedgerEvent)
     f1HostRef.value.addEventListener('aifina:return-to-deal', onHostReturnToDeal)
+    f1HostRef.value.addEventListener('keydown', onF1HostKeydown)
   }
   if (props.f1ActiveInvoiceId) {
     void nextTick().then(() => restoreInvoiceFocus(props.f1ActiveInvoiceId))
@@ -779,6 +885,7 @@ onBeforeUnmount(() => {
     f1HostRef.value.removeEventListener('aifina:open-invoice', onHostOpenInvoice)
     f1HostRef.value.removeEventListener('aifina:open-full-ledger', handleF1BlockedLedgerEvent)
     f1HostRef.value.removeEventListener('aifina:return-to-deal', onHostReturnToDeal)
+    f1HostRef.value.removeEventListener('keydown', onF1HostKeydown)
   }
 })
 </script>
@@ -1094,6 +1201,15 @@ onBeforeUnmount(() => {
           >
             <FxText size="xs" muted>Счёт недоступен в текущем списке.</FxText>
           </div>
+          <FxButton
+            v-if="isF1ModuleEnabled && (f1ActiveInvoiceId || f1ReturnKey)"
+            size="small"
+            quaternary
+            data-testid="deal-f1-return-btn"
+            @click="resolveVerifiedReturn({ source: 'button' })"
+          >
+            Назад к списку счетов
+          </FxButton>
         </div>
 
         <div class="deal-history" :class="{ 'mobile-hidden': mobileTab !== 'data' }" data-testid="deal-stage-history">

@@ -3,8 +3,9 @@ import { useQueryClient } from '@tanstack/vue-query'
 import { cleanDrafts } from '~/core/drafts/storage'
 import { useDisplayDensity } from '~/composables/useDisplayDensity'
 import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
-import { computed, nextTick, onBeforeUnmount, provide, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { readDealReturnContext, sanitizeReturnKey } from '~/core/navigation/verticals'
+import { computed, nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
 import FxIcon from '~/components/ui/FxIcon.vue'
@@ -17,10 +18,14 @@ import ShellSidebar from './ShellSidebar.vue'
 cleanDrafts()
 provideWorkspaceChanges()
 const router = useRouter()
+const route = useRoute()
 const history = router.options.history
 const shell = useShellStore()
 const session = useSessionStore()
 const queryClient = useQueryClient()
+const workspaceRef = ref<HTMLElement | null>(null)
+const listRef = ref<HTMLElement | null>(null)
+let pendingReturnSeq = 0
 const ready = computed(
   () =>
     !!shell.bootstrap &&
@@ -31,10 +36,73 @@ const ready = computed(
     shell.bootstrap.context.role_epoch === session.sessionEpoch,
 )
 watch(() => session.queryScope, (_, previous) => {
+  pendingReturnSeq++
   void queryClient.cancelQueries({ queryKey: previous })
   shell.setMobileDrawer(false)
   shell.setGlobalSearchOpen(false)
+  if (workspaceRef.value) {
+    workspaceRef.value.scrollTop = 0
+    workspaceRef.value.scrollLeft = 0
+  }
 }, { flush: 'sync' })
+
+async function restoreScopedReturnPosition(): Promise<'row' | 'deal' | 'list' | 'none'> {
+  if (!ready.value) return 'none'
+  const rawReturnTo = route.query.returnTo ?? route.query.returnUrl
+  const rawReturnKey = route.query.returnKey
+  if (rawReturnTo !== undefined) {
+    // Strip external/untrusted returnTo parameters without navigating to them.
+    const nextQuery = { ...route.query }
+    delete nextQuery.returnTo
+    delete nextQuery.returnUrl
+    await router.replace({ path: route.path, query: nextQuery, hash: route.hash })
+    return 'none'
+  }
+  const cleanKey = sanitizeReturnKey(rawReturnKey)
+  if (!cleanKey) {
+    if (rawReturnKey !== undefined) {
+      const nextQuery = { ...route.query }
+      delete nextQuery.returnKey
+      await router.replace({ path: route.path, query: nextQuery, hash: route.hash })
+    }
+    return 'none'
+  }
+  const seq = ++pendingReturnSeq
+  const expectedEpoch = session.contextEpoch
+  const ctx = readDealReturnContext(cleanKey, session.f1ScopeDescriptor, expectedEpoch)
+  if (!ctx) return 'none'
+  await nextTick()
+  if (seq !== pendingReturnSeq || session.contextEpoch !== expectedEpoch || !ready.value) {
+    return 'none'
+  }
+  if (workspaceRef.value) {
+    workspaceRef.value.scrollTop = ctx.scrollTop
+    workspaceRef.value.scrollLeft = ctx.scrollLeft
+  }
+  const root = listRef.value
+  if (!root) return 'none'
+  const invoiceBtn = root.querySelector<HTMLElement>(
+    `[data-f1-invoice-id="${CSS.escape(ctx.invoiceId)}"]`,
+  )
+  if (invoiceBtn) {
+    invoiceBtn.focus({ preventScroll: true })
+    return 'row'
+  }
+  const invoiceList = root.querySelector<HTMLElement>('[data-testid="deal-f1-invoices-list"]')
+  if (invoiceList) {
+    invoiceList.focus({ preventScroll: true })
+    return 'list'
+  }
+  const dealEl = root.querySelector<HTMLElement>(
+    `[data-f1-deal-id="${CSS.escape(ctx.dealUuid)}"]`,
+  )
+  if (dealEl) {
+    dealEl.focus({ preventScroll: true })
+    return 'deal'
+  }
+  root.focus({ preventScroll: true })
+  return 'list'
+}
 
 let drawerTrigger: HTMLElement | null = null
 let drawerNavigating = false
@@ -90,8 +158,23 @@ async function handleDrawerAfterLeave() {
 const stopListening = history.listen(() => {
   const open = Boolean(history.state.__fxMobileDrawer)
   if (open !== shell.mobileDrawerOpen) shell.setMobileDrawer(open)
+  if (route.query.returnKey !== undefined || route.query.returnTo !== undefined || route.query.returnUrl !== undefined) {
+    void restoreScopedReturnPosition()
+  }
 })
 onBeforeUnmount(stopListening)
+
+watch(
+  () => [ready.value, route.fullPath] as const,
+  ([isReady]) => {
+    if (!isReady) return
+    if (route.query.returnKey !== undefined || route.query.returnTo !== undefined || route.query.returnUrl !== undefined) {
+      void restoreScopedReturnPosition()
+    }
+  },
+)
+
+defineExpose({ restoreScopedReturnPosition })
 
 const { density, setDensity } = useDisplayDensity(() => {
   const { activeAccountId, activeCompanyId, activeRoleId, identity } = session
@@ -169,9 +252,9 @@ function toggleDensity() {
         </ShellHeader>
       </div>
 
-      <main class="fx-shell__workspace">
+      <main ref="workspaceRef" class="fx-shell__workspace">
         <div v-if="ready" :key="JSON.stringify(session.queryScope)" style="height: 100%">
-          <div data-workspace-list tabindex="-1" style="height: 100%"><slot /></div>
+          <div ref="listRef" data-workspace-list tabindex="-1" style="height: 100%"><slot /></div>
           <WorkspacePanelHost />
         </div>
       </main>

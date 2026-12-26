@@ -648,6 +648,35 @@ export function clearDealReturnContext(
   storage.removeItem(RETURN_STORAGE_PREFIX + returnKey)
 }
 
+export function clearAllDealReturnContexts(
+  storage: Storage | null = defaultSessionStorage(),
+): void {
+  if (!storage) return
+  const keysToDelete: string[] = []
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i)
+    if (key && key.startsWith(RETURN_STORAGE_PREFIX)) {
+      keysToDelete.push(key)
+    }
+  }
+  for (const key of keysToDelete) {
+    storage.removeItem(key)
+  }
+}
+
+export function sanitizeExternalReturnParam(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  // External origins, protocol-relative, non-http schemes, traversal, and fragments are strictly forbidden.
+  if (FORBIDDEN_VALUE_SCHEME_RE.test(trimmed)) return null
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null
+  if (/[\u0000-\u001f\u007f\s\\]/.test(trimmed) || trimmed.includes('..') || /%2f|%5c/i.test(trimmed)) {
+    return null
+  }
+  return trimmed
+}
+
 export async function resolveHostInvoiceTarget(input: {
   readonly path: string
   readonly query: Readonly<Record<string, unknown>>

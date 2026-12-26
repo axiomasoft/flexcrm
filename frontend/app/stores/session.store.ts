@@ -1,4 +1,5 @@
 import { cleanDrafts } from '~/core/drafts/storage'
+import { clearAllDealReturnContexts, type F1ScopeDescriptor } from '~/core/navigation/verticals'
 import { defineStore } from 'pinia'
 import {
   clearServerQueryCache,
@@ -29,6 +30,7 @@ const logouts = new WeakMap<object, Promise<void>>()
 const refreshes = new WeakMap<object, Promise<string | null>>()
 type RoleCommand = { key: string; pending?: Promise<void> }
 const roleCommands = new WeakMap<object, Map<string, RoleCommand>>()
+const scopeSwitchGuards = new WeakMap<object, Set<() => boolean>>()
 
 function pickPreferredAccount(accounts: AccountSummary[]): AccountSummary | null {
   if (accounts.length === 0) return null
@@ -80,11 +82,40 @@ export const useSessionStore = defineStore('session', {
       contextEpoch: state.contextEpoch,
       signal: contextSignal(),
     }),
+    f1ScopeDescriptor: (state): F1ScopeDescriptor => ({
+      accountId: state.activeAccountId,
+      companyId: state.activeCompanyId,
+      roleId: state.activeRoleId,
+      userId: state.identity?.id ?? null,
+      sessionEpoch: state.sessionEpoch,
+    }),
   },
 
   actions: {
+    registerScopeSwitchGuard(guard: () => boolean): () => void {
+      let guards = scopeSwitchGuards.get(this)
+      if (!guards) {
+        guards = new Set()
+        scopeSwitchGuards.set(this, guards)
+      }
+      guards.add(guard)
+      return () => {
+        guards?.delete(guard)
+      }
+    },
+
+    canSwitchScope(): boolean {
+      const guards = scopeSwitchGuards.get(this)
+      if (!guards) return true
+      for (const guard of guards) {
+        if (!guard()) return false
+      }
+      return true
+    },
+
     invalidateContext(): void {
       clearServerQueryCache()
+      clearAllDealReturnContexts()
       this.contextEpoch++
       refreshes.delete(this)
       roleCommands.delete(this)
@@ -254,6 +285,13 @@ export const useSessionStore = defineStore('session', {
       accountId: string, companyId?: string | null, expectedActor?: string,
     ): Promise<void> {
       if (logouts.has(this)) throw new Error('Выполняется выход из системы.')
+      if (
+        this.activeAccountId &&
+        (accountId !== this.activeAccountId || (companyId && companyId !== this.activeCompanyId)) &&
+        !this.canSwitchScope()
+      ) {
+        return
+      }
       const api = getApiClient()
       const epoch = this.contextEpoch
       const actor = this.identity?.id ?? expectedActor
@@ -278,6 +316,12 @@ export const useSessionStore = defineStore('session', {
 
     async switchRole(companyId: string, roleId: string): Promise<void> {
       if (logouts.has(this)) throw new Error('Выполняется выход из системы.')
+      if (
+        (companyId !== this.activeCompanyId || roleId !== this.activeRoleId) &&
+        !this.canSwitchScope()
+      ) {
+        return
+      }
       const api = getApiClient()
       const context = this.contextHeaders
       const commands = roleCommands.get(this) ?? new Map<string, RoleCommand>()
