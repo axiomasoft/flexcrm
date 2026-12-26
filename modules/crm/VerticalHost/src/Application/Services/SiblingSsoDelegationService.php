@@ -430,6 +430,7 @@ final readonly class SiblingSsoDelegationService
                     'policy_epoch' => (int) ($epochsBlock['policy_epoch'] ?? 1),
                     'role_epoch' => (int) ($epochsBlock['role_epoch'] ?? 1),
                     'app_seat_epoch' => (int) ($epochsBlock['app_seat_epoch'] ?? 1),
+                    'app_grant_epoch' => $issuedGrantEpoch,
                 ],
                 'granted_scopes' => $grantedScopes,
             ],

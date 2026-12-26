@@ -505,6 +505,230 @@ final class SiblingGrantRevocationC36aTest extends TestCase
         self::assertSame(3, $afterRollback['versions']['mapping_version']);
     }
 
+    #[Test]
+    public function c36a01_open_server_context_rejects_toctou_grant_revocation_and_stale_live_epoch(): void
+    {
+        // Case A: TOCTOU between redeemLaunchToken() and context storage with delivered=false and stale liveStateResolver.
+        $h = $this->createHarness(webhookMode: 'network_drop');
+        $ctx = $this->makeContext(self::ACCOUNT_A, self::COMPANY_A, self::USER_A1, self::ROLE_A, policyEpoch: 4);
+
+        $revokedInWindow = false;
+        $h->onLiveStateResolve = static function () use ($h, $ctx, &$revokedInWindow): void {
+            if ($revokedInWindow) {
+                return;
+            }
+            $revokedInWindow = true;
+            // Revoke grant while webhook delivery fails (delivered=false), leaving liveStateResolver stale at epoch=1.
+            $res = $h->sso->revokeSessions(
+                ctx: $ctx,
+                appSlug: 'aifina',
+                subjectUserId: self::USER_A1,
+                reasonCode: 'seat_revoked',
+                minValidAppSeatEpoch: 7,
+                minValidRoleEpoch: 1,
+                revEpoch: 1,
+            );
+            self::assertFalse($res['delivered']);
+            self::assertSame(2, $h->sso->currentAppGrantEpoch(self::ACCOUNT_A, self::INSTALL_A));
+        };
+
+        try {
+            $_ = $h->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+            self::fail('openServerContext must fail closed when grant epoch advances after redeemLaunchToken.');
+        } catch (DomainProblem $e) {
+            self::assertSame(401, $e->httpStatus());
+            self::assertSame('auth.sibling_grant_epoch_revoked', $e->errorCode);
+        }
+
+        self::assertTrue($revokedInWindow);
+        self::assertSame(0, $h->adapter->activeContextCount());
+        self::assertSame(0, $h->upstreamCalls);
+        $lastLog = $h->lastAuditLog();
+        self::assertSame('failed_closed', $lastLog['outcome'] ?? null);
+        self::assertSame('auth.sibling_grant_epoch_revoked', $lastLog['error_code'] ?? null);
+
+        // Case B: SSO is at app_grant_epoch=2 (token issued & redeemed at epoch=2), but liveStateResolver lags at epoch=1.
+        $h->onLiveStateResolve = null;
+        try {
+            $_ = $h->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+            self::fail('openServerContext must reject lagging live app_grant_epoch when authoritative SSO epoch is ahead.');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
+            self::assertSame('auth.policy_epoch_stale', $e->errorCode);
+        }
+
+        self::assertSame(0, $h->adapter->activeContextCount());
+        self::assertSame(0, $h->upstreamCalls);
+        $lastLogB = $h->lastAuditLog();
+        self::assertSame('failed_closed', $lastLogB['outcome'] ?? null);
+        self::assertSame('auth.policy_epoch_stale', $lastLogB['error_code'] ?? null);
+    }
+
+    #[Test]
+    public function c36a02_grant_epoch_or_installation_read_failure_fails_closed_with_503_and_closes_context(): void
+    {
+        // Case A: grantEpochReader throws before C16 in executeDelegatedRead().
+        $hA = $this->createHarness();
+        $ctx = $this->makeContext(self::ACCOUNT_A, self::COMPANY_A, self::USER_A1, self::ROLE_A, policyEpoch: 4);
+        $openedA = $hA->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+        self::assertSame(1, $hA->adapter->activeContextCount());
+
+        $hA->onGrantEpochRead = static function (): void {
+            throw new RuntimeException('redis connection lost');
+        };
+
+        try {
+            $_ = $hA->adapter->executeDelegatedRead(
+                contextHandle: $openedA['context_handle'],
+                ctx: $ctx,
+                method: 'GET',
+                target: '/api/v1/seams/sibling/deals/'.self::DEAL_D.'/invoices',
+            );
+            self::fail('grantEpochReader failure must fail closed with 503 and close disputed context.');
+        } catch (DomainProblem $e) {
+            self::assertSame(503, $e->httpStatus());
+            self::assertSame('auth.sibling_grant_state_unavailable', $e->errorCode);
+        }
+        self::assertSame(0, $hA->adapter->activeContextCount());
+        self::assertSame(0, $hA->upstreamCalls);
+        $lastLogA = $hA->lastAuditLog();
+        self::assertSame('auth.sibling_grant_state_unavailable', $lastLogA['error_code'] ?? null);
+
+        // Case B: grantEpochReader throws during post-response re-verification (step 13).
+        $hB = $this->createHarness();
+        $openedB = $hB->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+        $hB->onUpstreamCall = static function () use ($hB): void {
+            $hB->onGrantEpochRead = static function (): void {
+                throw new RuntimeException('redis connection lost after upstream');
+            };
+        };
+
+        try {
+            $_ = $hB->adapter->executeDelegatedRead(
+                contextHandle: $openedB['context_handle'],
+                ctx: $ctx,
+                method: 'GET',
+                target: '/api/v1/seams/sibling/deals/'.self::DEAL_D.'/invoices',
+            );
+            self::fail('Post-response grantEpochReader failure must discard response and close context.');
+        } catch (DomainProblem $e) {
+            self::assertSame(503, $e->httpStatus());
+            self::assertSame('auth.sibling_grant_state_unavailable', $e->errorCode);
+        }
+        self::assertSame(1, $hB->upstreamCalls);
+        self::assertSame(0, $hB->adapter->activeContextCount());
+        $lastLogB = $hB->lastAuditLog();
+        self::assertSame('auth.sibling_grant_state_unavailable', $lastLogB['error_code'] ?? null);
+
+        // Case C: grantEpochReader throws during openServerContext() after redeem.
+        $hC = $this->createHarness();
+        $hC->onLiveStateResolve = static function () use ($hC): void {
+            $hC->onGrantEpochRead = static function (): void {
+                throw new RuntimeException('redis connection lost on open');
+            };
+        };
+
+        try {
+            $_ = $hC->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+            self::fail('openServerContext must fail closed with 503 when grantEpochReader throws.');
+        } catch (DomainProblem $e) {
+            self::assertSame(503, $e->httpStatus());
+            self::assertSame('auth.sibling_grant_state_unavailable', $e->errorCode);
+        }
+        self::assertSame(0, $hC->adapter->activeContextCount());
+        $lastLogC = $hC->lastAuditLog();
+        self::assertSame('failed_closed', $lastLogC['outcome'] ?? null);
+        self::assertSame('auth.sibling_grant_state_unavailable', $lastLogC['error_code'] ?? null);
+
+        // Case D: installedApps->findBySlug() throws during executeDelegatedRead() and openServerContext().
+        $hD = $this->createHarness();
+        $openedD = $hD->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+        $hD->onFindAppBySlug = static function (): void {
+            throw new RuntimeException('db connection lost');
+        };
+
+        try {
+            $_ = $hD->adapter->executeDelegatedRead(
+                contextHandle: $openedD['context_handle'],
+                ctx: $ctx,
+                method: 'GET',
+                target: '/api/v1/seams/sibling/deals/'.self::DEAL_D.'/invoices',
+            );
+            self::fail('installedApps failure during read must fail closed with 503 and close context.');
+        } catch (DomainProblem $e) {
+            self::assertSame(503, $e->httpStatus());
+            self::assertSame('auth.sibling_grant_state_unavailable', $e->errorCode);
+        }
+        self::assertSame(0, $hD->adapter->activeContextCount());
+        self::assertSame(0, $hD->upstreamCalls);
+
+        $hE = $this->createHarness();
+        $hE->onLiveStateResolve = static function () use ($hE): void {
+            $hE->onFindAppBySlug = static function (): void {
+                throw new RuntimeException('db connection lost on open');
+            };
+        };
+
+        try {
+            $_ = $hE->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+            self::fail('installedApps failure during openServerContext must fail closed with 503.');
+        } catch (DomainProblem $e) {
+            self::assertSame(503, $e->httpStatus());
+            self::assertSame('auth.sibling_grant_state_unavailable', $e->errorCode);
+        }
+        self::assertSame(0, $hE->adapter->activeContextCount());
+        $lastLogE = $hE->lastAuditLog();
+        self::assertSame('failed_closed', $lastLogE['outcome'] ?? null);
+        self::assertSame('auth.sibling_grant_state_unavailable', $lastLogE['error_code'] ?? null);
+    }
+
+    #[Test]
+    public function z281_assignment_version_change_closes_context_before_c16_and_discards_inflight_response(): void
+    {
+        // Before C16 forwarding.
+        $h1 = $this->createHarness();
+        $ctx = $this->makeContext(self::ACCOUNT_A, self::COMPANY_A, self::USER_A1, self::ROLE_A, policyEpoch: 4);
+        $opened1 = $h1->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+        $h1->updateLive(self::ACCOUNT_A, ['assignment_version' => 8]);
+
+        try {
+            $_ = $h1->adapter->executeDelegatedRead(
+                contextHandle: $opened1['context_handle'],
+                ctx: $ctx,
+                method: 'GET',
+                target: '/api/v1/seams/sibling/deals/'.self::DEAL_D.'/invoices',
+            );
+            self::fail('Changed assignment_version must close C15 context before C16.');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
+            self::assertSame('auth.policy_epoch_stale', $e->errorCode);
+        }
+        self::assertSame(0, $h1->upstreamCalls);
+        self::assertSame(0, $h1->adapter->activeContextCount());
+
+        // In-flight during upstream HTTP call (post-response re-verification).
+        $h2 = $this->createHarness();
+        $opened2 = $h2->adapter->openServerContext($ctx, 'aifina_deal_postings_tab', 'sales.deal:'.self::DEAL_D);
+        $h2->onUpstreamCall = static function () use ($h2): void {
+            $h2->updateLive(self::ACCOUNT_A, ['assignment_version' => 8]);
+        };
+
+        try {
+            $_ = $h2->adapter->executeDelegatedRead(
+                contextHandle: $opened2['context_handle'],
+                ctx: $ctx,
+                method: 'GET',
+                target: '/api/v1/seams/sibling/deals/'.self::DEAL_D.'/invoices',
+            );
+            self::fail('In-flight assignment_version change must discard already received response.');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
+            self::assertSame('sibling.response_scope_changed', $e->errorCode);
+        }
+        self::assertSame(1, $h2->upstreamCalls);
+        self::assertSame(0, $h2->adapter->activeContextCount());
+    }
+
     private function createHarness(string $webhookMode = 'ok'): C36aTestHarness
     {
         $now = new DateTimeImmutable('2026-12-26T12:00:00Z', new DateTimeZone('UTC'));
@@ -556,6 +780,9 @@ final class SiblingGrantRevocationC36aTest extends TestCase
 
             public function findBySlug(string $accountId, string $slug): ?InstalledApp
             {
+                if ($this->h->onFindAppBySlug !== null) {
+                    ($this->h->onFindAppBySlug)($accountId, $slug);
+                }
                 if ($slug !== 'aifina') {
                     return null;
                 }
@@ -663,7 +890,11 @@ final class SiblingGrantRevocationC36aTest extends TestCase
             installedApps: $appsRepo,
             tokenIssuer: $tokenIssuer,
             tariffGate: $tariffGate,
-            grantEpochReader: static function (string $key) use (&$epochs): int {
+            grantEpochReader: static function (string $key) use (&$epochs, $h): int {
+                if ($h->onGrantEpochRead !== null) {
+                    ($h->onGrantEpochRead)($key);
+                }
+
                 return $epochs[$key] ?? 1;
             },
             grantEpochIncrementer: static function (string $key) use (&$epochs, $h): int {
@@ -746,6 +977,10 @@ final class SiblingGrantRevocationC36aTest extends TestCase
             launchAction: $launchAction,
             ssoService: $sso,
             liveStateResolver: static function (OperationContext $ctx) use ($h): array {
+                if ($h->onLiveStateResolve !== null) {
+                    ($h->onLiveStateResolve)($ctx);
+                }
+
                 return $h->live[$ctx->accountId->value];
             },
             confirmationCodec: $codec,
@@ -755,6 +990,9 @@ final class SiblingGrantRevocationC36aTest extends TestCase
                 expectedInstallationId: self::INSTALLATION_HEADER_ID,
                 requireHostHeader: true,
             ),
+            auditLogger: static function (array $entry) use ($h): void {
+                $h->auditLogs[] = $entry;
+            },
             clock: $clock,
             confirmationIssuer: static fn (array $req): string => $codec->sign($confirmSeed, 'kid-c36a-1', $req),
             verifyingKeysProvider: static fn (): array => ['kid-c36a-1' => $confirmPub],
@@ -879,6 +1117,11 @@ final class C36aTestHarness
     public int $upstreamCalls = 0;
     public int $seatCounter = 2;
     public ?Closure $onUpstreamCall = null;
+    public ?Closure $onLiveStateResolve = null;
+    public ?Closure $onGrantEpochRead = null;
+    public ?Closure $onFindAppBySlug = null;
+    /** @var list<array<string, mixed>> */
+    public array $auditLogs = [];
 
     /**
      * @param array<string, InstalledApp> $apps
@@ -905,6 +1148,14 @@ final class C36aTestHarness
         public array $epochBumps,
         public string $webhookMode = 'ok',
     ) {}
+
+    /** @return array<string, mixed> */
+    public function lastAuditLog(): array
+    {
+        $last = end($this->auditLogs);
+
+        return is_array($last) ? $last : [];
+    }
 
     /**
      * @param array{

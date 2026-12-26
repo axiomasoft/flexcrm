@@ -389,6 +389,16 @@ final class SiblingServerLaunchAdapter
         $oboRoleId = (string) ($flexBlock['active_role_id'] ?? '');
         $oboSeatId = (string) ($flexBlock['app_seat_allocation_id'] ?? '');
         $oboSeatAccessMode = (string) ($flexBlock['seat_access_mode'] ?? 'read_only_degraded');
+        $oboAppGrantEpoch = (int) ($epochs['app_grant_epoch'] ?? 0);
+        if ($oboAppGrantEpoch < 1) {
+            $this->failExchangeClosed($exchangeId, 'auth.sibling_obo_claims_invalid', $correlationId, $internalCtx, $appSlug, $placementCode, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_obo_claims_invalid',
+                detail: 'Redeemed server OBO token is missing a valid app_grant_epoch claim.',
+                httpStatusOverride: 401,
+            );
+        }
         $rawScopes = is_array($flexBlock['granted_scopes'] ?? null) ? $flexBlock['granted_scopes'] : [];
         $grantedScopes = array_values(array_filter($rawScopes, static fn (mixed $s): bool => is_string($s) && $s !== ''));
 
@@ -414,13 +424,65 @@ final class SiblingServerLaunchAdapter
 
         /** @var int $aifinaPolicyEpoch */
         $aifinaPolicyEpoch = $live['aifina_policy_epoch'];
-        $ssoGrantEpoch = $this->ssoService->currentAppGrantEpoch($oboAccountId, $live['installed_app_id']);
-        if (! $this->ssoService->isInstalledAppReadable($oboAccountId, $appSlug, $live['installed_app_id'])) {
+        try {
+            $isInstalledAppReadable = $this->ssoService->isInstalledAppReadable($oboAccountId, $appSlug, $live['installed_app_id']);
+        } catch (Throwable) {
+            $this->failExchangeClosed($exchangeId, 'auth.sibling_grant_state_unavailable', $correlationId, $internalCtx, $appSlug, $placementCode, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_grant_state_unavailable',
+                detail: 'Sibling application installation state is unavailable; entry closed (fail closed).',
+                httpStatusOverride: 503,
+            );
+        }
+
+        if (! $isInstalledAppReadable) {
             $this->failExchangeClosed($exchangeId, 'vertical_host.app_not_active', $correlationId, $internalCtx, $appSlug, $placementCode, $startedAt);
             throw new DomainProblem(
                 category: ProblemCategory::PreconditionFailed,
                 errorCode: 'vertical_host.app_not_active',
                 detail: 'Sibling application is no longer installed in a readable state.',
+                httpStatusOverride: 409,
+            );
+        }
+
+        try {
+            $ssoGrantEpoch = $this->ssoService->currentAppGrantEpoch($oboAccountId, $live['installed_app_id']);
+        } catch (Throwable) {
+            $this->failExchangeClosed($exchangeId, 'auth.sibling_grant_state_unavailable', $correlationId, $internalCtx, $appSlug, $placementCode, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_grant_state_unavailable',
+                detail: 'Sibling app grant epoch state is unavailable; entry closed (fail closed).',
+                httpStatusOverride: 503,
+            );
+        }
+
+        if ($ssoGrantEpoch > $oboAppGrantEpoch) {
+            $this->failExchangeClosed($exchangeId, 'auth.sibling_grant_epoch_revoked', $correlationId, $internalCtx, $appSlug, $placementCode, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Authentication,
+                errorCode: 'auth.sibling_grant_epoch_revoked',
+                detail: 'Sibling app grant epoch advanced between launch redemption and context activation; old grant closed regardless of webhook delivery.',
+                context: [
+                    'issued_epoch' => $oboAppGrantEpoch,
+                    'current_epoch' => $ssoGrantEpoch,
+                ],
+                httpStatusOverride: 401,
+            );
+        }
+
+        if ($ssoGrantEpoch !== $oboAppGrantEpoch || $live['app_grant_epoch'] !== $ssoGrantEpoch) {
+            $this->failExchangeClosed($exchangeId, 'auth.policy_epoch_stale', $correlationId, $internalCtx, $appSlug, $placementCode, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::PreconditionFailed,
+                errorCode: 'auth.policy_epoch_stale',
+                detail: 'Live app_grant_epoch does not match authoritative SSO app_grant_epoch or redeemed token grant epoch.',
+                context: [
+                    'issued_epoch' => $oboAppGrantEpoch,
+                    'live_epoch' => $live['app_grant_epoch'],
+                    'current_epoch' => $ssoGrantEpoch,
+                ],
                 httpStatusOverride: 409,
             );
         }
@@ -2369,7 +2431,20 @@ final class SiblingServerLaunchAdapter
         string $correlationId,
         int $startedAt,
     ): void {
-        if (! $this->ssoService->isInstalledAppReadable($entry['account_id'], $entry['app_slug'], $entry['installed_app_id'])) {
+        try {
+            $isReadable = $this->ssoService->isInstalledAppReadable($entry['account_id'], $entry['app_slug'], $entry['installed_app_id']);
+        } catch (Throwable) {
+            $this->closeContext($contextHandle, 'auth.sibling_grant_state_unavailable');
+            $this->emitLog($correlationId, $operation, 'unavailable', 'auth.sibling_grant_state_unavailable', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_grant_state_unavailable',
+                detail: 'Sibling application installation state is unavailable; disputed delegation closed (fail closed).',
+                httpStatusOverride: 503,
+            );
+        }
+
+        if (! $isReadable) {
             $this->closeContext($contextHandle, 'vertical_host.app_not_active');
             $this->emitLog($correlationId, $operation, 'revoked', 'vertical_host.app_not_active', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
             throw new DomainProblem(
@@ -2380,7 +2455,19 @@ final class SiblingServerLaunchAdapter
             );
         }
 
-        $currentGrantEpoch = $this->ssoService->currentAppGrantEpoch($entry['account_id'], $entry['installed_app_id']);
+        try {
+            $currentGrantEpoch = $this->ssoService->currentAppGrantEpoch($entry['account_id'], $entry['installed_app_id']);
+        } catch (Throwable) {
+            $this->closeContext($contextHandle, 'auth.sibling_grant_state_unavailable');
+            $this->emitLog($correlationId, $operation, 'unavailable', 'auth.sibling_grant_state_unavailable', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
+            throw new DomainProblem(
+                category: ProblemCategory::Unavailable,
+                errorCode: 'auth.sibling_grant_state_unavailable',
+                detail: 'Sibling app grant epoch state is unavailable; disputed delegation closed (fail closed).',
+                httpStatusOverride: 503,
+            );
+        }
+
         if ($currentGrantEpoch > $entry['sso_app_grant_epoch']) {
             $this->closeContext($contextHandle, 'auth.sibling_grant_epoch_revoked');
             $this->emitLog($correlationId, $operation, 'revoked', 'auth.sibling_grant_epoch_revoked', $contextHandle, $ctx, $entry['app_slug'], $entry['placement_code'], null, $startedAt);
