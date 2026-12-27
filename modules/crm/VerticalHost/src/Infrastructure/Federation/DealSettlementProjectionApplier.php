@@ -115,7 +115,9 @@ final readonly class DealSettlementProjectionApplier
      *   sourceLineageId: string,
      *   sourceDbWriterEpoch: int,
      *   consumerRestoreGeneration: int,
-     *   readerVersion?: string
+     *   readerVersion?: string,
+     *   appGrantEpoch?: int,
+     *   expiresAtUtc?: ?string
      * } $scope
      * @return array{buildId: string, state: string}
      */
@@ -156,10 +158,66 @@ final readonly class DealSettlementProjectionApplier
             ],
         );
 
+        if (array_key_exists('appGrantEpoch', $scope) || array_key_exists('expiresAtUtc', $scope)) {
+            $appGrantEpoch = $scope['appGrantEpoch'] ?? 1;
+            $expiresAtUtc = $scope['expiresAtUtc'] ?? null;
+            $_ = $this->bindBuildSecurity(
+                $buildId,
+                $scope['accountId'],
+                $scope['companyId'],
+                $appGrantEpoch,
+                $expiresAtUtc,
+            );
+        }
+
         $first = $rows !== [] ? (array) $rows[0] : [];
 
         return [
             'buildId' => (string) ($first['build_id'] ?? $buildId),
+            'state' => (string) ($first['state'] ?? 'staging'),
+        ];
+    }
+
+    /**
+     * Binds `app_grant_epoch` and optional TTL deadline `T` (`expiresAtUtc`) onto an active staging
+     * build while verifying it does not fall below the scope's monotonic revocation floor (`C62c`).
+     *
+     * @return array{buildId: string, appGrantEpoch: int, expiresAtUtc: ?string, state: string}
+     */
+    #[\NoDiscard]
+    public function bindBuildSecurity(
+        string $buildId,
+        string $accountId,
+        string $companyId,
+        int $appGrantEpoch,
+        ?string $expiresAtUtc = null,
+    ): array {
+        $this->assertUuidV7($buildId, 'buildId');
+        $this->assertUuidV7($accountId, 'accountId');
+        $this->assertUuidV7($companyId, 'companyId');
+        if ($appGrantEpoch < 1) {
+            throw $this->problem(422, 'aifina.subscription.body_conflict', 'appGrantEpoch must be >= 1.');
+        }
+        if ($expiresAtUtc !== null && preg_match(self::UTC_ISO_REGEX, $expiresAtUtc) !== 1) {
+            throw $this->problem(422, 'aifina.subscription.body_conflict', 'expiresAtUtc must be UTC ISO-8601 format.');
+        }
+
+        $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
+        try {
+            $res = $this->db->select(
+                'SELECT * FROM integration.aifina_projection_bind_build_security_v1(?::uuid, ?::uuid, ?::uuid, ?, ?::timestamptz, ?::timestamptz)',
+                [$buildId, $accountId, $companyId, $appGrantEpoch, $expiresAtUtc, $nowIso],
+            );
+        } catch (Throwable $e) {
+            throw $this->mapSqlException($e, []);
+        }
+
+        $first = $res !== [] ? (array) $res[0] : [];
+
+        return [
+            'buildId' => (string) ($first['build_id'] ?? $buildId),
+            'appGrantEpoch' => (int) ($first['app_grant_epoch'] ?? $appGrantEpoch),
+            'expiresAtUtc' => isset($first['expires_at']) && is_string($first['expires_at']) ? $first['expires_at'] : $expiresAtUtc,
             'state' => (string) ($first['state'] ?? 'staging'),
         ];
     }
@@ -504,6 +562,348 @@ final readonly class DealSettlementProjectionApplier
     }
 
     /**
+     * Strict switchover publication (`C62c`): verifies parity against independent direct reading,
+     * validates live policy/permission/mapping/assignment/appGrant epochs, both source/consumer
+     * generations, TTL deadline `T`, revocation floor, and absence of tombstoned rows inside
+     * `integration.aifina_projection_publish_build_v2`, and purges replaced active rows.
+     *
+     * @param array<string, mixed> $liveScope
+     * @param list<array<string, mixed>> $independentRows
+     * @return array{buildId: string, state: string, totalsByCurrency: list<array<string, mixed>>}
+     */
+    #[\NoDiscard]
+    public function verifyAndPublishBuildStrict(
+        string $buildId,
+        array $liveScope,
+        array $independentRows,
+        string $independentSettlementVersion,
+        bool $complete,
+    ): array {
+        if (! $complete) {
+            throw $this->problem(409, 'aifina.subscription.reconciliation_required', 'Cannot publish incomplete projection build.');
+        }
+
+        if ($liveScope === [] || ! isset($liveScope['accountId'], $liveScope['companyId'], $liveScope['orgId'])) {
+            throw $this->problem(422, 'aifina.subscription.body_conflict', 'Missing required live scope binding.');
+        }
+
+        $accountId = (string) $liveScope['accountId'];
+        $companyId = (string) $liveScope['companyId'];
+        $orgId = (string) $liveScope['orgId'];
+
+        $expectedByKey = [];
+        foreach ($independentRows as $rawRow) {
+            $row = $this->validateProjectionRow($rawRow, $orgId);
+            $expectedByKey[$row['rowKey']] = $row;
+        }
+        ksort($expectedByKey);
+
+        $storedRowsRaw = $this->db->select(
+            'SELECT * FROM integration.aifina_projection_get_build_rows_v1(?::uuid, ?::uuid, ?::uuid)',
+            [$buildId, $accountId, $companyId],
+        );
+
+        $actualByKey = [];
+        foreach ($storedRowsRaw as $rec) {
+            $r = (array) $rec;
+            $key = (string) ($r['row_key'] ?? '');
+            $ccy = (string) ($r['currency'] ?? '');
+            $actualByKey[$key] = [
+                'rowKey' => $key,
+                'dealUuid' => (string) ($r['deal_uuid'] ?? ''),
+                'invoiceId' => (string) ($r['invoice_id'] ?? ''),
+                'currency' => $ccy,
+                'documentStatus' => (string) ($r['document_status'] ?? ''),
+                'settlementState' => (string) ($r['settlement_state'] ?? ''),
+                'documentRevision' => (string) ($r['document_revision'] ?? ''),
+                'settlementVersion' => (string) ($r['settlement_version'] ?? ''),
+                'totalGross' => ['minor' => (string) ($r['total_gross_minor'] ?? '0'), 'currency' => $ccy],
+                'paid' => ['minor' => (string) ($r['paid_minor'] ?? '0'), 'currency' => $ccy],
+                'due' => ['minor' => (string) ($r['due_minor'] ?? '0'), 'currency' => $ccy],
+                'openItemPresent' => (bool) ($r['open_item_present'] ?? false),
+                'historyAvailable' => (bool) ($r['history_available'] ?? false),
+            ];
+        }
+        ksort($actualByKey);
+
+        if (array_keys($expectedByKey) !== array_keys($actualByKey)) {
+            throw $this->problem(
+                409,
+                'aifina.subscription.reconciliation_required',
+                'Projection keys diverge from independent direct reading; build not published.',
+                ['policyEpoch' => (int) ($liveScope['policyEpoch'] ?? 0)],
+            );
+        }
+
+        foreach ($expectedByKey as $key => $exp) {
+            $act = $actualByKey[$key];
+            if (
+                $act['currency'] !== $exp['currency']
+                || $act['documentStatus'] !== $exp['documentStatus']
+                || $act['documentRevision'] !== $exp['documentRevision']
+                || $act['settlementVersion'] !== $exp['settlementVersion']
+                || $act['totalGross']['minor'] !== $exp['totalGross']['minor']
+                || $act['paid']['minor'] !== $exp['paid']['minor']
+                || $act['due']['minor'] !== $exp['due']['minor']
+                || $act['settlementState'] !== $exp['settlementState']
+                || $act['openItemPresent'] !== $exp['openItemPresent']
+                || $act['historyAvailable'] !== $exp['historyAvailable']
+            ) {
+                throw $this->problem(
+                    409,
+                    'aifina.subscription.reconciliation_required',
+                    sprintf('Projection parity mismatch on row %s at %s; build not published.', $key, $independentSettlementVersion),
+                );
+            }
+        }
+
+        $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
+        try {
+            $res = $this->db->select(
+                'SELECT * FROM integration.aifina_projection_publish_build_v2(?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz)',
+                [
+                    $buildId,
+                    $accountId,
+                    $companyId,
+                    (int) ($liveScope['policyEpoch'] ?? 0),
+                    (int) ($liveScope['permissionVersion'] ?? 0),
+                    (int) ($liveScope['mappingVersion'] ?? 0),
+                    (int) ($liveScope['assignmentEpoch'] ?? 0),
+                    (int) ($liveScope['appGrantEpoch'] ?? 1),
+                    (string) ($liveScope['sourceOriginLineageId'] ?? ''),
+                    (string) ($liveScope['sourceLineageId'] ?? ''),
+                    (int) ($liveScope['sourceDbWriterEpoch'] ?? 0),
+                    (int) ($liveScope['consumerRestoreGeneration'] ?? 0),
+                    $nowIso,
+                ],
+            );
+        } catch (Throwable $e) {
+            throw $this->mapSqlException($e, $liveScope);
+        }
+
+        $first = $res !== [] ? (array) $res[0] : [];
+
+        return [
+            'buildId' => (string) ($first['build_id'] ?? $buildId),
+            'state' => (string) ($first['state'] ?? 'published'),
+            'totalsByCurrency' => $this->computeTotalsByCurrency(array_values($actualByKey)),
+        ];
+    }
+
+    /**
+     * Persists a row-level tombstone, deletes the hidden row from BOTH active (`published`) and
+     * in-progress (`staging`) projection copies, clears derived totals, and returns measured
+     * purge latency (`C62c`, `Z303`).
+     *
+     * @param array<string, mixed> $scope
+     * @return array{
+     *   tombstoneId: string,
+     *   purgedBuilds: int,
+     *   purgedRows: int,
+     *   purgeDurationUs: int,
+     *   purgeDurationMs: float,
+     *   derivedTotalsCleared: bool,
+     *   rollbackSupportedTo: string
+     * }
+     */
+    #[\NoDiscard]
+    public function purgeRevokedRow(
+        array $scope,
+        string $rowKey,
+        string $dealUuid,
+        string $invoiceId,
+        string $currency,
+        string $revocationEventId,
+        string $reasonCode,
+        ?int $appGrantEpoch = null,
+    ): array {
+        $this->assertUuidV7((string) $scope['accountId'], 'accountId');
+        $this->assertUuidV7((string) $scope['companyId'], 'companyId');
+        $this->assertUuidV7($dealUuid, 'dealUuid');
+        if (preg_match(self::PREFIXED_ID_REGEX, $invoiceId) !== 1) {
+            throw $this->problem(422, 'aifina.subscription.body_conflict', 'invoiceId does not match required format.');
+        }
+        if (preg_match(self::CURRENCY_REGEX, $currency) !== 1) {
+            throw $this->problem(422, 'aifina.subscription.body_conflict', 'currency must be ISO-4217 uppercase 3-letter code.');
+        }
+        $expectedKey = sprintf('%s:%s:%s:%s', (string) $scope['orgId'], $dealUuid, $invoiceId, $currency);
+        if ($rowKey !== $expectedKey) {
+            throw $this->problem(409, 'aifina.subscription.body_conflict', 'rowKey does not match orgId:dealUuid:invoiceId:currency.');
+        }
+
+        $effectiveGrantEpoch = $appGrantEpoch ?? (int) ($scope['appGrantEpoch'] ?? 1);
+        $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
+        $startedNs = hrtime(true);
+
+        try {
+            $res = $this->db->select(
+                'SELECT * FROM integration.aifina_projection_purge_revoked_row_v1(?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?::uuid, ?, ?::char(3), ?, ?, ?, ?, ?, ?, ?, ?::timestamptz)',
+                [
+                    (string) $scope['accountId'],
+                    (string) $scope['companyId'],
+                    (string) $scope['orgId'],
+                    (string) $scope['externalSystem'],
+                    (string) $scope['role'],
+                    (string) $scope['directionScope'],
+                    $rowKey,
+                    $dealUuid,
+                    $invoiceId,
+                    $currency,
+                    $revocationEventId,
+                    (int) $scope['policyEpoch'],
+                    (int) $scope['permissionVersion'],
+                    (int) $scope['mappingVersion'],
+                    (int) $scope['assignmentEpoch'],
+                    $effectiveGrantEpoch,
+                    $reasonCode,
+                    $nowIso,
+                ],
+            );
+        } catch (Throwable $e) {
+            throw $this->mapSqlException($e, $scope);
+        }
+
+        $wallUs = max(0, intdiv(hrtime(true) - $startedNs, 1000));
+        $first = $res !== [] ? (array) $res[0] : [];
+        $durationUs = isset($first['purge_duration_us']) ? max((int) $first['purge_duration_us'], $wallUs) : $wallUs;
+
+        return [
+            'tombstoneId' => (string) ($first['tombstone_id'] ?? ''),
+            'purgedBuilds' => (int) ($first['purged_builds'] ?? 0),
+            'purgedRows' => (int) ($first['purged_rows'] ?? 0),
+            'purgeDurationUs' => $durationUs,
+            'purgeDurationMs' => round($durationUs / 1000.0, 3),
+            'derivedTotalsCleared' => true,
+            'rollbackSupportedTo' => self::ROLLBACK_FALLBACK,
+        ];
+    }
+
+    /**
+     * Advances the monotonic scope-level revocation floor, immediately closes reads, and purges
+     * rows from BOTH active (`published`) and in-progress (`staging`) copies below the new floor,
+     * returning measured purge latency (`C62c`, `Z299`, `Z301`).
+     *
+     * @param array<string, mixed> $scope
+     * @return array{
+     *   purgedBuilds: int,
+     *   purgedRows: int,
+     *   purgeDurationUs: int,
+     *   purgeDurationMs: float,
+     *   minValidPolicyEpoch: int,
+     *   minValidAppGrantEpoch: int,
+     *   derivedTotalsCleared: bool,
+     *   rollbackSupportedTo: string
+     * }
+     */
+    #[\NoDiscard]
+    public function purgeRevokedScope(
+        array $scope,
+        string $revocationEventId,
+        string $reasonCode,
+        int $minPolicyEpoch,
+        int $minPermissionVersion,
+        int $minMappingVersion,
+        int $minAssignmentEpoch,
+        int $minAppGrantEpoch,
+    ): array {
+        $this->assertUuidV7((string) $scope['accountId'], 'accountId');
+        $this->assertUuidV7((string) $scope['companyId'], 'companyId');
+        $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
+        $startedNs = hrtime(true);
+
+        try {
+            $res = $this->db->select(
+                'SELECT * FROM integration.aifina_projection_purge_revoked_scope_v1(?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz)',
+                [
+                    (string) $scope['accountId'],
+                    (string) $scope['companyId'],
+                    (string) $scope['orgId'],
+                    (string) $scope['externalSystem'],
+                    (string) $scope['role'],
+                    (string) $scope['directionScope'],
+                    $minPolicyEpoch,
+                    $minPermissionVersion,
+                    $minMappingVersion,
+                    $minAssignmentEpoch,
+                    $minAppGrantEpoch,
+                    $revocationEventId,
+                    $reasonCode,
+                    $nowIso,
+                ],
+            );
+        } catch (Throwable $e) {
+            throw $this->mapSqlException($e, $scope);
+        }
+
+        $wallUs = max(0, intdiv(hrtime(true) - $startedNs, 1000));
+        $first = $res !== [] ? (array) $res[0] : [];
+        $durationUs = isset($first['purge_duration_us']) ? max((int) $first['purge_duration_us'], $wallUs) : $wallUs;
+
+        return [
+            'purgedBuilds' => (int) ($first['purged_builds'] ?? 0),
+            'purgedRows' => (int) ($first['purged_rows'] ?? 0),
+            'purgeDurationUs' => $durationUs,
+            'purgeDurationMs' => round($durationUs / 1000.0, 3),
+            'minValidPolicyEpoch' => (int) ($first['min_valid_policy_epoch'] ?? $minPolicyEpoch),
+            'minValidAppGrantEpoch' => (int) ($first['min_valid_app_grant_epoch'] ?? $minAppGrantEpoch),
+            'derivedTotalsCleared' => true,
+            'rollbackSupportedTo' => self::ROLLBACK_FALLBACK,
+        ];
+    }
+
+    /**
+     * Reads the current scope-level revocation floor and active row tombstones without exposing
+     * direct table privileges (`C62c`).
+     *
+     * @param array<string, mixed> $scope
+     * @return array{
+     *   minValidPolicyEpoch: int,
+     *   minValidPermissionVersion: int,
+     *   minValidMappingVersion: int,
+     *   minValidAssignmentEpoch: int,
+     *   minValidAppGrantEpoch: int,
+     *   lastRevocationEventId: ?string,
+     *   lastPurgeDurationUs: ?int,
+     *   tombstones: list<array<string, mixed>>
+     * }
+     */
+    #[\NoDiscard]
+    public function readRevocationState(array $scope): array
+    {
+        $res = $this->db->select(
+            'SELECT * FROM integration.aifina_projection_check_revocation_state_v1(?::uuid, ?::uuid, ?, ?, ?, ?)',
+            [
+                (string) $scope['accountId'],
+                (string) $scope['companyId'],
+                (string) $scope['orgId'],
+                (string) $scope['externalSystem'],
+                (string) $scope['role'],
+                (string) $scope['directionScope'],
+            ],
+        );
+
+        $first = $res !== [] ? (array) $res[0] : [];
+        $rawTombstones = isset($first['tombstones_json']) && is_string($first['tombstones_json'])
+            ? $first['tombstones_json']
+            : '[]';
+        /** @var list<array<string, mixed>> $tombstones */
+        $tombstones = json_decode($rawTombstones, true, 64, JSON_THROW_ON_ERROR);
+
+        return [
+            'minValidPolicyEpoch' => (int) ($first['min_valid_policy_epoch'] ?? 1),
+            'minValidPermissionVersion' => (int) ($first['min_valid_permission_version'] ?? 1),
+            'minValidMappingVersion' => (int) ($first['min_valid_mapping_version'] ?? 1),
+            'minValidAssignmentEpoch' => (int) ($first['min_valid_assignment_epoch'] ?? 1),
+            'minValidAppGrantEpoch' => (int) ($first['min_valid_app_grant_epoch'] ?? 1),
+            'lastRevocationEventId' => isset($first['last_revocation_event_id']) && is_string($first['last_revocation_event_id'])
+                ? $first['last_revocation_event_id']
+                : null,
+            'lastPurgeDurationUs' => isset($first['last_purge_duration_us']) ? (int) $first['last_purge_duration_us'] : null,
+            'tombstones' => $tombstones,
+        ];
+    }
+
+    /**
      * Withdraws a projection build from serving, clears totals, and optionally purges stored rows.
      *
      * @return array{buildId: string, state: string, deletedRows: int, policyEpoch: int, rollbackSupportedTo: string}
@@ -550,7 +950,13 @@ final readonly class DealSettlementProjectionApplier
      *   assignmentEpoch: int,
      *   consumerRestoreGeneration: int,
      *   hasDocPrimaryRead: bool,
-     *   accessRevoked?: bool
+     *   accessRevoked?: bool,
+     *   mappingVersion?: int,
+     *   appGrantEpoch?: int,
+     *   sourceOriginLineageId?: string,
+     *   sourceLineageId?: string,
+     *   sourceDbWriterEpoch?: int,
+     *   ttlSeconds?: int
      * } $liveScope
      * @return array{
      *   summaryVisible: bool,
@@ -584,22 +990,54 @@ final readonly class DealSettlementProjectionApplier
         }
 
         $nowIso = (new DateTimeImmutable('@'.$nowUnix))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
-        $res = $this->db->select(
-            'SELECT * FROM integration.aifina_projection_read_v1(?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz)',
-            [
-                $liveScope['accountId'],
-                $liveScope['companyId'],
-                $liveScope['orgId'],
-                $liveScope['externalSystem'],
-                $liveScope['role'],
-                $liveScope['directionScope'],
-                $liveScope['policyEpoch'],
-                $liveScope['permissionVersion'],
-                $liveScope['assignmentEpoch'],
-                $liveScope['consumerRestoreGeneration'],
-                $nowIso,
-            ],
+        $useStrictV2 = isset(
+            $liveScope['mappingVersion'],
+            $liveScope['appGrantEpoch'],
+            $liveScope['sourceOriginLineageId'],
+            $liveScope['sourceLineageId'],
+            $liveScope['sourceDbWriterEpoch'],
         );
+
+        if ($useStrictV2) {
+            $res = $this->db->select(
+                'SELECT * FROM integration.aifina_projection_read_v2(?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz)',
+                [
+                    $liveScope['accountId'],
+                    $liveScope['companyId'],
+                    $liveScope['orgId'],
+                    $liveScope['externalSystem'],
+                    $liveScope['role'],
+                    $liveScope['directionScope'],
+                    $liveScope['policyEpoch'],
+                    $liveScope['permissionVersion'],
+                    $liveScope['mappingVersion'],
+                    $liveScope['assignmentEpoch'],
+                    $liveScope['appGrantEpoch'],
+                    $liveScope['sourceOriginLineageId'],
+                    $liveScope['sourceLineageId'],
+                    $liveScope['sourceDbWriterEpoch'],
+                    $liveScope['consumerRestoreGeneration'],
+                    $nowIso,
+                ],
+            );
+        } else {
+            $res = $this->db->select(
+                'SELECT * FROM integration.aifina_projection_read_v1(?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?::timestamptz)',
+                [
+                    $liveScope['accountId'],
+                    $liveScope['companyId'],
+                    $liveScope['orgId'],
+                    $liveScope['externalSystem'],
+                    $liveScope['role'],
+                    $liveScope['directionScope'],
+                    $liveScope['policyEpoch'],
+                    $liveScope['permissionVersion'],
+                    $liveScope['assignmentEpoch'],
+                    $liveScope['consumerRestoreGeneration'],
+                    $nowIso,
+                ],
+            );
+        }
 
         if ($res === []) {
             return [
@@ -617,12 +1055,30 @@ final readonly class DealSettlementProjectionApplier
         }
 
         $row = (array) $res[0];
+        $staleness = isset($row['staleness_seconds']) ? (int) $row['staleness_seconds'] : null;
+        $sourceTime = isset($row['source_time_utc']) && is_string($row['source_time_utc']) ? $row['source_time_utc'] : null;
+        $isExpired = (bool) ($row['expired'] ?? false)
+            || (isset($liveScope['ttlSeconds']) && $staleness !== null && $staleness > $liveScope['ttlSeconds']);
+
+        if ($isExpired) {
+            return [
+                'summaryVisible' => false,
+                'status' => 'revoked',
+                'complete' => false,
+                'settlementVersion' => null,
+                'sourceTimeUtc' => $sourceTime,
+                'stalenessSeconds' => $staleness,
+                'totalsByCurrency' => null,
+                'rows' => [],
+                'rollbackSupportedTo' => self::ROLLBACK_FALLBACK,
+                'reason' => 'projection_ttl_expired',
+            ];
+        }
+
         $complete = (bool) ($row['complete'] ?? false);
         $rawRowsJson = is_string($row['rows_json'] ?? null) ? $row['rows_json'] : '[]';
         /** @var list<array<string, mixed>> $decodedRows */
         $decodedRows = json_decode($rawRowsJson, true, 64, JSON_THROW_ON_ERROR);
-        $staleness = isset($row['staleness_seconds']) ? (int) $row['staleness_seconds'] : null;
-        $sourceTime = isset($row['source_time_utc']) && is_string($row['source_time_utc']) ? $row['source_time_utc'] : null;
         $settlementVersion = isset($row['settlement_version']) && is_string($row['settlement_version']) ? $row['settlement_version'] : null;
 
         if (! $complete) {

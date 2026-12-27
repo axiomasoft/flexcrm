@@ -50,6 +50,7 @@ final readonly class SiblingSsoDelegationService
     ];
 
     /**
+     * @param ?Closure(ExternalSessionRevokedV1, OperationContext): void $projectionRevocationPurger
      * @param Closure(string): int $grantEpochReader `(string $redisKey): int`
      * @param Closure(string): int $grantEpochIncrementer `(string $redisKey): int`
      * @param Closure(string, string, int): void $launchJtiStore `(string $redisKey, string $nonce, int $ttlSeconds): void`
@@ -77,6 +78,7 @@ final readonly class SiblingSsoDelegationService
         private ?Closure $revocationStateLister = null,
         private ?Closure $revocationReceiptReader = null,
         private ArrayObject $inMemoryRevocationState = new ArrayObject(),
+        private ?Closure $projectionRevocationPurger = null,
     ) {}
 
     public function tariffGate(): TariffGatePort
@@ -647,6 +649,11 @@ final readonly class SiblingSsoDelegationService
         ];
         // Persist queued intent before outbound webhook I/O (S04/S05).
         $this->saveRevocationRecord($event->eventId, $record);
+
+        // Immediately close & purge active and staging projection copies locally before remote webhook I/O (C62c, S04).
+        if ($this->projectionRevocationPurger !== null) {
+            ($this->projectionRevocationPurger)($event, $ctx);
+        }
 
         return $this->dispatchAndRecordRevocation($event, $record, $ctx);
     }
