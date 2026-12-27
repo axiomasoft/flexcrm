@@ -55,6 +55,36 @@ export {
 export { default as CounterpartyBalanceWidget } from './CounterpartyBalanceWidget.vue'
 
 export {
+  RECONCILIATION_CONTRACT_VERSION,
+  RECONCILIATION_ENTITY_TYPE,
+  RECONCILIATION_MIN_TARIFF_FEATURE,
+  RECONCILIATION_NO_COUNTERPARTY_MESSAGE,
+  RECONCILIATION_PLACEMENT_CODE,
+  RECONCILIATION_REQUIRED_APP_SLOT,
+  RECONCILIATION_REQUIRED_CAPABILITY,
+  RECONCILIATION_ROLLBACK_TO,
+  RECONCILIATION_SETTINGS_CAPABILITY,
+  RECONCILIATION_SIGN_RULE,
+  clearCompanyReconciliationState,
+  evaluateReconciliationGate,
+  formatReconciliationDiffMinor,
+  formatReconciliationMinor,
+  sanitizeReconciliationBasisRoute,
+  sanitizeReconciliationDeepLink,
+  type PersistedReconciliationViewState,
+  type ReconciliationComparisonPayload,
+  type ReconciliationDiscrepancyRow,
+  type ReconciliationGateState,
+  type ReconciliationMoney,
+  type ReconciliationPeriodOption,
+  type ReconciliationReadPort,
+  type ReconciliationReadRequest,
+  type ReconciliationSourceDescriptor,
+} from './CompanyReconciliationTab.vue'
+
+export { default as CompanyReconciliationTab } from './CompanyReconciliationTab.vue'
+
+export {
   KS2_ACCOUNTING_PLACEMENT_CODE,
   KS2_ENTITY_TYPE,
   KS2_MIN_TARIFF_FEATURE,
