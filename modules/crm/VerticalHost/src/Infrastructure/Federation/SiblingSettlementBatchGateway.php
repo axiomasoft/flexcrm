@@ -423,12 +423,13 @@ final readonly class SiblingSettlementBatchGateway
                     break;
                 }
 
-                // Verify top-level scope match in both data and meta (reject foreign org / drifted role / drifted policyEpoch).
+                // Verify top-level scope match in both data and meta (reject foreign org / drifted role / missing or drifted camelCase meta.policyEpoch).
                 if (
                     ($data['orgId'] ?? null) !== $initialScope['org_id']
                     || ($data['role'] ?? null) !== $initialScope['active_role_id']
                     || ($data['policyEpoch'] ?? null) !== $initialScope['policy_epoch']
-                    || (array_key_exists('policy_epoch', $meta) && $meta['policy_epoch'] !== $initialScope['policy_epoch'])
+                    || ! array_key_exists('policyEpoch', $meta)
+                    || $meta['policyEpoch'] !== $initialScope['policy_epoch']
                 ) {
                     return $this->revokedResult($postScope, count($normalizedDeals), 'response_scope_mismatch', 'aifina.authz.denied', $requestsCount, $bytesReceived, $latenciesMs);
                 }
@@ -512,8 +513,8 @@ final readonly class SiblingSettlementBatchGateway
                 $nextCursor = null;
                 if (isset($data['nextCursor']) && is_string($data['nextCursor']) && $data['nextCursor'] !== '') {
                     $nextCursor = $data['nextCursor'];
-                } elseif (isset($meta['next_cursor']) && is_string($meta['next_cursor']) && $meta['next_cursor'] !== '') {
-                    $nextCursor = $meta['next_cursor'];
+                } elseif (isset($meta['nextCursor']) && is_string($meta['nextCursor']) && $meta['nextCursor'] !== '') {
+                    $nextCursor = $meta['nextCursor'];
                 }
 
                 if ($nextCursor === null) {
@@ -709,7 +710,8 @@ final readonly class SiblingSettlementBatchGateway
                 || ($singleData['role'] ?? null) !== $scope['active_role_id']
                 || ($singleData['dealUuid'] ?? null) !== $dealUuid
                 || ($singleData['policyEpoch'] ?? null) !== $scope['policy_epoch']
-                || (array_key_exists('policy_epoch', $singleMeta) && $singleMeta['policy_epoch'] !== $scope['policy_epoch'])
+                || ! array_key_exists('policyEpoch', $singleMeta)
+                || $singleMeta['policyEpoch'] !== $scope['policy_epoch']
             ) {
                 $mismatches[] = $dealUuid.':single_invalid_or_scope_mismatch';
                 continue;
@@ -841,7 +843,8 @@ final readonly class SiblingSettlementBatchGateway
                     || ($data['role'] ?? null) !== $initialScope['active_role_id']
                     || ($data['dealUuid'] ?? null) !== $dealUuid
                     || ($data['policyEpoch'] ?? null) !== $initialScope['policy_epoch']
-                    || (array_key_exists('policy_epoch', $meta) && $meta['policy_epoch'] !== $initialScope['policy_epoch'])
+                    || ! array_key_exists('policyEpoch', $meta)
+                    || $meta['policyEpoch'] !== $initialScope['policy_epoch']
                 ) {
                     return ['mode' => 'single_fallback_v2', 'revoked' => true, 'scope' => $postScope, 'incomplete' => true, 'reason' => 'response_scope_mismatch', 'errorCode' => 'aifina.authz.denied', 'deals' => $deals];
                 }
@@ -907,7 +910,8 @@ final readonly class SiblingSettlementBatchGateway
                 (array_key_exists('orgId', $v1Data) && $v1Data['orgId'] !== $initialScope['org_id'])
                 || (array_key_exists('role', $v1Data) && $v1Data['role'] !== $initialScope['active_role_id'])
                 || (array_key_exists('dealUuid', $v1Data) && $v1Data['dealUuid'] !== $dealUuid)
-                || (array_key_exists('policy_epoch', $v1Meta) && $v1Meta['policy_epoch'] !== $initialScope['policy_epoch'])
+                || ! array_key_exists('policyEpoch', $v1Meta)
+                || $v1Meta['policyEpoch'] !== $initialScope['policy_epoch']
             ) {
                 return ['mode' => 'single_fallback_v1', 'revoked' => true, 'scope' => $v1PostScope, 'incomplete' => true, 'reason' => 'response_scope_mismatch', 'errorCode' => 'aifina.authz.denied', 'deals' => $deals];
             }
@@ -1444,6 +1448,8 @@ final readonly class SiblingSettlementBatchGateway
 
     /**
      * Unwraps Aifina's canonical `SuccessEnvelope` (`{data: {...}, meta: {...}}`, `personas.rs:82-104`).
+     * `ResponseMeta` uses `#[serde(rename_all = "camelCase")]` (`crates/aifina-api/src/wire/mod.rs:83-94`):
+     * `requestId`, optional `cmdReceiptId`, `idempotencyReplayed`, `policyEpoch`, `nextCursor`.
      * Fails closed (returns null) if `data` or `meta` is absent or not a JSON object.
      *
      * @param array<string, mixed> $decoded

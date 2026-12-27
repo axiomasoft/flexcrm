@@ -657,7 +657,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
     {
         $scope = $this->defaultScope();
 
-        // 1. Pagination via meta.next_cursor when data.nextCursor is null.
+        // 1. Pagination via camelCase meta.nextCursor when data.nextCursor is null.
         $page = 0;
         $gwMetaCursor = new SiblingSettlementBatchGateway(
             transport: function (array $req) use (&$page): array {
@@ -808,7 +808,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         self::assertNull($flat['totalsByCurrency']);
         self::assertSame('incompatible_batch_schema', $flat['reason']);
 
-        // 4. Mismatched meta.policy_epoch fails closed as revoked.
+        // 4. Mismatched camelCase meta.policyEpoch fails closed as revoked.
         $gwMetaEpoch = new SiblingSettlementBatchGateway(
             transport: fn (): array => [
                 'status' => 200,
@@ -838,6 +838,92 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         self::assertSame('revoked', $badMeta['mode']);
         self::assertFalse($badMeta['summaryVisible']);
         self::assertSame('response_scope_mismatch', $badMeta['reason']);
+
+        // 4b. Legacy snake_case ResponseMeta (missing camelCase policyEpoch) fails closed as revoked.
+        $gwSnakeMeta = new SiblingSettlementBatchGateway(
+            transport: fn (): array => [
+                'status' => 200,
+                'body' => json_encode([
+                    'data' => [
+                        'kind' => 'settlement.batch_snapshot.v2',
+                        'schemaVersion' => '2.0',
+                        'contractVersion' => 'v2',
+                        'orgId' => self::ORG_A,
+                        'role' => self::ROLE_ID,
+                        'policyEpoch' => 7,
+                        'mappingVersion' => 3,
+                        'assignmentEpoch' => 8,
+                        'snapshot' => 'batch:v2:7:r13',
+                        'sourceTimeUtc' => self::BASE_UTC,
+                        'stalenessSeconds' => 0,
+                        'requestedCount' => 1,
+                        'returnedCount' => 1,
+                        'complete' => true,
+                        'totalsByCurrency' => null,
+                        'snapshots' => [],
+                        'nextCursor' => null,
+                    ],
+                    'meta' => [
+                        'request_id' => 'req_01J9Z8K4M2N6P8Q0R2S4T6V001',
+                        'idempotency_replayed' => false,
+                        'policy_epoch' => 7,
+                        'next_cursor' => 'snake_cur_should_not_be_used',
+                    ],
+                ], JSON_THROW_ON_ERROR),
+            ],
+            liveScopeResolver: static fn (): array => $scope,
+        );
+        $snakeMeta = $gwSnakeMeta->fetchBatchSummaries($this->makeContext(), [self::DEAL_1]);
+        self::assertSame('revoked', $snakeMeta['mode']);
+        self::assertFalse($snakeMeta['summaryVisible']);
+        self::assertSame('response_scope_mismatch', $snakeMeta['reason']);
+
+        // 4c. Legacy snake_case meta.next_cursor is ignored even when camelCase meta.policyEpoch matches.
+        $snakeCursorCalls = 0;
+        $gwSnakeCursor = new SiblingSettlementBatchGateway(
+            transport: function () use (&$snakeCursorCalls): array {
+                ++$snakeCursorCalls;
+
+                return [
+                    'status' => 200,
+                    'body' => json_encode([
+                        'data' => [
+                            'kind' => 'settlement.batch_snapshot.v2',
+                            'schemaVersion' => '2.0',
+                            'contractVersion' => 'v2',
+                            'orgId' => self::ORG_A,
+                            'role' => self::ROLE_ID,
+                            'policyEpoch' => 7,
+                            'mappingVersion' => 3,
+                            'assignmentEpoch' => 8,
+                            'snapshot' => 'batch:v2:7:r13',
+                            'sourceTimeUtc' => self::BASE_UTC,
+                            'stalenessSeconds' => 0,
+                            'requestedCount' => 1,
+                            'returnedCount' => 1,
+                            'complete' => true,
+                            'totalsByCurrency' => null,
+                            'snapshots' => [
+                                $this->makeDealSnapshot(self::ORG_A, self::DEAL_1, 'r13', [
+                                    $this->makeInvoiceRow(self::ORG_A, self::DEAL_1, self::INV_A, '183', 'RUB', '1000000', '500000', '500000', 'PARTIAL', 'r13'),
+                                ]),
+                            ],
+                            'nextCursor' => null,
+                        ],
+                        'meta' => [
+                            'requestId' => 'req_01J9Z8K4M2N6P8Q0R2S4T6V001',
+                            'idempotencyReplayed' => false,
+                            'policyEpoch' => 7,
+                            'next_cursor' => 'snake_cur_ignored',
+                        ],
+                    ], JSON_THROW_ON_ERROR),
+                ];
+            },
+            liveScopeResolver: static fn (): array => $scope,
+        );
+        $snakeCursorRes = $gwSnakeCursor->fetchBatchSummaries($this->makeContext(), [self::DEAL_1]);
+        self::assertSame(1, $snakeCursorCalls);
+        self::assertTrue($snakeCursorRes['complete']);
 
         // 5. recoverAndVerifyParity rejects unwrapped single-deal response.
         $gwParityFlat = new SiblingSettlementBatchGateway(
@@ -1013,7 +1099,8 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
     }
 
     /**
-     * Wraps a payload in Aifina's canonical `SuccessEnvelope` (`personas.rs:82-104`).
+     * Wraps a payload in Aifina's canonical `SuccessEnvelope` (`personas.rs:82-104`,
+     * `ResponseMeta` with `#[serde(rename_all = "camelCase")]` in `wire/mod.rs:83-94`).
      *
      * @param array<string, mixed> $data
      */
@@ -1025,10 +1112,10 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         return json_encode([
             'data' => $data,
             'meta' => [
-                'request_id' => 'req_01J9Z8K4M2N6P8Q0R2S4T6V001',
-                'idempotency_replayed' => false,
-                'policy_epoch' => $policyEpoch,
-                'next_cursor' => $nextCursor,
+                'requestId' => 'req_01J9Z8K4M2N6P8Q0R2S4T6V001',
+                'idempotencyReplayed' => false,
+                'policyEpoch' => $policyEpoch,
+                'nextCursor' => $nextCursor,
             ],
         ], JSON_THROW_ON_ERROR);
     }
