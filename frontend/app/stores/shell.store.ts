@@ -148,9 +148,18 @@ export const useShellStore = defineStore('shell', {
   actions: {
     async selectWorkspace(accountId: string, companyId?: string) {
       const session = useSessionStore()
+      if (session.cleanupPoisoned) {
+        session.lastScopeSwitchStatus = 'denied'
+        return false
+      }
+      session.lastScopeSwitchStatus = null
       if (accountId !== session.activeAccountId) {
         if (!session.accounts.some((account) => account.account_id === accountId)) return false
+        const prevAccount = session.activeAccountId
         await session.switchAccount(accountId)
+        if (session.activeAccountId !== accountId && prevAccount === session.activeAccountId) {
+          return false
+        }
         this.resetShell()
       }
       const initial = await this.fetchBootstrap()
@@ -158,22 +167,37 @@ export const useShellStore = defineStore('shell', {
       if (!companyId || companyId === initial.context.company_id) return true
       if (!initial.context.companies.some((company) => company.company_id === companyId))
         return false
+      const decision = await session.coordinateScopeSwitch({
+        kind: 'company',
+        accountId,
+        companyId,
+        roleId: initial.context.active_role_id,
+        reason: 'switch',
+      })
+      if (decision !== 'allow') return false
       await this.fetchBootstrap(true, companyId)
       return true
     },
 
     async fetchBootstrap(force = false, companyId?: string): Promise<ShellBootstrap | null> {
+      const session = useSessionStore()
+      if (session.cleanupPoisoned) {
+        this.resetShell()
+        throw new Error('Требуется чистый вход после сбоя очистки.')
+      }
       if (this.bootstrap && !force) return this.bootstrap
       const seq = ++bootstrapSeq
       this.loading = true
       const api = getApiClient()
-      const session = useSessionStore()
       const epoch = session.contextEpoch
+      const gen = session.clientGeneration
       try {
         const data = await api.fetchShellBootstrap(
           companyId ? { companyId, activeRoleId: null } : session.contextHeaders,
         )
-        if (session.contextEpoch !== epoch) throw new Error('Рабочая область изменилась')
+        if (session.contextEpoch !== epoch || session.clientGeneration !== gen) {
+          throw new Error('Рабочая область изменилась')
+        }
         if (companyId) {
           if (
             data.context.company_id !== companyId ||
@@ -183,6 +207,9 @@ export const useShellStore = defineStore('shell', {
           }
           session.invalidateContext()
           this.resetShell()
+          if (session.cleanupPoisoned) {
+            throw new Error('Требуется чистый вход после сбоя очистки.')
+          }
         }
         this.bootstrap = { ...data, navigation: installedNavigation(data.navigation) }
         const allowedSectionIds = new Set(
@@ -196,6 +223,9 @@ export const useShellStore = defineStore('shell', {
         session.activeCompanyId = data.context.company_id
         session.activeRoleId = data.context.active_role_id
         session.sessionEpoch = data.context.role_epoch
+        if (companyId) {
+          session.lastScopeSwitchStatus = 'switched'
+        }
         if (!this.groupsInitialized) {
           this.expandedGroupIds = collectDefaultExpandedGroupIds(this.bootstrap.navigation.sidebar)
           this.groupsInitialized = true

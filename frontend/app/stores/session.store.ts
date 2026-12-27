@@ -39,7 +39,10 @@ export type SessionResumeState =
 export interface SessionResumeCheckInput {
   readonly reason: SessionResumeReason
   readonly previousScope: F1ScopeDescriptor
+  readonly installationId: string | null
+  readonly assignmentEpoch: number | null
   readonly policyEpoch: number | null
+  readonly aifinaPolicyEpoch: number | null
   readonly grantEpoch: number | null
   readonly mappingVersion: number | null
   readonly clientGeneration: number
@@ -57,7 +60,10 @@ export type SessionResumeCheckResult =
       readonly email?: string
       readonly fullName?: string
       readonly sessionEpoch: number
+      readonly installationId?: string | null
+      readonly assignmentEpoch?: number | null
       readonly policyEpoch?: number | null
+      readonly aifinaPolicyEpoch?: number | null
       readonly grantEpoch?: number | null
       readonly mappingVersion?: number | null
       readonly clientGeneration?: number
@@ -77,6 +83,60 @@ export type SessionResumeCheckResult =
       readonly delivered?: boolean
       readonly operatorNotice?: string | null
     }
+
+export interface C12ScopeTuple {
+  readonly installationId: string | null
+  readonly accountId: string | null
+  readonly companyId: string | null
+  readonly roleId: string | null
+  readonly userId: string | null
+  readonly assignmentEpoch: number | null
+  readonly policyEpoch: number | null
+  readonly aifinaPolicyEpoch: number | null
+  readonly grantEpoch: number | null
+  readonly mappingVersion: number | null
+  readonly sessionEpoch: number
+  readonly contextEpoch: number
+  readonly clientGeneration: number
+}
+
+export interface ScopeSwitchTarget {
+  readonly kind: 'company' | 'account' | 'role'
+  readonly accountId: string | null
+  readonly companyId: string | null
+  readonly roleId: string | null
+  readonly reason: 'switch'
+}
+
+export type ScopeSaveOutcome = 'saved' | 'cancelled' | 'failed' | 'unknown_outcome'
+
+export type ScopeSwitchDecision =
+  | { readonly decision: 'allow' }
+  | { readonly decision: 'cancel'; readonly reason?: string }
+  | {
+      readonly decision: 'save'
+      readonly save: () => Promise<ScopeSaveOutcome>
+      readonly owner?: string
+      readonly operationId?: string | null
+    }
+  | { readonly decision: 'discard'; readonly discard?: () => void }
+  | {
+      readonly decision: 'reconcile_unknown'
+      readonly owner: string
+      readonly operationId: string | null
+    }
+
+export type ScopeEditOwner = (
+  target: ScopeSwitchTarget,
+) => ScopeSwitchDecision | Promise<ScopeSwitchDecision>
+
+export interface PendingReconciliationRef {
+  readonly owner: string
+  readonly operationId: string | null
+  readonly fromCompanyId: string | null
+  readonly fromAccountId: string | null
+  readonly recordedAt: number
+}
 
 export type SessionResumeVerifier = (
   input: SessionResumeCheckInput,
@@ -105,14 +165,18 @@ export function registerProtectedViewCleanup(cleanup: () => void): () => void {
   }
 }
 
-function runProtectedViewCleanups(): void {
-  for (const cleanup of protectedViewCleanups) {
+function runProtectedViewCleanups(): { ok: boolean; errorCount: number } {
+  // Run in reverse (LIFO) order so nested contexts tear down before parents.
+  const cleanups = Array.from(protectedViewCleanups).reverse()
+  let errorCount = 0
+  for (const cleanup of cleanups) {
     try {
       cleanup()
     } catch {
-      // Cleanup errors must never block suspension or logout.
+      errorCount++
     }
   }
+  return { ok: errorCount === 0, errorCount }
 }
 
 function sanitizeSafeEntry(raw?: string | null): string {
@@ -157,6 +221,7 @@ const refreshes = new WeakMap<object, Promise<string | null>>()
 type RoleCommand = { key: string; pending?: Promise<void> }
 const roleCommands = new WeakMap<object, Map<string, RoleCommand>>()
 const scopeSwitchGuards = new WeakMap<object, Set<() => boolean>>()
+const scopeEditOwners = new WeakMap<object, Set<ScopeEditOwner>>()
 
 function pickPreferredAccount(accounts: AccountSummary[]): AccountSummary | null {
   if (accounts.length === 0) return null
@@ -182,11 +247,25 @@ export const useSessionStore = defineStore('session', {
     sessionEpoch: 0,
     contextEpoch: 0,
     clientGeneration: 0,
+    installationId: null as string | null,
+    assignmentEpoch: null as number | null,
     policyEpoch: null as number | null,
+    aifinaPolicyEpoch: null as number | null,
     grantEpoch: null as number | null,
     mappingVersion: null as number | null,
     accessExpiresAt: 0,
     protectedViewHidden: false,
+    cleanupPoisoned: false,
+    lastCleanupErrorCode: null as string | null,
+    lastScopeSwitchStatus: null as
+      | 'switched'
+      | 'cancelled'
+      | 'unknown_outcome'
+      | 'revoked'
+      | 'denied'
+      | null,
+    lastScopeCommandsSent: 0,
+    pendingReconciliationRef: null as PendingReconciliationRef | null,
     resumeState: 'idle' as SessionResumeState,
     resumeErrorCode: null as string | null,
     resumeSafeEntry: null as string | null,
@@ -225,6 +304,7 @@ export const useSessionStore = defineStore('session', {
       companyId: state.activeCompanyId,
       activeRoleId: state.activeRoleId,
       contextEpoch: state.contextEpoch,
+      clientGeneration: state.clientGeneration,
       signal: contextSignal(),
     }),
     f1ScopeDescriptor: (state): F1ScopeDescriptor => ({
@@ -233,6 +313,21 @@ export const useSessionStore = defineStore('session', {
       roleId: state.activeRoleId,
       userId: state.identity?.id ?? null,
       sessionEpoch: state.sessionEpoch,
+    }),
+    c12ScopeTuple: (state): C12ScopeTuple => ({
+      installationId: state.installationId,
+      accountId: state.activeAccountId,
+      companyId: state.activeCompanyId,
+      roleId: state.activeRoleId,
+      userId: state.identity?.id ?? null,
+      assignmentEpoch: state.assignmentEpoch,
+      policyEpoch: state.policyEpoch,
+      aifinaPolicyEpoch: state.aifinaPolicyEpoch,
+      grantEpoch: state.grantEpoch,
+      mappingVersion: state.mappingVersion,
+      sessionEpoch: state.sessionEpoch,
+      contextEpoch: state.contextEpoch,
+      clientGeneration: state.clientGeneration,
     }),
   },
 
@@ -249,6 +344,18 @@ export const useSessionStore = defineStore('session', {
       }
     },
 
+    registerScopeEditOwner(owner: ScopeEditOwner): () => void {
+      let owners = scopeEditOwners.get(this)
+      if (!owners) {
+        owners = new Set()
+        scopeEditOwners.set(this, owners)
+      }
+      owners.add(owner)
+      return () => {
+        owners?.delete(owner)
+      }
+    },
+
     canSwitchScope(): boolean {
       const guards = scopeSwitchGuards.get(this)
       if (!guards) return true
@@ -258,23 +365,176 @@ export const useSessionStore = defineStore('session', {
       return true
     },
 
+    hasScopeEditOwners(): boolean {
+      return (scopeEditOwners.get(this)?.size ?? 0) > 0
+    },
+
+    async coordinateScopeSwitch(
+      target: ScopeSwitchTarget,
+    ): Promise<'allow' | 'cancel' | 'unknown_outcome'> {
+      this.lastScopeCommandsSent = 0
+      if (this.cleanupPoisoned) {
+        this.lastScopeSwitchStatus = 'denied'
+        return 'cancel'
+      }
+      if (!this.canSwitchScope()) {
+        this.lastScopeSwitchStatus = 'cancelled'
+        return 'cancel'
+      }
+      const owners = scopeEditOwners.get(this)
+      if (!owners || owners.size === 0) return 'allow'
+      for (const owner of Array.from(owners)) {
+        const result = await owner(target)
+        if (result.decision === 'allow') continue
+        if (result.decision === 'cancel') {
+          this.lastScopeSwitchStatus = 'cancelled'
+          return 'cancel'
+        }
+        if (result.decision === 'discard') {
+          result.discard?.()
+          continue
+        }
+        if (result.decision === 'reconcile_unknown') {
+          this.pendingReconciliationRef = Object.freeze({
+            owner: result.owner,
+            operationId: result.operationId,
+            fromCompanyId: this.activeCompanyId,
+            fromAccountId: this.activeAccountId,
+            recordedAt: Date.now(),
+          })
+          this.lastScopeSwitchStatus = 'unknown_outcome'
+          return 'unknown_outcome'
+        }
+        if (result.decision === 'save') {
+          const outcome = await result.save()
+          if (outcome === 'saved') continue
+          if (outcome === 'unknown_outcome') {
+            this.pendingReconciliationRef = Object.freeze({
+              owner: result.owner ?? 'crm_edit_owner',
+              operationId: result.operationId ?? null,
+              fromCompanyId: this.activeCompanyId,
+              fromAccountId: this.activeAccountId,
+              recordedAt: Date.now(),
+            })
+            this.lastScopeSwitchStatus = 'unknown_outcome'
+            return 'unknown_outcome'
+          }
+          this.lastScopeSwitchStatus = 'cancelled'
+          return 'cancel'
+        }
+      }
+      return 'allow'
+    },
+
+    isScopeResponseCurrent(
+      expected: Partial<C12ScopeTuple> & { readonly cursorAssignmentEpoch?: number | null },
+    ): boolean {
+      if (this.cleanupPoisoned || this.protectedViewHidden) return false
+      const cur = this.c12ScopeTuple
+      if (expected.installationId !== undefined && expected.installationId !== cur.installationId) {
+        return false
+      }
+      if (expected.accountId !== undefined && expected.accountId !== cur.accountId) return false
+      if (expected.companyId !== undefined && expected.companyId !== cur.companyId) return false
+      if (expected.roleId !== undefined && expected.roleId !== cur.roleId) return false
+      if (expected.userId !== undefined && expected.userId !== cur.userId) return false
+      if (expected.assignmentEpoch !== undefined && expected.assignmentEpoch !== cur.assignmentEpoch) {
+        return false
+      }
+      if (
+        expected.cursorAssignmentEpoch !== undefined &&
+        expected.cursorAssignmentEpoch !== null &&
+        expected.cursorAssignmentEpoch !== cur.assignmentEpoch
+      ) {
+        return false
+      }
+      if (expected.policyEpoch !== undefined && expected.policyEpoch !== cur.policyEpoch) {
+        return false
+      }
+      if (
+        expected.aifinaPolicyEpoch !== undefined &&
+        expected.aifinaPolicyEpoch !== cur.aifinaPolicyEpoch
+      ) {
+        return false
+      }
+      if (expected.grantEpoch !== undefined && expected.grantEpoch !== cur.grantEpoch) return false
+      if (expected.mappingVersion !== undefined && expected.mappingVersion !== cur.mappingVersion) {
+        return false
+      }
+      if (expected.sessionEpoch !== undefined && expected.sessionEpoch !== cur.sessionEpoch) {
+        return false
+      }
+      if (expected.contextEpoch !== undefined && expected.contextEpoch !== cur.contextEpoch) {
+        return false
+      }
+      if (
+        expected.clientGeneration !== undefined &&
+        expected.clientGeneration !== cur.clientGeneration
+      ) {
+        return false
+      }
+      return true
+    },
+
+    poisonOnCleanupFailure(): void {
+      this.cleanupPoisoned = true
+      this.lastCleanupErrorCode = 'session.cleanup_failed'
+      this.protectedViewHidden = true
+      this.resumeState = 'denied'
+      this.resumeErrorCode = 'session.cleanup_failed'
+      this.resumeSafeEntry = '/login'
+      this.resumeOperatorNotice =
+        'Сбой очистки состояния предыдущей области. Компонент закрыт до чистого входа.'
+      this.lastScopeSwitchStatus = 'denied'
+    },
+
     invalidateContext(): void {
       clearServerQueryCache()
       clearAllDealReturnContexts()
       this.contextEpoch++
+      this.clientGeneration++
       refreshes.delete(this)
       roleCommands.delete(this)
       this.hydrating = false
+      const cleanupResult = runProtectedViewCleanups()
+      if (!cleanupResult.ok) {
+        this.poisonOnCleanupFailure()
+      }
     },
 
     recordAdmissionMetadata(meta: {
+      installationId?: string | null
+      assignmentEpoch?: number | null
       policyEpoch?: number | null
+      aifinaPolicyEpoch?: number | null
       grantEpoch?: number | null
       mappingVersion?: number | null
       clientGeneration?: number
       expiresAt?: number
     }): void {
+      const dimensionChanged =
+        (meta.installationId !== undefined &&
+          this.installationId !== null &&
+          meta.installationId !== this.installationId) ||
+        (meta.assignmentEpoch !== undefined &&
+          this.assignmentEpoch !== null &&
+          meta.assignmentEpoch !== this.assignmentEpoch) ||
+        (meta.policyEpoch !== undefined &&
+          this.policyEpoch !== null &&
+          meta.policyEpoch !== this.policyEpoch) ||
+        (meta.aifinaPolicyEpoch !== undefined &&
+          this.aifinaPolicyEpoch !== null &&
+          meta.aifinaPolicyEpoch !== this.aifinaPolicyEpoch) ||
+        (meta.grantEpoch !== undefined &&
+          this.grantEpoch !== null &&
+          meta.grantEpoch !== this.grantEpoch) ||
+        (meta.mappingVersion !== undefined &&
+          this.mappingVersion !== null &&
+          meta.mappingVersion !== this.mappingVersion)
+      if (meta.installationId !== undefined) this.installationId = meta.installationId
+      if (meta.assignmentEpoch !== undefined) this.assignmentEpoch = meta.assignmentEpoch
       if (meta.policyEpoch !== undefined) this.policyEpoch = meta.policyEpoch
+      if (meta.aifinaPolicyEpoch !== undefined) this.aifinaPolicyEpoch = meta.aifinaPolicyEpoch
       if (meta.grantEpoch !== undefined) this.grantEpoch = meta.grantEpoch
       if (meta.mappingVersion !== undefined) this.mappingVersion = meta.mappingVersion
       if (meta.clientGeneration !== undefined) {
@@ -282,6 +542,35 @@ export const useSessionStore = defineStore('session', {
       }
       if (meta.expiresAt !== undefined) this.accessExpiresAt = meta.expiresAt
       this.lastAdmissionSeq++
+      if (dimensionChanged) {
+        this.invalidateContext()
+      }
+    },
+
+    forceRevokeScope(options?: {
+      code?: string
+      notice?: string | null
+      safeEntry?: string | null
+      broadcast?: boolean
+    }): void {
+      // W07 forced revocation: NEVER invokes scopeSwitchGuards or scopeEditOwners.
+      const accountId = this.activeAccountId
+      const userId = this.identity?.id ?? null
+      resumeAborts.get(this)?.abort()
+      resumeAborts.delete(this)
+      this.lastScopeCommandsSent = 0
+      this.resetLocalState()
+      this.protectedViewHidden = true
+      this.resumeState = 'denied'
+      this.resumeErrorCode = options?.code ?? 'session.forced_revoke'
+      this.resumeSafeEntry = sanitizeSafeEntry(options?.safeEntry)
+      if (options?.notice !== undefined && !this.cleanupPoisoned) {
+        this.resumeOperatorNotice = options.notice
+      }
+      this.lastScopeSwitchStatus = 'revoked'
+      if (options?.broadcast) {
+        publishSessionBroadcast({ type: 'revoked', accountId, userId })
+      }
     },
 
     suspendProtectedView(reason: SessionResumeReason): void {
@@ -290,12 +579,10 @@ export const useSessionStore = defineStore('session', {
       this.protectedViewHidden = true
       this.resumeState = 'suspended'
       this.resumeErrorCode = null
-      this.clientGeneration++
       if (reason !== 'pagehide' && reason !== 'visibility_hidden') {
         this.resumeSafeEntry = '/login'
       }
       this.invalidateContext()
-      runProtectedViewCleanups()
     },
 
     handleCrossTabSignal(raw: unknown): 'ignored' | 'applied' {
@@ -361,12 +648,26 @@ export const useSessionStore = defineStore('session', {
         return outcome
       }
 
+      if (this.cleanupPoisoned) {
+        this.protectedViewHidden = true
+        this.resumeState = 'denied'
+        this.resumeErrorCode = this.lastCleanupErrorCode ?? 'session.cleanup_failed'
+        this.resumeSafeEntry = '/login'
+        return finish('denied')
+      }
+
       if (!this.protectedViewHidden) {
         this.suspendProtectedView(reason)
+        if (this.cleanupPoisoned) {
+          return finish('denied')
+        }
       }
 
       const previousScope = this.f1ScopeDescriptor
+      const previousInstallationId = this.installationId
+      const previousAssignmentEpoch = this.assignmentEpoch
       const previousPolicyEpoch = this.policyEpoch
+      const previousAifinaPolicyEpoch = this.aifinaPolicyEpoch
       const previousGrantEpoch = this.grantEpoch
       const previousMappingVersion = this.mappingVersion
       const previousExpiresAt = this.accessExpiresAt
@@ -410,7 +711,10 @@ export const useSessionStore = defineStore('session', {
           const result = await activeResumeVerifier({
             reason,
             previousScope,
+            installationId: previousInstallationId,
+            assignmentEpoch: previousAssignmentEpoch,
             policyEpoch: previousPolicyEpoch,
+            aifinaPolicyEpoch: previousAifinaPolicyEpoch,
             grantEpoch: previousGrantEpoch,
             mappingVersion: previousMappingVersion,
             clientGeneration: expectedGen,
@@ -447,7 +751,10 @@ export const useSessionStore = defineStore('session', {
           this.activeCompanyId = result.companyId
           this.activeRoleId = result.roleId
           this.sessionEpoch = result.sessionEpoch
+          this.installationId = result.installationId ?? null
+          this.assignmentEpoch = result.assignmentEpoch ?? null
           this.policyEpoch = result.policyEpoch ?? null
+          this.aifinaPolicyEpoch = result.aifinaPolicyEpoch ?? null
           this.grantEpoch = result.grantEpoch ?? null
           this.mappingVersion = result.mappingVersion ?? null
           this.accessExpiresAt = result.expiresAt ?? 0
@@ -475,6 +782,9 @@ export const useSessionStore = defineStore('session', {
             }
           }
           this.invalidateContext()
+          if (this.cleanupPoisoned) {
+            return finish('denied')
+          }
           const verifiedEpoch = this.contextEpoch
           if (options?.refreshBootstrap) {
             const boot = await options.refreshBootstrap()
@@ -520,6 +830,9 @@ export const useSessionStore = defineStore('session', {
         this.activeRoleId = me.active_role_id
         this.sessionEpoch = me.session_epoch ?? 1
         this.invalidateContext()
+        if (this.cleanupPoisoned) {
+          return finish('denied')
+        }
         const verifiedEpoch = this.contextEpoch
         if (options?.refreshBootstrap) {
           const boot = await options.refreshBootstrap()
@@ -709,24 +1022,43 @@ export const useSessionStore = defineStore('session', {
     async switchAccount(
       accountId: string, companyId?: string | null, expectedActor?: string,
     ): Promise<void> {
+      if (this.cleanupPoisoned) throw new Error('Требуется чистый вход после сбоя очистки.')
       if (logouts.has(this)) throw new Error('Выполняется выход из системы.')
+      this.lastScopeCommandsSent = 0
       if (
         this.activeAccountId &&
-        (accountId !== this.activeAccountId || (companyId && companyId !== this.activeCompanyId)) &&
-        !this.canSwitchScope()
+        (accountId !== this.activeAccountId || (companyId && companyId !== this.activeCompanyId))
       ) {
-        return
+        if (this.hasScopeEditOwners()) {
+          const decision = await this.coordinateScopeSwitch({
+            kind: companyId && companyId !== this.activeCompanyId ? 'company' : 'account',
+            accountId,
+            companyId: companyId ?? null,
+            roleId: null,
+            reason: 'switch',
+          })
+          if (decision !== 'allow') return
+        } else if (!this.canSwitchScope()) {
+          this.lastScopeSwitchStatus = 'cancelled'
+          return
+        }
       }
       const api = getApiClient()
       const epoch = this.contextEpoch
+      const gen = this.clientGeneration
       const actor = this.identity?.id ?? expectedActor
       const res = await api.switchAccount(accountId, companyId)
-      if (epoch !== this.contextEpoch) throw new Error('Рабочая область изменилась')
+      if (epoch !== this.contextEpoch || gen !== this.clientGeneration) {
+        throw new Error('Рабочая область изменилась')
+      }
       if (res.account_id !== accountId || (companyId && companyId !== res.company_id)) {
         this.resetLocalState()
         throw new Error('Аккаунт или компания недоступны.')
       }
       this.invalidateContext()
+      if (this.cleanupPoisoned) {
+        throw new Error('Требуется чистый вход после сбоя очистки.')
+      }
       this.activeRoleId = null
       this.activeAccountId = null
       this.activeCompanyId = null
@@ -737,15 +1069,27 @@ export const useSessionStore = defineStore('session', {
         receipt: res, actor, company: companyId, expiresAt: Date.now() + res.expires_in * 1000,
       })
       if (!confirmed || next !== this.contextEpoch) throw new Error('Не удалось подтвердить аккаунт.')
+      this.lastScopeSwitchStatus = 'switched'
     },
 
     async switchRole(companyId: string, roleId: string): Promise<void> {
+      if (this.cleanupPoisoned) throw new Error('Требуется чистый вход после сбоя очистки.')
       if (logouts.has(this)) throw new Error('Выполняется выход из системы.')
-      if (
-        (companyId !== this.activeCompanyId || roleId !== this.activeRoleId) &&
-        !this.canSwitchScope()
-      ) {
-        return
+      this.lastScopeCommandsSent = 0
+      if (companyId !== this.activeCompanyId || roleId !== this.activeRoleId) {
+        if (this.hasScopeEditOwners()) {
+          const decision = await this.coordinateScopeSwitch({
+            kind: 'role',
+            accountId: this.activeAccountId,
+            companyId,
+            roleId,
+            reason: 'switch',
+          })
+          if (decision !== 'allow') return
+        } else if (!this.canSwitchScope()) {
+          this.lastScopeSwitchStatus = 'cancelled'
+          return
+        }
       }
       const api = getApiClient()
       const context = this.contextHeaders
@@ -760,14 +1104,22 @@ export const useSessionStore = defineStore('session', {
         ...context,
         idempotencyKey: command.key,
       }).then((res) => {
-        if (this.contextEpoch !== context.contextEpoch || this.activeCompanyId !== context.companyId ||
-            this.activeRoleId !== context.activeRoleId) {
+        if (
+          this.contextEpoch !== context.contextEpoch ||
+          this.clientGeneration !== context.clientGeneration ||
+          this.activeCompanyId !== context.companyId ||
+          this.activeRoleId !== context.activeRoleId
+        ) {
           throw new Error('Рабочая область изменилась')
         }
         this.invalidateContext()
+        if (this.cleanupPoisoned) {
+          throw new Error('Требуется чистый вход после сбоя очистки.')
+        }
         this.activeCompanyId = res.company_id
         this.activeRoleId = res.active_role_id
         this.sessionEpoch = res.session_epoch
+        this.lastScopeSwitchStatus = 'switched'
       }).finally(() => {
         delete command.pending
       })
@@ -791,10 +1143,20 @@ export const useSessionStore = defineStore('session', {
       }
     },
 
-    resetLocalState(): void {
+    resetLocalState(options?: { clearPoison?: boolean }): void {
       cleanDrafts(this.identity?.id)
       this.invalidateContext()
-      runProtectedViewCleanups()
+      if (options?.clearPoison && this.cleanupPoisoned) {
+        const retry = runProtectedViewCleanups()
+        if (retry.ok) {
+          this.cleanupPoisoned = false
+          this.lastCleanupErrorCode = null
+          this.resumeErrorCode = null
+          this.resumeOperatorNotice = null
+          this.protectedViewHidden = false
+          this.resumeState = 'idle'
+        }
+      }
       this.identity = null
       this.accounts = []
       this.activeAccountId = null
@@ -803,7 +1165,10 @@ export const useSessionStore = defineStore('session', {
       this.assertion = null
       this.assertionExpiresAt = 0
       this.sessionEpoch = 0
+      this.installationId = null
+      this.assignmentEpoch = null
       this.policyEpoch = null
+      this.aifinaPolicyEpoch = null
       this.grantEpoch = null
       this.mappingVersion = null
       this.accessExpiresAt = 0

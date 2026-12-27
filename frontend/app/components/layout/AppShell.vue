@@ -347,6 +347,7 @@ const ready = computed(
     !!shell.bootstrap &&
     !!session.identity &&
     !session.protectedViewHidden &&
+    !session.cleanupPoisoned &&
     !session.isAccessExpired &&
     shell.bootstrap.tenant.account_id === session.activeAccountId &&
     shell.bootstrap.context.company_id === session.activeCompanyId &&
@@ -1377,23 +1378,52 @@ watch(() => session.protectedViewHidden, (hidden) => {
     workspaceRef.value.scrollLeft = 0
   }
 }, { flush: 'sync' })
-watch(() => [session.queryScope, session.mappingVersion] as const, ([, nextMapping], [previousScope, prevMapping]) => {
+watch(() => session.cleanupPoisoned, (poisoned) => {
+  if (!poisoned) return
   pendingReturnSeq++
   abortF2InFlight()
   clearInstallDiagLiveState(true)
-  void queryClient.cancelQueries({ queryKey: previousScope })
-  if (prevMapping !== null && nextMapping !== prevMapping) {
-    shell.setMobileDrawer(false)
-    shell.setGlobalSearchOpen(false)
-    return
-  }
-  shell.setMobileDrawer(false)
-  shell.setGlobalSearchOpen(false)
+  clearInstallationDiagnosticsState()
+  shell.resetShell()
   if (workspaceRef.value) {
     workspaceRef.value.scrollTop = 0
     workspaceRef.value.scrollLeft = 0
   }
+  void nextTick().then(() => {
+    safeEntryRef.value?.focus({ preventScroll: true })
+  })
 }, { flush: 'sync' })
+watch(
+  () =>
+    [
+      session.queryScope,
+      session.mappingVersion,
+      session.clientGeneration,
+      session.installationId,
+      session.assignmentEpoch,
+      session.policyEpoch,
+      session.aifinaPolicyEpoch,
+      session.grantEpoch,
+    ] as const,
+  ([, nextMapping], [previousScope, prevMapping]) => {
+    pendingReturnSeq++
+    abortF2InFlight()
+    clearInstallDiagLiveState(true)
+    void queryClient.cancelQueries({ queryKey: previousScope })
+    if (prevMapping !== null && nextMapping !== prevMapping) {
+      shell.setMobileDrawer(false)
+      shell.setGlobalSearchOpen(false)
+      return
+    }
+    shell.setMobileDrawer(false)
+    shell.setGlobalSearchOpen(false)
+    if (workspaceRef.value) {
+      workspaceRef.value.scrollTop = 0
+      workspaceRef.value.scrollLeft = 0
+    }
+  },
+  { flush: 'sync' },
+)
 
 async function restoreScopedReturnPosition(): Promise<'row' | 'deal' | 'list' | 'none'> {
   if (!ready.value) return 'none'
@@ -1418,10 +1448,18 @@ async function restoreScopedReturnPosition(): Promise<'row' | 'deal' | 'list' | 
   }
   const seq = ++pendingReturnSeq
   const expectedEpoch = session.contextEpoch
+  const expectedGen = session.clientGeneration
+  const expectedAssignment = session.assignmentEpoch
   const ctx = readDealReturnContext(cleanKey, session.f1ScopeDescriptor, expectedEpoch)
   if (!ctx) return 'none'
   await nextTick()
-  if (seq !== pendingReturnSeq || session.contextEpoch !== expectedEpoch || !ready.value) {
+  if (
+    seq !== pendingReturnSeq ||
+    session.contextEpoch !== expectedEpoch ||
+    session.clientGeneration !== expectedGen ||
+    session.assignmentEpoch !== expectedAssignment ||
+    !ready.value
+  ) {
     return 'none'
   }
   if (workspaceRef.value) {

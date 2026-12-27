@@ -80,9 +80,20 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
     if (
       typeof workspace !== 'string' ||
       !workspace ||
-      (company !== undefined && (typeof company !== 'string' || !company)) ||
-      !(await shell.selectWorkspace(workspace, company))
+      (company !== undefined && (typeof company !== 'string' || !company))
     ) {
+      throw createError({
+        statusCode: 403,
+        message: 'Рабочее пространство или компания недоступны',
+      })
+    }
+    if (!(await shell.selectWorkspace(workspace, company))) {
+      if (
+        session.lastScopeSwitchStatus === 'cancelled' ||
+        session.lastScopeSwitchStatus === 'unknown_outcome'
+      ) {
+        return false
+      }
       throw createError({
         statusCode: 403,
         message: 'Рабочее пространство или компания недоступны',
