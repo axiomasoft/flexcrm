@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use Closure;
+use DateTimeImmutable;
+use DateTimeZone;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
@@ -57,6 +59,15 @@ final readonly class AiFinaFederatedModule implements FederatedModule
     public const string MANIFEST_SCHEMA_VERSION = '2.0';
     public const string UI_SCHEMA_VERSION = 'aifina.ui/v2';
     public const string TRANSPORT_VERSION = 'v1';
+    public const string RECONCILIATION_PLACEMENT_CODE = 'aifina_company_reconciliation_tab';
+    public const string RECONCILIATION_REQUIRED_CAPABILITY = 'aifina.reconciliation.read';
+    public const string RECONCILIATION_CONTRACT_VERSION = 'reconciliation.comparison.v1';
+    public const string RECONCILIATION_READ_PATH = '/federated/v1/reconciliation/compare';
+    public const string RECONCILIATION_ENTITY_TYPE = 'sales.company';
+    public const string RECONCILIATION_BOOK_CODE = 'RSBU';
+    public const string RECONCILIATION_SIGN_RULE = 'OUR_MINUS_COUNTERPARTY';
+    public const string RECONCILIATION_ROLLBACK_TO = 'reports.reconciliation.v1';
+    public const string RECONCILIATION_NO_COUNTERPARTY_MESSAGE = 'Нет данных для сравнения';
 
     /** @var list<string> */
     public const array F1_ENABLED_PLACEMENT_CODES = [
@@ -81,6 +92,10 @@ final readonly class AiFinaFederatedModule implements FederatedModule
     private const string V2_PLACEMENT_CODE_PATTERN = '/^[a-z][a-z0-9_]{2,63}$/D';
     private const string PERMISSION_KEY_PATTERN = '/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/D';
     private const string ENTITY_TYPE_PATTERN = '/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/D';
+    private const string UUIDV7_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D';
+    private const string ISO_DATE_PATTERN = '/^\d{4}-\d{2}-\d{2}$/D';
+    private const string CURRENCY_CODE_PATTERN = '/^[A-Z]{3}$/D';
+    private const string INTEGER_MINOR_PATTERN = '/^-?(?:0|[1-9][0-9]*)$/D';
     private const int MAX_SDUI_TIMEOUT_MS = 1500;
 
     public const array ROLE_PRESET_KEYS = [
@@ -1304,5 +1319,714 @@ final readonly class AiFinaFederatedModule implements FederatedModule
         }
 
         return $map;
+    }
+
+    /**
+     * Canonical read-only registration descriptor for `aifina_company_reconciliation_tab` (`C67c`, `Z307`, `Z311`).
+     * Strictly requires `aifina.reconciliation.read`, personal `app:accounting` seat, `sales.company` target,
+     * and forbids falling back to any other placement or entity link type.
+     *
+     * @return array{
+     *   placement_code: string,
+     *   contract_version: string,
+     *   method: 'GET',
+     *   path: string,
+     *   slot: string,
+     *   target_entity_type: string,
+     *   required_capability: string,
+     *   required_app_seat: bool,
+     *   min_tariff_feature: string,
+     *   book_code: string,
+     *   sign_rule: string,
+     *   read_only: bool,
+     *   fallback_allowed: bool,
+     *   rollback_supported_to: string
+     * }
+     */
+    #[\NoDiscard]
+    public static function reconciliationComparisonReadSpec(): array
+    {
+        return [
+            'placement_code' => self::RECONCILIATION_PLACEMENT_CODE,
+            'contract_version' => self::RECONCILIATION_CONTRACT_VERSION,
+            'method' => 'GET',
+            'path' => self::RECONCILIATION_READ_PATH,
+            'slot' => 'entity.card.tab',
+            'target_entity_type' => self::RECONCILIATION_ENTITY_TYPE,
+            'required_capability' => self::RECONCILIATION_REQUIRED_CAPABILITY,
+            'required_app_seat' => true,
+            'min_tariff_feature' => self::MIN_TARIFF_FEATURE,
+            'book_code' => self::RECONCILIATION_BOOK_CODE,
+            'sign_rule' => self::RECONCILIATION_SIGN_RULE,
+            'read_only' => true,
+            'fallback_allowed' => false,
+            'rollback_supported_to' => self::RECONCILIATION_ROLLBACK_TO,
+        ];
+    }
+
+    /**
+     * Authorizes a read of the counterparty reconciliation comparison for an explicit `(pair, period, timeZone, currency)`
+     * strictly under `aifina_company_reconciliation_tab` and `aifina.reconciliation.read` (`C67c`, `Z307`, `Z311`).
+     *
+     * Never falls back to `aifina_deal_postings_tab`, `aifina_main_nav`, `aifina_counterparty_balance_widget`,
+     * or any other entity link type. Retaining `aifina.ledger.read` without `aifina.reconciliation.read`
+     * still fails closed with `403 aifina.reconciliation.access_denied` (`period_hidden = true`, `rows_hidden = true`).
+     *
+     * @param ?array<string, mixed> $resolvedPair
+     * @param ?list<string> $enabledPlacementCodes
+     * @param list<string> $enabledCompanyIds
+     * @param array<string, list<string>> $disabledPlacementsByCompany
+     * @return array{
+     *   authorized: bool,
+     *   contract_version: string,
+     *   placement_code: string,
+     *   method: 'GET',
+     *   path: string,
+     *   required_capability: string,
+     *   permissions_version: string,
+     *   policy_epoch: int,
+     *   company_ref: string,
+     *   company_id: string,
+     *   org_id: string,
+     *   party_id: string,
+     *   contract_id: string,
+     *   book_code: string,
+     *   period_start: string,
+     *   period_end: string,
+     *   time_zone: string,
+     *   currency: string,
+     *   sign_rule: string,
+     *   fallback_used: bool,
+     *   effects_created: int,
+     *   rollback_supported_to: string
+     * }
+     */
+    #[\NoDiscard]
+    public function resolveCompanyReconciliationRead(
+        InstalledApp $app,
+        PlacementMatchContext $ctx,
+        string $companyRef,
+        string $periodStart,
+        string $periodEnd,
+        string $timeZone,
+        string $currency,
+        ?array $resolvedPair = null,
+        ?string $permissionsVersion = null,
+        bool $f1ReadOnlyProfile = false,
+        string $adapterVersion = self::ADAPTER_V1_VERSION,
+        string $uiSchemaVersion = self::UI_SCHEMA_VERSION,
+        string $transportVersion = self::TRANSPORT_VERSION,
+        ?array $enabledPlacementCodes = null,
+        array $enabledCompanyIds = [],
+        array $disabledPlacementsByCompany = [],
+    ): array {
+        $effectivePermVersion = $this->resolvePermissionsVersion($ctx, $permissionsVersion);
+        $normalizedRef = str_starts_with($companyRef, 'urn:flex:entity:')
+            ? substr($companyRef, strlen('urn:flex:entity:'))
+            : $companyRef;
+
+        $parts = explode(':', $normalizedRef, 2);
+        if (count($parts) !== 2 || $parts[0] !== self::RECONCILIATION_ENTITY_TYPE || preg_match(self::UUIDV7_PATTERN, $parts[1]) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_entity_type_invalid',
+                detail: 'Reconciliation read requires an explicit sales.company UUIDv7 target; fallback link types are forbidden.',
+                context: $this->reconciliationRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    returnEntityRef: $normalizedRef,
+                    periodHidden: true,
+                    recoveryAction: 'contact_admin',
+                    contractCode: 'aifina.reconciliation.period_invalid',
+                ),
+                httpStatusOverride: 422,
+            );
+        }
+        $targetCompanyId = $parts[1];
+
+        if ($targetCompanyId !== $ctx->activeCompanyId) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'aifina.reconciliation_access_denied',
+                detail: 'Reconciliation request company does not match the active company context.',
+                context: $this->reconciliationRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    returnEntityRef: self::RECONCILIATION_ENTITY_TYPE.':'.$ctx->activeCompanyId,
+                    periodHidden: true,
+                    recoveryAction: 'contact_admin',
+                    contractCode: 'aifina.reconciliation.access_denied',
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $scopedCtx = new PlacementMatchContext(
+            accountId: $ctx->accountId,
+            actorUserId: $ctx->actorUserId,
+            activeCompanyId: $ctx->activeCompanyId,
+            slot: 'entity.card.tab',
+            entityRef: $normalizedRef,
+            roleEpoch: $ctx->roleEpoch,
+            appSeatEpoch: $ctx->appSeatEpoch,
+            activeCapabilities: $ctx->activeCapabilities,
+            assignedAppSlots: $ctx->assignedAppSlots,
+            entitledTariffSlots: $ctx->entitledTariffSlots,
+            entitledFeatures: $ctx->entitledFeatures,
+            isAccountOwner: $ctx->isAccountOwner,
+            fieldPolicy: $ctx->fieldPolicy,
+            rawSduiPayloadsByCode: null,
+        );
+
+        $requestedCodes = $enabledPlacementCodes ?? [self::RECONCILIATION_PLACEMENT_CODE];
+        $allowedCodes = in_array(self::RECONCILIATION_PLACEMENT_CODE, $requestedCodes, true)
+            ? [self::RECONCILIATION_PLACEMENT_CODE]
+            : [];
+
+        $matched = $this->resolveInstalledPlacements(
+            app: $app,
+            ctx: $scopedCtx,
+            f1ReadOnlyProfile: $f1ReadOnlyProfile,
+            adapterVersion: $adapterVersion,
+            uiSchemaVersion: $uiSchemaVersion,
+            transportVersion: $transportVersion,
+            enabledPlacementCodes: $allowedCodes,
+            enabledCompanyIds: $enabledCompanyIds,
+            disabledPlacementsByCompany: $disabledPlacementsByCompany,
+        );
+
+        // Strictly require the exact reconciliation tab placement; never substitute another link/tab.
+        if (
+            count($matched) !== 1
+            || $matched[0]->placementId !== self::RECONCILIATION_PLACEMENT_CODE
+            || $matched[0]->requiredPermission !== self::RECONCILIATION_REQUIRED_CAPABILITY
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'aifina.reconciliation_access_denied',
+                detail: 'Placement "aifina_company_reconciliation_tab" is closed without active aifina.reconciliation.read, seat, feature, company scope, and compatible version.',
+                context: $this->reconciliationRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    returnEntityRef: $normalizedRef,
+                    periodHidden: true,
+                    recoveryAction: 'contact_admin',
+                    contractCode: 'aifina.reconciliation.access_denied',
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
+        // Validate explicit period, IANA timezone, and ISO 4217 currency.
+        if (! $this->isValidIsoDate($periodStart) || ! $this->isValidIsoDate($periodEnd) || $periodStart > $periodEnd) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_period_invalid',
+                detail: 'Reconciliation periodStart and periodEnd must be valid ISO dates with periodStart <= periodEnd.',
+                context: $this->reconciliationRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    returnEntityRef: $normalizedRef,
+                    periodHidden: false,
+                    recoveryAction: 'reselect_period_from_start',
+                    contractCode: 'aifina.reconciliation.period_invalid',
+                ),
+                httpStatusOverride: 422,
+            );
+        }
+
+        if (trim($timeZone) === '' || ! in_array($timeZone, DateTimeZone::listIdentifiers(), true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_period_invalid',
+                detail: 'Reconciliation timeZone must be a valid IANA timezone identifier.',
+                context: $this->reconciliationRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    returnEntityRef: $normalizedRef,
+                    periodHidden: false,
+                    recoveryAction: 'reselect_period_from_start',
+                    contractCode: 'aifina.reconciliation.period_invalid',
+                ),
+                httpStatusOverride: 422,
+            );
+        }
+
+        if (preg_match(self::CURRENCY_CODE_PATTERN, $currency) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_currency_mismatch',
+                detail: 'Reconciliation currency must be an explicit 3-letter ISO 4217 code.',
+                context: $this->reconciliationRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    returnEntityRef: $normalizedRef,
+                    periodHidden: false,
+                    recoveryAction: 'fix_currency_filter',
+                    contractCode: 'aifina.reconciliation.currency_mismatch',
+                ),
+                httpStatusOverride: 422,
+            );
+        }
+
+        // Validate unambiguous counterparty pair binding (missing or ambiguous link => 409, rows hidden, zero fallback).
+        $orgId = is_array($resolvedPair) && isset($resolvedPair['org_id']) && is_string($resolvedPair['org_id'])
+            ? trim($resolvedPair['org_id'])
+            : '';
+        $partyId = is_array($resolvedPair) && isset($resolvedPair['party_id']) && is_string($resolvedPair['party_id'])
+            ? trim($resolvedPair['party_id'])
+            : '';
+        $contractId = is_array($resolvedPair) && isset($resolvedPair['contract_id']) && is_string($resolvedPair['contract_id'])
+            ? trim($resolvedPair['contract_id'])
+            : '';
+        $pairCount = is_array($resolvedPair) && array_key_exists('pair_count', $resolvedPair)
+            ? (int) $resolvedPair['pair_count']
+            : 1;
+        $bookCode = is_array($resolvedPair) && isset($resolvedPair['book_code']) && is_string($resolvedPair['book_code'])
+            ? trim($resolvedPair['book_code'])
+            : self::RECONCILIATION_BOOK_CODE;
+
+        if ($resolvedPair === null || $pairCount !== 1 || $orgId === '' || $partyId === '' || $contractId === '' || $bookCode !== self::RECONCILIATION_BOOK_CODE) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'aifina.reconciliation_pair_link_missing',
+                detail: 'Reconciliation counterparty pair link is missing or ambiguous; restore pair link or contact administrator.',
+                context: $this->reconciliationRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    returnEntityRef: $normalizedRef,
+                    periodHidden: false,
+                    recoveryAction: 'setup_or_contact_admin',
+                    contractCode: 'aifina.reconciliation.pair_link_missing',
+                ),
+                httpStatusOverride: 409,
+            );
+        }
+
+        return [
+            'authorized' => true,
+            'contract_version' => self::RECONCILIATION_CONTRACT_VERSION,
+            'placement_code' => self::RECONCILIATION_PLACEMENT_CODE,
+            'method' => 'GET',
+            'path' => self::RECONCILIATION_READ_PATH,
+            'required_capability' => self::RECONCILIATION_REQUIRED_CAPABILITY,
+            'permissions_version' => $effectivePermVersion,
+            'policy_epoch' => $ctx->roleEpoch,
+            'company_ref' => $normalizedRef,
+            'company_id' => $targetCompanyId,
+            'org_id' => $orgId,
+            'party_id' => $partyId,
+            'contract_id' => $contractId,
+            'book_code' => self::RECONCILIATION_BOOK_CODE,
+            'period_start' => $periodStart,
+            'period_end' => $periodEnd,
+            'time_zone' => $timeZone,
+            'currency' => $currency,
+            'sign_rule' => self::RECONCILIATION_SIGN_RULE,
+            'fallback_used' => false,
+            'effects_created' => 0,
+            'rollback_supported_to' => self::RECONCILIATION_ROLLBACK_TO,
+        ];
+    }
+
+    /**
+     * Executes a read-only reconciliation comparison fetch guarded by BOTH pre-flight and post-flight
+     * `resolveCompanyReconciliationRead()` checks (`C67c`, `Z307`, `Z311`).
+     *
+     * Discards delayed responses if access, seat, feature, company scope, placement toggle, version,
+     * or pair link changed during upstream latency, and validates `reconciliation.comparison.v1` invariants.
+     *
+     * @param ?array<string, mixed> $resolvedPair
+     * @param Closure(array<string, mixed>): array<string, mixed> $comparisonFetcher
+     * @param ?Closure(): array{
+     *   app: InstalledApp,
+     *   context: PlacementMatchContext,
+     *   resolved_pair: ?array<string, mixed>,
+     *   permissions_version?: ?string,
+     *   f1_read_only_profile?: bool,
+     *   adapter_version?: string,
+     *   ui_schema_version?: string,
+     *   transport_version?: string,
+     *   enabled_placement_codes?: ?list<string>,
+     *   enabled_company_ids?: list<string>,
+     *   disabled_placements_by_company?: array<string, list<string>>
+     * } $postFlightStateProvider
+     * @param ?list<string> $enabledPlacementCodes
+     * @param list<string> $enabledCompanyIds
+     * @param array<string, list<string>> $disabledPlacementsByCompany
+     * @return array<string, mixed>
+     */
+    #[\NoDiscard]
+    public function authorizeAndExecuteReconciliationRead(
+        InstalledApp $app,
+        PlacementMatchContext $ctx,
+        string $companyRef,
+        string $periodStart,
+        string $periodEnd,
+        string $timeZone,
+        string $currency,
+        ?array $resolvedPair,
+        Closure $comparisonFetcher,
+        ?Closure $postFlightStateProvider = null,
+        ?string $permissionsVersion = null,
+        bool $f1ReadOnlyProfile = false,
+        string $adapterVersion = self::ADAPTER_V1_VERSION,
+        string $uiSchemaVersion = self::UI_SCHEMA_VERSION,
+        string $transportVersion = self::TRANSPORT_VERSION,
+        ?array $enabledPlacementCodes = null,
+        array $enabledCompanyIds = [],
+        array $disabledPlacementsByCompany = [],
+    ): array {
+        $authorized = $this->resolveCompanyReconciliationRead(
+            app: $app,
+            ctx: $ctx,
+            companyRef: $companyRef,
+            periodStart: $periodStart,
+            periodEnd: $periodEnd,
+            timeZone: $timeZone,
+            currency: $currency,
+            resolvedPair: $resolvedPair,
+            permissionsVersion: $permissionsVersion,
+            f1ReadOnlyProfile: $f1ReadOnlyProfile,
+            adapterVersion: $adapterVersion,
+            uiSchemaVersion: $uiSchemaVersion,
+            transportVersion: $transportVersion,
+            enabledPlacementCodes: $enabledPlacementCodes,
+            enabledCompanyIds: $enabledCompanyIds,
+            disabledPlacementsByCompany: $disabledPlacementsByCompany,
+        );
+
+        $response = $comparisonFetcher($authorized);
+
+        // Post-flight check BEFORE returning any rows/period from a delayed response (Z311).
+        $effectiveAuthorized = $authorized;
+        if ($postFlightStateProvider !== null) {
+            $postState = $postFlightStateProvider();
+            $effectiveAuthorized = $this->resolveCompanyReconciliationRead(
+                app: $postState['app'],
+                ctx: $postState['context'],
+                companyRef: $companyRef,
+                periodStart: $periodStart,
+                periodEnd: $periodEnd,
+                timeZone: $timeZone,
+                currency: $currency,
+                resolvedPair: $postState['resolved_pair'],
+                permissionsVersion: $postState['permissions_version'] ?? null,
+                f1ReadOnlyProfile: $postState['f1_read_only_profile'] ?? $f1ReadOnlyProfile,
+                adapterVersion: $postState['adapter_version'] ?? $adapterVersion,
+                uiSchemaVersion: $postState['ui_schema_version'] ?? $uiSchemaVersion,
+                transportVersion: $postState['transport_version'] ?? $transportVersion,
+                enabledPlacementCodes: $postState['enabled_placement_codes'] ?? $enabledPlacementCodes,
+                enabledCompanyIds: $postState['enabled_company_ids'] ?? $enabledCompanyIds,
+                disabledPlacementsByCompany: $postState['disabled_placements_by_company'] ?? $disabledPlacementsByCompany,
+            );
+        }
+
+        $this->assertValidReconciliationComparisonResponse($response, $effectiveAuthorized);
+
+        return $response;
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     * @param array<string, mixed> $authorized
+     */
+    private function assertValidReconciliationComparisonResponse(array $response, array $authorized): void
+    {
+        $permVersion = (string) $authorized['permissions_version'];
+        $policyEpoch = (int) $authorized['policy_epoch'];
+        $companyRef = (string) $authorized['company_ref'];
+
+        if (($response['kind'] ?? null) === 'problem') {
+            $status = (int) ($response['status'] ?? 403);
+            $safeStatus = in_array($status, [403, 404, 409, 422], true) ? $status : 403;
+            $rawCode = is_string($response['code'] ?? null) && $response['code'] !== ''
+                ? $response['code']
+                : 'aifina.reconciliation.access_denied';
+            $domainCode = match ($rawCode) {
+                'aifina.reconciliation.access_denied' => 'aifina.reconciliation_access_denied',
+                'aifina.reconciliation.not_found' => 'aifina.reconciliation_not_found',
+                'aifina.reconciliation.pair_link_missing' => 'aifina.reconciliation_pair_link_missing',
+                'aifina.reconciliation.snapshot_stale' => 'aifina.reconciliation_snapshot_stale',
+                'aifina.reconciliation.currency_mismatch' => 'aifina.reconciliation_currency_mismatch',
+                'aifina.reconciliation.period_invalid' => 'aifina.reconciliation_period_invalid',
+                default => preg_match('/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/D', $rawCode) === 1
+                    ? $rawCode
+                    : 'aifina.reconciliation_access_denied',
+            };
+            $recovery = is_string($response['recoveryAction'] ?? null) && $response['recoveryAction'] !== ''
+                ? $response['recoveryAction']
+                : ($safeStatus === 409 ? 'setup_or_contact_admin' : 'contact_admin');
+            $periodHidden = $safeStatus === 403 ? true : (bool) ($response['periodHidden'] ?? false);
+
+            throw new DomainProblem(
+                category: match ($safeStatus) {
+                    403 => ProblemCategory::Authorization,
+                    404 => ProblemCategory::NotFound,
+                    409 => ProblemCategory::Conflict,
+                    default => ProblemCategory::Validation,
+                },
+                errorCode: $domainCode,
+                detail: is_string($response['detail'] ?? null) && $response['detail'] !== ''
+                    ? $response['detail']
+                    : 'Reconciliation upstream refused the request.',
+                context: $this->reconciliationRefusalContext(
+                    permissionsVersion: is_string($response['rightsVersion'] ?? null) ? $response['rightsVersion'] : $permVersion,
+                    policyEpoch: is_int($response['policyEpoch'] ?? null) ? $response['policyEpoch'] : $policyEpoch,
+                    returnEntityRef: $companyRef,
+                    periodHidden: $periodHidden,
+                    recoveryAction: $recovery,
+                    contractCode: $rawCode,
+                ),
+                httpStatusOverride: $safeStatus,
+            );
+        }
+
+        if (
+            ($response['contractVersion'] ?? null) !== self::RECONCILIATION_CONTRACT_VERSION
+            || ($response['kind'] ?? null) !== 'comparison'
+            || ($response['requiredCapability'] ?? null) !== self::RECONCILIATION_REQUIRED_CAPABILITY
+            || ($response['signRule'] ?? null) !== self::RECONCILIATION_SIGN_RULE
+            || ($response['effectsCount'] ?? null) !== 0
+            || ($response['rollbackSupportedTo'] ?? null) !== self::RECONCILIATION_ROLLBACK_TO
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_contract_invalid',
+                detail: 'Reconciliation response does not match reconciliation.comparison.v1 contract invariants.',
+                context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, true, 'contact_admin'),
+                httpStatusOverride: 422,
+            );
+        }
+
+        if (
+            ($response['companyRef'] ?? null) !== $authorized['company_id']
+            || ($response['orgId'] ?? null) !== $authorized['org_id']
+            || ($response['partyId'] ?? null) !== $authorized['party_id']
+            || ($response['contractId'] ?? null) !== $authorized['contract_id']
+            || ($response['periodStart'] ?? null) !== $authorized['period_start']
+            || ($response['periodEnd'] ?? null) !== $authorized['period_end']
+            || ($response['timeZone'] ?? null) !== $authorized['time_zone']
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'aifina.reconciliation_scope_mismatch',
+                detail: 'Reconciliation response scope, pair, or period does not match the authorized request.',
+                context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, true, 'reselect_period_from_start', 'aifina.reconciliation.snapshot_stale'),
+                httpStatusOverride: 409,
+            );
+        }
+
+        $expectedCurrency = (string) $authorized['currency'];
+        if (($response['currency'] ?? null) !== $expectedCurrency) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_currency_mismatch',
+                detail: 'Reconciliation response currency does not match the requested filter.',
+                context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'fix_currency_filter', 'aifina.reconciliation.currency_mismatch'),
+                httpStatusOverride: 422,
+            );
+        }
+
+        $status = $response['comparisonStatus'] ?? null;
+        $rows = $response['rows'] ?? null;
+        $totals = $response['totals'] ?? null;
+        $counterpartySource = $response['counterpartySource'] ?? null;
+
+        if ($status === 'NO_COUNTERPARTY_DATA') {
+            if ($counterpartySource !== null || $rows !== [] || $totals !== null) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.reconciliation_contract_invalid',
+                    detail: 'NO_COUNTERPARTY_DATA must not fabricate counterparty rows or zero totals.',
+                    context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'contact_admin'),
+                    httpStatusOverride: 422,
+                );
+            }
+
+            return;
+        }
+
+        if (! in_array($status, ['COMPARED_MATCHED', 'COMPARED_WITH_DISCREPANCIES'], true)
+            || ! is_array($counterpartySource)
+            || ! is_array($rows)
+            || ! array_is_list($rows)
+            || ! is_array($totals)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_contract_invalid',
+                detail: 'Compared reconciliation response requires verified counterpartySource, rows list, and totals.',
+                context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'contact_admin'),
+                httpStatusOverride: 422,
+            );
+        }
+
+        foreach ($rows as $row) {
+            if (! is_array($row)
+                || ($row['currency'] ?? null) !== $expectedCurrency
+                || ($row['signRule'] ?? null) !== self::RECONCILIATION_SIGN_RULE
+                || ! is_array($row['ourAmount'] ?? null)
+                || ! is_array($row['counterpartyAmount'] ?? null)
+                || ! is_array($row['discrepancy'] ?? null)
+                || ($row['ourAmount']['currency'] ?? null) !== $expectedCurrency
+                || ($row['counterpartyAmount']['currency'] ?? null) !== $expectedCurrency
+                || ($row['discrepancy']['currency'] ?? null) !== $expectedCurrency) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.reconciliation_currency_mismatch',
+                    detail: 'Reconciliation row currency or signRule violates contract invariants.',
+                    context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'fix_currency_filter', 'aifina.reconciliation.currency_mismatch'),
+                    httpStatusOverride: 422,
+                );
+            }
+
+            $expectedDiff = $this->subtractMinorStrings(
+                (string) ($row['ourAmount']['minor'] ?? ''),
+                (string) ($row['counterpartyAmount']['minor'] ?? ''),
+                $permVersion,
+                $policyEpoch,
+                $companyRef,
+            );
+            if (($row['discrepancy']['minor'] ?? null) !== $expectedDiff) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.reconciliation_contract_invalid',
+                    detail: 'Reconciliation row discrepancy does not match OUR_MINUS_COUNTERPARTY.',
+                    context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'contact_admin'),
+                    httpStatusOverride: 422,
+                );
+            }
+        }
+
+        if (
+            ! is_array($totals['ourClosing'] ?? null)
+            || ! is_array($totals['counterpartyClosing'] ?? null)
+            || ! is_array($totals['totalDiscrepancy'] ?? null)
+            || ($totals['ourClosing']['currency'] ?? null) !== $expectedCurrency
+            || ($totals['counterpartyClosing']['currency'] ?? null) !== $expectedCurrency
+            || ($totals['totalDiscrepancy']['currency'] ?? null) !== $expectedCurrency
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_currency_mismatch',
+                detail: 'Reconciliation totals currency violates contract invariants.',
+                context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'fix_currency_filter', 'aifina.reconciliation.currency_mismatch'),
+                httpStatusOverride: 422,
+            );
+        }
+
+        $expectedTotalDiff = $this->subtractMinorStrings(
+            (string) ($totals['ourClosing']['minor'] ?? ''),
+            (string) ($totals['counterpartyClosing']['minor'] ?? ''),
+            $permVersion,
+            $policyEpoch,
+            $companyRef,
+        );
+        if (($totals['totalDiscrepancy']['minor'] ?? null) !== $expectedTotalDiff) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_contract_invalid',
+                detail: 'Reconciliation totals discrepancy does not match OUR_MINUS_COUNTERPARTY.',
+                context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'contact_admin'),
+                httpStatusOverride: 422,
+            );
+        }
+    }
+
+    private function subtractMinorStrings(
+        string $ourMinor,
+        string $counterpartyMinor,
+        string $permVersion,
+        int $policyEpoch,
+        string $companyRef,
+    ): string {
+        if (preg_match(self::INTEGER_MINOR_PATTERN, $ourMinor) !== 1
+            || preg_match(self::INTEGER_MINOR_PATTERN, $counterpartyMinor) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_contract_invalid',
+                detail: 'Reconciliation minor amounts must be canonical integer strings.',
+                context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'contact_admin'),
+                httpStatusOverride: 422,
+            );
+        }
+
+        $a = filter_var($ourMinor, FILTER_VALIDATE_INT);
+        $b = filter_var($counterpartyMinor, FILTER_VALIDATE_INT);
+        $halfMax = intdiv(PHP_INT_MAX, 2);
+        if (! is_int($a) || ! is_int($b) || $a > $halfMax || $a < -$halfMax || $b > $halfMax || $b < -$halfMax) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.reconciliation_amount_overflow',
+                detail: 'Reconciliation minor amount exceeds safe signed integer range.',
+                context: $this->reconciliationRefusalContext($permVersion, $policyEpoch, $companyRef, false, 'contact_admin'),
+                httpStatusOverride: 422,
+            );
+        }
+
+        return (string) ($a - $b);
+    }
+
+    private function isValidIsoDate(string $value): bool
+    {
+        if (preg_match(self::ISO_DATE_PATTERN, $value) !== 1) {
+            return false;
+        }
+        $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('UTC'));
+
+        return $dt !== false && $dt->format('Y-m-d') === $value;
+    }
+
+    private function resolvePermissionsVersion(PlacementMatchContext $ctx, ?string $permissionsVersion): string
+    {
+        if ($permissionsVersion !== null && trim($permissionsVersion) !== '') {
+            return trim($permissionsVersion);
+        }
+
+        return sprintf('epoch:%d:seat:%d', $ctx->roleEpoch, $ctx->appSeatEpoch);
+    }
+
+    /**
+     * @return array{
+     *   placement_code: string,
+     *   required_capability: string,
+     *   permissions_version: string,
+     *   policy_epoch: int,
+     *   period_hidden: bool,
+     *   rows_hidden: true,
+     *   recovery_action: string,
+     *   return_entity_ref: string,
+     *   effects_created: 0,
+     *   fallback_used: false,
+     *   rollback_supported_to: string,
+     *   contract_code?: string
+     * }
+     */
+    private function reconciliationRefusalContext(
+        string $permissionsVersion,
+        int $policyEpoch,
+        string $returnEntityRef,
+        bool $periodHidden,
+        string $recoveryAction,
+        ?string $contractCode = null,
+    ): array {
+        $context = [
+            'placement_code' => self::RECONCILIATION_PLACEMENT_CODE,
+            'required_capability' => self::RECONCILIATION_REQUIRED_CAPABILITY,
+            'permissions_version' => $permissionsVersion,
+            'policy_epoch' => $policyEpoch,
+            'period_hidden' => $periodHidden,
+            'rows_hidden' => true,
+            'recovery_action' => $recoveryAction,
+            'return_entity_ref' => $returnEntityRef,
+            'effects_created' => 0,
+            'fallback_used' => false,
+            'rollback_supported_to' => self::RECONCILIATION_ROLLBACK_TO,
+        ];
+        if ($contractCode !== null) {
+            $context['contract_code'] = $contractCode;
+        }
+
+        return $context;
     }
 }
