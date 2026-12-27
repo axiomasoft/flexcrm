@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:aifina.connection_status.v1",
+  "title": "Sibling connection status diagnostics contract (v1)",
+  "description": "Canonical read-only contract for GET /federated/v1/connection/status (C69/C74), harmonizing source o4 warnings, forbidden secret/requisite keys, HTTP 422 payload_unsafe status, and return_parent/return_target mapping between FlexCRM VerticalHost and iFina.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "kind",
+    "placement_code",
+    "required_capability",
+    "permissions_version",
+    "policy_epoch",
+    "overall_status",
+    "warnings",
+    "recovery_action",
+    "return_parent",
+    "pair",
+    "seat",
+    "api",
+    "reconciliation",
+    "intents",
+    "read_only",
+    "allows_rebind",
+    "grants_transfer_rights",
+    "existing_pair_preserved",
+    "fallback_used",
+    "effects_created"
+  ],
+  "x-interop": {
+    "payloadUnsafeErrorCode": "aifina.connection_status_payload_unsafe",
+    "payloadUnsafeHttpStatus": 422,
+    "upstreamWarningAliases": {
+      "unfinished_intent_o4_unknown": "unknown_o4_outcome",
+      "unfinished_intent_present": "unfinished_sync_intent"
+    },
+    "returnTargetMapping": {
+      "aifinaReturnTarget": "settings.accounting",
+      "flexReturnParent": "/settings"
+    },
+    "projectionRoutine": "integration.aifina_sibling_connection_status_v1",
+    "forbiddenSecretKeys": [
+      "token",
+      "access_token",
+      "refresh_token",
+      "launch_token",
+      "id_token",
+      "secret",
+      "client_secret",
+      "webhook_secret",
+      "password",
+      "api_key",
+      "apikey",
+      "authorization",
+      "grant_bearer",
+      "bearer",
+      "cookie",
+      "set-cookie",
+      "dsn",
+      "private_key",
+      "privatekey",
+      "session_id",
+      "idempotency_key",
+      "payload_jcs",
+      "inn",
+      "kpp",
+      "ogrn",
+      "iban",
+      "bik",
+      "account_number",
+      "accountnumber"
+    ]
+  },
+  "properties": {
+    "contract_version": { "const": "connection.status.v1" },
+    "kind": { "const": "connection_status" },
+    "placement_code": { "const": "aifina_settings_panel" },
+    "required_capability": { "const": "aifina.settings.manage" },
+    "permissions_version": { "type": "string", "minLength": 1 },
+    "policy_epoch": { "type": "integer", "minimum": 1 },
+    "overall_status": { "enum": ["healthy", "warning", "unavailable"] },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$" },
+      "uniqueItems": true
+    },
+    "recovery_action": { "type": "string", "minLength": 1 },
+    "return_parent": { "const": "/settings" },
+    "pair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "company_id",
+        "installation_id",
+        "org_id",
+        "environment",
+        "mapping_version",
+        "mapping_confirmed",
+        "assignment_epoch",
+        "binding_count",
+        "owner_decision_confirmed",
+        "owner_contact"
+      ],
+      "properties": {
+        "company_id": { "type": "string", "minLength": 1 },
+        "installation_id": { "type": "string", "minLength": 1 },
+        "org_id": { "type": "string", "minLength": 1 },
+        "environment": { "type": "string", "minLength": 1 },
+        "mapping_version": { "type": "string", "minLength": 1 },
+        "mapping_confirmed": { "const": true },
+        "assignment_epoch": { "type": "integer", "minimum": 1 },
+        "binding_count": { "const": 1 },
+        "owner_decision_confirmed": { "type": "boolean" },
+        "owner_contact": { "type": ["string", "null"] }
+      }
+    },
+    "seat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "app_slot", "seat_epoch", "pool_id", "owner_matches", "consistent", "active_count", "expires_at"],
+      "properties": {
+        "status": { "type": "string", "minLength": 1 },
+        "app_slot": { "const": "app:accounting" },
+        "seat_epoch": { "type": "integer", "minimum": 0 },
+        "pool_id": { "type": ["string", "null"] },
+        "owner_matches": { "type": ["boolean", "null"] },
+        "consistent": { "type": ["boolean", "null"] },
+        "active_count": { "type": ["integer", "null"], "minimum": 0 },
+        "expires_at": { "type": ["string", "null"] }
+      }
+    },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "reachable",
+        "fresh",
+        "observed_at",
+        "age_seconds",
+        "mapping_version",
+        "org_id",
+        "installation_id",
+        "assignment_epoch",
+        "last_reconciliation_position",
+        "error_code",
+        "has_unknown_o4",
+        "unfinished_intent_count",
+        "q4_verified",
+        "source_warnings"
+      ],
+      "properties": {
+        "status": { "enum": ["reachable", "stale", "unavailable"] },
+        "reachable": { "type": "boolean" },
+        "fresh": { "type": "boolean" },
+        "observed_at": { "type": ["string", "null"] },
+        "age_seconds": { "type": ["integer", "null"] },
+        "mapping_version": { "type": ["string", "null"] },
+        "org_id": { "type": ["string", "null"] },
+        "installation_id": { "type": ["string", "null"] },
+        "assignment_epoch": { "type": ["integer", "null"], "minimum": 1 },
+        "last_reconciliation_position": { "type": ["integer", "null"], "minimum": 0 },
+        "error_code": { "type": ["string", "null"] },
+        "has_unknown_o4": { "type": "boolean" },
+        "unfinished_intent_count": { "type": "integer", "minimum": 0 },
+        "q4_verified": { "type": ["boolean", "null"] },
+        "source_warnings": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "reconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "local_cursor_seq", "api_last_position", "position_in_sync", "last_executed_at", "diff_gross_minor"],
+      "properties": {
+        "status": { "type": "string", "minLength": 1 },
+        "local_cursor_seq": { "type": ["integer", "null"], "minimum": 0 },
+        "api_last_position": { "type": ["integer", "null"], "minimum": 0 },
+        "position_in_sync": { "type": ["boolean", "null"] },
+        "last_executed_at": { "type": ["string", "null"] },
+        "diff_gross_minor": { "type": ["integer", "null"] }
+      }
+    },
+    "intents": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "total_checked",
+        "has_unfinished_intent",
+        "unfinished_count",
+        "has_unknown_o4",
+        "unknown_o4_count",
+        "source_has_unknown_o4",
+        "source_unfinished_count",
+        "source_q4_verified",
+        "items"
+      ],
+      "properties": {
+        "total_checked": { "type": "integer", "minimum": 0 },
+        "has_unfinished_intent": { "type": "boolean" },
+        "unfinished_count": { "type": "integer", "minimum": 0 },
+        "has_unknown_o4": { "type": "boolean" },
+        "unknown_o4_count": { "type": "integer", "minimum": 0 },
+        "source_has_unknown_o4": { "type": "boolean" },
+        "source_unfinished_count": { "type": "integer", "minimum": 0 },
+        "source_q4_verified": { "type": ["boolean", "null"] },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["operation_id", "delivery_state", "cursor_seq", "attempt_count", "q4_verified", "last_error_code", "updated_at"],
+            "properties": {
+              "operation_id": { "type": "string" },
+              "delivery_state": { "type": "string" },
+              "cursor_seq": { "type": ["integer", "null"], "minimum": 0 },
+              "attempt_count": { "type": "integer", "minimum": 0 },
+              "q4_verified": { "type": "boolean" },
+              "last_error_code": { "type": ["string", "null"] },
+              "updated_at": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "read_only": { "const": true },
+    "allows_rebind": { "const": false },
+    "grants_transfer_rights": { "const": false },
+    "existing_pair_preserved": { "const": true },
+    "fallback_used": { "const": false },
+    "effects_created": { "const": 0 }
+  }
+}

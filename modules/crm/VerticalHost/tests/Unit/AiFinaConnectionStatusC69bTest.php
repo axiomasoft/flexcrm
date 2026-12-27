@@ -6,12 +6,14 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppCode;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
+use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -533,6 +535,170 @@ final class AiFinaConnectionStatusC69bTest extends TestCase
         self::assertSame('healthy', $rechecked['overall_status']);
         self::assertSame('rv_9', $rechecked['permissions_version']);
         self::assertSame(0, $rechecked['effects_created']);
+    }
+
+    #[Test]
+    public function devC7401PreservesSourceUnknownO4WarningEvenWhenLocalSyncIntentsEmpty(): void
+    {
+        $module = new AiFinaFederatedModule();
+        $app = $this->makeInstalledApp($module->readManifestJson());
+        $ctx = $this->makeContext(companyId: self::COMPANY_A, roleEpoch: 7, appSeatEpoch: 3);
+        $now = new DateTimeImmutable('2026-12-27T10:30:00Z');
+        $recon = [
+            'cursor_seq' => 12,
+            'status' => 'matched_zero_drift',
+            'executed_at' => '2026-12-27T10:29:00Z',
+            'diff_gross_minor' => 0,
+        ];
+
+        $result = $module->authorizeAndExecuteConnectionStatusRead(
+            app: $app,
+            ctx: $ctx,
+            pairBindings: [$this->validBinding()],
+            apiStatusFetcher: fn (): array => [
+                ...$this->validApiProbe($now, lastPos: 12),
+                'has_unknown_o4' => true,
+                'unfinished_intent_count' => 1,
+                'q4_verified' => false,
+                'warnings' => ['unfinished_intent_o4_unknown'],
+            ],
+            syncIntents: [],
+            localReconciliationPosition: $recon,
+            seatSnapshot: $this->validSeatSnapshot(),
+            permissionsVersion: 'rv_7',
+            nowUtc: $now,
+        );
+
+        $this->assertMatchesConnectionStatusSchema($result);
+        self::assertSame('warning', $result['overall_status']);
+        self::assertContains('unknown_o4_outcome', $result['warnings']);
+        self::assertContains('unfinished_sync_intent', $result['warnings']);
+        self::assertTrue($result['intents']['has_unknown_o4']);
+        self::assertTrue($result['intents']['has_unfinished_intent']);
+        self::assertSame(1, $result['intents']['unknown_o4_count']);
+        self::assertSame(1, $result['intents']['unfinished_count']);
+        self::assertTrue($result['intents']['source_has_unknown_o4']);
+        self::assertSame(1, $result['intents']['source_unfinished_count']);
+        self::assertFalse($result['intents']['source_q4_verified']);
+        self::assertSame(['unknown_o4_outcome'], $result['api']['source_warnings']);
+        self::assertSame('verify_o4_and_retry_diagnostics', $result['recovery_action']);
+        self::assertSame(0, $result['effects_created']);
+
+        // Upstream unfinished_intent_present alias without o4 unknown -> unfinished_sync_intent warning.
+        $presentOnly = $module->authorizeAndExecuteConnectionStatusRead(
+            app: $app,
+            ctx: $ctx,
+            pairBindings: [$this->validBinding()],
+            apiStatusFetcher: fn (): array => [
+                ...$this->validApiProbe($now, lastPos: 12),
+                'has_unknown_o4' => false,
+                'unfinished_intent_count' => 2,
+                'q4_verified' => true,
+                'warnings' => ['unfinished_intent_present'],
+            ],
+            syncIntents: [],
+            localReconciliationPosition: $recon,
+            seatSnapshot: $this->validSeatSnapshot(),
+            permissionsVersion: 'rv_7',
+            nowUtc: $now,
+        );
+
+        $this->assertMatchesConnectionStatusSchema($presentOnly);
+        self::assertSame('warning', $presentOnly['overall_status']);
+        self::assertContains('unfinished_sync_intent', $presentOnly['warnings']);
+        self::assertNotContains('unknown_o4_outcome', $presentOnly['warnings']);
+        self::assertFalse($presentOnly['intents']['has_unknown_o4']);
+        self::assertSame(2, $presentOnly['intents']['unfinished_count']);
+
+        // After source clears unknown o4 and unfinished count -> healthy.
+        $cleared = $module->authorizeAndExecuteConnectionStatusRead(
+            app: $app,
+            ctx: $ctx,
+            pairBindings: [$this->validBinding()],
+            apiStatusFetcher: fn (): array => [
+                ...$this->validApiProbe($now, lastPos: 12),
+                'has_unknown_o4' => false,
+                'unfinished_intent_count' => 0,
+                'q4_verified' => true,
+                'warnings' => [],
+            ],
+            syncIntents: [],
+            localReconciliationPosition: $recon,
+            seatSnapshot: $this->validSeatSnapshot(),
+            permissionsVersion: 'rv_7',
+            nowUtc: $now,
+        );
+
+        $this->assertMatchesConnectionStatusSchema($cleared);
+        self::assertSame('healthy', $cleared['overall_status']);
+        self::assertSame([], $cleared['warnings']);
+        self::assertFalse($cleared['intents']['has_unknown_o4']);
+        self::assertFalse($cleared['intents']['source_has_unknown_o4']);
+    }
+
+    #[Test]
+    public function devC7402RejectsAllUnifiedForbiddenRequisiteAndCredentialKeysWith422(): void
+    {
+        $module = new AiFinaFederatedModule();
+        $app = $this->makeInstalledApp($module->readManifestJson());
+        $ctx = $this->makeContext(companyId: self::COMPANY_A, roleEpoch: 7, appSeatEpoch: 3);
+        $now = new DateTimeImmutable('2026-12-27T10:30:00Z');
+
+        $requisiteKeys = [
+            'inn',
+            'kpp',
+            'ogrn',
+            'iban',
+            'bik',
+            'account_number',
+            'accountnumber',
+            'grant_bearer',
+            'bearer',
+            'privatekey',
+        ];
+
+        foreach ($requisiteKeys as $key) {
+            self::assertContains($key, AiFinaFederatedModule::FORBIDDEN_SECRET_KEYS, $key);
+            try {
+                $_ = $module->authorizeAndExecuteConnectionStatusRead(
+                    app: $app,
+                    ctx: $ctx,
+                    pairBindings: [$this->validBinding()],
+                    apiStatusFetcher: fn (): array => [
+                        ...$this->validApiProbe($now, lastPos: 12),
+                        'nested' => [$key => 'redacted-value'],
+                    ],
+                    permissionsVersion: 'rv_7',
+                    nowUtc: $now,
+                );
+                self::fail(sprintf('Expected 422 payload_unsafe for forbidden key "%s".', $key));
+            } catch (DomainProblem $problem) {
+                self::assertSame(422, $problem->httpStatus(), $key);
+                self::assertSame('aifina.connection_status_payload_unsafe', $problem->errorCode, $key);
+                self::assertSame(0, $problem->context['effects_created'], $key);
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function assertMatchesConnectionStatusSchema(array $payload): void
+    {
+        $schemaPath = dirname(__DIR__, 5).'/contracts/crm/aifina/connection-status.v1.schema.json';
+        $schemaRaw = file_get_contents($schemaPath);
+        self::assertIsString($schemaRaw);
+
+        $json = json_encode($payload, JSON_THROW_ON_ERROR);
+        $canonicalizer = new JcsCanonicalizer();
+        self::assertNotSame('', $canonicalizer->canonicalize($json, true));
+
+        $validator = new Validator();
+        $result = $validator->validate(
+            json_decode($json, false, 64, JSON_THROW_ON_ERROR),
+            json_decode($schemaRaw, false, 64, JSON_THROW_ON_ERROR),
+        );
+        self::assertTrue($result->isValid(), 'connection.status.v1 payload failed schema validation.');
     }
 
     /**

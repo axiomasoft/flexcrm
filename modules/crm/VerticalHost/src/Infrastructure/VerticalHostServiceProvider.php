@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
+use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusProjection;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry as SdkVerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalManifestValidator;
 use FlexCrm\Modules\VerticalHost\Domain\ZeroRuntimeDdlGuard;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgInstalledAppRepository;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgSiblingConnectionStatusProjection;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 use Packman\Context\Contracts\ContextResolverInterface;
@@ -44,6 +48,14 @@ final class VerticalHostServiceProvider extends ServiceProvider
             $cache = $app->basePath(config('packman.modules.cache_path', 'bootstrap/cache/modules.php'));
 
             return CompiledVerticalRegistry::fromCacheFile(dirname($cache).'/verticals.php', resolveNative: $app->make(...));
+        });
+        $this->app->singleton(SiblingConnectionStatusProjection::class, static function (Application $app): SiblingConnectionStatusProjection {
+            $db = $app->make(ConnectionInterface::class);
+
+            return new PgSiblingConnectionStatusProjection(
+                db: $db,
+                apps: new PgInstalledAppRepository($db),
+            );
         });
     }
 

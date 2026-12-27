@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use Closure;
+use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
@@ -12,6 +13,7 @@ use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Events\ExternalSessionRevokedV1;
 use FlexCrm\Modules\VerticalHost\Presentation\SduiPayloadSanitizer;
 use Illuminate\Database\ConnectionInterface;
+use JsonException;
 use SensitiveParameter;
 
 /**
@@ -723,6 +725,178 @@ final readonly class ProxymaSiblingGateway
                 );
             }
         }
+    }
+
+    /**
+     * Fetches live connection status diagnostics over `Proxyma` mTLS (`GET /federated/v1/connection/status`,
+     * `C74-BLK-02`, `DEV-C74-01`, `DEV-C74-02`).
+     *
+     * Enforces:
+     * - `S04`: strictly outside any open PostgreSQL transaction.
+     * - `S03`: monotonic deadline budget (`timeout_ms <= DEFAULT_MAX_TIMEOUT_MS`).
+     * - `S02`: duplicate-free, zero-float RFC 8785 JSON validation when transport returns raw JSON string.
+     * - `DEV-C74-02`: recursive rejection of forbidden secret/requisite keys with HTTP `422`.
+     * - Network / `503` failures return `['reachable' => false, 'error_code' => ...]` preserving the pair.
+     *
+     * @param array<string, mixed> $authorized Output of `AiFinaFederatedModule::resolveConnectionStatusRead()`
+     * @return array<string, mixed>
+     */
+    #[\NoDiscard]
+    public function fetchConnectionStatus(
+        string $accountId,
+        string $companyId,
+        array $authorized,
+        int $deadlineMonotonicNs,
+        int $nowMonotonicNs,
+    ): array {
+        $this->assertOutsideDatabaseTransaction('fetchConnectionStatus');
+        $timeoutMs = $this->computeBoundedTimeoutMs($deadlineMonotonicNs, $nowMonotonicNs, 200, self::DEFAULT_MAX_TIMEOUT_MS);
+
+        $query = http_build_query([
+            'expected_org_id' => (string) ($authorized['org_id'] ?? ''),
+            'installation_id' => (string) ($authorized['installation_id'] ?? ''),
+            'mapping_version' => (string) ($authorized['mapping_version'] ?? ''),
+            'assignment_epoch' => (int) ($authorized['assignment_epoch'] ?? 0),
+            'action' => AiFinaFederatedModule::CONNECTION_STATUS_ALLOWED_ACTION,
+        ], '', '&', PHP_QUERY_RFC3986);
+
+        $response = ($this->transport)([
+            'method' => 'GET',
+            'path' => AiFinaFederatedModule::CONNECTION_STATUS_READ_PATH.'?'.$query,
+            'headers' => [
+                'Accept' => 'application/json',
+                'X-Proxyma-Profile' => self::ENDPOINT_PROFILE,
+                'X-Proxyma-Auth-Strategy' => self::AUTH_STRATEGY,
+                'X-Proxyma-Pii-Policy' => self::PII_POLICY,
+                'FlexCrm-Account-Id' => $accountId,
+                'FlexCrm-Company-Id' => $companyId,
+            ],
+            'body' => null,
+            'timeout_ms' => $timeoutMs,
+        ]);
+
+        $status = (int) ($response['status'] ?? 503);
+        $rawBody = $response['body'] ?? null;
+
+        if ($status === 0 || $status === 502 || $status === 503 || $status === 504) {
+            $errCode = is_array($rawBody) && is_string($rawBody['error_code'] ?? null) && trim($rawBody['error_code']) !== ''
+                ? trim($rawBody['error_code'])
+                : ($status === 504 ? 'upstream_timeout' : 'upstream_unavailable');
+
+            return [
+                'reachable' => false,
+                'error_code' => $errCode,
+            ];
+        }
+
+        if (is_string($rawBody)) {
+            if (trim($rawBody) === '') {
+                return [
+                    'reachable' => false,
+                    'error_code' => 'upstream_empty_body',
+                ];
+            }
+            try {
+                $canonical = $this->canonicalizer->canonicalize($rawBody, true);
+                /** @var mixed $decoded */
+                $decoded = json_decode($canonical, true, 32, JSON_THROW_ON_ERROR);
+            } catch (DuplicateJsonKeyException|JsonException) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.connection_status_contract_invalid',
+                    detail: 'Upstream connection status response is not valid duplicate-free zero-float JSON.',
+                    httpStatusOverride: 422,
+                );
+            }
+            if (! is_array($decoded)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.connection_status_contract_invalid',
+                    detail: 'Upstream connection status response must decode to a JSON object.',
+                    httpStatusOverride: 422,
+                );
+            }
+            $body = $decoded;
+        } elseif (is_array($rawBody)) {
+            $body = $rawBody;
+        } else {
+            return [
+                'reachable' => false,
+                'error_code' => 'upstream_invalid_body',
+            ];
+        }
+
+        $forbidden = $this->findForbiddenConnectionKey($body);
+        if ($forbidden !== null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.connection_status_payload_unsafe',
+                detail: sprintf('Diagnostic payload must not contain credential or requisite field "%s".', $forbidden),
+                context: [
+                    'placement_code' => AiFinaFederatedModule::CONNECTION_STATUS_PLACEMENT_CODE,
+                    'existing_pair_preserved' => true,
+                    'allows_rebind' => false,
+                    'grants_transfer_rights' => false,
+                    'effects_created' => 0,
+                ],
+                httpStatusOverride: 422,
+            );
+        }
+
+        if ($status >= 400) {
+            $errorCode = is_string($body['error_code'] ?? null) && trim($body['error_code']) !== ''
+                ? trim($body['error_code'])
+                : (is_string($body['code'] ?? null) && trim($body['code']) !== ''
+                    ? trim($body['code'])
+                    : ($status === 403 ? 'aifina.connection_status_access_denied'
+                        : ($status === 409 ? 'aifina.connection_pair_mismatch' : 'aifina.connection_status_payload_unsafe')));
+            $detail = is_string($body['detail'] ?? null) && trim($body['detail']) !== ''
+                ? trim($body['detail'])
+                : sprintf('Upstream connection status returned HTTP %d.', $status);
+            $mappedStatus = in_array($status, [403, 409, 422], true) ? $status : 422;
+            $category = match ($mappedStatus) {
+                403 => ProblemCategory::Authorization,
+                409 => ProblemCategory::Conflict,
+                default => ProblemCategory::Validation,
+            };
+
+            throw new DomainProblem(
+                category: $category,
+                errorCode: $errorCode,
+                detail: $detail,
+                context: [
+                    'placement_code' => AiFinaFederatedModule::CONNECTION_STATUS_PLACEMENT_CODE,
+                    'return_parent' => AiFinaFederatedModule::CONNECTION_STATUS_RETURN_PARENT,
+                    'existing_pair_preserved' => true,
+                    'allows_rebind' => false,
+                    'grants_transfer_rights' => false,
+                    'effects_created' => 0,
+                ],
+                httpStatusOverride: $mappedStatus,
+            );
+        }
+
+        return $body;
+    }
+
+    /**
+     * @param array<array-key, mixed> $payload
+     */
+    private function findForbiddenConnectionKey(array $payload): ?string
+    {
+        foreach ($payload as $key => $value) {
+            if (is_string($key) && in_array(strtolower(trim($key)), AiFinaFederatedModule::FORBIDDEN_SECRET_KEYS, true)) {
+                return $key;
+            }
+            if (is_array($value)) {
+                $nested = $this->findForbiddenConnectionKey($value);
+                if ($nested !== null) {
+                    return $nested;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

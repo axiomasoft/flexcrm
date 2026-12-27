@@ -3,9 +3,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import ConnectionSettingsPanel, {
+  CONNECTION_STATUS_FORBIDDEN_SECRET_KEYS,
   CONNECTION_STATUS_PLACEMENT_CODE,
   clearConnectionSettingsPanelState,
   findForbiddenSecretKey,
+  formatConnectionWarning,
   sanitizeConnectionDeepLink,
   sanitizeConnectionReturnParent,
   type ConnectionStatusGateState,
@@ -376,6 +378,30 @@ describe('ConnectionSettingsPanel (C69c · Z309 / Z311)', () => {
     expect(wrapper.get('[data-testid="conn-conflict"]').attributes('data-error-code')).toBe('aifina.connection_pair_mismatch')
     expect(wrapper.get('[data-testid="conn-conflict"]').attributes('data-http-status')).toBe('409')
     expect(wrapper.find('[data-testid="conn-details"]').exists()).toBe(false)
+
+    // DEV-C74-02: unified requisite and credential keys must all be rejected with HTTP 422.
+    for (const key of ['inn', 'kpp', 'ogrn', 'iban', 'bik', 'account_number', 'accountnumber', 'grant_bearer', 'bearer', 'privatekey']) {
+      expect(CONNECTION_STATUS_FORBIDDEN_SECRET_KEYS.has(key)).toBe(true)
+      expect(findForbiddenSecretKey({ nested: { [key]: 'redacted' } })).toBe(key)
+    }
+
+    const withRequisite = { ...leaky, api: { ...(leaky.api as object), inn: '7701234567' } } as unknown as ConnectionStatusPayload
+    const requisiteWrapper = mount(ConnectionSettingsPanel, {
+      global: { plugins: [pinia] },
+      props: {
+        placementGate: makeGate(),
+        readPort: { readConnectionStatus: vi.fn(async () => withRequisite) },
+      },
+    })
+    await flushPromises()
+    expect(requisiteWrapper.get('[data-testid="conn-error"]').attributes('data-error-code')).toBe('aifina.connection_status_payload_unsafe')
+    expect(requisiteWrapper.get('[data-testid="conn-error"]').attributes('data-http-status')).toBe('422')
+    expect(requisiteWrapper.find('[data-testid="conn-details"]').exists()).toBe(false)
+    requisiteWrapper.unmount()
+
+    // DEV-C74-01: upstream warning aliases render identically to canonical FlexCRM codes.
+    expect(formatConnectionWarning('unfinished_intent_o4_unknown')).toBe(formatConnectionWarning('unknown_o4_outcome'))
+    expect(formatConnectionWarning('unfinished_intent_present')).toBe(formatConnectionWarning('unfinished_sync_intent'))
   })
 
   it('handles 409 ambiguous pair with owner contact and 403/503 before entry', async () => {

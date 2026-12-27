@@ -99,8 +99,19 @@ final readonly class InstallationDiagnosticsAdapter
         'api_key',
         'apikey',
         'authorization',
+        'grant_bearer',
+        'bearer',
         'cookie',
+        'private_key',
+        'privatekey',
         'session_id',
+        'inn',
+        'kpp',
+        'ogrn',
+        'iban',
+        'bik',
+        'account_number',
+        'accountnumber',
     ];
 
     public function __construct(

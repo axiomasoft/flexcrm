@@ -95,7 +95,7 @@ final readonly class AiFinaFederatedModule implements FederatedModule
     ];
 
     /** @var list<string> Keys forbidden in upstream connection status / diagnostic payloads (case-insensitive). */
-    private const array FORBIDDEN_SECRET_KEYS = [
+    public const array FORBIDDEN_SECRET_KEYS = [
         'token',
         'access_token',
         'refresh_token',
@@ -108,13 +108,34 @@ final readonly class AiFinaFederatedModule implements FederatedModule
         'api_key',
         'apikey',
         'authorization',
+        'grant_bearer',
+        'bearer',
         'cookie',
         'set-cookie',
         'dsn',
         'private_key',
+        'privatekey',
         'session_id',
         'idempotency_key',
         'payload_jcs',
+        'inn',
+        'kpp',
+        'ogrn',
+        'iban',
+        'bik',
+        'account_number',
+        'accountnumber',
+    ];
+
+    /**
+     * Canonical mapping from upstream `aifina` warning codes (`connection.status.v1`)
+     * to FlexCRM warning codes (`DEV-C74-01`).
+     *
+     * @var array<string, string>
+     */
+    public const array UPSTREAM_WARNING_ALIASES = [
+        'unfinished_intent_o4_unknown' => 'unknown_o4_outcome',
+        'unfinished_intent_present' => 'unfinished_sync_intent',
     ];
 
     /** @var list<string> */
@@ -2472,6 +2493,7 @@ final readonly class AiFinaFederatedModule implements FederatedModule
         $intentSummary = $this->summarizeSyncIntentsForConnectionStatus(
             syncIntents: $syncIntents,
             authorized: $effectiveAuthorized,
+            apiProbe: $api,
             warnings: $warnings,
         );
 
@@ -2742,7 +2764,11 @@ final readonly class AiFinaFederatedModule implements FederatedModule
      *   installation_id: ?string,
      *   assignment_epoch: ?int,
      *   last_reconciliation_position: ?int,
-     *   error_code: ?string
+     *   error_code: ?string,
+     *   has_unknown_o4: bool,
+     *   unfinished_intent_count: int,
+     *   q4_verified: ?bool,
+     *   source_warnings: list<string>
      * }
      */
     private function evaluateApiStatusProbe(
@@ -2763,6 +2789,14 @@ final readonly class AiFinaFederatedModule implements FederatedModule
             ? $rawApiResponse['last_reconciliation_position']
             : null;
 
+        $sourceHasUnknownO4 = ($rawApiResponse['has_unknown_o4'] ?? false) === true;
+        $rawUnfinishedCount = $rawApiResponse['unfinished_intent_count'] ?? 0;
+        $sourceUnfinishedCount = is_int($rawUnfinishedCount) && $rawUnfinishedCount >= 0 ? $rawUnfinishedCount : 0;
+        $sourceQ4Verified = array_key_exists('q4_verified', $rawApiResponse) && is_bool($rawApiResponse['q4_verified'])
+            ? $rawApiResponse['q4_verified']
+            : null;
+        $sourceWarnings = $this->extractSourceWarnings($rawApiResponse['warnings'] ?? null);
+
         if (! $reachable) {
             $warnings[] = 'api_unavailable';
 
@@ -2778,6 +2812,10 @@ final readonly class AiFinaFederatedModule implements FederatedModule
                 'assignment_epoch' => null,
                 'last_reconciliation_position' => null,
                 'error_code' => $errorCode ?? 'api_unreachable',
+                'has_unknown_o4' => $sourceHasUnknownO4,
+                'unfinished_intent_count' => $sourceUnfinishedCount,
+                'q4_verified' => $sourceQ4Verified,
+                'source_warnings' => $sourceWarnings,
             ];
         }
 
@@ -2825,6 +2863,10 @@ final readonly class AiFinaFederatedModule implements FederatedModule
                 'assignment_epoch' => $apiEpoch,
                 'last_reconciliation_position' => $lastPos,
                 'error_code' => 'api_timestamp_invalid',
+                'has_unknown_o4' => $sourceHasUnknownO4,
+                'unfinished_intent_count' => $sourceUnfinishedCount,
+                'q4_verified' => $sourceQ4Verified,
+                'source_warnings' => $sourceWarnings,
             ];
         }
 
@@ -2846,12 +2888,48 @@ final readonly class AiFinaFederatedModule implements FederatedModule
             'assignment_epoch' => $apiEpoch,
             'last_reconciliation_position' => $lastPos,
             'error_code' => $errorCode,
+            'has_unknown_o4' => $sourceHasUnknownO4,
+            'unfinished_intent_count' => $sourceUnfinishedCount,
+            'q4_verified' => $sourceQ4Verified,
+            'source_warnings' => $sourceWarnings,
         ];
+    }
+
+    /**
+     * Normalizes upstream warning codes from `aifina` (`DEV-C74-01`), rejecting non-identifier strings.
+     *
+     * @return list<string>
+     */
+    private function extractSourceWarnings(mixed $rawWarnings): array
+    {
+        if (! is_array($rawWarnings) || ! array_is_list($rawWarnings)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($rawWarnings as $entry) {
+            if (! is_string($entry)) {
+                continue;
+            }
+            $code = strtolower(trim($entry));
+            if ($code === '' || preg_match('/^[a-z0-9][a-z0-9_.-]{0,63}$/D', $code) !== 1) {
+                continue;
+            }
+            $out[] = self::UPSTREAM_WARNING_ALIASES[$code] ?? $code;
+        }
+
+        return array_values(array_unique($out));
     }
 
     /**
      * @param list<array<string, mixed>> $syncIntents
      * @param array<string, mixed> $authorized
+     * @param array{
+     *   has_unknown_o4: bool,
+     *   unfinished_intent_count: int,
+     *   q4_verified: ?bool,
+     *   source_warnings: list<string>
+     * } $apiProbe
      * @param list<string> $warnings
      * @return array{
      *   total_checked: int,
@@ -2859,6 +2937,9 @@ final readonly class AiFinaFederatedModule implements FederatedModule
      *   unfinished_count: int,
      *   has_unknown_o4: bool,
      *   unknown_o4_count: int,
+     *   source_has_unknown_o4: bool,
+     *   source_unfinished_count: int,
+     *   source_q4_verified: ?bool,
      *   items: list<array{
      *     operation_id: string,
      *     delivery_state: string,
@@ -2873,6 +2954,7 @@ final readonly class AiFinaFederatedModule implements FederatedModule
     private function summarizeSyncIntentsForConnectionStatus(
         array $syncIntents,
         array $authorized,
+        array $apiProbe,
         array &$warnings,
     ): array {
         $permVersion = (string) $authorized['permissions_version'];
@@ -2944,19 +3026,39 @@ final readonly class AiFinaFederatedModule implements FederatedModule
             }
         }
 
-        if ($unfinishedCount > 0) {
+        // DEV-C74-01: Never drop source o4 / unfinished-intent warnings when local syncIntents is empty or lagging.
+        $sourceWarnings = $apiProbe['source_warnings'];
+        $sourceHasUnknownO4 = $apiProbe['has_unknown_o4']
+            || in_array('unknown_o4_outcome', $sourceWarnings, true);
+        $sourceUnfinishedCount = $apiProbe['unfinished_intent_count'];
+        $sourceHasUnfinished = $sourceUnfinishedCount > 0
+            || $sourceHasUnknownO4
+            || in_array('unfinished_sync_intent', $sourceWarnings, true);
+        $sourceQ4Verified = $apiProbe['q4_verified'];
+
+        foreach ($sourceWarnings as $sw) {
+            $warnings[] = $sw;
+        }
+
+        $effectiveUnfinishedCount = max($unfinishedCount, $sourceUnfinishedCount, $sourceHasUnfinished ? 1 : 0);
+        $effectiveUnknownO4Count = max($unknownO4Count, $sourceHasUnknownO4 ? max(1, $sourceUnfinishedCount) : 0);
+
+        if ($effectiveUnfinishedCount > 0) {
             $warnings[] = 'unfinished_sync_intent';
         }
-        if ($unknownO4Count > 0) {
+        if ($effectiveUnknownO4Count > 0) {
             $warnings[] = 'unknown_o4_outcome';
         }
 
         return [
             'total_checked' => count($syncIntents),
-            'has_unfinished_intent' => $unfinishedCount > 0,
-            'unfinished_count' => $unfinishedCount,
-            'has_unknown_o4' => $unknownO4Count > 0,
-            'unknown_o4_count' => $unknownO4Count,
+            'has_unfinished_intent' => $effectiveUnfinishedCount > 0,
+            'unfinished_count' => $effectiveUnfinishedCount,
+            'has_unknown_o4' => $effectiveUnknownO4Count > 0,
+            'unknown_o4_count' => $effectiveUnknownO4Count,
+            'source_has_unknown_o4' => $sourceHasUnknownO4,
+            'source_unfinished_count' => $sourceUnfinishedCount,
+            'source_q4_verified' => $sourceQ4Verified,
             'items' => $items,
         ];
     }
