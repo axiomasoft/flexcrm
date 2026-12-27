@@ -31,6 +31,10 @@ final readonly class ProxymaSiblingGateway
     public const string PII_POLICY = 'certified_ru_processor_dpa';
     public const int SDUI_MAX_TIMEOUT_MS = 1500;
     public const int DEFAULT_MAX_TIMEOUT_MS = 10000;
+    public const string SDUI_PLACEMENT_CODE = 'aifina_counterparty_balance_widget';
+    public const string SDUI_REQUIRED_CAPABILITY = 'aifina.ledger.read';
+    /** @var list<string> */
+    public const array SDUI_ALLOWED_SCHEMA_VERSIONS = ['1.0', '2.0', 'aifina.ui/v2'];
 
     /**
      * @param Closure(array<string, mixed>): array<string, mixed> $transport `(array $request): array $response`
@@ -442,7 +446,13 @@ final readonly class ProxymaSiblingGateway
 
     /**
      * Fetches and server-side sanitizes the declarative SDUI payload for `aifina_counterparty_balance_widget`
-     * (`timeout_ms <= 1500` + `SduiPayloadSanitizer`).
+     * (`timeout_ms <= 1500` + `SduiPayloadSanitizer` + schema/link/revocation guards, `C66b`, `Z306`, `Z311`).
+     *
+     * @param ?Closure(string, string, string, string): array{allowed: bool, permissions_version?: string, reason_code?: string} $authorizationGuard
+     *        Invoked both before sending and after receiving the response to enforce placement, `aifina.ledger.read`,
+     *        company/role scope, and mid-flight revocation (`403`, `effects_created=0`).
+     * @param ?Closure(): int $monotonicClockNs Optional monotonic nanosecond clock for deterministic elapsed enforcement.
+     * @param ?list<string> $allowedDataFields Optional explicit allowlist of keys preserved inside top-level `data`.
      */
     #[\NoDiscard]
     public function fetchCounterpartyBalanceSdui(
@@ -452,9 +462,73 @@ final readonly class ProxymaSiblingGateway
         ?ResolvedFieldPolicy $fieldPolicy,
         int $deadlineMonotonicNs,
         int $nowMonotonicNs,
+        ?string $asOfDate = null,
+        ?string $permissionsVersion = null,
+        ?Closure $authorizationGuard = null,
+        ?string $returnEntityRef = null,
+        ?Closure $monotonicClockNs = null,
+        bool $requireKnownSchemaVersion = false,
+        ?array $allowedDataFields = null,
     ): string {
         $this->assertOutsideDatabaseTransaction('fetchCounterpartyBalanceSdui');
+
+        $effectivePermVersion = $permissionsVersion !== null && trim($permissionsVersion) !== ''
+            ? $permissionsVersion
+            : 'unspecified';
+        $effectiveReturnRef = $returnEntityRef !== null && trim($returnEntityRef) !== ''
+            ? $returnEntityRef
+            : $counterpartyCompanyRef;
+
+        if ($asOfDate !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $asOfDate) !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.invalid_as_of_date',
+                detail: 'SDUI as_of_date must use ISO YYYY-MM-DD format.',
+                context: $this->sduiRefusalContext($effectivePermVersion, $effectiveReturnRef),
+                httpStatusOverride: 422,
+            );
+        }
+
+        if ($this->sduiSanitizer === null && $fieldPolicy !== null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'vertical_host.sdui_sanitizer_required',
+                detail: 'SduiPayloadSanitizer is required when enforcing fieldPolicy (fail closed).',
+                context: $this->sduiRefusalContext($effectivePermVersion, $effectiveReturnRef),
+                httpStatusOverride: 500,
+            );
+        }
+
+        if ($authorizationGuard !== null) {
+            $preCheck = $authorizationGuard(
+                $accountId,
+                $companyId,
+                self::SDUI_PLACEMENT_CODE,
+                self::SDUI_REQUIRED_CAPABILITY,
+            );
+            if (isset($preCheck['permissions_version']) && $preCheck['permissions_version'] !== '') {
+                $effectivePermVersion = $preCheck['permissions_version'];
+            }
+            if (! $preCheck['allowed']) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: $preCheck['reason_code'] ?? 'vertical_host.sdui_access_denied',
+                    detail: sprintf('Placement "%s" is not authorized for this company or role.', self::SDUI_PLACEMENT_CODE),
+                    context: $this->sduiRefusalContext($effectivePermVersion, $effectiveReturnRef),
+                    httpStatusOverride: 403,
+                );
+            }
+        }
+
         $timeoutMs = $this->computeBoundedTimeoutMs($deadlineMonotonicNs, $nowMonotonicNs, 100, self::SDUI_MAX_TIMEOUT_MS);
+        $startedNs = $monotonicClockNs !== null ? $monotonicClockNs() : hrtime(true);
+
+        $requestBody = [
+            'counterparty_company_ref' => $counterpartyCompanyRef,
+        ];
+        if ($asOfDate !== null) {
+            $requestBody['as_of_date'] = $asOfDate;
+        }
 
         $response = ($this->transport)([
             'method' => 'POST',
@@ -462,27 +536,206 @@ final readonly class ProxymaSiblingGateway
             'headers' => [
                 'Content-Type' => 'application/json',
                 'X-Proxyma-Profile' => self::ENDPOINT_PROFILE,
+                'X-Proxyma-Auth-Strategy' => self::AUTH_STRATEGY,
+                'X-Proxyma-Pii-Policy' => self::PII_POLICY,
                 'FlexCrm-Account-Id' => $accountId,
                 'FlexCrm-Company-Id' => $companyId,
             ],
-            'body' => $this->canonicalizer->canonicalizeValue([
-                'counterparty_company_ref' => $counterpartyCompanyRef,
-            ], true),
+            'body' => $this->canonicalizer->canonicalizeValue($requestBody, true),
             'timeout_ms' => $timeoutMs,
         ]);
+
+        $finishedNs = $monotonicClockNs !== null ? $monotonicClockNs() : hrtime(true);
+        $measuredElapsedMs = $finishedNs > $startedNs ? intdiv($finishedNs - $startedNs, 1_000_000) : 0;
+        $reportedElapsedMs = isset($response['elapsed_ms']) && is_int($response['elapsed_ms'])
+            ? $response['elapsed_ms']
+            : 0;
+        $elapsedMs = max($measuredElapsedMs, $reportedElapsedMs);
+
+        // Post-call revocation check BEFORE exposing any bytes from a delayed upstream response (Z311).
+        if ($authorizationGuard !== null) {
+            $postCheck = $authorizationGuard(
+                $accountId,
+                $companyId,
+                self::SDUI_PLACEMENT_CODE,
+                self::SDUI_REQUIRED_CAPABILITY,
+            );
+            if (isset($postCheck['permissions_version']) && $postCheck['permissions_version'] !== '') {
+                $effectivePermVersion = $postCheck['permissions_version'];
+            }
+            if (! $postCheck['allowed']) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Authorization,
+                    errorCode: $postCheck['reason_code'] ?? 'vertical_host.sdui_access_revoked',
+                    detail: 'SDUI response discarded because access was revoked while awaiting upstream.',
+                    context: $this->sduiRefusalContext($effectivePermVersion, $effectiveReturnRef),
+                    httpStatusOverride: 403,
+                );
+            }
+        }
+
+        if (($response['timed_out'] ?? false) === true || $elapsedMs > $timeoutMs || (int) ($response['status'] ?? 200) === 504) {
+            throw new DomainProblem(
+                category: ProblemCategory::Timeout,
+                errorCode: 'vertical_host.sdui_timeout_exceeded',
+                detail: sprintf('SDUI widget exceeded timeout budget (%dms > %dms); stale slice or unavailable notice required.', $elapsedMs, $timeoutMs),
+                context: [
+                    'timeout_ms' => $timeoutMs,
+                    'elapsed_ms' => $elapsedMs,
+                    ...$this->sduiRefusalContext($effectivePermVersion, $effectiveReturnRef),
+                ],
+                httpStatusOverride: 504,
+            );
+        }
+
+        if (array_key_exists('status', $response)) {
+            $status = (int) $response['status'];
+            if ($status < 200 || $status >= 300) {
+                $mappedStatus = match ($status) {
+                    401, 403 => 403,
+                    409 => 409,
+                    504 => 504,
+                    default => 503,
+                };
+                throw new DomainProblem(
+                    category: $mappedStatus === 403 ? ProblemCategory::Authorization : ProblemCategory::Unavailable,
+                    errorCode: $mappedStatus === 403 ? 'vertical_host.sdui_access_denied' : 'vertical_host.sdui_upstream_error',
+                    detail: sprintf('SDUI upstream returned HTTP %d.', $status),
+                    context: [
+                        'upstream_status' => $status,
+                        ...$this->sduiRefusalContext($effectivePermVersion, $effectiveReturnRef),
+                    ],
+                    httpStatusOverride: $mappedStatus,
+                );
+            }
+        }
 
         /** @var array<string, mixed>|string $rawPayload */
         $rawPayload = is_array($response['body'] ?? null) || is_string($response['body'] ?? null)
             ? $response['body']
             : [];
 
-        if ($this->sduiSanitizer !== null) {
-            return $this->sduiSanitizer->sanitize($rawPayload, $fieldPolicy);
+        $decoded = $this->decodeSduiPayloadArray($rawPayload, $effectivePermVersion, $effectiveReturnRef);
+
+        // Strict schema version verification (C66b: reject unknown schema versions fail-closed).
+        $schemaVersion = $decoded['schema_version'] ?? $decoded['schemaVersion'] ?? null;
+        if ($schemaVersion !== null || $requireKnownSchemaVersion) {
+            if (! is_string($schemaVersion) || ! in_array($schemaVersion, self::SDUI_ALLOWED_SCHEMA_VERSIONS, true)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'vertical_host.unknown_sdui_schema',
+                    detail: 'SDUI response declared an unknown or missing schema version.',
+                    context: [
+                        'schema_version' => is_scalar($schemaVersion) ? (string) $schemaVersion : 'missing_or_invalid',
+                        'allowed_schema_versions' => self::SDUI_ALLOWED_SCHEMA_VERSIONS,
+                        ...$this->sduiRefusalContext($effectivePermVersion, $effectiveReturnRef),
+                    ],
+                    httpStatusOverride: 422,
+                );
+            }
         }
 
-        return is_string($rawPayload)
-            ? $this->canonicalizer->canonicalize($rawPayload, true)
-            : $this->canonicalizer->canonicalizeValue($rawPayload, true);
+        // Reject forbidden external or executable links anywhere in counterparty balance SDUI response.
+        $this->assertNoForbiddenSduiLinks($decoded, $effectivePermVersion, $effectiveReturnRef);
+
+        if ($allowedDataFields !== null && isset($decoded['data']) && is_array($decoded['data']) && ! array_is_list($decoded['data'])) {
+            $filteredData = [];
+            foreach ($decoded['data'] as $k => $v) {
+                if (in_array((string) $k, $allowedDataFields, true)) {
+                    $filteredData[$k] = $v;
+                }
+            }
+            $decoded['data'] = $filteredData;
+        }
+
+        if ($this->sduiSanitizer !== null) {
+            return $this->sduiSanitizer->sanitize($decoded, $fieldPolicy);
+        }
+
+        return $this->canonicalizer->canonicalizeValue($decoded, true);
+    }
+
+    /**
+     * @param array<string, mixed>|string $rawPayload
+     * @return array<array-key, mixed>
+     */
+    private function decodeSduiPayloadArray(array|string $rawPayload, string $permissionsVersion, string $returnEntityRef): array
+    {
+        try {
+            $canonical = is_string($rawPayload)
+                ? $this->canonicalizer->canonicalize($rawPayload, true)
+                : $this->canonicalizer->canonicalizeValue($rawPayload, true);
+            $decoded = json_decode($canonical, true, 64, JSON_THROW_ON_ERROR);
+        } catch (\Throwable $e) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.invalid_sdui_payload',
+                detail: 'SDUI payload failed strict RFC 8785 JSON validation.',
+                context: $this->sduiRefusalContext($permissionsVersion, $returnEntityRef),
+                httpStatusOverride: 422,
+                previous: $e,
+            );
+        }
+
+        if (! is_array($decoded)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'vertical_host.invalid_sdui_payload',
+                detail: 'SDUI payload root must be a JSON object or array.',
+                context: $this->sduiRefusalContext($permissionsVersion, $returnEntityRef),
+                httpStatusOverride: 422,
+            );
+        }
+
+        return $decoded;
+    }
+
+    /**
+     * @param array<array-key, mixed> $node
+     */
+    private function assertNoForbiddenSduiLinks(array $node, string $permissionsVersion, string $returnEntityRef): void
+    {
+        foreach ($node as $key => $value) {
+            if (is_array($value)) {
+                $this->assertNoForbiddenSduiLinks($value, $permissionsVersion, $returnEntityRef);
+                continue;
+            }
+            if (! is_string($value)) {
+                continue;
+            }
+            $normalized = (string) (preg_replace('/[\x00-\x1f]+/', '', $value) ?? $value);
+            $lowerKey = strtolower((string) $key);
+            $isLinkKey = in_array($lowerKey, ['href', 'url', 'link', 'external_url', 'externalurl', 'redirect', 'return_url'], true);
+            if (
+                preg_match('/\A\s*(?:javascript|vbscript|data|vault|file):/i', $normalized) === 1
+                || ($isLinkKey && preg_match('/\A\s*(?:https?:|\/\/)/i', $normalized) === 1)
+                || preg_match('/\A\s*https?:\/\//i', $normalized) === 1
+            ) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'vertical_host.unsafe_sdui_uri',
+                    detail: sprintf('Forbidden external or executable URI rejected in SDUI field "%s".', (string) $key),
+                    context: [
+                        'field' => (string) $key,
+                        ...$this->sduiRefusalContext($permissionsVersion, $returnEntityRef),
+                    ],
+                    httpStatusOverride: 422,
+                );
+            }
+        }
+    }
+
+    /**
+     * @return array{placement_code: string, permissions_version: string, return_entity_ref: string, effects_created: int}
+     */
+    private function sduiRefusalContext(string $permissionsVersion, string $returnEntityRef): array
+    {
+        return [
+            'placement_code' => self::SDUI_PLACEMENT_CODE,
+            'permissions_version' => $permissionsVersion,
+            'return_entity_ref' => $returnEntityRef,
+            'effects_created' => 0,
+        ];
     }
 
     private function assertOutsideDatabaseTransaction(string $method): void
