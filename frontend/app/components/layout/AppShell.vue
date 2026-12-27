@@ -1,3 +1,264 @@
+<script lang="ts">
+import type { ComputedRef, InjectionKey } from 'vue'
+import { registerProtectedViewCleanup } from '~/stores/session.store'
+
+export const INSTALL_DIAG_CONTRACT_VERSION = 'installation.diagnostics.v1' as const
+export const INSTALL_DIAG_API_PATH = '/api/v1/admin/installations/aifina/diagnostics' as const
+export const INSTALL_DIAG_ROUTE_PATH = '/admin/installations/aifina/diagnostics' as const
+export const INSTALL_DIAG_SLOT = 'admin.installation.diagnostics' as const
+export const INSTALL_DIAG_REQUIRED_ROLE = 'crm.installation_admin' as const
+export const INSTALL_DIAG_REQUIRED_CAPABILITY = 'crm.installations.diagnose' as const
+export const INSTALL_DIAG_APP_CODE = 'axiomasoft.aifina' as const
+export const INSTALL_DIAG_APP_SLOT = 'app:accounting' as const
+export const INSTALL_DIAG_ADMIN_RETURN_PARENT = '/admin/installations' as const
+export const INSTALL_DIAG_EMPLOYEE_RETURN_PARENT = '/home' as const
+export const INSTALL_DIAG_WORKSPACE_ROUTE_PREFIXES = Object.freeze([
+  '/settings/aifina',
+  '/settings/accounting',
+] as const)
+export const INSTALL_DIAG_WORKSPACE_PLACEMENT = 'aifina_settings_panel' as const
+export const INSTALL_DIAG_ALLOWED_OPERATION = 'diagnose_installation' as const
+export const INSTALL_DIAG_DEFAULT_OWNER_CONTACT = 'owner-ops@example.invalid' as const
+export const INSTALL_DIAG_SUPPORTED_MANIFEST_VERSION = '2.0' as const
+export const INSTALL_DIAG_SUPPORTED_ADAPTER_VERSION = 'v1' as const
+
+export type InstallDiagOverallStatus =
+  | 'ready_for_seat_assignment'
+  | 'binding_missing'
+  | 'binding_ambiguous'
+  | 'mapping_unconfirmed'
+  | 'owner_decision_pending'
+  | 'degraded'
+
+export type InstallDiagRecoveryAction =
+  | 'none'
+  | 'assign_seat_and_retry_workspace'
+  | 'contact_owner'
+  | 'verify_binding_and_retry'
+  | 'upgrade_profile'
+  | 'reload_after_admission'
+
+export interface InstallDiagSuccessResponse {
+  readonly contractVersion: 'installation.diagnostics.v1'
+  readonly kind: 'installation_diagnostics'
+  readonly entryPath: '/api/v1/admin/installations/aifina/diagnostics'
+  readonly slot: 'admin.installation.diagnostics'
+  readonly requiredRole: 'crm.installation_admin'
+  readonly requiredCapability: 'crm.installations.diagnose'
+  readonly requiresAppSeat: false
+  readonly workspaceRequiresAppSeat: true
+  readonly containsFinancialData: false
+  readonly grantsWorkspaceAccess: false
+  readonly grantsTransferRights: false
+  readonly allowsRebind: false
+  readonly effectsCount: 0
+  readonly permissionsVersion: string
+  readonly policyEpoch: number
+  readonly returnParent: '/admin/installations'
+  readonly overallStatus: InstallDiagOverallStatus
+  readonly warnings: readonly string[]
+  readonly recoveryAction: InstallDiagRecoveryAction
+  readonly installation: {
+    readonly installationId: string
+    readonly appCode: 'axiomasoft.aifina'
+    readonly environment: 'cloud' | 'on_prem' | 'staging' | 'local'
+    readonly lifecycleState: 'active' | 'installing' | 'degraded' | 'disabled' | 'uninstalled'
+    readonly manifestSchemaVersion: string
+    readonly adapterVersion: string
+    readonly bindingCount: number
+    readonly mappingVersion: string | null
+    readonly mappingConfirmed: boolean
+    readonly assignmentEpoch: number | null
+  }
+  readonly seatPool: {
+    readonly appSlot: 'app:accounting'
+    readonly status: 'ready' | 'no_seat_assigned' | 'unknown' | 'inconsistent'
+    readonly assignedSeatPresent: boolean
+    readonly poolConsistent: boolean | null
+  }
+  readonly ownerDecision: {
+    readonly status: 'confirmed' | 'pending' | 'refused'
+    readonly ownerContact: string | null
+    readonly decidedAtUtc: string | null
+  }
+  readonly observedAtUtc: string
+}
+
+export interface InstallDiagProblemResponse {
+  readonly contractVersion: 'installation.diagnostics.v1'
+  readonly kind: 'problem'
+  readonly status: 403 | 404 | 409 | 422 | 503
+  readonly code:
+    | 'installation.diagnostics.access_denied'
+    | 'installation.diagnostics.workspace_seat_required'
+    | 'installation.diagnostics.payment_status_forbidden'
+    | 'installation.diagnostics.financial_data_forbidden'
+    | 'installation.diagnostics.pair_ambiguous'
+    | 'installation.diagnostics.pair_missing'
+    | 'installation.diagnostics.operation_unsupported'
+    | 'installation.diagnostics.owner_decision_required'
+  readonly detail: string
+  readonly permissionsVersion: string
+  readonly policyEpoch: number
+  readonly returnParent: string
+  readonly ownerContact: string | null
+  readonly recoveryAction: InstallDiagRecoveryAction
+  readonly workspaceRequiresAppSeat: true
+  readonly containsFinancialData: false
+  readonly effectsCount: 0
+}
+
+export type InstallDiagResponse = InstallDiagSuccessResponse | InstallDiagProblemResponse
+
+export interface InstallDiagWorkspaceEntryResult {
+  readonly authorized: boolean
+  readonly status?: number
+  readonly code?: string
+  readonly detail?: string
+  readonly permissionsVersion: string
+  readonly policyEpoch: number
+  readonly returnParent: string
+  readonly ownerContact: string | null
+  readonly recoveryAction: InstallDiagRecoveryAction
+  readonly allowsRebind?: false
+  readonly grantsTransferRights?: false
+  readonly effectsCount: 0
+}
+
+export interface InstallationDiagnosticsAccessContext {
+  readonly roles: readonly string[]
+  readonly capabilities: readonly string[]
+  readonly assignedAppSlots: readonly string[]
+  readonly isAccountOwner?: boolean
+  readonly ownerContact?: string | null
+  readonly manifestSchemaVersion?: string | null
+  readonly adapterVersion?: string | null
+  readonly diagnosticsOperationPresent?: boolean
+}
+
+export interface InstallationDiagnosticsRequest {
+  readonly companyId: string
+  readonly policyEpoch: number
+  readonly permissionsVersion: string
+  readonly operation: string
+  readonly signal: AbortSignal
+}
+
+export interface InstallationDiagnosticsPort {
+  diagnose(request: InstallationDiagnosticsRequest): Promise<InstallDiagResponse>
+  checkWorkspaceEntry(request: InstallationDiagnosticsRequest): Promise<InstallDiagWorkspaceEntryResult>
+}
+
+export const INSTALLATION_DIAGNOSTICS_PORT_KEY: InjectionKey<InstallationDiagnosticsPort | null> =
+  Symbol('flexcrm:installation-diagnostics-port')
+
+export const INSTALLATION_DIAGNOSTICS_ACCESS_KEY: InjectionKey<
+  ComputedRef<InstallationDiagnosticsAccessContext | null> | InstallationDiagnosticsAccessContext | null
+> = Symbol('flexcrm:installation-diagnostics-access')
+
+const INSTALL_DIAG_FORBIDDEN_PAYMENT_OPS: ReadonlySet<string> = new Set([
+  'payment_status',
+  'get_payment_status',
+  'check_payment',
+  'invoices',
+  'list_invoices',
+  'balance',
+  'get_balance',
+  'counterparty_balance',
+  'ledger',
+  'ledger_entries',
+  'reconciliation',
+  'financial_session',
+])
+
+const INSTALL_DIAG_FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
+  'balanceminor',
+  'balance_minor',
+  'paidminor',
+  'paid_minor',
+  'dueminor',
+  'due_minor',
+  'totalgross',
+  'total_gross',
+  'paymentstatus',
+  'payment_status',
+  'invoices',
+  'invoiceid',
+  'invoice_id',
+  'ledgerentries',
+  'ledger_entries',
+  'bankaccounts',
+  'bank_accounts',
+  'revenue',
+  'amount',
+  'orgid',
+  'org_id',
+  'token',
+  'access_token',
+  'refresh_token',
+  'launch_token',
+  'id_token',
+  'secret',
+  'client_secret',
+  'webhook_secret',
+  'password',
+  'api_key',
+  'apikey',
+  'authorization',
+  'cookie',
+  'session_id',
+])
+
+export interface PersistedInstallDiagState {
+  readonly lastOverallStatus: InstallDiagOverallStatus | null
+  readonly lastRecoveryAction: InstallDiagRecoveryAction | null
+  readonly lastErrorCode: string | null
+  readonly lastOwnerContact: string | null
+  readonly pendingOutcome: boolean
+  readonly focusReturnTestId: string | null
+}
+
+const persistedInstallDiagByScope = new Map<string, PersistedInstallDiagState>()
+
+registerProtectedViewCleanup(() => {
+  persistedInstallDiagByScope.clear()
+})
+
+export function clearInstallationDiagnosticsState(): void {
+  persistedInstallDiagByScope.clear()
+}
+
+export function findInstallDiagForbiddenKey(value: unknown, depth = 0): string | null {
+  if (depth > 8 || value === null || typeof value !== 'object') return null
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const hit = findInstallDiagForbiddenKey(item, depth + 1)
+      if (hit) return hit
+    }
+    return null
+  }
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (INSTALL_DIAG_FORBIDDEN_KEYS.has(k.trim().toLowerCase())) return k
+    const nested = findInstallDiagForbiddenKey(v, depth + 1)
+    if (nested) return nested
+  }
+  return null
+}
+
+function sanitizeInstallDiagReturnParent(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return fallback
+  if (/[\u0000-\u001f\u007f\s\\?#]/.test(trimmed) || trimmed.includes('..') || /%2f|%5c/i.test(trimmed)) {
+    return fallback
+  }
+  if (trimmed === INSTALL_DIAG_ADMIN_RETURN_PARENT || trimmed === INSTALL_DIAG_EMPLOYEE_RETURN_PARENT) {
+    return trimmed
+  }
+  return fallback
+}
+</script>
+
 <script setup lang="ts">
 import { useQueryClient } from '@tanstack/vue-query'
 import { cleanDrafts } from '~/core/drafts/storage'
@@ -5,7 +266,7 @@ import { useDisplayDensity } from '~/composables/useDisplayDensity'
 import { provideWorkspaceChanges } from '~/composables/useWorkspaceChanges'
 import { readDealReturnContext, sanitizeReturnKey } from '~/core/navigation/verticals'
 import { flattenSidebarItems } from '~/core/navigation/navTree'
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, inject, isRef, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { FxDrawer, FxDrawerContent } from '~/components/ui/controls'
 import FxButton from '~/components/ui/FxButton.vue'
@@ -341,6 +602,761 @@ function handleF2BackFromRefusal(): void {
   f2RejectedPath.value = null
   void router.push(f2SafeBackPath.value)
 }
+
+// --- C70c: Pre-seat CRM installation diagnostics (installation.diagnostics.v1, Z310) ---
+const installDiagPort = inject(INSTALLATION_DIAGNOSTICS_PORT_KEY, null)
+const rawInstallDiagAccess = inject(INSTALLATION_DIAGNOSTICS_ACCESS_KEY, null)
+const installDiagAccess = computed<InstallationDiagnosticsAccessContext | null>(() => {
+  if (!rawInstallDiagAccess) return null
+  return isRef(rawInstallDiagAccess) ? rawInstallDiagAccess.value : rawInstallDiagAccess
+})
+
+let installDiagAbort: AbortController | null = null
+let installDiagSeq = 0
+let installDiagWorkspaceAbort: AbortController | null = null
+let installDiagWorkspaceSeq = 0
+
+const installDiagPhase = shallowRef<'idle' | 'loading' | 'ready' | 'problem' | 'unavailable'>('idle')
+const installDiagData = shallowRef<InstallDiagSuccessResponse | null>(null)
+const installDiagProblem = shallowRef<InstallDiagProblemResponse | null>(null)
+const installDiagQueryRejection = shallowRef<InstallDiagProblemResponse | null>(null)
+const installDiagWorkspaceState = shallowRef<'none' | 'checking' | 'authorized' | 'denied' | 'unavailable'>('none')
+const installDiagWorkspaceProblem = shallowRef<InstallDiagProblemResponse | null>(null)
+const installDiagBackRef = ref<HTMLElement | null>(null)
+const installDiagOpenRef = ref<HTMLElement | null>(null)
+
+const installDiagIsRoute = computed(() => {
+  const normalized = route.path.replace(/\/+$/, '') || '/'
+  return normalized === INSTALL_DIAG_ROUTE_PATH
+})
+
+const installDiagIsWorkspaceTarget = computed(() => {
+  const normalized = route.path.replace(/\/+$/, '') || '/'
+  if (
+    INSTALL_DIAG_WORKSPACE_ROUTE_PREFIXES.some(
+      (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+    )
+  ) {
+    return true
+  }
+  const placement = route.query.placement
+  return typeof placement === 'string' && placement === INSTALL_DIAG_WORKSPACE_PLACEMENT
+})
+
+const installDiagHasRoleAndCapability = computed(() => {
+  const access = installDiagAccess.value
+  if (!ready.value || !access) return false
+  return (
+    access.roles.includes(INSTALL_DIAG_REQUIRED_ROLE) &&
+    access.capabilities.includes(INSTALL_DIAG_REQUIRED_CAPABILITY)
+  )
+})
+
+const installDiagHasAppSeat = computed(() => {
+  const access = installDiagAccess.value
+  if (!ready.value || !access) return false
+  return access.assignedAppSlots.includes(INSTALL_DIAG_APP_SLOT)
+})
+
+const installDiagOwnerContact = computed(() => {
+  const raw = installDiagAccess.value?.ownerContact
+  return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : INSTALL_DIAG_DEFAULT_OWNER_CONTACT
+})
+
+const installDiagPermissionsVersion = computed(() => {
+  if (session.policyEpoch !== null) return `rv_${session.policyEpoch}`
+  const roleEpoch = shell.bootstrap?.context.role_epoch
+  if (typeof roleEpoch === 'number') return `p${roleEpoch}`
+  return 'unknown'
+})
+
+const installDiagPolicyEpoch = computed(() => {
+  if (typeof session.policyEpoch === 'number' && session.policyEpoch >= 1) return session.policyEpoch
+  const roleEpoch = shell.bootstrap?.context.role_epoch
+  if (typeof roleEpoch === 'number' && roleEpoch >= 1) return roleEpoch
+  return 1
+})
+
+const installDiagScopeKey = computed(() => {
+  if (!ready.value || !session.activeAccountId || !session.activeCompanyId || !session.activeRoleId) {
+    return null
+  }
+  return JSON.stringify([
+    session.activeAccountId,
+    session.activeCompanyId,
+    session.activeRoleId,
+    session.identity?.id ?? null,
+    installDiagPolicyEpoch.value,
+  ])
+})
+
+const installDiagPersisted = computed<PersistedInstallDiagState | null>(() => {
+  const key = installDiagScopeKey.value
+  if (!key) return null
+  return persistedInstallDiagByScope.get(key) ?? null
+})
+
+function saveInstallDiagPersisted(patch: Partial<PersistedInstallDiagState>): void {
+  const key = installDiagScopeKey.value
+  if (!key) return
+  const prev = persistedInstallDiagByScope.get(key) ?? {
+    lastOverallStatus: null,
+    lastRecoveryAction: null,
+    lastErrorCode: null,
+    lastOwnerContact: null,
+    pendingOutcome: false,
+    focusReturnTestId: null,
+  }
+  persistedInstallDiagByScope.set(key, { ...prev, ...patch })
+}
+
+function clearInstallDiagLiveState(abortInFlight = true): void {
+  if (abortInFlight && installDiagAbort) {
+    installDiagAbort.abort()
+    installDiagAbort = null
+  }
+  if (abortInFlight && installDiagWorkspaceAbort) {
+    installDiagWorkspaceAbort.abort()
+    installDiagWorkspaceAbort = null
+  }
+  installDiagSeq++
+  installDiagWorkspaceSeq++
+  installDiagPhase.value = 'idle'
+  installDiagData.value = null
+  installDiagProblem.value = null
+  installDiagQueryRejection.value = null
+  installDiagWorkspaceState.value = 'none'
+  installDiagWorkspaceProblem.value = null
+}
+
+function makeInstallDiagProblem(input: {
+  status: InstallDiagProblemResponse['status']
+  code: InstallDiagProblemResponse['code']
+  detail: string
+  returnParent?: string
+  ownerContact?: string | null
+  recoveryAction?: InstallDiagRecoveryAction
+}): InstallDiagProblemResponse {
+  return {
+    contractVersion: INSTALL_DIAG_CONTRACT_VERSION,
+    kind: 'problem',
+    status: input.status,
+    code: input.code,
+    detail: input.detail,
+    permissionsVersion: installDiagPermissionsVersion.value,
+    policyEpoch: installDiagPolicyEpoch.value,
+    returnParent: input.returnParent ?? INSTALL_DIAG_ADMIN_RETURN_PARENT,
+    ownerContact: input.ownerContact ?? installDiagOwnerContact.value,
+    recoveryAction: input.recoveryAction ?? 'contact_owner',
+    workspaceRequiresAppSeat: true,
+    containsFinancialData: false,
+    effectsCount: 0,
+  }
+}
+
+function focusInstallDiagElement(testId: string): void {
+  void nextTick().then(() => {
+    const raw: unknown =
+      testId === 'install-diag-back-btn'
+        ? installDiagBackRef.value
+        : testId === 'install-diag-open-btn'
+          ? installDiagOpenRef.value
+          : null
+    let el: HTMLElement | null = null
+    if (raw instanceof HTMLElement) {
+      el = raw
+    } else if (typeof raw === 'object' && raw !== null && '$el' in raw && (raw as { $el: unknown }).$el instanceof HTMLElement) {
+      el = (raw as { $el: HTMLElement }).$el
+    } else {
+      el = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
+    }
+    el?.focus({ preventScroll: true })
+  })
+}
+
+function auditInstallDiagQuery(): {
+  problem: InstallDiagProblemResponse | null
+  cleanQuery: Record<string, string | null | (string | null)[]> | null
+} {
+  let problem: InstallDiagProblemResponse | null = null
+  let needsClean = false
+  const cleanQuery: Record<string, string | null | (string | null)[]> = {}
+
+  for (const [rawKey, rawVal] of Object.entries(route.query)) {
+    const lower = rawKey.toLowerCase()
+    const valStr = typeof rawVal === 'string' ? rawVal.trim() : ''
+    if (F2_SESSION_LINK_KEYS.has(lower)) {
+      needsClean = true
+      problem = problem ?? makeInstallDiagProblem({
+        status: 403,
+        code: 'installation.diagnostics.access_denied',
+        detail: 'Session or redirect parameters are forbidden on installation diagnostics.',
+        returnParent: installDiagHasRoleAndCapability.value
+          ? INSTALL_DIAG_ADMIN_RETURN_PARENT
+          : INSTALL_DIAG_EMPLOYEE_RETURN_PARENT,
+      })
+      continue
+    }
+    if (F2_FORBIDDEN_ACTION_KEYS.has(lower) || lower === 'targetorgid' || lower === 'orgid' || lower === 'org_id') {
+      needsClean = true
+      problem = problem ?? makeInstallDiagProblem({
+        status: 403,
+        code: 'installation.diagnostics.access_denied',
+        detail: 'Pre-seat installation diagnostics is read-only and forbids rebinding or mutations.',
+        returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+      })
+      continue
+    }
+    if (lower === 'operation' || lower === 'op') {
+      const normalizedOp = valStr.toLowerCase()
+      if (normalizedOp && normalizedOp !== INSTALL_DIAG_ALLOWED_OPERATION) {
+        needsClean = true
+        const isPaymentOp = INSTALL_DIAG_FORBIDDEN_PAYMENT_OPS.has(normalizedOp)
+        problem = problem ?? makeInstallDiagProblem({
+          status: 403,
+          code: isPaymentOp
+            ? 'installation.diagnostics.payment_status_forbidden'
+            : 'installation.diagnostics.access_denied',
+          detail: isPaymentOp
+            ? 'Payment status and financial queries are forbidden in pre-seat installation diagnostics.'
+            : 'Unsupported or mutating operation rejected on installation diagnostics.',
+          returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+          recoveryAction: isPaymentOp ? 'assign_seat_and_retry_workspace' : 'contact_owner',
+        })
+        continue
+      }
+    }
+    if ((lower === 'companyid' || lower === 'company_id') && valStr !== '') {
+      if (valStr !== session.activeCompanyId) {
+        needsClean = true
+        problem = problem ?? makeInstallDiagProblem({
+          status: 403,
+          code: 'installation.diagnostics.access_denied',
+          detail: 'Foreign company diagnostics access is forbidden.',
+          returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+        })
+        continue
+      }
+    }
+    cleanQuery[rawKey] = rawVal as string | null | (string | null)[]
+  }
+
+  return { problem, cleanQuery: needsClean ? cleanQuery : null }
+}
+
+function validateInstallDiagResponse(raw: unknown): InstallDiagResponse {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return makeInstallDiagProblem({
+      status: 404,
+      code: 'installation.diagnostics.operation_unsupported',
+      detail: 'Installation diagnostics response is missing or malformed; contact installation owner.',
+      recoveryAction: 'contact_owner',
+    })
+  }
+  const obj = raw as Record<string, unknown>
+  if (obj.kind === 'problem') {
+    const status = [403, 404, 409, 422, 503].includes(Number(obj.status))
+      ? (Number(obj.status) as InstallDiagProblemResponse['status'])
+      : 403
+    const allowedCodes = new Set<InstallDiagProblemResponse['code']>([
+      'installation.diagnostics.access_denied',
+      'installation.diagnostics.workspace_seat_required',
+      'installation.diagnostics.payment_status_forbidden',
+      'installation.diagnostics.financial_data_forbidden',
+      'installation.diagnostics.pair_ambiguous',
+      'installation.diagnostics.pair_missing',
+      'installation.diagnostics.operation_unsupported',
+      'installation.diagnostics.owner_decision_required',
+    ])
+    const code = allowedCodes.has(obj.code as InstallDiagProblemResponse['code'])
+      ? (obj.code as InstallDiagProblemResponse['code'])
+      : 'installation.diagnostics.access_denied'
+    return makeInstallDiagProblem({
+      status,
+      code,
+      detail: typeof obj.detail === 'string' && obj.detail.trim() !== ''
+        ? obj.detail.trim()
+        : 'Diagnostics request refused.',
+      returnParent: sanitizeInstallDiagReturnParent(
+        obj.returnParent,
+        installDiagHasRoleAndCapability.value
+          ? INSTALL_DIAG_ADMIN_RETURN_PARENT
+          : INSTALL_DIAG_EMPLOYEE_RETURN_PARENT,
+      ),
+      ownerContact: typeof obj.ownerContact === 'string' && obj.ownerContact.trim() !== ''
+        ? obj.ownerContact.trim()
+        : installDiagOwnerContact.value,
+      recoveryAction: typeof obj.recoveryAction === 'string'
+        ? (obj.recoveryAction as InstallDiagRecoveryAction)
+        : 'contact_owner',
+    })
+  }
+
+  const forbiddenKey = findInstallDiagForbiddenKey(obj)
+  if (forbiddenKey !== null) {
+    return makeInstallDiagProblem({
+      status: 403,
+      code: 'installation.diagnostics.financial_data_forbidden',
+      detail: `Forbidden financial or credential field "${forbiddenKey}" rejected.`,
+      returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+      recoveryAction: 'contact_owner',
+    })
+  }
+
+  if (
+    obj.kind !== 'installation_diagnostics' ||
+    obj.contractVersion !== INSTALL_DIAG_CONTRACT_VERSION ||
+    obj.requiresAppSeat !== false ||
+    obj.workspaceRequiresAppSeat !== true ||
+    obj.containsFinancialData !== false ||
+    obj.grantsWorkspaceAccess !== false ||
+    obj.grantsTransferRights !== false ||
+    obj.allowsRebind !== false ||
+    obj.effectsCount !== 0
+  ) {
+    return makeInstallDiagProblem({
+      status: 404,
+      code: 'installation.diagnostics.operation_unsupported',
+      detail: 'Installation diagnostics contract invariants violated; contact installation owner.',
+      recoveryAction: 'contact_owner',
+    })
+  }
+
+  const inst = obj.installation as Record<string, unknown> | undefined
+  if (
+    !inst ||
+    typeof inst.manifestSchemaVersion !== 'string' ||
+    inst.manifestSchemaVersion.trim() === '' ||
+    typeof inst.adapterVersion !== 'string' ||
+    inst.adapterVersion.trim() === ''
+  ) {
+    return makeInstallDiagProblem({
+      status: 404,
+      code: 'installation.diagnostics.operation_unsupported',
+      detail: 'Manifest or adapter version missing; contact installation owner.',
+      recoveryAction: 'contact_owner',
+    })
+  }
+
+  if (inst.manifestSchemaVersion !== INSTALL_DIAG_SUPPORTED_MANIFEST_VERSION) {
+    return makeInstallDiagProblem({
+      status: 404,
+      code: 'installation.diagnostics.operation_unsupported',
+      detail: 'Unsupported legacy manifest profile; contact installation owner.',
+      recoveryAction: 'contact_owner',
+    })
+  }
+
+  return obj as unknown as InstallDiagSuccessResponse
+}
+
+async function runInstallationDiagnostics(options?: { clearQueryRejection?: boolean }): Promise<void> {
+  if (!ready.value || !installDiagIsRoute.value) return
+  if (options?.clearQueryRejection) {
+    installDiagQueryRejection.value = null
+  }
+  if (installDiagAbort) {
+    installDiagAbort.abort()
+    installDiagAbort = null
+  }
+  const seq = ++installDiagSeq
+  const scopeAtStart = installDiagScopeKey.value
+  const access = installDiagAccess.value
+
+  const audit = auditInstallDiagQuery()
+  if (audit.cleanQuery) {
+    if (audit.problem) {
+      installDiagQueryRejection.value = audit.problem
+    }
+    void router.replace({ path: route.path, query: audit.cleanQuery, hash: route.hash })
+  }
+
+  const activeQueryProblem = audit.problem ?? installDiagQueryRejection.value
+  if (activeQueryProblem) {
+    installDiagData.value = null
+    installDiagProblem.value = activeQueryProblem
+    installDiagPhase.value = 'problem'
+    saveInstallDiagPersisted({
+      lastErrorCode: activeQueryProblem.code,
+      lastOwnerContact: activeQueryProblem.ownerContact,
+      lastRecoveryAction: activeQueryProblem.recoveryAction,
+      focusReturnTestId: 'install-diag-back-btn',
+    })
+    focusInstallDiagElement('install-diag-back-btn')
+    return
+  }
+
+  // Legacy profile or absent version fails closed with owner contact before calling adapter.
+  if (
+    access &&
+    (access.diagnosticsOperationPresent === false ||
+      (access.manifestSchemaVersion !== undefined &&
+        (access.manifestSchemaVersion === null ||
+          access.manifestSchemaVersion.trim() !== INSTALL_DIAG_SUPPORTED_MANIFEST_VERSION)) ||
+      (access.adapterVersion !== undefined &&
+        (access.adapterVersion === null || access.adapterVersion.trim() === '')))
+  ) {
+    const legacyProblem = makeInstallDiagProblem({
+      status: 404,
+      code: 'installation.diagnostics.operation_unsupported',
+      detail: 'Pre-seat diagnostics operation or manifest version is absent; contact installation owner.',
+      returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+      recoveryAction: 'contact_owner',
+    })
+    installDiagData.value = null
+    installDiagProblem.value = legacyProblem
+    installDiagPhase.value = 'problem'
+    saveInstallDiagPersisted({
+      lastErrorCode: legacyProblem.code,
+      lastOwnerContact: legacyProblem.ownerContact,
+      lastRecoveryAction: legacyProblem.recoveryAction,
+      focusReturnTestId: 'install-diag-back-btn',
+    })
+    focusInstallDiagElement('install-diag-back-btn')
+    return
+  }
+
+  if (!installDiagHasRoleAndCapability.value) {
+    const denied = makeInstallDiagProblem({
+      status: 403,
+      code: 'installation.diagnostics.access_denied',
+      detail: 'CRM installation diagnostics requires crm.installation_admin and crm.installations.diagnose.',
+      returnParent: INSTALL_DIAG_EMPLOYEE_RETURN_PARENT,
+      recoveryAction: 'contact_owner',
+    })
+    installDiagData.value = null
+    installDiagProblem.value = denied
+    installDiagPhase.value = 'problem'
+    saveInstallDiagPersisted({
+      lastErrorCode: denied.code,
+      lastOwnerContact: denied.ownerContact,
+      lastRecoveryAction: denied.recoveryAction,
+      focusReturnTestId: 'install-diag-back-btn',
+    })
+    focusInstallDiagElement('install-diag-back-btn')
+    return
+  }
+
+  if (!installDiagPort) {
+    const absent = makeInstallDiagProblem({
+      status: 404,
+      code: 'installation.diagnostics.operation_unsupported',
+      detail: 'Installation diagnostics endpoint is not configured; contact installation owner.',
+      returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+      recoveryAction: 'contact_owner',
+    })
+    installDiagData.value = null
+    installDiagProblem.value = absent
+    installDiagPhase.value = 'problem'
+    saveInstallDiagPersisted({
+      lastErrorCode: absent.code,
+      lastOwnerContact: absent.ownerContact,
+      lastRecoveryAction: absent.recoveryAction,
+      focusReturnTestId: 'install-diag-back-btn',
+    })
+    focusInstallDiagElement('install-diag-back-btn')
+    return
+  }
+
+  const controller = new AbortController()
+  installDiagAbort = controller
+  installDiagData.value = null
+  installDiagProblem.value = null
+  installDiagPhase.value = 'loading'
+  saveInstallDiagPersisted({ pendingOutcome: true })
+
+  try {
+    const raw = await installDiagPort.diagnose({
+      companyId: session.activeCompanyId ?? '',
+      policyEpoch: installDiagPolicyEpoch.value,
+      permissionsVersion: installDiagPermissionsVersion.value,
+      operation: INSTALL_DIAG_ALLOWED_OPERATION,
+      signal: controller.signal,
+    })
+    if (
+      seq !== installDiagSeq ||
+      controller.signal.aborted ||
+      !ready.value ||
+      !installDiagIsRoute.value ||
+      installDiagScopeKey.value !== scopeAtStart
+    ) {
+      return
+    }
+    const validated = validateInstallDiagResponse(raw)
+    if (validated.kind === 'problem') {
+      installDiagData.value = null
+      installDiagProblem.value = validated
+      installDiagPhase.value = validated.status === 503 ? 'unavailable' : 'problem'
+      saveInstallDiagPersisted({
+        lastErrorCode: validated.code,
+        lastOwnerContact: validated.ownerContact,
+        lastRecoveryAction: validated.recoveryAction,
+        pendingOutcome: validated.status === 503,
+        focusReturnTestId: 'install-diag-back-btn',
+      })
+      focusInstallDiagElement('install-diag-back-btn')
+      return
+    }
+    installDiagData.value = validated
+    installDiagProblem.value = null
+    installDiagPhase.value = 'ready'
+    saveInstallDiagPersisted({
+      lastOverallStatus: validated.overallStatus,
+      lastRecoveryAction: validated.recoveryAction,
+      lastErrorCode: null,
+      lastOwnerContact: validated.ownerDecision.ownerContact ?? installDiagOwnerContact.value,
+      pendingOutcome: false,
+      focusReturnTestId: 'install-diag-open-btn',
+    })
+  } catch {
+    if (
+      seq !== installDiagSeq ||
+      controller.signal.aborted ||
+      !ready.value ||
+      !installDiagIsRoute.value ||
+      installDiagScopeKey.value !== scopeAtStart
+    ) {
+      return
+    }
+    installDiagData.value = null
+    installDiagProblem.value = makeInstallDiagProblem({
+      status: 503,
+      code: 'installation.diagnostics.owner_decision_required',
+      detail: 'Installation diagnostics service is temporarily unavailable; contact installation owner.',
+      returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+      recoveryAction: 'contact_owner',
+    })
+    installDiagPhase.value = 'unavailable'
+    saveInstallDiagPersisted({
+      lastErrorCode: 'installation.diagnostics.owner_decision_required',
+      lastOwnerContact: installDiagOwnerContact.value,
+      lastRecoveryAction: 'contact_owner',
+      pendingOutcome: true,
+      focusReturnTestId: 'install-diag-back-btn',
+    })
+    focusInstallDiagElement('install-diag-back-btn')
+  } finally {
+    if (installDiagAbort === controller) installDiagAbort = null
+  }
+}
+
+async function runInstallDiagWorkspaceEntryCheck(): Promise<void> {
+  if (!ready.value || !installDiagIsWorkspaceTarget.value) {
+    installDiagWorkspaceState.value = 'none'
+    installDiagWorkspaceProblem.value = null
+    return
+  }
+  if (installDiagWorkspaceAbort) {
+    installDiagWorkspaceAbort.abort()
+    installDiagWorkspaceAbort = null
+  }
+  const seq = ++installDiagWorkspaceSeq
+  const scopeAtStart = installDiagScopeKey.value
+
+  // Zero owner bypass: every version requires a personal app:accounting seat before opening the workspace panel.
+  if (!installDiagHasAppSeat.value) {
+    installDiagWorkspaceProblem.value = makeInstallDiagProblem({
+      status: 403,
+      code: 'installation.diagnostics.workspace_seat_required',
+      detail: 'Workspace panel requires a personal app:accounting seat in every version (zero owner bypass).',
+      returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+      recoveryAction: 'assign_seat_and_retry_workspace',
+    })
+    installDiagWorkspaceState.value = 'denied'
+    saveInstallDiagPersisted({
+      lastErrorCode: 'installation.diagnostics.workspace_seat_required',
+      lastOwnerContact: installDiagOwnerContact.value,
+      lastRecoveryAction: 'assign_seat_and_retry_workspace',
+      focusReturnTestId: 'install-diag-back-btn',
+    })
+    focusInstallDiagElement('install-diag-back-btn')
+    return
+  }
+
+  // Always perform a fresh server-side check when entering via the standard route (never reuse pre-seat diagnostics).
+  if (!installDiagPort) {
+    installDiagWorkspaceProblem.value = makeInstallDiagProblem({
+      status: 404,
+      code: 'installation.diagnostics.operation_unsupported',
+      detail: 'Workspace admission verifier is unavailable; contact installation owner.',
+      returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+      recoveryAction: 'contact_owner',
+    })
+    installDiagWorkspaceState.value = 'denied'
+    focusInstallDiagElement('install-diag-back-btn')
+    return
+  }
+
+  const controller = new AbortController()
+  installDiagWorkspaceAbort = controller
+  installDiagWorkspaceProblem.value = null
+  installDiagWorkspaceState.value = 'checking'
+
+  try {
+    const result = await installDiagPort.checkWorkspaceEntry({
+      companyId: session.activeCompanyId ?? '',
+      policyEpoch: installDiagPolicyEpoch.value,
+      permissionsVersion: installDiagPermissionsVersion.value,
+      operation: 'enter_workspace_panel',
+      signal: controller.signal,
+    })
+    if (
+      seq !== installDiagWorkspaceSeq ||
+      controller.signal.aborted ||
+      !ready.value ||
+      !installDiagIsWorkspaceTarget.value ||
+      installDiagScopeKey.value !== scopeAtStart
+    ) {
+      return
+    }
+    if (result.authorized === true && result.effectsCount === 0) {
+      installDiagWorkspaceProblem.value = null
+      installDiagWorkspaceState.value = 'authorized'
+      return
+    }
+    const status: InstallDiagProblemResponse['status'] = [403, 404, 409, 422, 503].includes(
+      Number(result.status),
+    )
+      ? (Number(result.status) as InstallDiagProblemResponse['status'])
+      : 403
+    const allowedCodes = new Set<InstallDiagProblemResponse['code']>([
+      'installation.diagnostics.access_denied',
+      'installation.diagnostics.workspace_seat_required',
+      'installation.diagnostics.payment_status_forbidden',
+      'installation.diagnostics.financial_data_forbidden',
+      'installation.diagnostics.pair_ambiguous',
+      'installation.diagnostics.pair_missing',
+      'installation.diagnostics.operation_unsupported',
+      'installation.diagnostics.owner_decision_required',
+    ])
+    const code = allowedCodes.has(result.code as InstallDiagProblemResponse['code'])
+      ? (result.code as InstallDiagProblemResponse['code'])
+      : 'installation.diagnostics.access_denied'
+    installDiagWorkspaceProblem.value = makeInstallDiagProblem({
+      status,
+      code,
+      detail: result.detail?.trim() || 'Workspace panel admission refused.',
+      returnParent: sanitizeInstallDiagReturnParent(result.returnParent, INSTALL_DIAG_ADMIN_RETURN_PARENT),
+      ownerContact: result.ownerContact ?? installDiagOwnerContact.value,
+      recoveryAction: result.recoveryAction,
+    })
+    installDiagWorkspaceState.value = status === 503 ? 'unavailable' : 'denied'
+    saveInstallDiagPersisted({
+      lastErrorCode: code,
+      lastOwnerContact: installDiagWorkspaceProblem.value.ownerContact,
+      lastRecoveryAction: result.recoveryAction,
+      focusReturnTestId: 'install-diag-back-btn',
+    })
+    focusInstallDiagElement('install-diag-back-btn')
+  } catch {
+    if (
+      seq !== installDiagWorkspaceSeq ||
+      controller.signal.aborted ||
+      !ready.value ||
+      !installDiagIsWorkspaceTarget.value ||
+      installDiagScopeKey.value !== scopeAtStart
+    ) {
+      return
+    }
+    installDiagWorkspaceProblem.value = makeInstallDiagProblem({
+      status: 503,
+      code: 'installation.diagnostics.owner_decision_required',
+      detail: 'Workspace admission service is unavailable; retry after recovery.',
+      returnParent: INSTALL_DIAG_ADMIN_RETURN_PARENT,
+      recoveryAction: 'contact_owner',
+    })
+    installDiagWorkspaceState.value = 'unavailable'
+    saveInstallDiagPersisted({
+      lastErrorCode: 'installation.diagnostics.owner_decision_required',
+      lastOwnerContact: installDiagOwnerContact.value,
+      lastRecoveryAction: 'contact_owner',
+      pendingOutcome: true,
+      focusReturnTestId: 'install-diag-back-btn',
+    })
+    focusInstallDiagElement('install-diag-back-btn')
+  } finally {
+    if (installDiagWorkspaceAbort === controller) installDiagWorkspaceAbort = null
+  }
+}
+
+function handleOpenInstallDiagnostics(): void {
+  installDiagQueryRejection.value = null
+  void router.push(INSTALL_DIAG_ROUTE_PATH)
+}
+
+function handleInstallDiagBack(target?: string): void {
+  installDiagQueryRejection.value = null
+  const safeTarget = sanitizeInstallDiagReturnParent(
+    target,
+    installDiagHasRoleAndCapability.value
+      ? INSTALL_DIAG_ADMIN_RETURN_PARENT
+      : INSTALL_DIAG_EMPLOYEE_RETURN_PARENT,
+  )
+  void router.push(safeTarget)
+}
+
+function handleInstallDiagRefresh(): void {
+  void runInstallationDiagnostics({ clearQueryRejection: true })
+}
+
+function handleInstallDiagRetryWorkspace(): void {
+  // Always re-enter via the standard route so fresh admission verification executes.
+  void router.push('/settings/aifina')
+}
+
+watch(
+  () => [
+    ready.value,
+    installDiagIsRoute.value,
+    installDiagScopeKey.value,
+    route.fullPath,
+    installDiagHasRoleAndCapability.value,
+  ] as const,
+  ([isReady, isDiag], prev) => {
+    const scopeChanged = prev !== undefined && prev[2] !== installDiagScopeKey.value
+    if (scopeChanged && prev[2]) {
+      persistedInstallDiagByScope.delete(prev[2])
+    }
+    if (!isReady || !isDiag) {
+      if (installDiagAbort) {
+        installDiagAbort.abort()
+        installDiagAbort = null
+      }
+      installDiagSeq++
+      installDiagData.value = null
+      installDiagProblem.value = null
+      installDiagQueryRejection.value = null
+      installDiagPhase.value = 'idle'
+      return
+    }
+    void runInstallationDiagnostics()
+  },
+  { flush: 'sync', immediate: true },
+)
+
+watch(
+  () => [
+    ready.value,
+    installDiagIsWorkspaceTarget.value,
+    installDiagScopeKey.value,
+    route.fullPath,
+    installDiagHasAppSeat.value,
+  ] as const,
+  ([isReady, isWs]) => {
+    if (!isReady || !isWs) {
+      if (installDiagWorkspaceAbort) {
+        installDiagWorkspaceAbort.abort()
+        installDiagWorkspaceAbort = null
+      }
+      installDiagWorkspaceSeq++
+      installDiagWorkspaceState.value = 'none'
+      installDiagWorkspaceProblem.value = null
+      return
+    }
+    void runInstallDiagWorkspaceEntryCheck()
+  },
+  { flush: 'sync', immediate: true },
+)
 const safeEntryHref = computed(() => session.resumeSafeEntry ?? '/login')
 const safeEntryAriaLabel = computed(() => {
   if (session.resumeState === 'checking' || session.resumeState === 'suspended') {
@@ -352,6 +1368,8 @@ watch(() => session.protectedViewHidden, (hidden) => {
   if (!hidden) return
   pendingReturnSeq++
   abortF2InFlight()
+  clearInstallDiagLiveState(true)
+  clearInstallationDiagnosticsState()
   shell.setMobileDrawer(false)
   shell.setGlobalSearchOpen(false)
   if (workspaceRef.value) {
@@ -362,6 +1380,7 @@ watch(() => session.protectedViewHidden, (hidden) => {
 watch(() => [session.queryScope, session.mappingVersion] as const, ([, nextMapping], [previousScope, prevMapping]) => {
   pendingReturnSeq++
   abortF2InFlight()
+  clearInstallDiagLiveState(true)
   void queryClient.cancelQueries({ queryKey: previousScope })
   if (prevMapping !== null && nextMapping !== prevMapping) {
     shell.setMobileDrawer(false)
@@ -543,6 +1562,8 @@ onMounted(() => {
         if (applied !== 'applied') return
         cleanDrafts(session.identity?.id)
         abortF2InFlight()
+        clearInstallDiagLiveState(true)
+        clearInstallationDiagnosticsState()
         shell.resetShell()
         void nextTick().then(() => {
           safeEntryRef.value?.focus({ preventScroll: true })
@@ -570,6 +1591,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopListening()
   abortF2InFlight()
+  clearInstallDiagLiveState(true)
   if (themeObserver) {
     themeObserver.disconnect()
     themeObserver = null
@@ -598,7 +1620,17 @@ watch(
   },
 )
 
-defineExpose({ restoreScopedReturnPosition, f2NavContext })
+defineExpose({
+  restoreScopedReturnPosition,
+  f2NavContext,
+  runInstallationDiagnostics,
+  runInstallDiagWorkspaceEntryCheck,
+  installDiagPhase,
+  installDiagData,
+  installDiagProblem,
+  installDiagWorkspaceState,
+  installDiagWorkspaceProblem,
+})
 
 const { density, setDensity } = useDisplayDensity(() => {
   const { activeAccountId, activeCompanyId, activeRoleId, identity } = session
@@ -663,6 +1695,19 @@ function toggleDensity() {
         <ShellHeader :ready="ready">
           <template v-if="ready" #utility>
             <FxButton
+              v-if="installDiagHasRoleAndCapability"
+              ref="installDiagOpenRef"
+              text
+              data-testid="install-diag-open-btn"
+              :data-install-diag-slot="INSTALL_DIAG_SLOT"
+              :data-install-diag-effects-count="'0'"
+              aria-label="Диагностика установки"
+              title="Диагностика установки"
+              @click="handleOpenInstallDiagnostics"
+            >
+              Диагностика установки
+            </FxButton>
+            <FxButton
               text
               class="fx-shell__density-btn"
               aria-label="Компактные строки"
@@ -685,7 +1730,174 @@ function toggleDensity() {
         :data-f2-effects-count="f2IsCurrentRoute ? '0' : undefined"
       >
         <div
-          v-if="ready && f2IsCurrentRoute && f2NavState === 'denied'"
+          v-if="ready && installDiagIsRoute"
+          data-testid="install-diag-panel"
+          :data-install-diag-contract="INSTALL_DIAG_CONTRACT_VERSION"
+          :data-install-diag-phase="installDiagPhase"
+          :data-install-diag-permissions-version="installDiagPermissionsVersion"
+          :data-install-diag-policy-epoch="installDiagPolicyEpoch"
+          data-install-diag-grants-workspace-access="false"
+          data-install-diag-contains-financial-data="false"
+          data-install-diag-effects-count="0"
+          class="fx-shell__safe-entry"
+        >
+          <p v-if="installDiagPhase === 'loading'" data-testid="install-diag-loading">
+            Выполняется проверка установки…
+          </p>
+          <div
+            v-else-if="installDiagPhase === 'ready' && installDiagData"
+            data-testid="install-diag-details"
+            :data-install-diag-overall-status="installDiagData.overallStatus"
+            :data-install-diag-recovery-action="installDiagData.recoveryAction"
+            :data-install-diag-binding-count="installDiagData.installation.bindingCount"
+            :data-install-diag-seat-assigned="String(installDiagData.seatPool.assignedSeatPresent)"
+            data-install-diag-workspace-requires-seat="true"
+            data-install-diag-contains-financial-data="false"
+            data-install-diag-allows-rebind="false"
+            data-install-diag-effects-count="0"
+          >
+            <h2 data-testid="install-diag-title">Диагностика установки бухгалтерии</h2>
+            <p data-testid="install-diag-status">
+              Статус: {{ installDiagData.overallStatus }} · привязок: {{ installDiagData.installation.bindingCount }}
+            </p>
+            <p data-testid="install-diag-versions">
+              Версия манифеста: {{ installDiagData.installation.manifestSchemaVersion }} · адаптер: {{ installDiagData.installation.adapterVersion }}
+            </p>
+            <p data-testid="install-diag-seat">
+              Личное место {{ installDiagData.seatPool.appSlot }}: {{ installDiagData.seatPool.status }}
+              (назначено: {{ installDiagData.seatPool.assignedSeatPresent ? 'да' : 'нет' }})
+            </p>
+            <p data-testid="install-diag-mapping">
+              Сопоставление: {{ installDiagData.installation.mappingVersion ?? 'не задано' }}
+              (подтверждено: {{ installDiagData.installation.mappingConfirmed ? 'да' : 'нет' }})
+            </p>
+            <p data-testid="install-diag-owner-decision">
+              Решение владельца: {{ installDiagData.ownerDecision.status }}
+              <span v-if="installDiagData.ownerDecision.ownerContact" data-testid="install-diag-owner-contact">
+                · контакт: {{ installDiagData.ownerDecision.ownerContact }}
+              </span>
+            </p>
+            <p v-if="installDiagData.warnings.length > 0" data-testid="install-diag-warnings">
+              Предупреждения: {{ installDiagData.warnings.join(', ') }}
+            </p>
+            <p data-testid="install-diag-no-workspace-bypass">
+              Рабочая панель требует личное место app:accounting при любой версии. Финансовые данные не загружаются.
+            </p>
+            <div class="fx-shell__safe-entry-actions">
+              <FxButton data-testid="install-diag-refresh-btn" @click="handleInstallDiagRefresh">
+                Обновить диагностику
+              </FxButton>
+              <FxButton
+                v-if="installDiagData.overallStatus === 'ready_for_seat_assignment' && installDiagData.seatPool.assignedSeatPresent"
+                data-testid="install-diag-retry-workspace-btn"
+                @click="handleInstallDiagRetryWorkspace"
+              >
+                Войти через штатный маршрут
+              </FxButton>
+              <FxButton
+                ref="installDiagBackRef"
+                data-testid="install-diag-back-btn"
+                @click="handleInstallDiagBack(installDiagData.returnParent)"
+              >
+                Назад
+              </FxButton>
+            </div>
+          </div>
+          <div
+            v-else-if="installDiagProblem"
+            role="alert"
+            data-testid="install-diag-problem"
+            :data-install-diag-error-code="installDiagProblem.code"
+            :data-install-diag-http-status="installDiagProblem.status"
+            :data-install-diag-permissions-version="installDiagProblem.permissionsVersion"
+            :data-install-diag-return-parent="installDiagProblem.returnParent"
+            :data-install-diag-recovery-action="installDiagProblem.recoveryAction"
+            data-install-diag-workspace-requires-seat="true"
+            data-install-diag-contains-financial-data="false"
+            data-install-diag-effects-count="0"
+          >
+            <p data-testid="install-diag-problem-detail">{{ installDiagProblem.detail }}</p>
+            <p v-if="installDiagProblem.ownerContact" data-testid="install-diag-owner-contact">
+              Контакт владельца установки: {{ installDiagProblem.ownerContact }}
+            </p>
+            <p
+              v-if="installDiagPersisted?.pendingOutcome"
+              data-testid="install-diag-pending-outcome"
+            >
+              Состояние проверки не подтверждено; требуется повторная сверка.
+            </p>
+            <div class="fx-shell__safe-entry-actions">
+              <FxButton
+                v-if="installDiagPhase === 'unavailable' && installDiagHasRoleAndCapability"
+                data-testid="install-diag-retry-btn"
+                @click="handleInstallDiagRefresh"
+              >
+                Повторить диагностику
+              </FxButton>
+              <FxButton
+                ref="installDiagBackRef"
+                data-testid="install-diag-back-btn"
+                @click="handleInstallDiagBack(installDiagProblem.returnParent)"
+              >
+                Назад
+              </FxButton>
+            </div>
+          </div>
+        </div>
+        <div
+          v-else-if="ready && installDiagIsWorkspaceTarget && installDiagWorkspaceState !== 'authorized'"
+          role="alert"
+          data-testid="install-diag-workspace-denied"
+          :data-install-diag-workspace-state="installDiagWorkspaceState"
+          :data-install-diag-error-code="installDiagWorkspaceProblem?.code ?? ''"
+          :data-install-diag-http-status="installDiagWorkspaceProblem?.status ?? ''"
+          :data-install-diag-permissions-version="installDiagWorkspaceProblem?.permissionsVersion ?? installDiagPermissionsVersion"
+          :data-install-diag-return-parent="installDiagWorkspaceProblem?.returnParent ?? INSTALL_DIAG_ADMIN_RETURN_PARENT"
+          data-install-diag-workspace-requires-seat="true"
+          data-install-diag-contains-financial-data="false"
+          data-install-diag-effects-count="0"
+          class="fx-shell__safe-entry"
+        >
+          <p v-if="installDiagWorkspaceState === 'checking'" data-testid="install-diag-workspace-checking">
+            Выполняется свежая проверка допуска к рабочей панели…
+          </p>
+          <template v-else-if="installDiagWorkspaceProblem">
+            <p data-testid="install-diag-workspace-problem-detail">
+              {{ installDiagWorkspaceProblem.detail }}
+            </p>
+            <p
+              v-if="installDiagWorkspaceProblem.ownerContact"
+              data-testid="install-diag-workspace-owner-contact"
+            >
+              Контакт владельца установки: {{ installDiagWorkspaceProblem.ownerContact }}
+            </p>
+            <div class="fx-shell__safe-entry-actions">
+              <FxButton
+                v-if="installDiagHasRoleAndCapability"
+                data-testid="install-diag-workspace-open-diag-btn"
+                @click="handleOpenInstallDiagnostics"
+              >
+                Открыть диагностику установки
+              </FxButton>
+              <FxButton
+                v-if="installDiagWorkspaceState === 'unavailable'"
+                data-testid="install-diag-workspace-retry-btn"
+                @click="runInstallDiagWorkspaceEntryCheck"
+              >
+                Повторить проверку
+              </FxButton>
+              <FxButton
+                ref="installDiagBackRef"
+                data-testid="install-diag-back-btn"
+                @click="handleInstallDiagBack(installDiagWorkspaceProblem.returnParent)"
+              >
+                Назад
+              </FxButton>
+            </div>
+          </template>
+        </div>
+        <div
+          v-else-if="ready && f2IsCurrentRoute && f2NavState === 'denied'"
           role="alert"
           data-testid="f2-nav-denied"
           :data-f2-error-code="f2NavContext.errorCode ?? 'f2.nav.pair_not_enabled'"
