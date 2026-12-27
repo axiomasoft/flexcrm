@@ -179,8 +179,8 @@ final class SettlementMovementScaleProtocolTest extends TestCase
         $automations = [];
         $consumer = $this->createConsumer($repo, $seen, $automations);
 
-        // Defect reproduction D3a (pre-C57a): incomplete payload without net/vat triggers
-        // ExternalEntityLink invariant error (700000 != 0 + 0) instead of clean schema rejection.
+        // C57a fix verified: incomplete payload without payment_status is rejected cleanly (422)
+        // with zero links stored and zero automations fired (no coercion to 'paid' or default 'RUB').
         $incompletePayload = [
             'event_type' => AiFinaReconciliationConsumer::EVENT_PAYMENT_RECONCILED,
             'account_id' => self::ACCOUNT_ID,
@@ -192,15 +192,15 @@ final class SettlementMovementScaleProtocolTest extends TestCase
         ];
         try {
             $this->deliverSigned($consumer, 'msg_c55a_incomplete', $incompletePayload);
-            self::fail('Expected ExternalEntityLink sum invariant error when net/vat default to 0');
+            self::fail('Expected 422 aifina.payment_status_invalid on missing payment_status');
         } catch (DomainProblem $e) {
-            self::assertStringContainsString('grossMinor (700000)', $e->getMessage());
+            self::assertSame(422, $e->httpStatus());
+            self::assertSame('aifina.payment_status_invalid', $e->errorCode);
         }
         self::assertCount(0, $storedLinks);
         self::assertCount(0, $automations);
 
-        // Defect reproduction D3b (pre-C57a): missing payment_status and currency default to 'paid' and 'RUB',
-        // upsert the link, and fire sales automation trigger 'payment_received'.
+        // Missing payment_status and currency are rejected (never defaulted to 'paid' / 'RUB').
         $missingStatusPayload = [
             'event_type' => AiFinaReconciliationConsumer::EVENT_PAYMENT_RECONCILED,
             'account_id' => self::ACCOUNT_ID,
@@ -212,16 +212,17 @@ final class SettlementMovementScaleProtocolTest extends TestCase
             'total_vat_minor' => 0,
             'total_gross_minor' => 700000,
         ];
-        $res1 = $this->deliverSigned($consumer, 'msg_c55a_missing_status', $missingStatusPayload);
-        self::assertSame('paid', $res1['external_status']);
-        self::assertTrue($res1['automation_triggered']);
-        self::assertCount(1, $storedLinks);
-        self::assertSame('RUB', $storedLinks[0]->currency);
-        self::assertSame('paid', $storedLinks[0]->externalStatus);
-        self::assertCount(1, $automations);
-        self::assertSame('payment_received', $automations[0]['stage_trigger']);
+        try {
+            $this->deliverSigned($consumer, 'msg_c55a_missing_status', $missingStatusPayload);
+            self::fail('Expected 422 aifina.payment_status_invalid on missing payment_status');
+        } catch (DomainProblem $e) {
+            self::assertSame(422, $e->httpStatus());
+            self::assertSame('aifina.payment_status_invalid', $e->errorCode);
+        }
+        self::assertCount(0, $storedLinks);
+        self::assertCount(0, $automations);
 
-        // Unknown status 'refund_pending' is also silently coerced to 'paid' and fires automation!
+        // Unknown status 'refund_pending' is also rejected (never coerced to 'paid').
         $unknownStatusPayload = [
             'event_type' => AiFinaReconciliationConsumer::EVENT_PAYMENT_RECONCILED,
             'account_id' => self::ACCOUNT_ID,
@@ -234,10 +235,15 @@ final class SettlementMovementScaleProtocolTest extends TestCase
             'total_vat_minor' => 0,
             'total_gross_minor' => 200000,
         ];
-        $res2 = $this->deliverSigned($consumer, 'msg_c55a_refund_pending', $unknownStatusPayload);
-        self::assertSame('paid', $res2['external_status']);
-        self::assertTrue($res2['automation_triggered']);
-        self::assertCount(2, $automations);
+        try {
+            $this->deliverSigned($consumer, 'msg_c55a_refund_pending', $unknownStatusPayload);
+            self::fail('Expected 422 aifina.payment_status_invalid on unknown payment_status');
+        } catch (DomainProblem $e) {
+            self::assertSame(422, $e->httpStatus());
+            self::assertSame('aifina.payment_status_invalid', $e->errorCode);
+        }
+        self::assertCount(0, $storedLinks);
+        self::assertCount(0, $automations);
 
         // Replay of the exact webhook-id is rejected by the S01 replay fence (0 extra upserts / 0 extra triggers).
         try {
@@ -246,8 +252,8 @@ final class SettlementMovementScaleProtocolTest extends TestCase
         } catch (DomainProblem $e) {
             self::assertStringContainsString('S01 replay fence', $e->getMessage());
         }
-        self::assertCount(2, $storedLinks);
-        self::assertCount(2, $automations);
+        self::assertCount(0, $storedLinks);
+        self::assertCount(0, $automations);
     }
 
     #[Test]

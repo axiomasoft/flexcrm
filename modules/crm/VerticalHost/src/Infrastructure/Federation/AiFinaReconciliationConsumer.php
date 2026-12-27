@@ -31,6 +31,9 @@ final readonly class AiFinaReconciliationConsumer
     public const string EVENT_POSTING_CONFIRMED = 'aifina.posting.confirmed.v1';
     public const string EVENT_PAYMENT_RECONCILED = 'aifina.payment.reconciled.v1';
     public const string EVENT_DISCREPANCY_DETECTED = 'aifina.reconciliation.discrepancy.v1';
+    public const string EVENT_PAYMENT_SETTLED_SIGNAL = 'payment-settled';
+    public const string EVENT_INVOICE_CREATED_SIGNAL = 'invoice-created';
+    public const string ROLLBACK_FALLBACK = 'settlement.snapshot.v2';
     public const int REPLAY_FENCE_MIN_TTL_SECONDS = 86400;
 
     /**
@@ -38,6 +41,9 @@ final readonly class AiFinaReconciliationConsumer
      * @param ?Closure(array<string, mixed>): void $salesAutomationTrigger
      * @param ?Closure(array<string, mixed>): string $discrepancyTaskSpawner
      * @param ?Closure(): DateTimeImmutable $clock
+     * @param bool $f3PilotProfile When true, treats payment/invoice signals strictly as read-refresh hints (zero link upsert, zero payment_received trigger, zero paid coercion)
+     * @param ?Closure(array<string, mixed>): void $reconciliationRefreshRequester Optional authoritative read-refresh callback for known F3 scope
+     * @param ?Closure(string, string, ?string): bool $knownScopeVerifier `(string $accountId, string $companyId, ?string $publisher): bool`
      */
     public function __construct(
         private ConnectionInterface $db,
@@ -49,6 +55,10 @@ final readonly class AiFinaReconciliationConsumer
         private ?Closure $discrepancyTaskSpawner = null,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
         private ?Closure $clock = null,
+        private bool $f3PilotProfile = false,
+        private ?Closure $reconciliationRefreshRequester = null,
+        private ?Closure $knownScopeVerifier = null,
+        private ?string $expectedPublisher = null,
     ) {}
 
     /**
@@ -99,7 +109,8 @@ final readonly class AiFinaReconciliationConsumer
         ));
 
         $signatureMatched = false;
-        foreach (preg_split('/\s+/', $signatureHeader) ?: [] as $candidateSig) {
+        $sigParts = preg_split('/\s+/', $signatureHeader);
+        foreach ($sigParts === false ? [] : $sigParts as $candidateSig) {
             if ($candidateSig !== '' && hash_equals($expectedSig, $candidateSig)) {
                 $signatureMatched = true;
             }
@@ -171,6 +182,14 @@ final readonly class AiFinaReconciliationConsumer
     public function consumeVerifiedPayload(array $payload): array
     {
         $eventType = (string) ($payload['event_type'] ?? '');
+
+        if ($this->f3PilotProfile && in_array($eventType, [
+            self::EVENT_PAYMENT_RECONCILED,
+            self::EVENT_PAYMENT_SETTLED_SIGNAL,
+            self::EVENT_INVOICE_CREATED_SIGNAL,
+        ], true)) {
+            return $this->handleF3RefreshSignalOnly($payload, $eventType);
+        }
 
         return match ($eventType) {
             self::EVENT_POSTING_CONFIRMED => $this->handlePostingConfirmed($payload),
@@ -291,26 +310,159 @@ final readonly class AiFinaReconciliationConsumer
     }
 
     /**
+     * F3 pilot profile signal handler (`C57a`, `Z297`, `Z300`).
+     * Never coerces missing/unknown status to `paid`, never fabricates currency/totals/keys,
+     * never upserts `aifina_entity_links`, and never fires `payment_received` automation.
+     * For a known verified scope, requests an authoritative reconciliation re-read only.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private function handleF3RefreshSignalOnly(array $payload, string $eventType): array
+    {
+        $accountId = isset($payload['account_id']) && is_string($payload['account_id']) ? trim($payload['account_id']) : '';
+        $companyId = isset($payload['company_id']) && is_string($payload['company_id']) ? trim($payload['company_id']) : '';
+        $publisher = isset($payload['publisher']) && is_string($payload['publisher']) ? trim($payload['publisher']) : null;
+        $localEntityRef = isset($payload['local_entity_ref']) && is_string($payload['local_entity_ref']) ? trim($payload['local_entity_ref']) : '';
+        $invoiceEntityId = isset($payload['invoice_entity_id']) && is_string($payload['invoice_entity_id']) ? trim($payload['invoice_entity_id']) : '';
+        $currency = isset($payload['currency']) && is_string($payload['currency']) ? trim($payload['currency']) : '';
+        $rawStatus = $payload['payment_status'] ?? null;
+        $statusValid = is_string($rawStatus) && in_array($rawStatus, ['partially_paid', 'paid'], true);
+        $incompleteSignal = ($invoiceEntityId === '' || $currency === '');
+        $statusUnverified = ($eventType === self::EVENT_PAYMENT_RECONCILED && ! $statusValid);
+
+        if ($this->expectedPublisher !== null && $publisher !== $this->expectedPublisher) {
+            return $this->isolatedSignalResult($eventType, 'unknown_publisher', $incompleteSignal, $statusUnverified);
+        }
+
+        if ($accountId === '' || $companyId === '') {
+            return $this->isolatedSignalResult($eventType, 'missing_scope', $incompleteSignal, $statusUnverified);
+        }
+
+        if ($this->knownScopeVerifier !== null && ! ($this->knownScopeVerifier)($accountId, $companyId, $publisher)) {
+            return $this->isolatedSignalResult($eventType, 'foreign_or_unknown_scope', $incompleteSignal, $statusUnverified);
+        }
+
+        $refreshRequested = false;
+        if ($this->reconciliationRefreshRequester !== null) {
+            ($this->reconciliationRefreshRequester)([
+                'event_type' => $eventType,
+                'account_id' => $accountId,
+                'company_id' => $companyId,
+                'local_entity_ref' => $localEntityRef !== '' ? $localEntityRef : null,
+                'invoice_entity_id' => $invoiceEntityId !== '' ? $invoiceEntityId : null,
+                'source' => 'signal_refresh_only',
+                'incomplete_signal' => $incompleteSignal,
+                'status_unverified' => $statusUnverified,
+            ]);
+            $refreshRequested = true;
+        }
+
+        return [
+            'event_type' => $eventType,
+            'status' => $refreshRequested ? 'refresh_requested' : 'ignored_no_effects',
+            'invoice_entity_id' => $invoiceEntityId !== '' ? $invoiceEntityId : null,
+            'external_status' => null,
+            'link_upserted' => false,
+            'automation_triggered' => false,
+            'reconciliation_requested' => $refreshRequested,
+            'effects_count' => 0,
+            'status_coerced_to_paid' => false,
+            'incomplete_signal' => $incompleteSignal,
+            'status_unverified' => $statusUnverified,
+            'rollback_supported_to' => self::ROLLBACK_FALLBACK,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function isolatedSignalResult(
+        string $eventType,
+        string $reason,
+        bool $incompleteSignal,
+        bool $statusUnverified,
+    ): array {
+        return [
+            'event_type' => $eventType,
+            'status' => 'isolated',
+            'reason' => $reason,
+            'invoice_entity_id' => null,
+            'external_status' => null,
+            'link_upserted' => false,
+            'automation_triggered' => false,
+            'reconciliation_requested' => false,
+            'effects_count' => 0,
+            'status_coerced_to_paid' => false,
+            'incomplete_signal' => $incompleteSignal,
+            'status_unverified' => $statusUnverified,
+            'rollback_supported_to' => self::ROLLBACK_FALLBACK,
+        ];
+    }
+
+    /**
+     * Legacy v1 subscription path outside the F3 pilot profile.
+     * Never substitutes default `paid`, `RUB`, `0` totals, today's date, or synthetic operation IDs.
+     *
      * @param array<string, mixed> $payload
      * @return array<string, mixed>
      */
     private function handlePaymentReconciled(array $payload): array
     {
-        $accountId = (string) ($payload['account_id'] ?? '');
-        $companyId = (string) ($payload['company_id'] ?? '');
-        $operationId = (string) ($payload['operation_id'] ?? UuidV7::generate());
-        $invoiceEntityId = (string) ($payload['invoice_entity_id'] ?? '');
-        $paymentStatus = (string) ($payload['payment_status'] ?? 'paid');
-        if (! in_array($paymentStatus, ['partially_paid', 'paid'], true)) {
-            $paymentStatus = 'paid';
+        $rawStatus = $payload['payment_status'] ?? null;
+        if (! is_string($rawStatus) || ! in_array($rawStatus, ['partially_paid', 'paid'], true)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.payment_status_invalid',
+                detail: 'Inbound payment reconciliation event requires explicit payment_status ("partially_paid" or "paid"); default coercion to "paid" is forbidden.',
+                context: [
+                    'effects_count' => 0,
+                    'rollback_supported_to' => self::ROLLBACK_FALLBACK,
+                ],
+                httpStatusOverride: 422,
+            );
         }
-        $localEntityRef = (string) ($payload['local_entity_ref'] ?? '');
-        $docNumber = (string) ($payload['doc_number'] ?? 'INV-'.$invoiceEntityId);
-        $docDate = (string) ($payload['doc_date'] ?? $this->nowUtc()->format('Y-m-d'));
-        $netMinor = (int) ($payload['total_net_minor'] ?? 0);
-        $vatMinor = (int) ($payload['total_vat_minor'] ?? 0);
-        $grossMinor = (int) ($payload['total_gross_minor'] ?? 0);
-        $currency = (string) ($payload['currency'] ?? 'RUB');
+        $paymentStatus = $rawStatus;
+
+        $accountId = isset($payload['account_id']) && is_string($payload['account_id']) ? trim($payload['account_id']) : '';
+        $companyId = isset($payload['company_id']) && is_string($payload['company_id']) ? trim($payload['company_id']) : '';
+        $operationId = isset($payload['operation_id']) && is_string($payload['operation_id']) ? trim($payload['operation_id']) : '';
+        $invoiceEntityId = isset($payload['invoice_entity_id']) && is_string($payload['invoice_entity_id']) ? trim($payload['invoice_entity_id']) : '';
+        $localEntityRef = isset($payload['local_entity_ref']) && is_string($payload['local_entity_ref']) ? trim($payload['local_entity_ref']) : '';
+        $docNumber = isset($payload['doc_number']) && is_string($payload['doc_number']) ? trim($payload['doc_number']) : '';
+        $docDate = isset($payload['doc_date']) && is_string($payload['doc_date']) ? trim($payload['doc_date']) : '';
+        $currency = isset($payload['currency']) && is_string($payload['currency']) ? trim($payload['currency']) : '';
+        $hasAmounts = isset($payload['total_net_minor'], $payload['total_vat_minor'], $payload['total_gross_minor'])
+            && is_int($payload['total_net_minor'])
+            && is_int($payload['total_vat_minor'])
+            && is_int($payload['total_gross_minor']);
+
+        if (
+            $accountId === ''
+            || $companyId === ''
+            || $operationId === ''
+            || $invoiceEntityId === ''
+            || $localEntityRef === ''
+            || $docNumber === ''
+            || $docDate === ''
+            || $currency === ''
+            || ! $hasAmounts
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Validation,
+                errorCode: 'aifina.payment_payload_incomplete',
+                detail: 'Inbound payment reconciliation event is missing required explicit fields (no default currency, date, sums, or synthetic operation ID permitted).',
+                context: [
+                    'effects_count' => 0,
+                    'rollback_supported_to' => self::ROLLBACK_FALLBACK,
+                ],
+                httpStatusOverride: 422,
+            );
+        }
+
+        $netMinor = $payload['total_net_minor'];
+        $vatMinor = $payload['total_vat_minor'];
+        $grossMinor = $payload['total_gross_minor'];
         $now = $this->nowUtc();
 
         $_updatedLink = $this->entityLinks->upsert(new ExternalEntityLink(
