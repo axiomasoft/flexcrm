@@ -382,11 +382,17 @@ final readonly class SiblingSettlementBatchGateway
                     break;
                 }
 
-                // Detect incompatible schema/kind on 200 OK -> fallback to single-deal read.
+                $envelope = $this->unwrapSuccessEnvelope($decoded);
+                $data = $envelope['data'] ?? null;
+                $meta = $envelope['meta'] ?? null;
+
+                // Detect missing SuccessEnvelope or incompatible schema/kind on 200 OK -> fallback to single-deal read.
                 if (
-                    ($decoded['kind'] ?? null) !== self::KIND_BATCH_SNAPSHOT_V2
-                    || ($decoded['schemaVersion'] ?? null) !== self::SCHEMA_VERSION_V2
-                    || ($decoded['contractVersion'] ?? null) !== self::CONTRACT_VERSION_V2
+                    $data === null
+                    || $meta === null
+                    || ($data['kind'] ?? null) !== self::KIND_BATCH_SNAPSHOT_V2
+                    || ($data['schemaVersion'] ?? null) !== self::SCHEMA_VERSION_V2
+                    || ($data['contractVersion'] ?? null) !== self::CONTRACT_VERSION_V2
                 ) {
                     $fallback = $this->runSingleDealFallback(
                         $ctx,
@@ -417,18 +423,19 @@ final readonly class SiblingSettlementBatchGateway
                     break;
                 }
 
-                // Verify top-level scope match (reject foreign org / drifted role / drifted policyEpoch).
+                // Verify top-level scope match in both data and meta (reject foreign org / drifted role / drifted policyEpoch).
                 if (
-                    ($decoded['orgId'] ?? null) !== $initialScope['org_id']
-                    || ($decoded['role'] ?? null) !== $initialScope['active_role_id']
-                    || ($decoded['policyEpoch'] ?? null) !== $initialScope['policy_epoch']
+                    ($data['orgId'] ?? null) !== $initialScope['org_id']
+                    || ($data['role'] ?? null) !== $initialScope['active_role_id']
+                    || ($data['policyEpoch'] ?? null) !== $initialScope['policy_epoch']
+                    || (array_key_exists('policy_epoch', $meta) && $meta['policy_epoch'] !== $initialScope['policy_epoch'])
                 ) {
                     return $this->revokedResult($postScope, count($normalizedDeals), 'response_scope_mismatch', 'aifina.authz.denied', $requestsCount, $bytesReceived, $latenciesMs);
                 }
 
-                $batchSourceTime = is_string($decoded['sourceTimeUtc'] ?? null) ? $decoded['sourceTimeUtc'] : null;
-                $batchStaleness = is_int($decoded['stalenessSeconds'] ?? null) && $decoded['stalenessSeconds'] >= 0
-                    ? $decoded['stalenessSeconds']
+                $batchSourceTime = is_string($data['sourceTimeUtc'] ?? null) ? $data['sourceTimeUtc'] : null;
+                $batchStaleness = is_int($data['stalenessSeconds'] ?? null) && $data['stalenessSeconds'] >= 0
+                    ? $data['stalenessSeconds']
                     : null;
                 if ($batchStaleness !== null) {
                     $hasStaleness = true;
@@ -442,13 +449,13 @@ final readonly class SiblingSettlementBatchGateway
                     }
                 }
 
-                $batchComplete = ($decoded['complete'] ?? false) === true;
+                $batchComplete = ($data['complete'] ?? false) === true;
                 if (! $batchComplete) {
                     ++$incompletePages;
                     $anyProblemReason = $anyProblemReason ?? 'incomplete_batch';
                 }
 
-                $batchSnapshotToken = is_string($decoded['snapshot'] ?? null) ? $decoded['snapshot'] : null;
+                $batchSnapshotToken = is_string($data['snapshot'] ?? null) ? $data['snapshot'] : null;
                 if ($chunkSnapshot === null && $batchSnapshotToken !== null) {
                     $chunkSnapshot = $batchSnapshotToken;
                 } elseif ($chunkSnapshot !== null && $batchSnapshotToken !== null && ! hash_equals($chunkSnapshot, $batchSnapshotToken)) {
@@ -459,7 +466,7 @@ final readonly class SiblingSettlementBatchGateway
                     break;
                 }
 
-                $rawSnapshots = is_array($decoded['snapshots'] ?? null) ? $decoded['snapshots'] : [];
+                $rawSnapshots = is_array($data['snapshots'] ?? null) ? $data['snapshots'] : [];
                 foreach ($rawSnapshots as $rawSnap) {
                     if (! is_array($rawSnap)) {
                         ++$incompletePages;
@@ -502,9 +509,12 @@ final readonly class SiblingSettlementBatchGateway
                     }
                 }
 
-                $nextCursor = isset($decoded['nextCursor']) && is_string($decoded['nextCursor']) && $decoded['nextCursor'] !== ''
-                    ? $decoded['nextCursor']
-                    : null;
+                $nextCursor = null;
+                if (isset($data['nextCursor']) && is_string($data['nextCursor']) && $data['nextCursor'] !== '') {
+                    $nextCursor = $data['nextCursor'];
+                } elseif (isset($meta['next_cursor']) && is_string($meta['next_cursor']) && $meta['next_cursor'] !== '') {
+                    $nextCursor = $meta['next_cursor'];
+                }
 
                 if ($nextCursor === null) {
                     break;
@@ -657,6 +667,15 @@ final readonly class SiblingSettlementBatchGateway
             if ($batchDeal === null || $batchDeal['status'] === 'missing_or_hidden') {
                 continue;
             }
+            $preScope = $this->resolveAndValidateScope($ctx);
+            if ($this->scopeDrifted($scope, $preScope)) {
+                return [
+                    'reloaded' => $reloaded,
+                    'parityMatched' => false,
+                    'mismatches' => ['scope_changed_between_pages'],
+                    'effectsCount' => 0,
+                ];
+            }
             $singleRes = ($this->transport)([
                 'method' => 'GET',
                 'operation' => self::SINGLE_V2_OPERATION,
@@ -666,16 +685,36 @@ final readonly class SiblingSettlementBatchGateway
                 'timeout_ms' => $this->computeBoundedTimeoutMs($ctx->deadlineMonotonicNs),
                 'headers' => ['Accept' => 'application/json'],
             ]);
+            $postScope = $this->resolveAndValidateScope($ctx);
+            if ($this->scopeDrifted($scope, $postScope)) {
+                return [
+                    'reloaded' => $reloaded,
+                    'parityMatched' => false,
+                    'mismatches' => ['scope_changed_in_flight'],
+                    'effectsCount' => 0,
+                ];
+            }
             if ($singleRes['status'] !== 200) {
                 $mismatches[] = $dealUuid.':single_status_'.$singleRes['status'];
                 continue;
             }
             $singleDecoded = $this->decodeZeroFloatJson($singleRes['body']);
-            if ($singleDecoded === null || ($singleDecoded['orgId'] ?? null) !== $scope['org_id']) {
+            $singleEnvelope = $singleDecoded !== null ? $this->unwrapSuccessEnvelope($singleDecoded) : null;
+            $singleData = $singleEnvelope['data'] ?? null;
+            $singleMeta = $singleEnvelope['meta'] ?? null;
+            if (
+                $singleData === null
+                || $singleMeta === null
+                || ($singleData['orgId'] ?? null) !== $scope['org_id']
+                || ($singleData['role'] ?? null) !== $scope['active_role_id']
+                || ($singleData['dealUuid'] ?? null) !== $dealUuid
+                || ($singleData['policyEpoch'] ?? null) !== $scope['policy_epoch']
+                || (array_key_exists('policy_epoch', $singleMeta) && $singleMeta['policy_epoch'] !== $scope['policy_epoch'])
+            ) {
                 $mismatches[] = $dealUuid.':single_invalid_or_scope_mismatch';
                 continue;
             }
-            $singleItems = is_array($singleDecoded['items'] ?? null) ? $singleDecoded['items'] : [];
+            $singleItems = is_array($singleData['items'] ?? null) ? $singleData['items'] : [];
             $singleMap = [];
             foreach ($singleItems as $item) {
                 if (is_array($item) && is_string($item['invoiceId'] ?? null)) {
@@ -787,11 +826,29 @@ final readonly class SiblingSettlementBatchGateway
             }
 
             $decoded = $status === 200 ? $this->decodeZeroFloatJson($res['body']) : null;
-            if ($decoded !== null && ($decoded['kind'] ?? null) === self::KIND_SNAPSHOT_V2 && ($decoded['schemaVersion'] ?? null) === self::SCHEMA_VERSION_V2) {
+            $envelope = $decoded !== null ? $this->unwrapSuccessEnvelope($decoded) : null;
+            $data = $envelope['data'] ?? null;
+            $meta = $envelope['meta'] ?? null;
+            if (
+                $data !== null
+                && $meta !== null
+                && ($data['kind'] ?? null) === self::KIND_SNAPSHOT_V2
+                && ($data['schemaVersion'] ?? null) === self::SCHEMA_VERSION_V2
+                && ($data['contractVersion'] ?? null) === self::CONTRACT_VERSION_V2
+            ) {
+                if (
+                    ($data['orgId'] ?? null) !== $initialScope['org_id']
+                    || ($data['role'] ?? null) !== $initialScope['active_role_id']
+                    || ($data['dealUuid'] ?? null) !== $dealUuid
+                    || ($data['policyEpoch'] ?? null) !== $initialScope['policy_epoch']
+                    || (array_key_exists('policy_epoch', $meta) && $meta['policy_epoch'] !== $initialScope['policy_epoch'])
+                ) {
+                    return ['mode' => 'single_fallback_v2', 'revoked' => true, 'scope' => $postScope, 'incomplete' => true, 'reason' => 'response_scope_mismatch', 'errorCode' => 'aifina.authz.denied', 'deals' => $deals];
+                }
                 $ingest = $this->ingestSingleSnapshot(
                     $initialScope,
                     $postScope,
-                    $decoded,
+                    $data,
                     $deals,
                     $rowsByKey,
                     $seenCurrencyByInvoiceKey,
@@ -826,19 +883,35 @@ final readonly class SiblingSettlementBatchGateway
             $latenciesMs[] = $this->resolveLatencyMs($v1Res, $v1StartNs);
             $bytesReceived += $this->resolveBytes($v1Res);
 
+            $v1PostScope = $this->resolveAndValidateScope($ctx);
+            if ($this->scopeDrifted($initialScope, $v1PostScope)) {
+                return ['mode' => 'single_fallback_v1', 'revoked' => true, 'scope' => $v1PostScope, 'incomplete' => true, 'reason' => 'scope_changed_in_flight', 'errorCode' => 'aifina.authz.denied', 'deals' => $deals];
+            }
+
             $v1Status = $v1Res['status'];
             if ($v1Status === 401 || $v1Status === 403) {
-                return ['mode' => 'single_fallback_v1', 'revoked' => true, 'scope' => $this->resolveAndValidateScope($ctx), 'incomplete' => true, 'reason' => 'access_revoked', 'errorCode' => 'aifina.authz.denied', 'deals' => $deals];
+                return ['mode' => 'single_fallback_v1', 'revoked' => true, 'scope' => $v1PostScope, 'incomplete' => true, 'reason' => 'access_revoked', 'errorCode' => 'aifina.authz.denied', 'deals' => $deals];
             }
             $v1Decoded = $v1Status === 200 ? $this->decodeZeroFloatJson($v1Res['body']) : null;
-            if ($v1Decoded === null) {
+            $v1Envelope = $v1Decoded !== null ? $this->unwrapSuccessEnvelope($v1Decoded) : null;
+            $v1Data = $v1Envelope['data'] ?? null;
+            $v1Meta = $v1Envelope['meta'] ?? null;
+            if ($v1Data === null || $v1Meta === null) {
                 $existing = $deals[$dealUuid] ?? $this->emptyDealEntry($dealUuid);
                 $deals[$dealUuid] = [...$existing, 'status' => 'incomplete', 'reason' => 'v1_fallback_failed'];
                 $anyIncomplete = true;
                 ++$incompletePages;
                 continue;
             }
-            $v1Invoices = is_array($v1Decoded['invoices'] ?? null) ? $v1Decoded['invoices'] : (is_array($v1Decoded['rows'] ?? null) ? $v1Decoded['rows'] : []);
+            if (
+                (array_key_exists('orgId', $v1Data) && $v1Data['orgId'] !== $initialScope['org_id'])
+                || (array_key_exists('role', $v1Data) && $v1Data['role'] !== $initialScope['active_role_id'])
+                || (array_key_exists('dealUuid', $v1Data) && $v1Data['dealUuid'] !== $dealUuid)
+                || (array_key_exists('policy_epoch', $v1Meta) && $v1Meta['policy_epoch'] !== $initialScope['policy_epoch'])
+            ) {
+                return ['mode' => 'single_fallback_v1', 'revoked' => true, 'scope' => $v1PostScope, 'incomplete' => true, 'reason' => 'response_scope_mismatch', 'errorCode' => 'aifina.authz.denied', 'deals' => $deals];
+            }
+            $v1Invoices = is_array($v1Data['invoices'] ?? null) ? $v1Data['invoices'] : (is_array($v1Data['rows'] ?? null) ? $v1Data['rows'] : []);
             /** @var array<string, array<string, mixed>> $itemsMap */
             $itemsMap = [];
             foreach ($v1Invoices as $row) {
@@ -851,7 +924,7 @@ final readonly class SiblingSettlementBatchGateway
                 'dealUuid' => $dealUuid,
                 'status' => 'incompatible_fallback',
                 'settlementVersion' => null,
-                'snapshot' => is_string($v1Decoded['snapshot'] ?? null) ? $v1Decoded['snapshot'] : null,
+                'snapshot' => is_string($v1Data['snapshot'] ?? null) ? $v1Data['snapshot'] : null,
                 'sourceTimeUtc' => null,
                 'stalenessSeconds' => null,
                 'complete' => false,
@@ -1367,6 +1440,34 @@ final readonly class SiblingSettlementBatchGateway
         sort($sorted);
 
         return $sorted;
+    }
+
+    /**
+     * Unwraps Aifina's canonical `SuccessEnvelope` (`{data: {...}, meta: {...}}`, `personas.rs:82-104`).
+     * Fails closed (returns null) if `data` or `meta` is absent or not a JSON object.
+     *
+     * @param array<string, mixed> $decoded
+     * @return array{data: array<string, mixed>, meta: array<string, mixed>}|null
+     */
+    private function unwrapSuccessEnvelope(array $decoded): ?array
+    {
+        if (
+            ! array_key_exists('data', $decoded)
+            || ! is_array($decoded['data'])
+            || array_is_list($decoded['data'])
+            || ! array_key_exists('meta', $decoded)
+            || ! is_array($decoded['meta'])
+            || array_is_list($decoded['meta'])
+        ) {
+            return null;
+        }
+
+        /** @var array<string, mixed> $data */
+        $data = $decoded['data'];
+        /** @var array<string, mixed> $meta */
+        $meta = $decoded['meta'];
+
+        return ['data' => $data, 'meta' => $meta];
     }
 
     /**

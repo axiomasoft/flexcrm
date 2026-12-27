@@ -56,7 +56,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         $gateway = new SiblingSettlementBatchGateway(
             transport: function (array $req) use (&$seenRequests): array {
                 $seenRequests[] = $req;
-                $body = json_encode([
+                $body = $this->encodeEnvelope([
                     'kind' => 'settlement.batch_snapshot.v2',
                     'schemaVersion' => '2.0',
                     'contractVersion' => 'v2',
@@ -88,7 +88,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                         ]),
                     ],
                     'nextCursor' => null,
-                ], JSON_THROW_ON_ERROR);
+                ]);
 
                 return ['status' => 200, 'body' => $body];
             },
@@ -130,7 +130,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         $gatewayOk = new SiblingSettlementBatchGateway(
             transport: fn (): array => [
                 'status' => 200,
-                'body' => json_encode([
+                'body' => $this->encodeEnvelope([
                     'kind' => 'settlement.batch_snapshot.v2',
                     'schemaVersion' => '2.0',
                     'contractVersion' => 'v2',
@@ -155,7 +155,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                         ]),
                     ],
                     'nextCursor' => null,
-                ], JSON_THROW_ON_ERROR),
+                ]),
             ],
             liveScopeResolver: static fn (): array => $scope,
         );
@@ -174,7 +174,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         $gatewayIncomplete = new SiblingSettlementBatchGateway(
             transport: fn (): array => [
                 'status' => 200,
-                'body' => json_encode([
+                'body' => $this->encodeEnvelope([
                     'kind' => 'settlement.batch_snapshot.v2',
                     'schemaVersion' => '2.0',
                     'contractVersion' => 'v2',
@@ -196,7 +196,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                         ], complete: false),
                     ],
                     'nextCursor' => null,
-                ], JSON_THROW_ON_ERROR),
+                ]),
             ],
             liveScopeResolver: static fn (): array => $scope,
         );
@@ -219,7 +219,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         $gatewayR13 = new SiblingSettlementBatchGateway(
             transport: fn (): array => [
                 'status' => 200,
-                'body' => json_encode([
+                'body' => $this->encodeEnvelope([
                     'kind' => 'settlement.batch_snapshot.v2',
                     'schemaVersion' => '2.0',
                     'contractVersion' => 'v2',
@@ -241,7 +241,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                         ]),
                     ],
                     'nextCursor' => null,
-                ], JSON_THROW_ON_ERROR),
+                ]),
             ],
             liveScopeResolver: static fn (): array => $scope,
         );
@@ -252,7 +252,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         $gatewayR12 = new SiblingSettlementBatchGateway(
             transport: fn (): array => [
                 'status' => 200,
-                'body' => json_encode([
+                'body' => $this->encodeEnvelope([
                     'kind' => 'settlement.batch_snapshot.v2',
                     'schemaVersion' => '2.0',
                     'contractVersion' => 'v2',
@@ -274,7 +274,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                         ]),
                     ],
                     'nextCursor' => null,
-                ], JSON_THROW_ON_ERROR),
+                ]),
             ],
             liveScopeResolver: static fn (): array => $scope,
         );
@@ -292,7 +292,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
 
                 return [
                     'status' => 200,
-                    'body' => json_encode([
+                    'body' => $this->encodeEnvelope([
                         'kind' => 'settlement.batch_snapshot.v2',
                         'schemaVersion' => '2.0',
                         'contractVersion' => 'v2',
@@ -314,7 +314,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                             ]),
                         ],
                         'nextCursor' => null,
-                    ], JSON_THROW_ON_ERROR),
+                    ]),
                 ];
             },
             liveScopeResolver: static function () use (&$liveScope): array {
@@ -363,7 +363,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                 if ($call === 1) {
                     return [
                         'status' => 200,
-                        'body' => json_encode([
+                        'body' => $this->encodeEnvelope([
                             'kind' => 'settlement.batch_snapshot.v2',
                             'schemaVersion' => '2.0',
                             'contractVersion' => 'v2',
@@ -384,8 +384,8 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                                     $this->makeInvoiceRow(self::ORG_A, self::DEAL_1, self::INV_A, '183', 'RUB', '1000000', '700000', '300000', 'PARTIAL', 'r12'),
                                 ]),
                             ],
-                            'nextCursor' => 'cur_p2',
-                        ], JSON_THROW_ON_ERROR),
+                            'nextCursor' => null,
+                        ], nextCursor: 'cur_p2'),
                     ];
                 }
 
@@ -409,7 +409,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         $gwCur = new SiblingSettlementBatchGateway(
             transport: fn (): array => [
                 'status' => 200,
-                'body' => json_encode([
+                'body' => $this->encodeEnvelope([
                     'kind' => 'settlement.batch_snapshot.v2',
                     'schemaVersion' => '2.0',
                     'contractVersion' => 'v2',
@@ -427,7 +427,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                     'totalsByCurrency' => null,
                     'snapshots' => [],
                     'nextCursor' => 'cur_loop',
-                ], JSON_THROW_ON_ERROR),
+                ], nextCursor: 'cur_loop'),
             ],
             liveScopeResolver: static fn (): array => $scope,
         );
@@ -442,7 +442,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         $gwCcy = new SiblingSettlementBatchGateway(
             transport: fn (): array => [
                 'status' => 200,
-                'body' => json_encode([
+                'body' => $this->encodeEnvelope([
                     'kind' => 'settlement.batch_snapshot.v2',
                     'schemaVersion' => '2.0',
                     'contractVersion' => 'v2',
@@ -465,7 +465,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                         ]),
                     ],
                     'nextCursor' => null,
-                ], JSON_THROW_ON_ERROR),
+                ]),
             ],
             liveScopeResolver: static fn (): array => $scope,
         );
@@ -515,11 +515,10 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                 if ($req['operation'] === SiblingSettlementBatchGateway::SINGLE_V2_OPERATION) {
                     return [
                         'status' => 200,
-                        'body' => json_encode(
+                        'body' => $this->encodeEnvelope(
                             $this->makeDealSnapshot(self::ORG_A, self::DEAL_1, 'r13', [
                                 $this->makeInvoiceRow(self::ORG_A, self::DEAL_1, self::INV_A, '183', 'RUB', '1000000', '500000', '500000', 'PARTIAL', 'r13'),
                             ]),
-                            JSON_THROW_ON_ERROR,
                         ),
                     ];
                 }
@@ -541,7 +540,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                 if ($req['operation'] === SiblingSettlementBatchGateway::BATCH_OPERATION) {
                     return [
                         'status' => 200,
-                        'body' => json_encode([
+                        'body' => $this->encodeEnvelope([
                             'kind' => 'settlement.batch_snapshot.v2',
                             'schemaVersion' => '2.0',
                             'contractVersion' => 'v2',
@@ -563,17 +562,16 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                                 ]),
                             ],
                             'nextCursor' => null,
-                        ], JSON_THROW_ON_ERROR),
+                        ]),
                     ];
                 }
 
                 return [
                     'status' => 200,
-                    'body' => json_encode(
+                    'body' => $this->encodeEnvelope(
                         $this->makeDealSnapshot(self::ORG_A, self::DEAL_1, 'r13', [
                             $this->makeInvoiceRow(self::ORG_A, self::DEAL_1, self::INV_A, '183', 'RUB', '1000000', '500000', '500000', 'PARTIAL', 'r13'),
                         ]),
-                        JSON_THROW_ON_ERROR,
                     ),
                 ];
             },
@@ -614,7 +612,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                         ]);
                     }
                 }
-                $body = json_encode([
+                $body = $this->encodeEnvelope([
                     'kind' => 'settlement.batch_snapshot.v2',
                     'schemaVersion' => '2.0',
                     'contractVersion' => 'v2',
@@ -632,7 +630,7 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
                     'totalsByCurrency' => null,
                     'snapshots' => $snaps,
                     'nextCursor' => null,
-                ], JSON_THROW_ON_ERROR);
+                ]);
 
                 return [
                     'status' => 200,
@@ -652,6 +650,242 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
         self::assertNull($res['totalsByCurrency']);
         self::assertGreaterThan(0, $res['bytesReceived']);
         self::assertGreaterThanOrEqual(12.0, $res['p95Ms']);
+    }
+
+    #[Test]
+    public function unwrapsMetaNextCursorSingleV1EnvelopeAndRejectsFlatOrMismatchedEnvelope(): void
+    {
+        $scope = $this->defaultScope();
+
+        // 1. Pagination via meta.next_cursor when data.nextCursor is null.
+        $page = 0;
+        $gwMetaCursor = new SiblingSettlementBatchGateway(
+            transport: function (array $req) use (&$page): array {
+                ++$page;
+                /** @var array<string, mixed> $parsed */
+                $parsed = json_decode($req['body'], true, 16, JSON_THROW_ON_ERROR);
+                if ($page === 1) {
+                    return [
+                        'status' => 200,
+                        'body' => $this->encodeEnvelope([
+                            'kind' => 'settlement.batch_snapshot.v2',
+                            'schemaVersion' => '2.0',
+                            'contractVersion' => 'v2',
+                            'orgId' => self::ORG_A,
+                            'role' => self::ROLE_ID,
+                            'policyEpoch' => 7,
+                            'mappingVersion' => 3,
+                            'assignmentEpoch' => 8,
+                            'snapshot' => 'batch:v2:7:r13',
+                            'sourceTimeUtc' => self::BASE_UTC,
+                            'stalenessSeconds' => 1,
+                            'requestedCount' => 2,
+                            'returnedCount' => 1,
+                            'complete' => true,
+                            'totalsByCurrency' => null,
+                            'snapshots' => [
+                                $this->makeDealSnapshot(self::ORG_A, self::DEAL_1, 'r13', [
+                                    $this->makeInvoiceRow(self::ORG_A, self::DEAL_1, self::INV_A, '183', 'RUB', '1000000', '500000', '500000', 'PARTIAL', 'r13'),
+                                ]),
+                            ],
+                            'nextCursor' => null,
+                        ], nextCursor: 'meta_cur_2'),
+                    ];
+                }
+                self::assertSame('meta_cur_2', $parsed['cursor'] ?? null);
+
+                return [
+                    'status' => 200,
+                    'body' => $this->encodeEnvelope([
+                        'kind' => 'settlement.batch_snapshot.v2',
+                        'schemaVersion' => '2.0',
+                        'contractVersion' => 'v2',
+                        'orgId' => self::ORG_A,
+                        'role' => self::ROLE_ID,
+                        'policyEpoch' => 7,
+                        'mappingVersion' => 3,
+                        'assignmentEpoch' => 8,
+                        'snapshot' => 'batch:v2:7:r13',
+                        'sourceTimeUtc' => self::BASE_UTC,
+                        'stalenessSeconds' => 1,
+                        'requestedCount' => 2,
+                        'returnedCount' => 1,
+                        'complete' => true,
+                        'totalsByCurrency' => null,
+                        'snapshots' => [
+                            $this->makeDealSnapshot(self::ORG_A, self::DEAL_2, 'r13', [
+                                $this->makeInvoiceRow(self::ORG_A, self::DEAL_2, self::INV_B, '184', 'RUB', '250000', '0', '250000', 'UNPAID', 'r13'),
+                            ]),
+                        ],
+                        'nextCursor' => null,
+                    ]),
+                ];
+            },
+            liveScopeResolver: static fn (): array => $scope,
+        );
+        $paged = $gwMetaCursor->fetchBatchSummaries($this->makeContext(), [self::DEAL_1, self::DEAL_2]);
+        self::assertSame(2, $paged['requestsCount']);
+        self::assertTrue($paged['complete']);
+        self::assertSame('750000', $paged['totalsByCurrency'][0]['due']['minor'] ?? null);
+
+        // 2. Single-deal v1 fallback unwraps SuccessEnvelope {data: {invoices, snapshot}, meta}.
+        $gwV1 = new SiblingSettlementBatchGateway(
+            transport: function (array $req): array {
+                if ($req['operation'] === SiblingSettlementBatchGateway::SINGLE_V2_OPERATION) {
+                    return [
+                        'status' => 422,
+                        'body' => json_encode([
+                            'code' => 'aifina.studio.unsupported_schema_version',
+                            'status' => 422,
+                        ], JSON_THROW_ON_ERROR),
+                    ];
+                }
+                if ($req['operation'] === SiblingSettlementBatchGateway::SINGLE_V1_OPERATION) {
+                    return [
+                        'status' => 200,
+                        'body' => $this->encodeEnvelope([
+                            'dealUuid' => self::DEAL_1,
+                            'orgId' => self::ORG_A,
+                            'role' => self::ROLE_ID,
+                            'snapshot' => 'v1:snap:1',
+                            'version' => 'v1',
+                            'invoices' => [
+                                [
+                                    'invoiceId' => self::INV_A,
+                                    'number' => '183',
+                                    'status' => 'PARTIAL',
+                                ],
+                            ],
+                            'nextCursor' => null,
+                        ]),
+                    ];
+                }
+
+                return ['status' => 404, 'body' => ''];
+            },
+            liveScopeResolver: static fn (): array => $scope,
+        );
+        $v1 = $gwV1->fetchBatchSummaries($this->makeContext(), [self::DEAL_1]);
+        self::assertSame('single_fallback_v1', $v1['mode']);
+        self::assertFalse($v1['complete']);
+        self::assertNull($v1['totalsByCurrency']);
+        self::assertSame('v1:snap:1', $v1['deals'][self::DEAL_1]['snapshot']);
+        self::assertArrayHasKey(self::INV_A, $v1['deals'][self::DEAL_1]['itemsByInvoiceId']);
+
+        // 3. Flat unwrapped JSON (legacy/malformed) is NEVER accepted as batch_v2 complete success.
+        $gwFlat = new SiblingSettlementBatchGateway(
+            transport: fn (): array => [
+                'status' => 200,
+                'body' => json_encode([
+                    'kind' => 'settlement.batch_snapshot.v2',
+                    'schemaVersion' => '2.0',
+                    'contractVersion' => 'v2',
+                    'orgId' => self::ORG_A,
+                    'role' => self::ROLE_ID,
+                    'policyEpoch' => 7,
+                    'mappingVersion' => 3,
+                    'assignmentEpoch' => 8,
+                    'snapshot' => 'batch:v2:7:r13',
+                    'sourceTimeUtc' => self::BASE_UTC,
+                    'stalenessSeconds' => 0,
+                    'requestedCount' => 1,
+                    'returnedCount' => 1,
+                    'complete' => true,
+                    'totalsByCurrency' => null,
+                    'snapshots' => [
+                        $this->makeDealSnapshot(self::ORG_A, self::DEAL_1, 'r13', [
+                            $this->makeInvoiceRow(self::ORG_A, self::DEAL_1, self::INV_A, '183', 'RUB', '1000000', '500000', '500000', 'PARTIAL', 'r13'),
+                        ]),
+                    ],
+                    'nextCursor' => null,
+                ], JSON_THROW_ON_ERROR),
+            ],
+            liveScopeResolver: static fn (): array => $scope,
+        );
+        $flat = $gwFlat->fetchBatchSummaries($this->makeContext(), [self::DEAL_1]);
+        self::assertFalse($flat['complete']);
+        self::assertFalse($flat['acceptedAsFullSuccess']);
+        self::assertNull($flat['totalsByCurrency']);
+        self::assertSame('incompatible_batch_schema', $flat['reason']);
+
+        // 4. Mismatched meta.policy_epoch fails closed as revoked.
+        $gwMetaEpoch = new SiblingSettlementBatchGateway(
+            transport: fn (): array => [
+                'status' => 200,
+                'body' => $this->encodeEnvelope([
+                    'kind' => 'settlement.batch_snapshot.v2',
+                    'schemaVersion' => '2.0',
+                    'contractVersion' => 'v2',
+                    'orgId' => self::ORG_A,
+                    'role' => self::ROLE_ID,
+                    'policyEpoch' => 7,
+                    'mappingVersion' => 3,
+                    'assignmentEpoch' => 8,
+                    'snapshot' => 'batch:v2:7:r13',
+                    'sourceTimeUtc' => self::BASE_UTC,
+                    'stalenessSeconds' => 0,
+                    'requestedCount' => 1,
+                    'returnedCount' => 1,
+                    'complete' => true,
+                    'totalsByCurrency' => null,
+                    'snapshots' => [],
+                    'nextCursor' => null,
+                ], policyEpoch: 8),
+            ],
+            liveScopeResolver: static fn (): array => $scope,
+        );
+        $badMeta = $gwMetaEpoch->fetchBatchSummaries($this->makeContext(), [self::DEAL_1]);
+        self::assertSame('revoked', $badMeta['mode']);
+        self::assertFalse($badMeta['summaryVisible']);
+        self::assertSame('response_scope_mismatch', $badMeta['reason']);
+
+        // 5. recoverAndVerifyParity rejects unwrapped single-deal response.
+        $gwParityFlat = new SiblingSettlementBatchGateway(
+            transport: function (array $req): array {
+                if ($req['operation'] === SiblingSettlementBatchGateway::BATCH_OPERATION) {
+                    return [
+                        'status' => 200,
+                        'body' => $this->encodeEnvelope([
+                            'kind' => 'settlement.batch_snapshot.v2',
+                            'schemaVersion' => '2.0',
+                            'contractVersion' => 'v2',
+                            'orgId' => self::ORG_A,
+                            'role' => self::ROLE_ID,
+                            'policyEpoch' => 7,
+                            'mappingVersion' => 3,
+                            'assignmentEpoch' => 8,
+                            'snapshot' => 'batch:v2:7:r13',
+                            'sourceTimeUtc' => self::BASE_UTC,
+                            'stalenessSeconds' => 0,
+                            'requestedCount' => 1,
+                            'returnedCount' => 1,
+                            'complete' => true,
+                            'totalsByCurrency' => null,
+                            'snapshots' => [
+                                $this->makeDealSnapshot(self::ORG_A, self::DEAL_1, 'r13', [
+                                    $this->makeInvoiceRow(self::ORG_A, self::DEAL_1, self::INV_A, '183', 'RUB', '1000000', '500000', '500000', 'PARTIAL', 'r13'),
+                                ]),
+                            ],
+                            'nextCursor' => null,
+                        ]),
+                    ];
+                }
+
+                return [
+                    'status' => 200,
+                    'body' => json_encode(
+                        $this->makeDealSnapshot(self::ORG_A, self::DEAL_1, 'r13', [
+                            $this->makeInvoiceRow(self::ORG_A, self::DEAL_1, self::INV_A, '183', 'RUB', '1000000', '500000', '500000', 'PARTIAL', 'r13'),
+                        ]),
+                        JSON_THROW_ON_ERROR,
+                    ),
+                ];
+            },
+            liveScopeResolver: static fn (): array => $scope,
+        );
+        $recFlat = $gwParityFlat->recoverAndVerifyParity($this->makeContext(), [self::DEAL_1]);
+        self::assertFalse($recFlat['parityMatched']);
+        self::assertSame([self::DEAL_1.':single_invalid_or_scope_mismatch'], $recFlat['mismatches']);
     }
 
     #[Test]
@@ -776,6 +1010,27 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
             'discrepancyCode' => null,
             'allowedActions' => $allowedActions,
         ];
+    }
+
+    /**
+     * Wraps a payload in Aifina's canonical `SuccessEnvelope` (`personas.rs:82-104`).
+     *
+     * @param array<string, mixed> $data
+     */
+    private function encodeEnvelope(
+        array $data,
+        int $policyEpoch = 7,
+        ?string $nextCursor = null,
+    ): string {
+        return json_encode([
+            'data' => $data,
+            'meta' => [
+                'request_id' => 'req_01J9Z8K4M2N6P8Q0R2S4T6V001',
+                'idempotency_replayed' => false,
+                'policy_epoch' => $policyEpoch,
+                'next_cursor' => $nextCursor,
+            ],
+        ], JSON_THROW_ON_ERROR);
     }
 
     private function makeContext(): OperationContext
