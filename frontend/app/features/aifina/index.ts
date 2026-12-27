@@ -114,6 +114,41 @@ export {
 export { default as Ks2AccountingTab } from './Ks2AccountingTab.vue'
 
 export {
+  CONNECTION_STATUS_ALLOWED_ACTION,
+  CONNECTION_STATUS_CONTRACT_VERSION,
+  CONNECTION_STATUS_FORBIDDEN_SECRET_KEYS,
+  CONNECTION_STATUS_MIN_TARIFF_FEATURE,
+  CONNECTION_STATUS_PLACEMENT_CODE,
+  CONNECTION_STATUS_READ_PATH,
+  CONNECTION_STATUS_REQUIRED_APP_SLOT,
+  CONNECTION_STATUS_REQUIRED_CAPABILITY,
+  CONNECTION_STATUS_RETURN_PARENT,
+  CONNECTION_STATUS_SLOT,
+  clearConnectionSettingsPanelState,
+  evaluateConnectionStatusGate,
+  findForbiddenSecretKey,
+  formatAgeSeconds,
+  formatConnectionWarning,
+  sanitizeConnectionDeepLink,
+  sanitizeConnectionReturnParent,
+  validateConnectionStatusPayload,
+  type ConnectionOutcomeCheckContext,
+  type ConnectionStatusApiProbe,
+  type ConnectionStatusGateState,
+  type ConnectionStatusIntentItem,
+  type ConnectionStatusIntentsSummary,
+  type ConnectionStatusPair,
+  type ConnectionStatusPayload,
+  type ConnectionStatusReadPort,
+  type ConnectionStatusReadRequest,
+  type ConnectionStatusReconciliation,
+  type ConnectionStatusSeat,
+  type PersistedConnectionStatusViewState,
+} from './ConnectionSettingsPanel.vue'
+
+export { default as ConnectionSettingsPanel } from './ConnectionSettingsPanel.vue'
+
+export {
   F1_ALLOWED_LIST_FALLBACK_ROUTE,
   F1_ALLOWED_READ_OPERATIONS,
   createF1ReadActionHost,
