@@ -162,9 +162,91 @@ export function clearPendingDraftInputRegistry(): void {
   pendingDraftInputRegistry.clear()
 }
 
+export type SettlementSummaryViewState = 'idle' | 'fresh' | 'stale' | 'offline' | 'incomplete' | 'conflict' | 'revoked'
+
+export interface SettlementCurrencyTotal {
+  readonly currency: string
+  readonly totalGross: { readonly minor: string; readonly currency: string }
+  readonly paid: { readonly minor: string; readonly currency: string }
+  readonly due: { readonly minor: string; readonly currency: string }
+  readonly invoiceCount: number
+}
+
+export interface DealSettlementSummarySnapshot {
+  readonly dealUuid: string
+  readonly orgId?: string
+  readonly companyId: string
+  readonly roleId: string
+  readonly policyEpoch: number
+  readonly grantEpoch?: number | null
+  readonly settlementVersion: string
+  readonly sourceTimeUtc: string | null
+  readonly stalenessSeconds: number | null
+  readonly complete: boolean
+  readonly disconnected?: boolean
+  readonly pageAborted?: boolean
+  readonly hiddenDirection?: boolean
+  readonly delayedPage?: boolean
+  readonly currencyMismatch?: boolean
+  readonly repeatedCursor?: boolean
+  readonly accessRevoked?: boolean
+  readonly httpStatus?: number | null
+  readonly errorCode?: string | null
+  readonly reason?: string | null
+  readonly totalsByCurrency: readonly SettlementCurrencyTotal[] | null
+  readonly items?: readonly {
+    readonly invoiceId: string
+    readonly number: string
+    readonly currency: string
+    readonly paidMinor: string
+    readonly dueMinor: string
+    readonly settlementState: string
+  }[]
+}
+
+export interface EvaluatedSettlementSummary {
+  readonly state: SettlementSummaryViewState
+  readonly statusLabel: string
+  readonly message: string
+  readonly tooltip: string
+  readonly showAmounts: boolean
+  readonly showAge: boolean
+  readonly showTotals: boolean
+  readonly ageSeconds: number | null
+  readonly sourceTimeUtc: string | null
+  readonly settlementVersion: string | null
+  readonly totalsByCurrency: readonly SettlementCurrencyTotal[]
+  readonly items: readonly {
+    readonly invoiceId: string
+    readonly number: string
+    readonly currency: string
+    readonly paidMinor: string
+    readonly dueMinor: string
+    readonly settlementState: string
+  }[]
+  readonly financialCommandsDisabled: boolean
+  readonly acceptedAsFullSuccess: boolean
+  readonly retryFromPage1: boolean
+  readonly effectsCount: 0
+}
+
+const SETTLEMENT_STALE_THRESHOLD_SECONDS = 90
+const settlementSummaryCache = new Map<string, DealSettlementSummarySnapshot>()
+
+export function clearSettlementSummaryCache(): void {
+  settlementSummaryCache.clear()
+}
+
+export function parseSettlementVersionNum(version: string | null | undefined): number | null {
+  if (typeof version !== 'string') return null
+  const match = /^r([0-9]+)$/.exec(version.trim())
+  return match ? Number.parseInt(match[1]!, 10) : null
+}
+
 export function clearPendingDraftAttemptRegistry(): void {
   pendingDraftAttemptRegistry.clear()
   pendingDraftInputRegistry.clear()
+  settlementSummaryCache.clear()
 }
 
 function ensureDraftAttemptCleanupRegistered(): void {
@@ -391,6 +473,9 @@ const props = withDefaults(
     f3DeliveryEnabled?: boolean
     isLegacyWidget?: boolean
     draftSaveBeforeExit?: DraftSaveBeforeExitPort
+    settlementSummary?: DealSettlementSummarySnapshot | null
+    settlementNowMs?: number | null
+    canReadSettlement?: boolean
   }>(),
   {
     amountRedacted: false,
@@ -440,6 +525,9 @@ const props = withDefaults(
     f3DeliveryEnabled: true,
     isLegacyWidget: false,
     draftSaveBeforeExit: undefined,
+    settlementSummary: null,
+    settlementNowMs: null,
+    canReadSettlement: true,
   },
 )
 
@@ -561,6 +649,7 @@ const emit = defineEmits<{
     commandsSent: 0
     effectsCount: 0
   }]
+  refreshSettlement: [payload: { dealUuid: string; fromPage: 1; reason: string | null; effectsCount: 0 }]
   dirtyChange: [dirty: boolean]
 }>()
 
@@ -2740,6 +2829,311 @@ const stageNameById = computed(() => {
   return map
 })
 
+const settlementScopeKey = computed<string | null>(() => {
+  if (
+    !props.deal ||
+    !session.activeCompanyId ||
+    !session.activeRoleId ||
+    session.protectedViewHidden ||
+    session.isAccessExpired
+  ) {
+    return null
+  }
+  return JSON.stringify([
+    session.activeAccountId,
+    session.activeCompanyId,
+    session.activeRoleId,
+    session.policyEpoch ?? null,
+    session.grantEpoch ?? null,
+    props.deal.id,
+  ])
+})
+
+const effectiveSettlementSummary = computed<DealSettlementSummarySnapshot | null>(() => {
+  const incoming = props.settlementSummary
+  if (!incoming || !props.deal) return null
+  const scopeKey = settlementScopeKey.value
+  if (!scopeKey) return incoming
+
+  const scopeMatches =
+    incoming.dealUuid === props.deal.id &&
+    incoming.companyId === session.activeCompanyId &&
+    incoming.roleId === session.activeRoleId &&
+    (session.policyEpoch === null || incoming.policyEpoch === session.policyEpoch) &&
+    (session.grantEpoch === null || incoming.grantEpoch === undefined || incoming.grantEpoch === null || incoming.grantEpoch === session.grantEpoch)
+
+  if (!scopeMatches || incoming.accessRevoked || incoming.httpStatus === 401 || incoming.httpStatus === 403) {
+    settlementSummaryCache.delete(scopeKey)
+    return incoming
+  }
+
+  const cached = settlementSummaryCache.get(scopeKey)
+  const incomingVer = parseSettlementVersionNum(incoming.settlementVersion)
+  const cachedVer = parseSettlementVersionNum(cached?.settlementVersion)
+  if (cached && incomingVer !== null && cachedVer !== null && incomingVer < cachedVer) {
+    // Z299: monotonically ignore older r12 arriving after r13 within the exact same valid scope.
+    return cached
+  }
+  return incoming
+})
+
+const settlementView = computed<EvaluatedSettlementSummary | null>(() => {
+  const raw = effectiveSettlementSummary.value
+  if (!raw) return null
+
+  const revokedBase: EvaluatedSettlementSummary = {
+    state: 'revoked',
+    statusLabel: 'Доступ ограничен',
+    message: 'Доступ к сводке расчётов отозван или ограничен.',
+    tooltip: 'Доступ к сводке расчётов ограничен',
+    showAmounts: false,
+    showAge: false,
+    showTotals: false,
+    ageSeconds: null,
+    sourceTimeUtc: null,
+    settlementVersion: null,
+    totalsByCurrency: [],
+    items: [],
+    financialCommandsDisabled: true,
+    acceptedAsFullSuccess: false,
+    retryFromPage1: false,
+    effectsCount: 0,
+  }
+
+  if (
+    props.forbidden ||
+    !props.canReadSettlement ||
+    session.protectedViewHidden ||
+    session.isAccessExpired ||
+    raw.accessRevoked === true ||
+    raw.httpStatus === 401 ||
+    raw.httpStatus === 403 ||
+    !props.deal ||
+    raw.dealUuid !== props.deal.id ||
+    raw.companyId !== session.activeCompanyId ||
+    raw.roleId !== session.activeRoleId ||
+    (session.policyEpoch !== null && raw.policyEpoch !== session.policyEpoch) ||
+    (session.grantEpoch !== null && raw.grantEpoch !== undefined && raw.grantEpoch !== null && raw.grantEpoch !== session.grantEpoch)
+  ) {
+    return revokedBase
+  }
+
+  let ageSeconds = raw.stalenessSeconds
+  if (raw.sourceTimeUtc && typeof props.settlementNowMs === 'number' && Number.isFinite(props.settlementNowMs)) {
+    const srcMs = Date.parse(raw.sourceTimeUtc)
+    if (Number.isFinite(srcMs)) {
+      ageSeconds = Math.max(0, Math.floor((props.settlementNowMs - srcMs) / 1000))
+    }
+  }
+
+  if (raw.currencyMismatch || raw.repeatedCursor || raw.httpStatus === 409) {
+    const reasonLabel = raw.currencyMismatch
+      ? 'Конфликт валют — общий итог скрыт. Повторите с первой страницы.'
+      : raw.repeatedCursor
+        ? 'Повтор курсора — общий итог скрыт. Повторите с первой страницы.'
+        : 'Снимок устарел (409) — общий итог скрыт. Повторите с первой страницы.'
+    return {
+      state: 'conflict',
+      statusLabel: 'Конфликт данных',
+      message: reasonLabel,
+      tooltip: reasonLabel,
+      showAmounts: false,
+      showAge: false,
+      showTotals: false,
+      ageSeconds: null,
+      sourceTimeUtc: null,
+      settlementVersion: null,
+      totalsByCurrency: [],
+      items: [],
+      financialCommandsDisabled: true,
+      acceptedAsFullSuccess: false,
+      retryFromPage1: true,
+      effectsCount: 0,
+    }
+  }
+
+  const isIncomplete = raw.complete === false || raw.pageAborted === true || raw.hiddenDirection === true
+  const isOffline = raw.disconnected === true
+  const isStale = ageSeconds !== null && ageSeconds >= SETTLEMENT_STALE_THRESHOLD_SECONDS
+  const safeItems = raw.items ?? []
+  const ageSuffix = ageSeconds !== null ? `Возраст сверки: ${ageSeconds} с` : ''
+
+  if (isOffline) {
+    const hasPermittedSlice = safeItems.length > 0 && raw.sourceTimeUtc !== null
+    const label = hasPermittedSlice ? 'Нет связи' : 'Нет связи'
+    const msg = hasPermittedSlice
+      ? `Нет связи. Показан прежний разрешённый срез (${raw.settlementVersion})${ageSeconds !== null ? `, возраст ${ageSeconds} с` : ''}. Финансовые команды недоступны.`
+      : 'Нет связи. Нажмите «Обновить». Финансовые команды недоступны.'
+    return {
+      state: 'offline',
+      statusLabel: label,
+      message: msg,
+      tooltip: hasPermittedSlice ? `Нет связи · ${raw.sourceTimeUtc}${ageSuffix ? ` · ${ageSuffix}` : ''}` : 'Нет связи',
+      showAmounts: hasPermittedSlice,
+      showAge: hasPermittedSlice && ageSeconds !== null,
+      // Strict Z301 invariant: never show overall totals while offline/incomplete.
+      showTotals: false,
+      ageSeconds: hasPermittedSlice ? ageSeconds : null,
+      sourceTimeUtc: hasPermittedSlice ? raw.sourceTimeUtc : null,
+      settlementVersion: hasPermittedSlice ? raw.settlementVersion : null,
+      totalsByCurrency: [],
+      items: hasPermittedSlice ? safeItems : [],
+      financialCommandsDisabled: true,
+      acceptedAsFullSuccess: false,
+      retryFromPage1: true,
+      effectsCount: 0,
+    }
+  }
+
+  if (isIncomplete) {
+    const msg = raw.pageAborted
+      ? 'Неполная выдача: страница оборвана. Общий итог скрыт. Повторите с первой страницы.'
+      : raw.hiddenDirection
+        ? 'Неполная выдача: часть направлений скрыта. Общий итог скрыт.'
+        : 'Неполная выдача: общий итог скрыт. Повторите с первой страницы.'
+    return {
+      state: 'incomplete',
+      statusLabel: 'Неполная выдача',
+      message: msg,
+      tooltip: msg,
+      showAmounts: safeItems.length > 0,
+      showAge: ageSeconds !== null,
+      showTotals: false,
+      ageSeconds,
+      sourceTimeUtc: raw.sourceTimeUtc,
+      settlementVersion: raw.settlementVersion,
+      totalsByCurrency: [],
+      items: safeItems,
+      financialCommandsDisabled: true,
+      acceptedAsFullSuccess: false,
+      retryFromPage1: true,
+      effectsCount: 0,
+    }
+  }
+
+  if (isStale) {
+    const msg = `Устаревшие данные (${raw.settlementVersion})${ageSeconds !== null ? ` · возраст ${ageSeconds} с` : ''}. Финансовые команды заблокированы до обновления.`
+    return {
+      state: 'stale',
+      statusLabel: 'Устаревшие данные',
+      message: msg,
+      tooltip: `${raw.sourceTimeUtc ?? ''}${ageSuffix ? ` · ${ageSuffix}` : ''}`.trim() || 'Устаревшие данные',
+      showAmounts: true,
+      showAge: ageSeconds !== null,
+      showTotals: Array.isArray(raw.totalsByCurrency) && raw.totalsByCurrency.length > 0,
+      ageSeconds,
+      sourceTimeUtc: raw.sourceTimeUtc,
+      settlementVersion: raw.settlementVersion,
+      totalsByCurrency: raw.totalsByCurrency ?? [],
+      items: safeItems,
+      financialCommandsDisabled: true,
+      acceptedAsFullSuccess: false,
+      retryFromPage1: true,
+      effectsCount: 0,
+    }
+  }
+
+  return {
+    state: 'fresh',
+    statusLabel: 'Актуально',
+    message: `Сверка актуальна (${raw.settlementVersion})${ageSeconds !== null ? ` · возраст ${ageSeconds} с` : ''}.`,
+    tooltip: `${raw.sourceTimeUtc ?? ''}${ageSuffix ? ` · ${ageSuffix}` : ''}`.trim() || 'Сверка актуальна',
+    showAmounts: true,
+    showAge: ageSeconds !== null,
+    showTotals: Array.isArray(raw.totalsByCurrency),
+    ageSeconds,
+    sourceTimeUtc: raw.sourceTimeUtc,
+    settlementVersion: raw.settlementVersion,
+    totalsByCurrency: raw.totalsByCurrency ?? [],
+    items: safeItems,
+    financialCommandsDisabled: false,
+    acceptedAsFullSuccess: true,
+    retryFromPage1: false,
+    effectsCount: 0,
+  }
+})
+
+const settlementFinancialCommandsDisabled = computed<boolean>(
+  () => settlementView.value?.financialCommandsDisabled ?? false,
+)
+
+function requestSettlementRefresh(): void {
+  if (!props.deal) return
+  emit('refreshSettlement', {
+    dealUuid: props.deal.id,
+    fromPage: 1,
+    reason: props.settlementSummary?.reason ?? settlementView.value?.state ?? null,
+    effectsCount: 0,
+  })
+}
+
+watch(
+  () => [props.settlementSummary, settlementScopeKey.value, props.forbidden, props.canReadSettlement] as const,
+  ([incoming, scopeKey, isForbidden, canRead]) => {
+    if (!scopeKey || isForbidden || !canRead || !incoming) {
+      if (!scopeKey || isForbidden || !canRead) {
+        clearSettlementSummaryCache()
+      }
+      return
+    }
+    if (
+      incoming.accessRevoked ||
+      incoming.httpStatus === 401 ||
+      incoming.httpStatus === 403 ||
+      incoming.companyId !== session.activeCompanyId ||
+      incoming.roleId !== session.activeRoleId ||
+      (session.policyEpoch !== null && incoming.policyEpoch !== session.policyEpoch)
+    ) {
+      settlementSummaryCache.delete(scopeKey)
+      return
+    }
+    if (!incoming.currencyMismatch && !incoming.repeatedCursor && incoming.httpStatus !== 409) {
+      const existing = settlementSummaryCache.get(scopeKey)
+      const incomingVer = parseSettlementVersionNum(incoming.settlementVersion)
+      const existingVer = parseSettlementVersionNum(existing?.settlementVersion)
+      if (!existing || (incomingVer !== null && (existingVer === null || incomingVer >= existingVer))) {
+        if ((incoming.items?.length ?? 0) > 0 && incoming.sourceTimeUtc !== null) {
+          settlementSummaryCache.set(scopeKey, incoming)
+        }
+      }
+    }
+  },
+  { flush: 'sync', immediate: true },
+)
+
+watch(
+  () => [
+    session.activeAccountId,
+    session.activeCompanyId,
+    session.activeRoleId,
+    session.mappingVersion,
+    session.policyEpoch,
+    session.grantEpoch,
+    session.sessionEpoch,
+    session.contextEpoch,
+    session.protectedViewHidden,
+  ] as const,
+  (next, prev) => {
+    if (
+      prev &&
+      (
+        next[0] !== prev[0] ||
+        next[1] !== prev[1] ||
+        next[2] !== prev[2] ||
+        next[3] !== prev[3] ||
+        next[4] !== prev[4] ||
+        next[5] !== prev[5] ||
+        next[6] !== prev[6] ||
+        next[7] !== prev[7] ||
+        next[8] !== prev[8]
+      )
+    ) {
+      clearSettlementSummaryCache()
+    }
+  },
+  { flush: 'sync' },
+)
+
 const isConflictError = computed(() => props.errorStatus === 409)
 
 const FIELD_LABELS: Record<string, string> = {
@@ -3375,6 +3769,94 @@ onBeforeUnmount(() => {
                 @click="loadDealInvoicesViaC28()"
               >
                 Обновить
+              </FxButton>
+            </FxFlex>
+          </div>
+          <div
+            v-if="isF1ModuleEnabled && settlementView"
+            class="deal-settlement-summary"
+            :data-state="settlementView.state"
+            :data-accepted-as-full-success="settlementView.acceptedAsFullSuccess ? 'true' : 'false'"
+            :data-financial-commands-disabled="settlementView.financialCommandsDisabled ? 'true' : 'false'"
+            :title="settlementView.tooltip"
+            data-testid="deal-settlement-summary"
+            aria-live="polite"
+          >
+            <FxFlex justify="space-between" align="center" gap="xs" wrap>
+              <FxFlex gap="xs" align="center" wrap>
+                <FxTag
+                  :type="settlementView.state === 'fresh' ? 'success' : settlementView.state === 'revoked' || settlementView.state === 'conflict' ? 'error' : 'warning'"
+                  size="small"
+                  data-testid="deal-settlement-status"
+                >
+                  {{ settlementView.statusLabel }}
+                </FxTag>
+                <FxText
+                  v-if="settlementView.showAge && settlementView.ageSeconds !== null"
+                  size="xs"
+                  muted
+                  data-testid="deal-settlement-age"
+                >
+                  Возраст сверки: {{ settlementView.ageSeconds }} с
+                </FxText>
+                <FxText
+                  v-if="settlementView.showAge && settlementView.sourceTimeUtc"
+                  size="xs"
+                  muted
+                  data-testid="deal-settlement-source-time"
+                >
+                  {{ settlementView.sourceTimeUtc }}
+                </FxText>
+              </FxFlex>
+              <FxButton
+                v-if="settlementView.state !== 'revoked'"
+                size="tiny"
+                secondary
+                data-testid="deal-settlement-refresh-btn"
+                @click="requestSettlementRefresh()"
+              >
+                Обновить
+              </FxButton>
+            </FxFlex>
+            <FxAlert
+              :type="settlementView.state === 'fresh' ? 'info' : settlementView.state === 'revoked' || settlementView.state === 'conflict' ? 'error' : 'warning'"
+              :title="settlementView.message"
+              data-testid="deal-settlement-message"
+            />
+            <ul
+              v-if="settlementView.showAmounts && settlementView.items.length > 0"
+              class="deal-settlement-items"
+              data-testid="deal-settlement-items"
+            >
+              <li
+                v-for="row in settlementView.items"
+                :key="`${row.invoiceId}:${row.currency}`"
+                :data-settlement-invoice-id="row.invoiceId"
+              >
+                №{{ row.number }} · оплачено {{ row.paidMinor }} {{ row.currency }} · остаток {{ row.dueMinor }} {{ row.currency }} · {{ row.settlementState }}
+              </li>
+            </ul>
+            <div
+              v-if="settlementView.showTotals && settlementView.totalsByCurrency.length > 0"
+              class="deal-settlement-totals"
+              data-testid="deal-settlement-totals"
+            >
+              <span
+                v-for="tot in settlementView.totalsByCurrency"
+                :key="tot.currency"
+                :data-settlement-total-currency="tot.currency"
+              >
+                Итого {{ tot.currency }}: оплачено {{ tot.paid.minor }}, остаток {{ tot.due.minor }} ({{ tot.invoiceCount }})
+              </span>
+            </div>
+            <FxFlex v-if="settlementView.state !== 'revoked'" gap="xs">
+              <FxButton
+                size="tiny"
+                secondary
+                :disabled="settlementFinancialCommandsDisabled"
+                data-testid="deal-settlement-financial-cmd"
+              >
+                Финансовая команда
               </FxButton>
             </FxFlex>
           </div>
