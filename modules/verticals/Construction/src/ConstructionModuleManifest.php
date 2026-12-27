@@ -23,6 +23,7 @@ use FlexCrm\Verticals\Construction\Application\Actions\SubmitWorkOrderProgressAc
 use FlexCrm\Verticals\Construction\Application\Actions\UpdateSiteWbsAction;
 use FlexCrm\Verticals\Construction\Application\Actions\ValidateEstimate421PrAction;
 use FlexCrm\Verticals\Construction\Application\Queries\GetEstimateDetailsQuery;
+use FlexCrm\Verticals\Construction\Application\Queries\GetKs2ActConfirmedRevisionQuery;
 use FlexCrm\Verticals\Construction\Application\Queries\GetKs2Ks3SummaryQuery;
 use FlexCrm\Verticals\Construction\Application\Queries\GetOverbillingHeadroomQuery;
 use FlexCrm\Verticals\Construction\Application\Queries\GetSiteBudgetQuery;
@@ -93,6 +94,7 @@ final readonly class ConstructionModuleManifest implements VerticalModuleContrac
             SearchConstructionNormativesQuery::class,
             ReconcileExternalSubmissionQuery::class,
             ProposeSmetaRepairQuery::class,
+            GetKs2ActConfirmedRevisionQuery::class,
             GetKs2Ks3SummaryQuery::class,
             GetSiteDashboardQuery::class,
             GetEstimateDetailsQuery::class,

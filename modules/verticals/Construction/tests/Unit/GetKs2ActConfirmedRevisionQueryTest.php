@@ -12,6 +12,8 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppCode;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
+use FlexCrm\Sdk\Attributes\ExposeMcp;
+use FlexCrm\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
@@ -20,11 +22,13 @@ use FlexCrm\Sdk\Placements\PlacementSlot;
 use FlexCrm\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Verticals\Construction\Application\Queries\GetKs2ActConfirmedRevisionInput;
 use FlexCrm\Verticals\Construction\Application\Queries\GetKs2ActConfirmedRevisionQuery;
+use FlexCrm\Verticals\Construction\ConstructionModuleManifest;
 use FlexCrm\Verticals\Construction\Domain\Contracts\Ks2ActRepository;
 use FlexCrm\Verticals\Construction\Domain\Entities\Ks2Act;
 use FlexCrm\Verticals\Construction\Domain\ValueObjects\KsDocumentStatus;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 
 $repoRoot = dirname(__DIR__, 5);
 if (! class_exists(GetKs2ActConfirmedRevisionQuery::class)) {
@@ -32,6 +36,9 @@ if (! class_exists(GetKs2ActConfirmedRevisionQuery::class)) {
     require_once $repoRoot.'/modules/verticals/Construction/src/Domain/Entities/Ks2Act.php';
     require_once $repoRoot.'/modules/verticals/Construction/src/Domain/Contracts/Ks2ActRepository.php';
     require_once $repoRoot.'/modules/verticals/Construction/src/Application/Queries/GetKs2ActConfirmedRevisionQuery.php';
+}
+if (! class_exists(ConstructionModuleManifest::class)) {
+    require_once $repoRoot.'/modules/verticals/Construction/src/ConstructionModuleManifest.php';
 }
 if (! class_exists(AiFinaFederatedModule::class)) {
     require_once $repoRoot.'/modules/crm/VerticalHost/src/Domain/ValueObjects/AppCode.php';
@@ -71,7 +78,7 @@ final class GetKs2ActConfirmedRevisionQueryTest extends TestCase
         $rev1 = $this->makeAct(self::REV1_ID, self::COMPANY_A, 1, null, KsDocumentStatus::Superseded);
         $rev2Accepted = $this->makeAct(self::REV2_ID, self::COMPANY_A, 2, self::REV1_ID, KsDocumentStatus::AcceptedFinal);
         $repo = $this->makeRepo([$rev1, $rev2Accepted], $writes);
-        $query = new GetKs2ActConfirmedRevisionQuery($repo);
+        $query = new GetKs2ActConfirmedRevisionQuery($repo, placementGuard: $this->allowingPlacementGuard());
 
         $out = $query->execute(new GetKs2ActConfirmedRevisionInput(self::REV2_ID), $this->makeCtx(self::COMPANY_A));
         self::assertSame(self::REV2_ID, $out->ks2ActId);
@@ -93,7 +100,7 @@ final class GetKs2ActConfirmedRevisionQueryTest extends TestCase
         $histWrites = 0;
         $rev2Superseded = $this->makeAct(self::REV2_ID, self::COMPANY_A, 2, self::REV1_ID, KsDocumentStatus::Superseded);
         $histRepo = $this->makeRepo([$rev1, $rev2Superseded], $histWrites);
-        $histOut = (new GetKs2ActConfirmedRevisionQuery($histRepo))
+        $histOut = (new GetKs2ActConfirmedRevisionQuery($histRepo, placementGuard: $this->allowingPlacementGuard()))
             ->execute(new GetKs2ActConfirmedRevisionInput(self::REV2_ID), $this->makeCtx(self::COMPANY_A));
         self::assertSame('superseded', $histOut->status);
         self::assertTrue($histOut->isHistoricalRevision);
@@ -111,6 +118,7 @@ final class GetKs2ActConfirmedRevisionQueryTest extends TestCase
         $repo = $this->makeRepo([$rev2], $writes);
         $query = new GetKs2ActConfirmedRevisionQuery(
             ks2Acts: $repo,
+            placementGuard: $this->allowingPlacementGuard('perm-v2'),
             consistencyReader: static fn (string $a, string $c, string $id): Ks2Act => $rev2Mutated,
         );
 
@@ -139,7 +147,7 @@ final class GetKs2ActConfirmedRevisionQueryTest extends TestCase
         $foreignRev1 = $this->makeAct(self::REV1_ID, self::COMPANY_A, 1, null, KsDocumentStatus::Superseded);
         $rev2CrossPredecessor = $this->makeAct(self::REV2_ID, self::COMPANY_B, 2, self::REV1_ID, KsDocumentStatus::AcceptedFinal);
         $repo = $this->makeRepo([$foreignRev1, $rev2CrossPredecessor], $writes);
-        $query = new GetKs2ActConfirmedRevisionQuery($repo);
+        $query = new GetKs2ActConfirmedRevisionQuery($repo, placementGuard: $this->allowingPlacementGuard());
 
         // Company B asking for Company A's act -> identical 404 anti-oracle
         try {
@@ -240,7 +248,7 @@ final class GetKs2ActConfirmedRevisionQueryTest extends TestCase
         }
 
         // Z308: Unconfirmed rev 3 returns 409 with rev 3 status (never falls back to rev 2).
-        $plainQuery = new GetKs2ActConfirmedRevisionQuery($repo);
+        $plainQuery = new GetKs2ActConfirmedRevisionQuery($repo, placementGuard: $this->allowingPlacementGuard());
         try {
             $_res = $plainQuery->execute(new GetKs2ActConfirmedRevisionInput(self::REV3_ID), $this->makeCtx(self::COMPANY_A));
             self::fail('Expected 409 for unconfirmed rev 3.');
@@ -280,6 +288,53 @@ final class GetKs2ActConfirmedRevisionQueryTest extends TestCase
             self::assertSame(403, $e->httpStatus());
             self::assertSame('entitlements.app_seat_required', $e->errorCode);
         }
+    }
+
+    #[Test]
+    public function missing_placement_guard_fails_closed_with_403_and_zero_effects(): void
+    {
+        $writes = 0;
+        $rev2 = $this->makeAct(self::REV2_ID, self::COMPANY_A, 2, self::REV1_ID, KsDocumentStatus::AcceptedFinal);
+        $repo = $this->makeRepo([$rev2], $writes);
+        $query = new GetKs2ActConfirmedRevisionQuery($repo);
+
+        try {
+            $_res = $query->execute(
+                new GetKs2ActConfirmedRevisionInput(self::REV2_ID, permissionsVersion: 'perm-missing-guard'),
+                $this->makeCtx(self::COMPANY_A),
+            );
+            self::fail('Expected 403 fail-closed refusal when placementGuard is omitted.');
+        } catch (DomainProblem $e) {
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('construction.ks2_placement_denied', $e->errorCode);
+            self::assertSame('aifina_ks2_accounting_tab', $e->context['placement_code']);
+            self::assertSame('perm-missing-guard', $e->context['permissions_version']);
+            self::assertSame('construction.ks2_act:'.self::REV2_ID, $e->context['return_entity_ref']);
+            self::assertSame(0, $e->context['effects_created']);
+            self::assertSame(0, $writes);
+        }
+    }
+
+    #[Test]
+    public function operation_is_registered_in_manifest_with_rest_only_and_no_mcp(): void
+    {
+        $manifest = new ConstructionModuleManifest();
+        self::assertContains(GetKs2ActConfirmedRevisionQuery::class, $manifest->operationClasses());
+
+        $ref = new ReflectionClass(GetKs2ActConfirmedRevisionQuery::class);
+        self::assertNotEmpty($ref->getAttributes(ExposeRest::class));
+        self::assertEmpty($ref->getAttributes(ExposeMcp::class));
+    }
+
+    /**
+     * @return \Closure(OperationContext, string, string): array{allowed: bool, permissions_version: string, reason_code?: ?string}
+     */
+    private function allowingPlacementGuard(?string $permissionsVersion = null): \Closure
+    {
+        return static fn (OperationContext $ctx, string $actId, string $placementCode): array => [
+            'allowed' => true,
+            'permissions_version' => $permissionsVersion ?? 'guard-epoch-'.$ctx->policyEpoch,
+        ];
     }
 
     /**

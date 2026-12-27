@@ -138,23 +138,34 @@ final readonly class GetKs2ActConfirmedRevisionQuery
             );
         }
 
-        if ($this->placementGuard !== null) {
-            $guard = ($this->placementGuard)($ctx, $input->ks2ActId, self::PLACEMENT_CODE);
-            if ($guard['permissions_version'] !== '') {
-                $permissionsVersion = $guard['permissions_version'];
-            }
-            if (! $guard['allowed']) {
-                throw new DomainProblem(
-                    category: ProblemCategory::Authorization,
-                    errorCode: $guard['reason_code'] ?? 'construction.ks2_placement_denied',
-                    detail: sprintf('Placement "%s" is not authorized for this act context.', self::PLACEMENT_CODE),
-                    context: [
-                        'placement_code' => self::PLACEMENT_CODE,
-                        ...self::refusalContext($permissionsVersion, $returnRef),
-                    ],
-                    httpStatusOverride: 403,
-                );
-            }
+        if ($this->placementGuard === null) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'construction.ks2_placement_denied',
+                detail: sprintf('Placement "%s" guard is unavailable; access denied (fail-closed).', self::PLACEMENT_CODE),
+                context: [
+                    'placement_code' => self::PLACEMENT_CODE,
+                    ...self::refusalContext($permissionsVersion, $returnRef),
+                ],
+                httpStatusOverride: 403,
+            );
+        }
+
+        $guard = ($this->placementGuard)($ctx, $input->ks2ActId, self::PLACEMENT_CODE);
+        if ($guard['permissions_version'] !== '') {
+            $permissionsVersion = $guard['permissions_version'];
+        }
+        if (! $guard['allowed']) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: $guard['reason_code'] ?? 'construction.ks2_placement_denied',
+                detail: sprintf('Placement "%s" is not authorized for this act context.', self::PLACEMENT_CODE),
+                context: [
+                    'placement_code' => self::PLACEMENT_CODE,
+                    ...self::refusalContext($permissionsVersion, $returnRef),
+                ],
+                httpStatusOverride: 403,
+            );
         }
 
         $accountId = $ctx->accountId->value;
