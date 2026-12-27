@@ -33,6 +33,28 @@ export {
 } from './f1HostContract'
 
 export {
+  BALANCE_WIDGET_ENTITY_TYPE,
+  BALANCE_WIDGET_MIN_TARIFF_FEATURE,
+  BALANCE_WIDGET_PLACEMENT_CODE,
+  BALANCE_WIDGET_REQUIRED_APP_SLOT,
+  BALANCE_WIDGET_REQUIRED_CAPABILITY,
+  BALANCE_WIDGET_TIMEOUT_MS,
+  clearCounterpartyBalanceCache,
+  evaluateBalanceWidgetGate,
+  formatBalanceMinor,
+  sanitizeBalanceWidgetDeepLink,
+  sumCurrencyBreakdownMinor,
+  type CounterpartyBalanceGateState,
+  type CounterpartyBalanceReadPort,
+  type CounterpartyBalanceReadRequest,
+  type CounterpartyBalanceSnapshot,
+  type CounterpartyBreakdownItem,
+  type CounterpartyCurrencyBalance,
+} from './CounterpartyBalanceWidget.vue'
+
+export { default as CounterpartyBalanceWidget } from './CounterpartyBalanceWidget.vue'
+
+export {
   KS2_ACCOUNTING_PLACEMENT_CODE,
   KS2_ENTITY_TYPE,
   KS2_MIN_TARIFF_FEATURE,
