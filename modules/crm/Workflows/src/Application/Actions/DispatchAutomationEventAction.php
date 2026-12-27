@@ -67,10 +67,34 @@ final readonly class DispatchAutomationEventOutput
 
 /**
  * Internal Outbox consumer dispatching `core.entity.*`, `sales.*`, `tasks.*`,
- * `aifina.payment.reconciled.v1`, and `workflows.execution.completed.v1` into `Automation`.
+ * and `workflows.execution.completed.v1` into `Automation`.
+ *
+ * Inbound financial notifications (`aifina.payment.*`, `aifina.invoice.*`,
+ * `aifina.reconciliation.*`, `payment-settled`, `invoice-created`) are blocked
+ * before rule lookup so notifications never trigger settlement or stage changes.
  */
 final readonly class DispatchAutomationEventAction
 {
+    /** @var list<string> */
+    private const array BLOCKED_FINANCIAL_NOTIFICATION_EVENTS = [
+        'aifina.payment.reconciled.v1',
+        'payment-settled',
+        'invoice-created',
+    ];
+
+    /** @var list<string> */
+    private const array BLOCKED_FINANCIAL_NOTIFICATION_PREFIXES = [
+        'aifina.payment.',
+        'aifina.invoice.',
+        'aifina.reconciliation.',
+    ];
+
+    /** @var list<string> */
+    private const array BLOCKED_FINANCIAL_SIGNAL_SOURCES = [
+        'signal_refresh_only',
+        'aifina_webhook',
+    ];
+
     public function __construct(
         private AutomationRuleRepository $rules,
         private AutomationRunRepository $runs,
@@ -92,6 +116,10 @@ final readonly class DispatchAutomationEventAction
         );
 
         $entityRef = CausationEnvelope::assertEntityRef($input->entityRef);
+        if ($this->isFinancialNotificationSignal($input)) {
+            return new DispatchAutomationEventOutput([]);
+        }
+
         $envelope = new CausationEnvelope(
             correlationId: $input->correlationId ?? $ctx->operationId->value,
             causationId: $input->causationId ?? $ctx->operationId->value,
@@ -241,5 +269,47 @@ final readonly class DispatchAutomationEventAction
             payload: ['run_id' => $run->id, 'rule_id' => $rule->id],
             ctx: $ctx,
         );
+    }
+
+    private function isFinancialNotificationSignal(DispatchAutomationEventInput $input): bool
+    {
+        if (self::isBlockedFinancialEventName($input->triggerEvent)) {
+            return true;
+        }
+
+        $snapshotEventType = $input->snapshot['event_type'] ?? null;
+        if (is_string($snapshotEventType) && self::isBlockedFinancialEventName($snapshotEventType)) {
+            return true;
+        }
+
+        $snapshotSource = $input->snapshot['source'] ?? null;
+        if (is_string($snapshotSource)) {
+            $normalizedSource = strtolower(trim($snapshotSource));
+            if (in_array($normalizedSource, self::BLOCKED_FINANCIAL_SIGNAL_SOURCES, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function isBlockedFinancialEventName(string $eventName): bool
+    {
+        $normalized = strtolower(trim($eventName));
+        if ($normalized === '') {
+            return false;
+        }
+
+        if (in_array($normalized, self::BLOCKED_FINANCIAL_NOTIFICATION_EVENTS, true)) {
+            return true;
+        }
+
+        foreach (self::BLOCKED_FINANCIAL_NOTIFICATION_PREFIXES as $prefix) {
+            if (str_starts_with($normalized, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

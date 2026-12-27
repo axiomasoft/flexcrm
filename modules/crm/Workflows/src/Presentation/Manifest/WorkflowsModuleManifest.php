@@ -13,7 +13,8 @@ use FlexCrm\Sdk\ModuleManifest;
 
 /**
  * Declarative module manifest for `Workflows` (`flexcrm/mod-workflows`, schema `workflows.*`),
- * registering all 14 public operations (8 MCP tools) and 6 Outbox automation consumers.
+ * registering all public operations (8 MCP tools) and Outbox consumers (excluding inbound
+ * financial notification signals, which must never bypass authoritative reconciliation).
  */
 final readonly class WorkflowsModuleManifest implements ModuleManifest, PermissionCatalogContributor
 {
@@ -73,7 +74,6 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
             new ConsumerRegistration('workflows.auto_core_updated', 'core.entity.updated.v1', DispatchAutomationEventAction::class, 50, true),
             new ConsumerRegistration('workflows.auto_sales_stage', 'sales.deal.stage_changed.v1', DispatchAutomationEventAction::class, 50, true),
             new ConsumerRegistration('workflows.auto_tasks_created', 'tasks.task.created.v1', DispatchAutomationEventAction::class, 50, true),
-            new ConsumerRegistration('workflows.auto_aifina_payment', 'aifina.payment.reconciled.v1', DispatchAutomationEventAction::class, 50, true),
             new ConsumerRegistration('workflows.auto_wf_completed', 'workflows.execution.completed.v1', DispatchAutomationEventAction::class, 50, true),
             new ConsumerRegistration('workflows.signing_evidence_recorded', SigningEvidenceConsumer::EVENT_TYPE, SigningEvidenceConsumer::class, 50, true),
         ];
