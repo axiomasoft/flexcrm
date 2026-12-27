@@ -68,6 +68,54 @@ final readonly class AiFinaFederatedModule implements FederatedModule
     public const string RECONCILIATION_SIGN_RULE = 'OUR_MINUS_COUNTERPARTY';
     public const string RECONCILIATION_ROLLBACK_TO = 'reports.reconciliation.v1';
     public const string RECONCILIATION_NO_COUNTERPARTY_MESSAGE = 'Нет данных для сравнения';
+    public const string CONNECTION_STATUS_PLACEMENT_CODE = 'aifina_settings_panel';
+    public const string CONNECTION_STATUS_REQUIRED_CAPABILITY = 'aifina.settings.manage';
+    public const string CONNECTION_STATUS_CONTRACT_VERSION = 'connection.status.v1';
+    public const string CONNECTION_STATUS_READ_PATH = '/federated/v1/connection/status';
+    public const string CONNECTION_STATUS_SLOT = 'settings.module.panel';
+    public const string CONNECTION_STATUS_RETURN_PARENT = '/settings';
+    public const string CONNECTION_STATUS_ALLOWED_ACTION = 'check_connection';
+    public const int CONNECTION_STATUS_DEFAULT_MAX_API_AGE_SECONDS = 300;
+
+    /** @var list<string> Sync intent states from `integration.aifina_sync_intents` treated as unfinished. */
+    private const array UNFINISHED_INTENT_STATES = [
+        'pending',
+        'in_flight',
+        'uncertain',
+        'delivered_awaiting_posting',
+        'discrepancy_flagged',
+        'dead_letter',
+    ];
+
+    /** @var list<string> Intent states whose remote `o4` outcome is not yet confirmed. */
+    private const array UNKNOWN_O4_INTENT_STATES = [
+        'pending',
+        'in_flight',
+        'uncertain',
+    ];
+
+    /** @var list<string> Keys forbidden in upstream connection status / diagnostic payloads (case-insensitive). */
+    private const array FORBIDDEN_SECRET_KEYS = [
+        'token',
+        'access_token',
+        'refresh_token',
+        'launch_token',
+        'id_token',
+        'secret',
+        'client_secret',
+        'webhook_secret',
+        'password',
+        'api_key',
+        'apikey',
+        'authorization',
+        'cookie',
+        'set-cookie',
+        'dsn',
+        'private_key',
+        'session_id',
+        'idempotency_key',
+        'payload_jcs',
+    ];
 
     /** @var list<string> */
     public const array F1_ENABLED_PLACEMENT_CODES = [
@@ -2028,5 +2076,1013 @@ final readonly class AiFinaFederatedModule implements FederatedModule
         }
 
         return $context;
+    }
+
+    /**
+     * Canonical read-only registration descriptor for `aifina_settings_panel` connection status
+     * diagnostics (`C69b`, `Z309`, `Z311`). Strictly requires `aifina.settings.manage`, personal
+     * `app:accounting` seat, single confirmed `m3` pair, and forbids rebinding or transfer rights.
+     *
+     * @return array{
+     *   placement_code: string,
+     *   contract_version: string,
+     *   method: 'GET',
+     *   path: string,
+     *   slot: string,
+     *   required_capability: string,
+     *   required_app_seat: bool,
+     *   min_tariff_feature: string,
+     *   read_only: bool,
+     *   allows_rebind: bool,
+     *   grants_transfer_rights: bool,
+     *   single_pair_only: bool,
+     *   fallback_allowed: bool,
+     *   return_parent: string
+     * }
+     */
+    #[\NoDiscard]
+    public static function connectionStatusReadSpec(): array
+    {
+        return [
+            'placement_code' => self::CONNECTION_STATUS_PLACEMENT_CODE,
+            'contract_version' => self::CONNECTION_STATUS_CONTRACT_VERSION,
+            'method' => 'GET',
+            'path' => self::CONNECTION_STATUS_READ_PATH,
+            'slot' => self::CONNECTION_STATUS_SLOT,
+            'required_capability' => self::CONNECTION_STATUS_REQUIRED_CAPABILITY,
+            'required_app_seat' => true,
+            'min_tariff_feature' => self::MIN_TARIFF_FEATURE,
+            'read_only' => true,
+            'allows_rebind' => false,
+            'grants_transfer_rights' => false,
+            'single_pair_only' => true,
+            'fallback_allowed' => false,
+            'return_parent' => self::CONNECTION_STATUS_RETURN_PARENT,
+        ];
+    }
+
+    /**
+     * Authorizes read-only connection status diagnostics for `aifina_settings_panel` (`C69b`, `Z309`, `Z311`).
+     *
+     * Enforces:
+     * - active `aifina.settings.manage`, personal `app:accounting` seat (zero owner bypass), feature,
+     *   company scope, placement toggle, compatible v1/v2 version tuple, and non-F1 profile;
+     * - zero rebind / org-change / transfer capability even with `aifina.settings.manage`;
+     * - strictly one confirmed `m3` binding (0 => missing, >1 => ambiguous, existing binding preserved).
+     *
+     * @param list<array<string, mixed>> $pairBindings
+     * @param ?array<string, mixed> $seatSnapshot
+     * @param ?list<string> $enabledPlacementCodes
+     * @param list<string> $enabledCompanyIds
+     * @param array<string, list<string>> $disabledPlacementsByCompany
+     * @return array{
+     *   authorized: true,
+     *   contract_version: string,
+     *   placement_code: string,
+     *   method: 'GET',
+     *   path: string,
+     *   required_capability: string,
+     *   permissions_version: string,
+     *   policy_epoch: int,
+     *   app_seat_epoch: int,
+     *   company_id: string,
+     *   installation_id: string,
+     *   org_id: string,
+     *   environment: string,
+     *   mapping_version: string,
+     *   mapping_confirmed: true,
+     *   assignment_epoch: int,
+     *   owner_decision_confirmed: bool,
+     *   owner_contact: ?string,
+     *   seat: array<string, mixed>,
+     *   read_only: true,
+     *   allows_rebind: false,
+     *   grants_transfer_rights: false,
+     *   existing_pair_preserved: true,
+     *   fallback_used: false,
+     *   effects_created: 0,
+     *   return_parent: string
+     * }
+     */
+    #[\NoDiscard]
+    public function resolveConnectionStatusRead(
+        InstalledApp $app,
+        PlacementMatchContext $ctx,
+        array $pairBindings,
+        string $requestedAction = self::CONNECTION_STATUS_ALLOWED_ACTION,
+        ?string $targetOrgId = null,
+        ?array $seatSnapshot = null,
+        ?string $permissionsVersion = null,
+        ?int $expectedRoleEpoch = null,
+        bool $f1ReadOnlyProfile = false,
+        string $adapterVersion = self::ADAPTER_V1_VERSION,
+        string $uiSchemaVersion = self::UI_SCHEMA_VERSION,
+        string $transportVersion = self::TRANSPORT_VERSION,
+        ?array $enabledPlacementCodes = null,
+        array $enabledCompanyIds = [],
+        array $disabledPlacementsByCompany = [],
+    ): array {
+        $effectivePermVersion = $this->resolvePermissionsVersion($ctx, $permissionsVersion);
+
+        if ($expectedRoleEpoch !== null && $ctx->roleEpoch !== $expectedRoleEpoch) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'aifina.connection_status_access_denied',
+                detail: 'Role epoch changed during connection diagnostics; reload settings after new admission.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    recoveryAction: 'reload_after_admission',
+                    existingPairPreserved: true,
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $scopedCtx = new PlacementMatchContext(
+            accountId: $ctx->accountId,
+            actorUserId: $ctx->actorUserId,
+            activeCompanyId: $ctx->activeCompanyId,
+            slot: self::CONNECTION_STATUS_SLOT,
+            entityRef: null,
+            roleEpoch: $ctx->roleEpoch,
+            appSeatEpoch: $ctx->appSeatEpoch,
+            activeCapabilities: $ctx->activeCapabilities,
+            assignedAppSlots: $ctx->assignedAppSlots,
+            entitledTariffSlots: $ctx->entitledTariffSlots,
+            entitledFeatures: $ctx->entitledFeatures,
+            isAccountOwner: $ctx->isAccountOwner,
+            fieldPolicy: $ctx->fieldPolicy,
+            rawSduiPayloadsByCode: null,
+        );
+
+        $requestedCodes = $enabledPlacementCodes ?? [self::CONNECTION_STATUS_PLACEMENT_CODE];
+        $allowedCodes = in_array(self::CONNECTION_STATUS_PLACEMENT_CODE, $requestedCodes, true)
+            ? [self::CONNECTION_STATUS_PLACEMENT_CODE]
+            : [];
+
+        $matched = $this->resolveInstalledPlacements(
+            app: $app,
+            ctx: $scopedCtx,
+            f1ReadOnlyProfile: $f1ReadOnlyProfile,
+            adapterVersion: $adapterVersion,
+            uiSchemaVersion: $uiSchemaVersion,
+            transportVersion: $transportVersion,
+            enabledPlacementCodes: $allowedCodes,
+            enabledCompanyIds: $enabledCompanyIds,
+            disabledPlacementsByCompany: $disabledPlacementsByCompany,
+        );
+
+        if (
+            count($matched) !== 1
+            || $matched[0]->placementId !== self::CONNECTION_STATUS_PLACEMENT_CODE
+            || $matched[0]->requiredPermission !== self::CONNECTION_STATUS_REQUIRED_CAPABILITY
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'aifina.connection_status_access_denied',
+                detail: 'Placement "aifina_settings_panel" is closed without active aifina.settings.manage, personal app:accounting seat, feature, company scope, and compatible version.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    recoveryAction: 'contact_admin',
+                    existingPairPreserved: true,
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
+        // Reject any rebind / org-change / mutation action BEFORE touching bindings or calling upstream.
+        // Even `aifina.settings.manage` never grants rebinding or transfer rights.
+        $normalizedAction = strtolower(trim($requestedAction));
+        if ($normalizedAction !== self::CONNECTION_STATUS_ALLOWED_ACTION) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'aifina.connection_rebind_forbidden',
+                detail: 'Connection status panel is strictly read-only; even aifina.settings.manage does not allow rebinding or changing the organization.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    recoveryAction: 'verify_o4_and_retry_diagnostics',
+                    existingPairPreserved: true,
+                    extra: ['requested_action' => $normalizedAction, 'allows_rebind' => false],
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $binding = $this->validateSingleConfirmedBinding(
+            pairBindings: $pairBindings,
+            activeCompanyId: $ctx->activeCompanyId,
+            permissionsVersion: $effectivePermVersion,
+            policyEpoch: $ctx->roleEpoch,
+        );
+
+        if ($targetOrgId !== null && trim($targetOrgId) !== '' && trim($targetOrgId) !== $binding['org_id']) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'aifina.connection_rebind_forbidden',
+                detail: 'Changing organization from the connection status panel is forbidden; existing pair binding is preserved.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $effectivePermVersion,
+                    policyEpoch: $ctx->roleEpoch,
+                    recoveryAction: 'verify_o4_and_retry_diagnostics',
+                    existingPairPreserved: true,
+                    ownerContact: $binding['owner_contact'],
+                    extra: ['allows_rebind' => false, 'bound_org_id' => $binding['org_id']],
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
+        if ($seatSnapshot !== null) {
+            $this->assertNoForbiddenSecretKeys($seatSnapshot, $effectivePermVersion, $ctx->roleEpoch);
+        }
+
+        return [
+            'authorized' => true,
+            'contract_version' => self::CONNECTION_STATUS_CONTRACT_VERSION,
+            'placement_code' => self::CONNECTION_STATUS_PLACEMENT_CODE,
+            'method' => 'GET',
+            'path' => self::CONNECTION_STATUS_READ_PATH,
+            'required_capability' => self::CONNECTION_STATUS_REQUIRED_CAPABILITY,
+            'permissions_version' => $effectivePermVersion,
+            'policy_epoch' => $ctx->roleEpoch,
+            'app_seat_epoch' => $ctx->appSeatEpoch,
+            'company_id' => $ctx->activeCompanyId,
+            'installation_id' => $binding['installation_id'],
+            'org_id' => $binding['org_id'],
+            'environment' => $binding['environment'],
+            'mapping_version' => $binding['mapping_version'],
+            'mapping_confirmed' => true,
+            'assignment_epoch' => $binding['assignment_epoch'],
+            'owner_decision_confirmed' => $binding['owner_decision_confirmed'],
+            'owner_contact' => $binding['owner_contact'],
+            'seat' => $this->sanitizeSeatSnapshot($seatSnapshot, $ctx->appSeatEpoch),
+            'read_only' => true,
+            'allows_rebind' => false,
+            'grants_transfer_rights' => false,
+            'existing_pair_preserved' => true,
+            'fallback_used' => false,
+            'effects_created' => 0,
+            'return_parent' => self::CONNECTION_STATUS_RETURN_PARENT,
+        ];
+    }
+
+    /**
+     * Collects connection status diagnostics for ONE confirmed `m3` pair (`C69b`, `Z309`, `Z311`),
+     * linking installation confirmation (`m3`), personal seat status, API availability/freshness,
+     * last reconciliation position, and unfinished intent / unknown `o4` warnings without credentials
+     * or transfer/rebind rights.
+     *
+     * Runs `resolveConnectionStatusRead()` BOTH pre-flight and post-flight so delayed responses are
+     * discarded when feature, seat, capability, company, role epoch, placement toggle, version, or pair
+     * changes in flight.
+     *
+     * @param list<array<string, mixed>> $pairBindings
+     * @param Closure(array<string, mixed>): array<string, mixed> $apiStatusFetcher
+     * @param list<array<string, mixed>> $syncIntents
+     * @param ?array<string, mixed> $localReconciliationPosition
+     * @param ?array<string, mixed> $seatSnapshot
+     * @param ?Closure(): array{
+     *   app: InstalledApp,
+     *   context: PlacementMatchContext,
+     *   pair_bindings: list<array<string, mixed>>,
+     *   seat_snapshot?: ?array<string, mixed>,
+     *   permissions_version?: ?string,
+     *   f1_read_only_profile?: bool,
+     *   adapter_version?: string,
+     *   ui_schema_version?: string,
+     *   transport_version?: string,
+     *   enabled_placement_codes?: ?list<string>,
+     *   enabled_company_ids?: list<string>,
+     *   disabled_placements_by_company?: array<string, list<string>>
+     * } $postFlightStateProvider
+     * @param ?list<string> $enabledPlacementCodes
+     * @param list<string> $enabledCompanyIds
+     * @param array<string, list<string>> $disabledPlacementsByCompany
+     * @return array<string, mixed>
+     */
+    #[\NoDiscard]
+    public function authorizeAndExecuteConnectionStatusRead(
+        InstalledApp $app,
+        PlacementMatchContext $ctx,
+        array $pairBindings,
+        Closure $apiStatusFetcher,
+        array $syncIntents = [],
+        ?array $localReconciliationPosition = null,
+        ?array $seatSnapshot = null,
+        string $requestedAction = self::CONNECTION_STATUS_ALLOWED_ACTION,
+        ?string $targetOrgId = null,
+        ?Closure $postFlightStateProvider = null,
+        ?string $permissionsVersion = null,
+        bool $f1ReadOnlyProfile = false,
+        string $adapterVersion = self::ADAPTER_V1_VERSION,
+        string $uiSchemaVersion = self::UI_SCHEMA_VERSION,
+        string $transportVersion = self::TRANSPORT_VERSION,
+        ?array $enabledPlacementCodes = null,
+        array $enabledCompanyIds = [],
+        array $disabledPlacementsByCompany = [],
+        int $maxApiAgeSeconds = self::CONNECTION_STATUS_DEFAULT_MAX_API_AGE_SECONDS,
+        ?DateTimeImmutable $nowUtc = null,
+    ): array {
+        $authorized = $this->resolveConnectionStatusRead(
+            app: $app,
+            ctx: $ctx,
+            pairBindings: $pairBindings,
+            requestedAction: $requestedAction,
+            targetOrgId: $targetOrgId,
+            seatSnapshot: $seatSnapshot,
+            permissionsVersion: $permissionsVersion,
+            expectedRoleEpoch: null,
+            f1ReadOnlyProfile: $f1ReadOnlyProfile,
+            adapterVersion: $adapterVersion,
+            uiSchemaVersion: $uiSchemaVersion,
+            transportVersion: $transportVersion,
+            enabledPlacementCodes: $enabledPlacementCodes,
+            enabledCompanyIds: $enabledCompanyIds,
+            disabledPlacementsByCompany: $disabledPlacementsByCompany,
+        );
+
+        $rawApiResponse = $apiStatusFetcher($authorized);
+
+        // Post-flight check BEFORE inspecting or returning any delayed payload (Z311).
+        $effectiveAuthorized = $authorized;
+        if ($postFlightStateProvider !== null) {
+            $postState = $postFlightStateProvider();
+            $effectiveAuthorized = $this->resolveConnectionStatusRead(
+                app: $postState['app'],
+                ctx: $postState['context'],
+                pairBindings: $postState['pair_bindings'],
+                requestedAction: self::CONNECTION_STATUS_ALLOWED_ACTION,
+                targetOrgId: $targetOrgId,
+                seatSnapshot: $postState['seat_snapshot'] ?? $seatSnapshot,
+                permissionsVersion: $postState['permissions_version'] ?? null,
+                expectedRoleEpoch: $authorized['policy_epoch'],
+                f1ReadOnlyProfile: $postState['f1_read_only_profile'] ?? $f1ReadOnlyProfile,
+                adapterVersion: $postState['adapter_version'] ?? $adapterVersion,
+                uiSchemaVersion: $postState['ui_schema_version'] ?? $uiSchemaVersion,
+                transportVersion: $postState['transport_version'] ?? $transportVersion,
+                enabledPlacementCodes: $postState['enabled_placement_codes'] ?? $enabledPlacementCodes,
+                enabledCompanyIds: $postState['enabled_company_ids'] ?? $enabledCompanyIds,
+                disabledPlacementsByCompany: $postState['disabled_placements_by_company'] ?? $disabledPlacementsByCompany,
+            );
+
+            if (
+                $effectiveAuthorized['company_id'] !== $authorized['company_id']
+                || $effectiveAuthorized['installation_id'] !== $authorized['installation_id']
+                || $effectiveAuthorized['org_id'] !== $authorized['org_id']
+                || $effectiveAuthorized['mapping_version'] !== $authorized['mapping_version']
+                || $effectiveAuthorized['assignment_epoch'] !== $authorized['assignment_epoch']
+            ) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'aifina.connection_pair_mismatch',
+                    detail: 'Connection pair changed during diagnostic fetch; retry diagnostics for the current pair.',
+                    context: $this->connectionStatusRefusalContext(
+                        permissionsVersion: $effectiveAuthorized['permissions_version'],
+                        policyEpoch: $effectiveAuthorized['policy_epoch'],
+                        recoveryAction: 'verify_o4_and_retry_diagnostics',
+                        existingPairPreserved: true,
+                        ownerContact: $effectiveAuthorized['owner_contact'],
+                    ),
+                    httpStatusOverride: 409,
+                );
+            }
+        }
+
+        $effectiveNow = ($nowUtc ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
+        $permVersion = $effectiveAuthorized['permissions_version'];
+        $policyEpoch = $effectiveAuthorized['policy_epoch'];
+
+        $this->assertNoForbiddenSecretKeys($rawApiResponse, $permVersion, $policyEpoch);
+        if ($localReconciliationPosition !== null) {
+            $this->assertNoForbiddenSecretKeys($localReconciliationPosition, $permVersion, $policyEpoch);
+        }
+
+        $warnings = [];
+        $api = $this->evaluateApiStatusProbe(
+            rawApiResponse: $rawApiResponse,
+            authorized: $effectiveAuthorized,
+            nowUtc: $effectiveNow,
+            maxApiAgeSeconds: max(1, $maxApiAgeSeconds),
+            warnings: $warnings,
+        );
+
+        $intentSummary = $this->summarizeSyncIntentsForConnectionStatus(
+            syncIntents: $syncIntents,
+            authorized: $effectiveAuthorized,
+            warnings: $warnings,
+        );
+
+        if (! $effectiveAuthorized['owner_decision_confirmed']) {
+            $warnings[] = 'owner_decision_pending';
+        }
+
+        $reconciliation = $this->buildReconciliationStatusSummary(
+            localReconciliationPosition: $localReconciliationPosition,
+            apiLastPosition: $api['last_reconciliation_position'],
+            warnings: $warnings,
+        );
+
+        $uniqueWarnings = array_values(array_unique($warnings));
+        $overallStatus = match (true) {
+            $api['status'] === 'unavailable' => 'unavailable',
+            $uniqueWarnings !== [] => 'warning',
+            default => 'healthy',
+        };
+
+        $recoveryAction = $overallStatus === 'healthy'
+            ? 'none'
+            : ($effectiveAuthorized['owner_decision_confirmed'] ? 'verify_o4_and_retry_diagnostics' : 'contact_owner');
+
+        return [
+            'contract_version' => self::CONNECTION_STATUS_CONTRACT_VERSION,
+            'kind' => 'connection_status',
+            'placement_code' => self::CONNECTION_STATUS_PLACEMENT_CODE,
+            'required_capability' => self::CONNECTION_STATUS_REQUIRED_CAPABILITY,
+            'permissions_version' => $permVersion,
+            'policy_epoch' => $policyEpoch,
+            'overall_status' => $overallStatus,
+            'warnings' => $uniqueWarnings,
+            'recovery_action' => $recoveryAction,
+            'return_parent' => self::CONNECTION_STATUS_RETURN_PARENT,
+            'pair' => [
+                'company_id' => $effectiveAuthorized['company_id'],
+                'installation_id' => $effectiveAuthorized['installation_id'],
+                'org_id' => $effectiveAuthorized['org_id'],
+                'environment' => $effectiveAuthorized['environment'],
+                'mapping_version' => $effectiveAuthorized['mapping_version'],
+                'mapping_confirmed' => true,
+                'assignment_epoch' => $effectiveAuthorized['assignment_epoch'],
+                'binding_count' => 1,
+                'owner_decision_confirmed' => $effectiveAuthorized['owner_decision_confirmed'],
+                'owner_contact' => $effectiveAuthorized['owner_contact'],
+            ],
+            'seat' => $effectiveAuthorized['seat'],
+            'api' => $api,
+            'reconciliation' => $reconciliation,
+            'intents' => $intentSummary,
+            'read_only' => true,
+            'allows_rebind' => false,
+            'grants_transfer_rights' => false,
+            'existing_pair_preserved' => true,
+            'fallback_used' => false,
+            'effects_created' => 0,
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $pairBindings
+     * @return array{
+     *   installation_id: string,
+     *   org_id: string,
+     *   environment: string,
+     *   mapping_version: string,
+     *   assignment_epoch: int,
+     *   owner_decision_confirmed: bool,
+     *   owner_contact: ?string
+     * }
+     */
+    private function validateSingleConfirmedBinding(
+        array $pairBindings,
+        string $activeCompanyId,
+        string $permissionsVersion,
+        int $policyEpoch,
+    ): array {
+        if ($pairBindings === []) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'aifina.connection_pair_missing',
+                detail: 'No confirmed pair binding exists for the active company; contact installation owner.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $permissionsVersion,
+                    policyEpoch: $policyEpoch,
+                    recoveryAction: 'contact_owner',
+                    existingPairPreserved: false,
+                    extra: ['binding_count' => 0],
+                ),
+                httpStatusOverride: 409,
+            );
+        }
+
+        if (count($pairBindings) !== 1) {
+            $ownerContact = null;
+            foreach ($pairBindings as $candidate) {
+                if (isset($candidate['owner_contact']) && is_string($candidate['owner_contact']) && trim($candidate['owner_contact']) !== '') {
+                    $ownerContact = trim($candidate['owner_contact']);
+                    break;
+                }
+            }
+
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'aifina.connection_pair_ambiguous',
+                detail: 'Multiple pair bindings found for the active company; refusing to guess or rebind automatically.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $permissionsVersion,
+                    policyEpoch: $policyEpoch,
+                    recoveryAction: 'contact_owner',
+                    existingPairPreserved: true,
+                    ownerContact: $ownerContact,
+                    extra: ['binding_count' => count($pairBindings)],
+                ),
+                httpStatusOverride: 409,
+            );
+        }
+
+        $binding = $pairBindings[0];
+        $ownerContact = isset($binding['owner_contact']) && is_string($binding['owner_contact']) && trim($binding['owner_contact']) !== ''
+            ? trim($binding['owner_contact'])
+            : null;
+
+        if (array_key_exists('pair_count', $binding) && (int) $binding['pair_count'] !== 1) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'aifina.connection_pair_ambiguous',
+                detail: 'Pair binding reports non-unique pair_count; existing binding is preserved pending owner review.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $permissionsVersion,
+                    policyEpoch: $policyEpoch,
+                    recoveryAction: 'contact_owner',
+                    existingPairPreserved: true,
+                    ownerContact: $ownerContact,
+                    extra: ['binding_count' => (int) $binding['pair_count']],
+                ),
+                httpStatusOverride: 409,
+            );
+        }
+
+        $bindingCompanyId = isset($binding['company_id']) && is_string($binding['company_id']) ? trim($binding['company_id']) : '';
+        if ($bindingCompanyId === '' || ! hash_equals($activeCompanyId, $bindingCompanyId)) {
+            throw new DomainProblem(
+                category: ProblemCategory::Authorization,
+                errorCode: 'aifina.connection_status_access_denied',
+                detail: 'Pair binding does not belong to the active company context.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $permissionsVersion,
+                    policyEpoch: $policyEpoch,
+                    recoveryAction: 'contact_admin',
+                    existingPairPreserved: true,
+                ),
+                httpStatusOverride: 403,
+            );
+        }
+
+        $installationId = isset($binding['installation_id']) && is_string($binding['installation_id']) ? trim($binding['installation_id']) : '';
+        $orgId = isset($binding['org_id']) && is_string($binding['org_id']) ? trim($binding['org_id']) : '';
+        $environment = isset($binding['environment']) && is_string($binding['environment']) ? trim($binding['environment']) : '';
+        $mappingVersion = isset($binding['mapping_version']) && is_string($binding['mapping_version']) ? trim($binding['mapping_version']) : '';
+        $assignmentEpoch = $binding['assignment_epoch'] ?? null;
+        $mappingConfirmed = ($binding['mapping_confirmed'] ?? false) === true;
+
+        if (
+            ! $mappingConfirmed
+            || $installationId === ''
+            || $orgId === ''
+            || $environment === ''
+            || $mappingVersion === ''
+            || ! is_int($assignmentEpoch)
+            || $assignmentEpoch < 1
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'aifina.connection_mapping_unconfirmed',
+                detail: 'Mapping confirmation (m3) or pair identity is incomplete; existing binding is preserved pending owner confirmation.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: $permissionsVersion,
+                    policyEpoch: $policyEpoch,
+                    recoveryAction: 'contact_owner',
+                    existingPairPreserved: true,
+                    ownerContact: $ownerContact,
+                ),
+                httpStatusOverride: 409,
+            );
+        }
+
+        return [
+            'installation_id' => $installationId,
+            'org_id' => $orgId,
+            'environment' => $environment,
+            'mapping_version' => $mappingVersion,
+            'assignment_epoch' => $assignmentEpoch,
+            'owner_decision_confirmed' => ($binding['owner_decision_confirmed'] ?? true) === true,
+            'owner_contact' => $ownerContact,
+        ];
+    }
+
+    /**
+     * @param ?array<string, mixed> $seatSnapshot
+     * @return array{
+     *   status: string,
+     *   app_slot: string,
+     *   seat_epoch: int,
+     *   pool_id: ?string,
+     *   owner_matches: ?bool,
+     *   consistent: ?bool,
+     *   active_count: ?int,
+     *   expires_at: ?string
+     * }
+     */
+    private function sanitizeSeatSnapshot(?array $seatSnapshot, int $appSeatEpoch): array
+    {
+        if ($seatSnapshot === null) {
+            return [
+                'status' => 'unknown',
+                'app_slot' => self::TARIFF_SLOT,
+                'seat_epoch' => $appSeatEpoch,
+                'pool_id' => null,
+                'owner_matches' => null,
+                'consistent' => null,
+                'active_count' => null,
+                'expires_at' => null,
+            ];
+        }
+
+        $ownerMatches = isset($seatSnapshot['owner_matches']) && is_bool($seatSnapshot['owner_matches'])
+            ? $seatSnapshot['owner_matches']
+            : null;
+        $consistent = isset($seatSnapshot['consistent']) && is_bool($seatSnapshot['consistent'])
+            ? $seatSnapshot['consistent']
+            : null;
+        $explicitStatus = isset($seatSnapshot['status']) && is_string($seatSnapshot['status']) && trim($seatSnapshot['status']) !== ''
+            ? trim($seatSnapshot['status'])
+            : (($ownerMatches === true && $consistent === true) ? 'active' : 'warning');
+
+        return [
+            'status' => $explicitStatus,
+            'app_slot' => self::TARIFF_SLOT,
+            'seat_epoch' => $appSeatEpoch,
+            'pool_id' => isset($seatSnapshot['pool_id']) && is_string($seatSnapshot['pool_id']) && trim($seatSnapshot['pool_id']) !== ''
+                ? trim($seatSnapshot['pool_id'])
+                : null,
+            'owner_matches' => $ownerMatches,
+            'consistent' => $consistent,
+            'active_count' => isset($seatSnapshot['active_count']) && is_int($seatSnapshot['active_count'])
+                ? $seatSnapshot['active_count']
+                : null,
+            'expires_at' => isset($seatSnapshot['expires_at']) && is_string($seatSnapshot['expires_at']) && trim($seatSnapshot['expires_at']) !== ''
+                ? trim($seatSnapshot['expires_at'])
+                : null,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $rawApiResponse
+     * @param array<string, mixed> $authorized
+     * @param list<string> $warnings
+     * @return array{
+     *   status: 'reachable'|'stale'|'unavailable',
+     *   reachable: bool,
+     *   fresh: bool,
+     *   observed_at: ?string,
+     *   age_seconds: ?int,
+     *   mapping_version: ?string,
+     *   org_id: ?string,
+     *   installation_id: ?string,
+     *   assignment_epoch: ?int,
+     *   last_reconciliation_position: ?int,
+     *   error_code: ?string
+     * }
+     */
+    private function evaluateApiStatusProbe(
+        array $rawApiResponse,
+        array $authorized,
+        DateTimeImmutable $nowUtc,
+        int $maxApiAgeSeconds,
+        array &$warnings,
+    ): array {
+        $reachable = ($rawApiResponse['reachable'] ?? false) === true;
+        $errorCode = isset($rawApiResponse['error_code']) && is_string($rawApiResponse['error_code']) && trim($rawApiResponse['error_code']) !== ''
+            ? trim($rawApiResponse['error_code'])
+            : null;
+        $observedAt = isset($rawApiResponse['observed_at']) && is_string($rawApiResponse['observed_at']) && trim($rawApiResponse['observed_at']) !== ''
+            ? trim($rawApiResponse['observed_at'])
+            : null;
+        $lastPos = isset($rawApiResponse['last_reconciliation_position']) && is_int($rawApiResponse['last_reconciliation_position']) && $rawApiResponse['last_reconciliation_position'] >= 0
+            ? $rawApiResponse['last_reconciliation_position']
+            : null;
+
+        if (! $reachable) {
+            $warnings[] = 'api_unavailable';
+
+            return [
+                'status' => 'unavailable',
+                'reachable' => false,
+                'fresh' => false,
+                'observed_at' => $observedAt,
+                'age_seconds' => null,
+                'mapping_version' => null,
+                'org_id' => null,
+                'installation_id' => null,
+                'assignment_epoch' => null,
+                'last_reconciliation_position' => null,
+                'error_code' => $errorCode ?? 'api_unreachable',
+            ];
+        }
+
+        // Strict single-pair binding check on upstream API response.
+        $apiOrgId = isset($rawApiResponse['org_id']) && is_string($rawApiResponse['org_id']) ? trim($rawApiResponse['org_id']) : '';
+        $apiInstallId = isset($rawApiResponse['installation_id']) && is_string($rawApiResponse['installation_id']) ? trim($rawApiResponse['installation_id']) : '';
+        $apiMapping = isset($rawApiResponse['mapping_version']) && is_string($rawApiResponse['mapping_version']) ? trim($rawApiResponse['mapping_version']) : '';
+        $apiEpoch = $rawApiResponse['assignment_epoch'] ?? null;
+
+        if (
+            $apiOrgId !== $authorized['org_id']
+            || $apiInstallId !== $authorized['installation_id']
+            || $apiMapping !== $authorized['mapping_version']
+            || ! is_int($apiEpoch)
+            || $apiEpoch !== $authorized['assignment_epoch']
+        ) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'aifina.connection_pair_mismatch',
+                detail: 'Upstream API status response belongs to a different pair, mapping version (m3), or assignment epoch.',
+                context: $this->connectionStatusRefusalContext(
+                    permissionsVersion: (string) $authorized['permissions_version'],
+                    policyEpoch: (int) $authorized['policy_epoch'],
+                    recoveryAction: 'verify_o4_and_retry_diagnostics',
+                    existingPairPreserved: true,
+                    ownerContact: is_string($authorized['owner_contact'] ?? null) ? $authorized['owner_contact'] : null,
+                ),
+                httpStatusOverride: 409,
+            );
+        }
+
+        $parsedObservedAt = $observedAt !== null ? $this->parseIsoTimestampUtc($observedAt) : null;
+        if ($parsedObservedAt === null) {
+            $warnings[] = 'stale_api_response';
+
+            return [
+                'status' => 'stale',
+                'reachable' => true,
+                'fresh' => false,
+                'observed_at' => $observedAt,
+                'age_seconds' => null,
+                'mapping_version' => $apiMapping,
+                'org_id' => $apiOrgId,
+                'installation_id' => $apiInstallId,
+                'assignment_epoch' => $apiEpoch,
+                'last_reconciliation_position' => $lastPos,
+                'error_code' => 'api_timestamp_invalid',
+            ];
+        }
+
+        $ageSeconds = $nowUtc->getTimestamp() - $parsedObservedAt->getTimestamp();
+        $isFresh = $ageSeconds >= 0 && $ageSeconds <= $maxApiAgeSeconds;
+        if (! $isFresh) {
+            $warnings[] = 'stale_api_response';
+        }
+
+        return [
+            'status' => $isFresh ? 'reachable' : 'stale',
+            'reachable' => true,
+            'fresh' => $isFresh,
+            'observed_at' => $parsedObservedAt->format('Y-m-d\TH:i:s\Z'),
+            'age_seconds' => $ageSeconds,
+            'mapping_version' => $apiMapping,
+            'org_id' => $apiOrgId,
+            'installation_id' => $apiInstallId,
+            'assignment_epoch' => $apiEpoch,
+            'last_reconciliation_position' => $lastPos,
+            'error_code' => $errorCode,
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $syncIntents
+     * @param array<string, mixed> $authorized
+     * @param list<string> $warnings
+     * @return array{
+     *   total_checked: int,
+     *   has_unfinished_intent: bool,
+     *   unfinished_count: int,
+     *   has_unknown_o4: bool,
+     *   unknown_o4_count: int,
+     *   items: list<array{
+     *     operation_id: string,
+     *     delivery_state: string,
+     *     cursor_seq: ?int,
+     *     attempt_count: int,
+     *     q4_verified: bool,
+     *     last_error_code: ?string,
+     *     updated_at: ?string
+     *   }>
+     * }
+     */
+    private function summarizeSyncIntentsForConnectionStatus(
+        array $syncIntents,
+        array $authorized,
+        array &$warnings,
+    ): array {
+        $permVersion = (string) $authorized['permissions_version'];
+        $policyEpoch = (int) $authorized['policy_epoch'];
+        $companyId = (string) $authorized['company_id'];
+        $orgId = (string) $authorized['org_id'];
+
+        $unfinishedCount = 0;
+        $unknownO4Count = 0;
+        $items = [];
+
+        foreach ($syncIntents as $intent) {
+            $this->assertNoForbiddenSecretKeys($intent, $permVersion, $policyEpoch);
+
+            if (array_key_exists('company_id', $intent)) {
+                $intentCompany = is_string($intent['company_id']) ? trim($intent['company_id']) : '';
+                if ($intentCompany === '' || ! hash_equals($companyId, $intentCompany)) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Authorization,
+                        errorCode: 'aifina.connection_status_access_denied',
+                        detail: 'Sync intent does not belong to the active company pair; refusing cross-company disclosure.',
+                        context: $this->connectionStatusRefusalContext($permVersion, $policyEpoch, 'contact_admin', true),
+                        httpStatusOverride: 403,
+                    );
+                }
+            }
+
+            if (array_key_exists('org_id', $intent) && $intent['org_id'] !== null) {
+                $intentOrg = is_string($intent['org_id']) ? trim($intent['org_id']) : '';
+                if ($intentOrg === '' || ! hash_equals($orgId, $intentOrg)) {
+                    throw new DomainProblem(
+                        category: ProblemCategory::Conflict,
+                        errorCode: 'aifina.connection_pair_mismatch',
+                        detail: 'Sync intent belongs to a different organization than the confirmed pair.',
+                        context: $this->connectionStatusRefusalContext($permVersion, $policyEpoch, 'verify_o4_and_retry_diagnostics', true),
+                        httpStatusOverride: 409,
+                    );
+                }
+            }
+
+            $deliveryState = isset($intent['delivery_state']) && is_string($intent['delivery_state'])
+                ? trim($intent['delivery_state'])
+                : '';
+            $q4Verified = ($intent['q4_verified'] ?? false) === true;
+            $isUnfinished = in_array($deliveryState, self::UNFINISHED_INTENT_STATES, true);
+            $isUnknownO4 = in_array($deliveryState, self::UNKNOWN_O4_INTENT_STATES, true) && ! $q4Verified;
+
+            if ($isUnfinished) {
+                ++$unfinishedCount;
+            }
+            if ($isUnknownO4) {
+                ++$unknownO4Count;
+            }
+
+            if ($isUnfinished) {
+                $items[] = [
+                    'operation_id' => isset($intent['operation_id']) && is_string($intent['operation_id']) ? trim($intent['operation_id']) : '',
+                    'delivery_state' => $deliveryState,
+                    'cursor_seq' => isset($intent['cursor_seq']) && is_int($intent['cursor_seq']) ? $intent['cursor_seq'] : null,
+                    'attempt_count' => isset($intent['attempt_count']) && is_int($intent['attempt_count']) ? $intent['attempt_count'] : 0,
+                    'q4_verified' => $q4Verified,
+                    'last_error_code' => isset($intent['last_error_code']) && is_string($intent['last_error_code']) && trim($intent['last_error_code']) !== ''
+                        ? trim($intent['last_error_code'])
+                        : null,
+                    'updated_at' => isset($intent['updated_at']) && is_string($intent['updated_at']) && trim($intent['updated_at']) !== ''
+                        ? trim($intent['updated_at'])
+                        : null,
+                ];
+            }
+        }
+
+        if ($unfinishedCount > 0) {
+            $warnings[] = 'unfinished_sync_intent';
+        }
+        if ($unknownO4Count > 0) {
+            $warnings[] = 'unknown_o4_outcome';
+        }
+
+        return [
+            'total_checked' => count($syncIntents),
+            'has_unfinished_intent' => $unfinishedCount > 0,
+            'unfinished_count' => $unfinishedCount,
+            'has_unknown_o4' => $unknownO4Count > 0,
+            'unknown_o4_count' => $unknownO4Count,
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * @param ?array<string, mixed> $localReconciliationPosition
+     * @param list<string> $warnings
+     * @return array{
+     *   status: string,
+     *   local_cursor_seq: ?int,
+     *   api_last_position: ?int,
+     *   position_in_sync: ?bool,
+     *   last_executed_at: ?string,
+     *   diff_gross_minor: ?int
+     * }
+     */
+    private function buildReconciliationStatusSummary(
+        ?array $localReconciliationPosition,
+        ?int $apiLastPosition,
+        array &$warnings,
+    ): array {
+        if ($localReconciliationPosition === null) {
+            $warnings[] = 'reconciliation_position_unknown';
+
+            return [
+                'status' => 'unknown',
+                'local_cursor_seq' => null,
+                'api_last_position' => $apiLastPosition,
+                'position_in_sync' => null,
+                'last_executed_at' => null,
+                'diff_gross_minor' => null,
+            ];
+        }
+
+        $localCursor = isset($localReconciliationPosition['cursor_seq']) && is_int($localReconciliationPosition['cursor_seq'])
+            ? $localReconciliationPosition['cursor_seq']
+            : null;
+        $status = isset($localReconciliationPosition['status']) && is_string($localReconciliationPosition['status']) && trim($localReconciliationPosition['status']) !== ''
+            ? trim($localReconciliationPosition['status'])
+            : 'unknown';
+        $lastExecutedAt = isset($localReconciliationPosition['executed_at']) && is_string($localReconciliationPosition['executed_at']) && trim($localReconciliationPosition['executed_at']) !== ''
+            ? trim($localReconciliationPosition['executed_at'])
+            : null;
+        $diffGrossMinor = isset($localReconciliationPosition['diff_gross_minor']) && is_int($localReconciliationPosition['diff_gross_minor'])
+            ? $localReconciliationPosition['diff_gross_minor']
+            : null;
+
+        $inSync = ($localCursor !== null && $apiLastPosition !== null) ? ($localCursor === $apiLastPosition) : null;
+        if ($inSync === false) {
+            $warnings[] = 'reconciliation_position_lagging';
+        }
+        if ($status === 'discrepancy_detected') {
+            $warnings[] = 'reconciliation_discrepancy';
+        }
+
+        return [
+            'status' => $status,
+            'local_cursor_seq' => $localCursor,
+            'api_last_position' => $apiLastPosition,
+            'position_in_sync' => $inSync,
+            'last_executed_at' => $lastExecutedAt,
+            'diff_gross_minor' => $diffGrossMinor,
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $payload
+     */
+    private function assertNoForbiddenSecretKeys(array $payload, string $permissionsVersion, int $policyEpoch): void
+    {
+        foreach ($payload as $key => $value) {
+            if (is_string($key) && in_array(strtolower(trim($key)), self::FORBIDDEN_SECRET_KEYS, true)) {
+                throw new DomainProblem(
+                    category: ProblemCategory::Validation,
+                    errorCode: 'aifina.connection_status_payload_unsafe',
+                    detail: sprintf('Diagnostic payload must not contain credential or raw payload field "%s".', $key),
+                    context: $this->connectionStatusRefusalContext($permissionsVersion, $policyEpoch, 'contact_admin', true),
+                    httpStatusOverride: 422,
+                );
+            }
+            if (is_array($value)) {
+                $this->assertNoForbiddenSecretKeys($value, $permissionsVersion, $policyEpoch);
+            }
+        }
+    }
+
+    private function parseIsoTimestampUtc(string $value): ?DateTimeImmutable
+    {
+        try {
+            $dt = new DateTimeImmutable($value);
+        } catch (\DateMalformedStringException) {
+            return null;
+        }
+
+        return $dt->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    /**
+     * @param array<string, mixed> $extra
+     * @return array<string, mixed>
+     */
+    private function connectionStatusRefusalContext(
+        string $permissionsVersion,
+        int $policyEpoch,
+        string $recoveryAction,
+        bool $existingPairPreserved,
+        ?string $ownerContact = null,
+        array $extra = [],
+    ): array {
+        $context = [
+            'placement_code' => self::CONNECTION_STATUS_PLACEMENT_CODE,
+            'required_capability' => self::CONNECTION_STATUS_REQUIRED_CAPABILITY,
+            'permissions_version' => $permissionsVersion,
+            'policy_epoch' => $policyEpoch,
+            'recovery_action' => $recoveryAction,
+            'return_parent' => self::CONNECTION_STATUS_RETURN_PARENT,
+            'existing_pair_preserved' => $existingPairPreserved,
+            'allows_rebind' => false,
+            'grants_transfer_rights' => false,
+            'fallback_used' => false,
+            'effects_created' => 0,
+        ];
+        if ($ownerContact !== null) {
+            $context['owner_contact'] = $ownerContact;
+        }
+
+        return [...$context, ...$extra];
     }
 }
