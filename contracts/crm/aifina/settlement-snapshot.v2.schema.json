@@ -1,0 +1,365 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:aifina.settlement_snapshot.v2",
+  "title": "Deal settlement snapshot and movement history (v2 contract)",
+  "description": "Version 2 read-only contract between API Aifina and Commerce/FlexCRM. Separates documentStatus from settlementState, binds every page and cursor to scope/version/snapshot, distinguishes absent open items from zero paid, carries sourceTimeUtc/stalenessSeconds/complete, and forbids totals when incomplete or cross-currency.",
+  "oneOf": [
+    { "$ref": "#/$defs/snapshotResponse" },
+    { "$ref": "#/$defs/historyResponse" },
+    { "$ref": "#/$defs/problemResponse" }
+  ],
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "prefixedUlidOrg": {
+      "type": "string",
+      "pattern": "^org_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidDoc": {
+      "type": "string",
+      "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidBatch": {
+      "type": "string",
+      "pattern": "^sbt_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidMovement": {
+      "type": "string",
+      "pattern": "^(slg|sbt)_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "currencyCode": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "decimalMinor": {
+      "type": "string",
+      "pattern": "^-?[0-9]+$"
+    },
+    "positiveDecimalMinor": {
+      "type": "string",
+      "pattern": "^[0-9]+$"
+    },
+    "isoDate": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "isoUtcTimestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "wireMoney": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minor", "currency"],
+      "properties": {
+        "minor": { "$ref": "#/$defs/decimalMinor" },
+        "currency": { "$ref": "#/$defs/currencyCode" }
+      }
+    },
+    "positiveWireMoney": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minor", "currency"],
+      "properties": {
+        "minor": { "$ref": "#/$defs/positiveDecimalMinor" },
+        "currency": { "$ref": "#/$defs/currencyCode" }
+      }
+    },
+    "documentStatus": {
+      "type": "string",
+      "enum": ["DRAFT", "POSTED", "CANCELLED"]
+    },
+    "settlementState": {
+      "type": "string",
+      "enum": [
+        "UNPAID",
+        "PARTIAL",
+        "PAID",
+        "RECONCILIATION_REQUIRED",
+        "NO_OPEN_ITEM",
+        "PENDING_CONFIRMATION",
+        "DISPUTED"
+      ]
+    },
+    "readOnlyAction": {
+      "type": "string",
+      "enum": ["view", "open", "pdf", "history"]
+    },
+    "movementKind": {
+      "type": "string",
+      "enum": [
+        "CLEARING",
+        "UNALLOCATION",
+        "TRIPARTITE_NETTING",
+        "UKD_ADJUSTMENT",
+        "WRITE_OFF"
+      ]
+    },
+    "currencyTotal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["currency", "totalGross", "paid", "due", "invoiceCount"],
+      "properties": {
+        "currency": { "$ref": "#/$defs/currencyCode" },
+        "totalGross": { "$ref": "#/$defs/wireMoney" },
+        "paid": { "$ref": "#/$defs/wireMoney" },
+        "due": { "$ref": "#/$defs/wireMoney" },
+        "invoiceCount": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "invoiceRowV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rowKey",
+        "invoiceId",
+        "number",
+        "date",
+        "currency",
+        "documentStatus",
+        "settlementState",
+        "documentRevision",
+        "settlementVersion",
+        "snapshot",
+        "totalGross",
+        "paid",
+        "due",
+        "openItemPresent",
+        "historyAvailable",
+        "discrepancyCode",
+        "allowedActions"
+      ],
+      "properties": {
+        "rowKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Composite logical key: <orgId>:<dealUuid>:<invoiceId>:<currency>"
+        },
+        "invoiceId": { "$ref": "#/$defs/prefixedUlidDoc" },
+        "number": { "type": "string" },
+        "date": { "$ref": "#/$defs/isoDate" },
+        "currency": { "$ref": "#/$defs/currencyCode" },
+        "documentStatus": { "$ref": "#/$defs/documentStatus" },
+        "settlementState": { "$ref": "#/$defs/settlementState" },
+        "documentRevision": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$"
+        },
+        "settlementVersion": {
+          "type": "string",
+          "pattern": "^r[0-9]+$"
+        },
+        "snapshot": { "type": "string", "minLength": 1 },
+        "totalGross": { "$ref": "#/$defs/wireMoney" },
+        "paid": { "$ref": "#/$defs/wireMoney" },
+        "due": { "$ref": "#/$defs/wireMoney" },
+        "openItemPresent": { "type": "boolean" },
+        "historyAvailable": { "type": "boolean" },
+        "discrepancyCode": { "type": ["string", "null"] },
+        "allowedActions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/readOnlyAction" },
+          "uniqueItems": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "openItemPresent": { "const": false } }
+          },
+          "then": {
+            "properties": {
+              "settlementState": { "const": "NO_OPEN_ITEM" }
+            }
+          }
+        }
+      ]
+    },
+    "snapshotResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schemaVersion",
+        "contractVersion",
+        "orgId",
+        "role",
+        "policyEpoch",
+        "mappingVersion",
+        "assignmentEpoch",
+        "dealUuid",
+        "snapshot",
+        "settlementVersion",
+        "sourceTimeUtc",
+        "stalenessSeconds",
+        "complete",
+        "totalsByCurrency",
+        "items",
+        "nextCursor"
+      ],
+      "properties": {
+        "kind": { "const": "settlement.snapshot.v2" },
+        "schemaVersion": { "const": "2.0" },
+        "contractVersion": { "const": "v2" },
+        "orgId": { "$ref": "#/$defs/prefixedUlidOrg" },
+        "role": { "type": "string", "minLength": 1 },
+        "policyEpoch": { "type": "integer", "minimum": 1 },
+        "mappingVersion": { "type": "integer", "minimum": 1 },
+        "assignmentEpoch": { "type": "integer", "minimum": 1 },
+        "dealUuid": { "$ref": "#/$defs/uuidV7" },
+        "snapshot": { "type": "string", "minLength": 1 },
+        "settlementVersion": { "type": "string", "pattern": "^r[0-9]+$" },
+        "sourceTimeUtc": { "$ref": "#/$defs/isoUtcTimestamp" },
+        "stalenessSeconds": { "type": "integer", "minimum": 0 },
+        "complete": { "type": "boolean" },
+        "totalsByCurrency": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/currencyTotal" }
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/invoiceRowV2" }
+        },
+        "nextCursor": { "type": ["string", "null"] }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "complete": { "const": false } }
+          },
+          "then": {
+            "properties": {
+              "totalsByCurrency": { "const": null }
+            }
+          }
+        }
+      ]
+    },
+    "settlementMovementV2": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "movementId",
+        "batchId",
+        "date",
+        "sign",
+        "amount",
+        "kind",
+        "basisRef",
+        "reversalOfBatchId"
+      ],
+      "properties": {
+        "movementId": { "$ref": "#/$defs/prefixedUlidMovement" },
+        "batchId": { "$ref": "#/$defs/prefixedUlidBatch" },
+        "date": { "$ref": "#/$defs/isoDate" },
+        "sign": { "type": "string", "enum": ["+", "-"] },
+        "amount": { "$ref": "#/$defs/positiveWireMoney" },
+        "kind": { "$ref": "#/$defs/movementKind" },
+        "basisRef": { "type": "string", "minLength": 1 },
+        "reversalOfBatchId": {
+          "oneOf": [
+            { "$ref": "#/$defs/prefixedUlidBatch" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "kind": { "const": "UNALLOCATION" } }
+          },
+          "then": {
+            "properties": {
+              "sign": { "const": "-" },
+              "reversalOfBatchId": { "$ref": "#/$defs/prefixedUlidBatch" }
+            }
+          }
+        }
+      ]
+    },
+    "historyResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schemaVersion",
+        "contractVersion",
+        "orgId",
+        "role",
+        "policyEpoch",
+        "mappingVersion",
+        "assignmentEpoch",
+        "dealUuid",
+        "invoiceId",
+        "currency",
+        "snapshot",
+        "settlementVersion",
+        "sourceTimeUtc",
+        "stalenessSeconds",
+        "complete",
+        "netPaid",
+        "due",
+        "movements",
+        "nextCursor"
+      ],
+      "properties": {
+        "kind": { "const": "settlement.history.v2" },
+        "schemaVersion": { "const": "2.0" },
+        "contractVersion": { "const": "v2" },
+        "orgId": { "$ref": "#/$defs/prefixedUlidOrg" },
+        "role": { "type": "string", "minLength": 1 },
+        "policyEpoch": { "type": "integer", "minimum": 1 },
+        "mappingVersion": { "type": "integer", "minimum": 1 },
+        "assignmentEpoch": { "type": "integer", "minimum": 1 },
+        "dealUuid": { "$ref": "#/$defs/uuidV7" },
+        "invoiceId": { "$ref": "#/$defs/prefixedUlidDoc" },
+        "currency": { "$ref": "#/$defs/currencyCode" },
+        "snapshot": { "type": "string", "minLength": 1 },
+        "settlementVersion": { "type": "string", "pattern": "^r[0-9]+$" },
+        "sourceTimeUtc": { "$ref": "#/$defs/isoUtcTimestamp" },
+        "stalenessSeconds": { "type": "integer", "minimum": 0 },
+        "complete": { "type": "boolean" },
+        "netPaid": { "$ref": "#/$defs/wireMoney" },
+        "due": { "$ref": "#/$defs/wireMoney" },
+        "movements": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/settlementMovementV2" }
+        },
+        "nextCursor": { "type": ["string", "null"] }
+      }
+    },
+    "problemResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "status", "code", "detail", "policyEpoch", "effectsCount"],
+      "properties": {
+        "kind": { "const": "settlement.problem.v2" },
+        "status": { "type": "integer", "enum": [403, 404, 409, 422, 503] },
+        "code": {
+          "type": "string",
+          "enum": [
+            "aifina.authz.denied",
+            "aifina.resource.not_found",
+            "aifina.conflict.snapshot_stale",
+            "aifina.conflict.currency_mismatch",
+            "aifina.conflict.repeated_cursor",
+            "aifina.validation.invalid_payload",
+            "aifina.studio.unsupported_schema_version",
+            "aifina.transport.unavailable"
+          ]
+        },
+        "detail": { "type": "string", "minLength": 1 },
+        "policyEpoch": { "type": "integer", "minimum": 1 },
+        "effectsCount": { "const": 0 },
+        "retryAction": {
+          "type": "string",
+          "enum": ["reload_from_page_1", "reauthorize", "contact_admin", "none"]
+        },
+        "backRoute": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

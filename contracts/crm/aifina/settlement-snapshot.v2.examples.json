@@ -1,0 +1,559 @@
+{
+  "contract": "urn:flexcrm:crm:aifina.settlement_snapshot.v2",
+  "schemaVersion": "2.0",
+  "compatibilityMatrix": [
+    {
+      "profile": "legacy",
+      "rustType": "aifina_bridges::sibling::deal::DealInvoices / InvoiceRow",
+      "hasSnapshot": false,
+      "hasFreshness": false,
+      "hasCompleteness": false,
+      "separatesDocAndSettlementStatus": false,
+      "hasOpenItemPresent": false,
+      "hasHistory": false,
+      "canEmitTotals": false,
+      "allowedUsage": "legacy read-only fallback only; no v2 totals or settlement decisions"
+    },
+    {
+      "profile": "v1",
+      "rustType": "aifina_bridges::sibling::deal::DealInvoicesV1 / InvoiceRowV1",
+      "hasSnapshot": true,
+      "hasFreshness": false,
+      "hasCompleteness": false,
+      "separatesDocAndSettlementStatus": false,
+      "hasOpenItemPresent": false,
+      "hasHistory": false,
+      "canEmitTotals": false,
+      "allowedUsage": "bounded F1 single-slice reading with opaque cursor and balance; no history or staleness guarantee"
+    },
+    {
+      "profile": "v2",
+      "rustType": "urn:flexcrm:crm:aifina.settlement_snapshot.v2",
+      "hasSnapshot": true,
+      "hasFreshness": true,
+      "hasCompleteness": true,
+      "separatesDocAndSettlementStatus": true,
+      "hasOpenItemPresent": true,
+      "hasHistory": true,
+      "canEmitTotals": true,
+      "allowedUsage": "authoritative snapshot and history; totals permitted ONLY when complete=true and grouped per currency"
+    }
+  ],
+  "fieldOwners": [
+    { "field": "totalGross / paid / due", "owner": "aifina-ledger + aifina-store-{pg,sqlite}", "rule": "integer minor units as decimal string + ISO 4217; never float, never accumulated from webhook deltas" },
+    { "field": "documentStatus vs settlementState", "owner": "aifina-docs + aifina-ledger", "rule": "separate lifecycles; paid > gross -> RECONCILIATION_REQUIRED; missing open item -> openItemPresent=false, NO_OPEN_ITEM" },
+    { "field": "settlementVersion / snapshot / nextCursor", "owner": "aifina-api + aifina-bridges", "rule": "opaque cursor bound to orgId, role, dealUuid, policyEpoch, mappingVersion, assignmentEpoch, settlementVersion, snapshot" },
+    { "field": "sourceTimeUtc / stalenessSeconds / complete", "owner": "aifina-api", "rule": "incomplete page -> complete=false and totalsByCurrency=null" },
+    { "field": "movements / reversalOfBatchId", "owner": "aifina-ledger", "rule": "UNALLOCATION requires sign='-' and non-null reversalOfBatchId" },
+    { "field": "C45 basis link & cache invalidation", "owner": "flexcrm/VerticalHost", "rule": "no direct writes from events; invalidate cached slice on org/role/epoch/revocation change" },
+    { "field": "thin read-only rendering", "owner": "aifina-web", "rule": "render server values verbatim; reject currency mismatch, repeated cursor, incomplete totals" }
+  ],
+  "positive": [
+    {
+      "name": "Z296_r11_partial_allocation",
+      "payload": {
+        "kind": "settlement.snapshot.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "snapshot": "v2:7:r11:a1b2c3d4e5f60718293a4b5c",
+        "settlementVersion": "r11",
+        "sourceTimeUtc": "2026-12-16T09:00:00Z",
+        "stalenessSeconds": 0,
+        "complete": true,
+        "totalsByCurrency": [
+          {
+            "currency": "RUB",
+            "totalGross": { "minor": "1250000", "currency": "RUB" },
+            "paid": { "minor": "400000", "currency": "RUB" },
+            "due": { "minor": "850000", "currency": "RUB" },
+            "invoiceCount": 2
+          }
+        ],
+        "items": [
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V183:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V183",
+            "number": "183",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "PARTIAL",
+            "documentRevision": "10",
+            "settlementVersion": "r11",
+            "snapshot": "v2:7:r11:a1b2c3d4e5f60718293a4b5c",
+            "totalGross": { "minor": "1000000", "currency": "RUB" },
+            "paid": { "minor": "400000", "currency": "RUB" },
+            "due": { "minor": "600000", "currency": "RUB" },
+            "openItemPresent": true,
+            "historyAvailable": true,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "open", "history"]
+          },
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V184:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V184",
+            "number": "184",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "UNPAID",
+            "documentRevision": "10",
+            "settlementVersion": "r11",
+            "snapshot": "v2:7:r11:a1b2c3d4e5f60718293a4b5c",
+            "totalGross": { "minor": "250000", "currency": "RUB" },
+            "paid": { "minor": "0", "currency": "RUB" },
+            "due": { "minor": "250000", "currency": "RUB" },
+            "openItemPresent": true,
+            "historyAvailable": false,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "open"]
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "Z296_r12_second_allocation",
+      "payload": {
+        "kind": "settlement.snapshot.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+        "settlementVersion": "r12",
+        "sourceTimeUtc": "2026-12-16T09:10:00Z",
+        "stalenessSeconds": 0,
+        "complete": true,
+        "totalsByCurrency": [
+          {
+            "currency": "RUB",
+            "totalGross": { "minor": "1250000", "currency": "RUB" },
+            "paid": { "minor": "700000", "currency": "RUB" },
+            "due": { "minor": "550000", "currency": "RUB" },
+            "invoiceCount": 2
+          }
+        ],
+        "items": [
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V183:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V183",
+            "number": "183",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "PARTIAL",
+            "documentRevision": "10",
+            "settlementVersion": "r12",
+            "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+            "totalGross": { "minor": "1000000", "currency": "RUB" },
+            "paid": { "minor": "700000", "currency": "RUB" },
+            "due": { "minor": "300000", "currency": "RUB" },
+            "openItemPresent": true,
+            "historyAvailable": true,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "open", "history"]
+          },
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V184:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V184",
+            "number": "184",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "UNPAID",
+            "documentRevision": "10",
+            "settlementVersion": "r12",
+            "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+            "totalGross": { "minor": "250000", "currency": "RUB" },
+            "paid": { "minor": "0", "currency": "RUB" },
+            "due": { "minor": "250000", "currency": "RUB" },
+            "openItemPresent": true,
+            "historyAvailable": false,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "open"]
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "Z298_r13_snapshot_after_confirmed_reversal",
+      "payload": {
+        "kind": "settlement.snapshot.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "snapshot": "v2:7:r13:99887766554433221100aabb",
+        "settlementVersion": "r13",
+        "sourceTimeUtc": "2026-12-16T09:30:00Z",
+        "stalenessSeconds": 0,
+        "complete": true,
+        "totalsByCurrency": [
+          {
+            "currency": "RUB",
+            "totalGross": { "minor": "1250000", "currency": "RUB" },
+            "paid": { "minor": "500000", "currency": "RUB" },
+            "due": { "minor": "750000", "currency": "RUB" },
+            "invoiceCount": 2
+          }
+        ],
+        "items": [
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V183:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V183",
+            "number": "183",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "PARTIAL",
+            "documentRevision": "10",
+            "settlementVersion": "r13",
+            "snapshot": "v2:7:r13:99887766554433221100aabb",
+            "totalGross": { "minor": "1000000", "currency": "RUB" },
+            "paid": { "minor": "500000", "currency": "RUB" },
+            "due": { "minor": "500000", "currency": "RUB" },
+            "openItemPresent": true,
+            "historyAvailable": true,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "open", "history"]
+          },
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V184:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V184",
+            "number": "184",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "UNPAID",
+            "documentRevision": "10",
+            "settlementVersion": "r13",
+            "snapshot": "v2:7:r13:99887766554433221100aabb",
+            "totalGross": { "minor": "250000", "currency": "RUB" },
+            "paid": { "minor": "0", "currency": "RUB" },
+            "due": { "minor": "250000", "currency": "RUB" },
+            "openItemPresent": true,
+            "historyAvailable": false,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "open"]
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "Z298_r13_history_invoice_a",
+      "payload": {
+        "kind": "settlement.history.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V183",
+        "currency": "RUB",
+        "snapshot": "v2:7:r13:99887766554433221100aabb",
+        "settlementVersion": "r13",
+        "sourceTimeUtc": "2026-12-16T09:30:00Z",
+        "stalenessSeconds": 0,
+        "complete": true,
+        "netPaid": { "minor": "500000", "currency": "RUB" },
+        "due": { "minor": "500000", "currency": "RUB" },
+        "movements": [
+          {
+            "movementId": "slg_01J9Z8K4M2N6P8Q0R2S4T6V001",
+            "batchId": "sbt_01J9Z8K4M2N6P8Q0R2S4T6V001",
+            "date": "2026-12-16",
+            "sign": "+",
+            "amount": { "minor": "400000", "currency": "RUB" },
+            "kind": "CLEARING",
+            "basisRef": "bank_op:001",
+            "reversalOfBatchId": null
+          },
+          {
+            "movementId": "slg_01J9Z8K4M2N6P8Q0R2S4T6V002",
+            "batchId": "sbt_01J9Z8K4M2N6P8Q0R2S4T6V002",
+            "date": "2026-12-16",
+            "sign": "+",
+            "amount": { "minor": "300000", "currency": "RUB" },
+            "kind": "CLEARING",
+            "basisRef": "bank_op:002",
+            "reversalOfBatchId": null
+          },
+          {
+            "movementId": "slg_01J9Z8K4M2N6P8Q0R2S4T6V003",
+            "batchId": "sbt_01J9Z8K4M2N6P8Q0R2S4T6V003",
+            "date": "2026-12-16",
+            "sign": "-",
+            "amount": { "minor": "200000", "currency": "RUB" },
+            "kind": "UNALLOCATION",
+            "basisRef": "refund_confirm:001",
+            "reversalOfBatchId": "sbt_01J9Z8K4M2N6P8Q0R2S4T6V002"
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "Z301_stale_r12_90s_and_incomplete_page_no_totals",
+      "payload": {
+        "kind": "settlement.snapshot.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+        "settlementVersion": "r12",
+        "sourceTimeUtc": "2026-12-16T09:10:00Z",
+        "stalenessSeconds": 90,
+        "complete": false,
+        "totalsByCurrency": null,
+        "items": [
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V183:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V183",
+            "number": "183",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "PARTIAL",
+            "documentRevision": "10",
+            "settlementVersion": "r12",
+            "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+            "totalGross": { "minor": "1000000", "currency": "RUB" },
+            "paid": { "minor": "700000", "currency": "RUB" },
+            "due": { "minor": "300000", "currency": "RUB" },
+            "openItemPresent": true,
+            "historyAvailable": true,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "open", "history"]
+          }
+        ],
+        "nextCursor": "opaque_cursor_page2_bound_to_r12_scope"
+      }
+    },
+    {
+      "name": "Z301_problem_403_revoked_access",
+      "payload": {
+        "kind": "settlement.problem.v2",
+        "status": 403,
+        "code": "aifina.authz.denied",
+        "detail": "Access to deal settlements was revoked; summary cleared.",
+        "policyEpoch": 9,
+        "effectsCount": 0,
+        "retryAction": "reauthorize",
+        "backRoute": "/sales/deals/01940000-0000-7000-8000-000000000012"
+      }
+    },
+    {
+      "name": "Z301_problem_409_repeated_cursor",
+      "payload": {
+        "kind": "settlement.problem.v2",
+        "status": 409,
+        "code": "aifina.conflict.repeated_cursor",
+        "detail": "Repeated cursor detected; reload snapshot from page 1.",
+        "policyEpoch": 7,
+        "effectsCount": 0,
+        "retryAction": "reload_from_page_1",
+        "backRoute": "/sales/deals/01940000-0000-7000-8000-000000000012"
+      }
+    }
+  ],
+  "negative": [
+    {
+      "name": "reject_incomplete_snapshot_with_totals",
+      "reason": "When complete=false, totalsByCurrency MUST be null (Z301).",
+      "payload": {
+        "kind": "settlement.snapshot.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+        "settlementVersion": "r12",
+        "sourceTimeUtc": "2026-12-16T09:10:00Z",
+        "stalenessSeconds": 90,
+        "complete": false,
+        "totalsByCurrency": [
+          {
+            "currency": "RUB",
+            "totalGross": { "minor": "1000000", "currency": "RUB" },
+            "paid": { "minor": "700000", "currency": "RUB" },
+            "due": { "minor": "300000", "currency": "RUB" },
+            "invoiceCount": 1
+          }
+        ],
+        "items": [],
+        "nextCursor": "opaque_cursor_page2"
+      }
+    },
+    {
+      "name": "reject_missing_open_item_masked_as_unpaid",
+      "reason": "When openItemPresent=false, settlementState MUST be NO_OPEN_ITEM (not UNPAID).",
+      "payload": {
+        "kind": "settlement.snapshot.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+        "settlementVersion": "r12",
+        "sourceTimeUtc": "2026-12-16T09:10:00Z",
+        "stalenessSeconds": 0,
+        "complete": true,
+        "totalsByCurrency": null,
+        "items": [
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V184:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V184",
+            "number": "184",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "UNPAID",
+            "documentRevision": "10",
+            "settlementVersion": "r12",
+            "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+            "totalGross": { "minor": "250000", "currency": "RUB" },
+            "paid": { "minor": "0", "currency": "RUB" },
+            "due": { "minor": "250000", "currency": "RUB" },
+            "openItemPresent": false,
+            "historyAvailable": false,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "open"]
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "reject_unallocation_without_reversal_of_batch_id",
+      "reason": "UNALLOCATION movement requires sign='-' and non-null reversalOfBatchId (Z298).",
+      "payload": {
+        "kind": "settlement.history.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V183",
+        "currency": "RUB",
+        "snapshot": "v2:7:r13:99887766554433221100aabb",
+        "settlementVersion": "r13",
+        "sourceTimeUtc": "2026-12-16T09:30:00Z",
+        "stalenessSeconds": 0,
+        "complete": true,
+        "netPaid": { "minor": "500000", "currency": "RUB" },
+        "due": { "minor": "500000", "currency": "RUB" },
+        "movements": [
+          {
+            "movementId": "slg_01J9Z8K4M2N6P8Q0R2S4T6V003",
+            "batchId": "sbt_01J9Z8K4M2N6P8Q0R2S4T6V003",
+            "date": "2026-12-16",
+            "sign": "-",
+            "amount": { "minor": "200000", "currency": "RUB" },
+            "kind": "UNALLOCATION",
+            "basisRef": "refund_confirm:001",
+            "reversalOfBatchId": null
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "reject_float_money_and_legacy_v1_shape",
+      "reason": "Legacy v1 payload or numeric/float money MUST be rejected by v2 reader.",
+      "payload": {
+        "kind": "settlement.snapshot.v2",
+        "schemaVersion": "1.0",
+        "contractVersion": "v1",
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "snapshot": "v1:7:legacy",
+        "invoices": [
+          {
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V183",
+            "paid": { "minor": 7000.0, "currency": "RUB" }
+          }
+        ]
+      }
+    },
+    {
+      "name": "reject_write_action_in_allowed_actions",
+      "reason": "Read-only settlement snapshot v2 MUST forbid write/command actions.",
+      "payload": {
+        "kind": "settlement.snapshot.v2",
+        "schemaVersion": "2.0",
+        "contractVersion": "v2",
+        "orgId": "org_01J00000000000000000000001",
+        "role": "sales_manager",
+        "policyEpoch": 7,
+        "mappingVersion": 3,
+        "assignmentEpoch": 8,
+        "dealUuid": "01940000-0000-7000-8000-000000000012",
+        "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+        "settlementVersion": "r12",
+        "sourceTimeUtc": "2026-12-16T09:10:00Z",
+        "stalenessSeconds": 0,
+        "complete": true,
+        "totalsByCurrency": null,
+        "items": [
+          {
+            "rowKey": "org_01J00000000000000000000001:01940000-0000-7000-8000-000000000012:doc_01J9Z8K4M2N6P8Q0R2S4T6V183:RUB",
+            "invoiceId": "doc_01J9Z8K4M2N6P8Q0R2S4T6V183",
+            "number": "183",
+            "date": "2026-12-16",
+            "currency": "RUB",
+            "documentStatus": "POSTED",
+            "settlementState": "PARTIAL",
+            "documentRevision": "10",
+            "settlementVersion": "r12",
+            "snapshot": "v2:7:r12:f1e2d3c4b5a60718293a4b5c",
+            "totalGross": { "minor": "1000000", "currency": "RUB" },
+            "paid": { "minor": "700000", "currency": "RUB" },
+            "due": { "minor": "300000", "currency": "RUB" },
+            "openItemPresent": true,
+            "historyAvailable": true,
+            "discrepancyCode": null,
+            "allowedActions": ["view", "post_payment"]
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  ]
+}
