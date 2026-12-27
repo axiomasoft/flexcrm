@@ -1,0 +1,661 @@
+{
+  "contractVersion": "installation.diagnostics.v1",
+  "schemaId": "urn:flexcrm:crm:aifina.installation_diagnostics.v1",
+  "manifestV2Comparison": {
+    "manifestPath": "modules/crm/VerticalHost/manifests/aifina/app-manifest.v2.json",
+    "manifestSchemaVersion": "2.0",
+    "manifestRequiresAppSeat": true,
+    "settingsPanelCode": "aifina_settings_panel",
+    "settingsPanelSlot": "settings.module.panel",
+    "settingsPanelRequiresAppSeat": true,
+    "settingsPanelCapability": "aifina.settings.manage",
+    "seatActionReference": "modules/crm/VerticalHost/src/Application/Actions/IssueSiblingLaunchTokenAction.php#L54-L97",
+    "diagnosticsEntryPath": "/api/v1/admin/installations/aifina/diagnostics",
+    "diagnosticsSlot": "admin.installation.diagnostics",
+    "diagnosticsRequiredRole": "crm.installation_admin",
+    "diagnosticsRequiredCapability": "crm.installations.diagnose",
+    "diagnosticsRequiresAppSeat": false,
+    "workspaceRequiresAppSeatInEveryVersion": true,
+    "ownerBypassAllowed": false,
+    "financialDataAllowedInDiagnostics": false,
+    "rationale": "Pre-seat CRM installation diagnostics checks installation health, binding uniqueness, m3 confirmation, and seat pool consistency without exposing any financial fields or granting workspace access. Every iFina workspace panel (including aifina_settings_panel) requires a personal app:accounting seat in every version."
+  },
+  "compatibilityMatrix": [
+    {
+      "profile": "v1_legacy_without_diagnostics_op",
+      "manifestSchemaVersion": "1.0",
+      "diagnosticsOperationPresent": false,
+      "diagnosticsBehavior": "Fail closed with 404 installation.diagnostics.operation_unsupported and ownerContact; zero fallback to financial or workspace endpoints",
+      "workspaceRequiresAppSeat": true,
+      "rollbackSupportedTo": "installation.admin.contact_owner.v0"
+    },
+    {
+      "profile": "v2_manifest_with_diagnostics_v1",
+      "manifestSchemaVersion": "2.0",
+      "diagnosticsOperationPresent": true,
+      "diagnosticsBehavior": "Allow crm.installation_admin with crm.installations.diagnose without app:accounting seat; strictly zero financial data, zero payment status, zero rebind, zero effects",
+      "workspaceRequiresAppSeat": true,
+      "rollbackSupportedTo": "installation.admin.contact_owner.v0"
+    },
+    {
+      "profile": "future_v3_incompatible_adapter",
+      "manifestSchemaVersion": "3.0",
+      "diagnosticsOperationPresent": false,
+      "diagnosticsBehavior": "Close only the unsupported entry; preserve existing binding and show ownerContact; workspace seat invariant remains mandatory",
+      "workspaceRequiresAppSeat": true,
+      "rollbackSupportedTo": "v2_manifest_with_diagnostics_v1"
+    }
+  ],
+  "fieldOwners": [
+    {
+      "field": "installation.*",
+      "owner": "CRM Installation Registry / VerticalHost",
+      "containsFinancialData": false,
+      "notes": "Owns installationId, appCode, environment, lifecycleState, manifestSchemaVersion, adapterVersion, bindingCount, mappingVersion (m3), mappingConfirmed, and assignmentEpoch."
+    },
+    {
+      "field": "seatPool.*",
+      "owner": "Entitlements / Licensing",
+      "containsFinancialData": false,
+      "notes": "Owns app:accounting pool consistency and whether the caller holds an assigned personal seat; zero tokens or secrets."
+    },
+    {
+      "field": "ownerDecision.*",
+      "owner": "Installation Owner",
+      "containsFinancialData": false,
+      "notes": "Records confirmed/pending/refused owner decision and contact channel. Executor must not fabricate approval."
+    },
+    {
+      "field": "permissionsVersion, policyEpoch",
+      "owner": "CRM Access / IAM",
+      "containsFinancialData": false,
+      "notes": "Captures exact rights version and epoch at evaluation and refusal time."
+    },
+    {
+      "field": "returnParent, recoveryAction, ownerContact",
+      "owner": "CRM Admin Shell",
+      "containsFinancialData": false,
+      "notes": "Always keeps navigation inside /admin/installations and gives explicit next step after refusal."
+    },
+    {
+      "field": "overallStatus, warnings, observedAtUtc",
+      "owner": "Installation Diagnostics Read Adapter",
+      "containsFinancialData": false,
+      "notes": "Derived read-only status; bindingCount !== 1 cannot report ready_for_seat_assignment."
+    },
+    {
+      "field": "balanceMinor, paymentStatus, invoices, ledgerEntries, bankAccounts",
+      "owner": "FORBIDDEN_IN_DIAGNOSTICS",
+      "containsFinancialData": true,
+      "notes": "Explicitly forbidden in installation.diagnostics.v1; rejected by additionalProperties: false and 403 installation.diagnostics.payment_status_forbidden."
+    }
+  ],
+  "ownerDecisionRecord": {
+    "status": "pending",
+    "approverRole": "installation_owner",
+    "ownerContact": "owner-ops@example.invalid",
+    "rollbackSupportedTo": "installation.admin.contact_owner.v0",
+    "note": "Contract artifact prepared for review; owner approval for C70b/C70c runtime adapter enablement remains open."
+  },
+  "positive": [
+    {
+      "name": "Z310_admin_pre_seat_diagnostics_ready",
+      "description": "Authorized CRM installation admin checks installation before personal app:accounting seat assignment. Zero financial data, single confirmed m3 binding, ready for seat assignment.",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": false,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "grantsWorkspaceAccess": false,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "ready_for_seat_assignment",
+        "warnings": [],
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "cloud",
+          "lifecycleState": "active",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 1,
+          "mappingVersion": "m3",
+          "mappingConfirmed": true,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "no_seat_assigned",
+          "assignedSeatPresent": false,
+          "poolConsistent": true
+        },
+        "ownerDecision": {
+          "status": "confirmed",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": "2026-12-27T09:00:00Z"
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    },
+    {
+      "name": "Z310_admin_two_bindings_ambiguous",
+      "description": "Authorized CRM admin sees ambiguous binding count (2) without financial data and receives owner contact to resolve.",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": false,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "grantsWorkspaceAccess": false,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "binding_ambiguous",
+        "warnings": ["multiple_pair_bindings"],
+        "recoveryAction": "contact_owner",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "cloud",
+          "lifecycleState": "degraded",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 2,
+          "mappingVersion": "m3",
+          "mappingConfirmed": false,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "no_seat_assigned",
+          "assignedSeatPresent": false,
+          "poolConsistent": true
+        },
+        "ownerDecision": {
+          "status": "pending",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": null
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    },
+    {
+      "name": "Z310_admin_owner_decision_pending",
+      "description": "Single binding present but installation owner decision is still pending; returns contact without inventing approval.",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": false,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "grantsWorkspaceAccess": false,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "owner_decision_pending",
+        "warnings": ["owner_decision_pending"],
+        "recoveryAction": "contact_owner",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "local",
+          "lifecycleState": "active",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 1,
+          "mappingVersion": "m3",
+          "mappingConfirmed": true,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "unknown",
+          "assignedSeatPresent": false,
+          "poolConsistent": null
+        },
+        "ownerDecision": {
+          "status": "pending",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": null
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    },
+    {
+      "name": "Z310_regular_employee_denied_403",
+      "description": "Regular CRM employee without crm.installations.diagnose is denied access to pre-seat diagnostics.",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "problem",
+        "status": 403,
+        "code": "installation.diagnostics.access_denied",
+        "detail": "CRM installation diagnostics requires crm.installation_admin and crm.installations.diagnose.",
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/home",
+        "ownerContact": "owner-ops@example.invalid",
+        "recoveryAction": "contact_owner",
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "effectsCount": 0
+      }
+    },
+    {
+      "name": "Z310_direct_workspace_link_without_seat_denied_403",
+      "description": "Direct link to workspace panel (aifina_settings_panel) without a personal app:accounting seat fails closed even for installation admin or account owner.",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "problem",
+        "status": 403,
+        "code": "installation.diagnostics.workspace_seat_required",
+        "detail": "Workspace panel requires a personal app:accounting seat in every version (zero owner bypass).",
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "ownerContact": "owner-ops@example.invalid",
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "effectsCount": 0
+      }
+    },
+    {
+      "name": "Z310_old_profile_without_operation_denied_404",
+      "description": "Old v1 profile lacking the separate diagnostics operation fails closed and surfaces owner contact.",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "problem",
+        "status": 404,
+        "code": "installation.diagnostics.operation_unsupported",
+        "detail": "Pre-seat diagnostics operation is absent on the legacy v1 profile; contact installation owner.",
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "ownerContact": "owner-ops@example.invalid",
+        "recoveryAction": "contact_owner",
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "effectsCount": 0
+      }
+    },
+    {
+      "name": "Z310_payment_status_query_forbidden_403",
+      "description": "Requesting payment status through pre-seat installation diagnostics is rejected with 403 and zero financial disclosure.",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "problem",
+        "status": 403,
+        "code": "installation.diagnostics.payment_status_forbidden",
+        "detail": "Payment status and financial fields are forbidden in pre-seat installation diagnostics.",
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "ownerContact": "owner-ops@example.invalid",
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "effectsCount": 0
+      }
+    }
+  ],
+  "negative": [
+    {
+      "name": "neg_financial_balance_leaked",
+      "expectedReason": "additionalProperties forbids balanceMinor",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": false,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "grantsWorkspaceAccess": false,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "ready_for_seat_assignment",
+        "warnings": [],
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "balanceMinor": "500000",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "cloud",
+          "lifecycleState": "active",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 1,
+          "mappingVersion": "m3",
+          "mappingConfirmed": true,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "no_seat_assigned",
+          "assignedSeatPresent": false,
+          "poolConsistent": true
+        },
+        "ownerDecision": {
+          "status": "confirmed",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": "2026-12-27T09:00:00Z"
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    },
+    {
+      "name": "neg_payment_status_leaked",
+      "expectedReason": "additionalProperties forbids paymentStatus",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": false,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "grantsWorkspaceAccess": false,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "ready_for_seat_assignment",
+        "warnings": [],
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "paymentStatus": "PAID",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "cloud",
+          "lifecycleState": "active",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 1,
+          "mappingVersion": "m3",
+          "mappingConfirmed": true,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "no_seat_assigned",
+          "assignedSeatPresent": false,
+          "poolConsistent": true
+        },
+        "ownerDecision": {
+          "status": "confirmed",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": "2026-12-27T09:00:00Z"
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    },
+    {
+      "name": "neg_workspace_seat_bypass_false_in_problem",
+      "expectedReason": "workspaceRequiresAppSeat const must be true",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "problem",
+        "status": 403,
+        "code": "installation.diagnostics.workspace_seat_required",
+        "detail": "Attempted bypass.",
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "ownerContact": "owner-ops@example.invalid",
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "workspaceRequiresAppSeat": false,
+        "containsFinancialData": false,
+        "effectsCount": 0
+      }
+    },
+    {
+      "name": "neg_requires_app_seat_true_on_diagnostics",
+      "expectedReason": "diagnostics requiresAppSeat const must be false",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": true,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "grantsWorkspaceAccess": false,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "ready_for_seat_assignment",
+        "warnings": [],
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "cloud",
+          "lifecycleState": "active",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 1,
+          "mappingVersion": "m3",
+          "mappingConfirmed": true,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "no_seat_assigned",
+          "assignedSeatPresent": false,
+          "poolConsistent": true
+        },
+        "ownerDecision": {
+          "status": "confirmed",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": "2026-12-27T09:00:00Z"
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    },
+    {
+      "name": "neg_two_bindings_claimed_ready",
+      "expectedReason": "if/then requires binding_ambiguous and contact_owner when bindingCount >= 2",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": false,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "grantsWorkspaceAccess": false,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "ready_for_seat_assignment",
+        "warnings": [],
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "cloud",
+          "lifecycleState": "active",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 2,
+          "mappingVersion": "m3",
+          "mappingConfirmed": true,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "no_seat_assigned",
+          "assignedSeatPresent": false,
+          "poolConsistent": true
+        },
+        "ownerDecision": {
+          "status": "confirmed",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": "2026-12-27T09:00:00Z"
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    },
+    {
+      "name": "neg_nonzero_effects_count",
+      "expectedReason": "effectsCount const must be 0",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "problem",
+        "status": 403,
+        "code": "installation.diagnostics.access_denied",
+        "detail": "Denied.",
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "ownerContact": "owner-ops@example.invalid",
+        "recoveryAction": "contact_owner",
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "effectsCount": 1
+      }
+    },
+    {
+      "name": "neg_grants_workspace_access_true",
+      "expectedReason": "grantsWorkspaceAccess const must be false",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": false,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": false,
+        "grantsWorkspaceAccess": true,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "ready_for_seat_assignment",
+        "warnings": [],
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "cloud",
+          "lifecycleState": "active",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 1,
+          "mappingVersion": "m3",
+          "mappingConfirmed": true,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "no_seat_assigned",
+          "assignedSeatPresent": false,
+          "poolConsistent": true
+        },
+        "ownerDecision": {
+          "status": "confirmed",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": "2026-12-27T09:00:00Z"
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    },
+    {
+      "name": "neg_contains_financial_data_true",
+      "expectedReason": "containsFinancialData const must be false",
+      "payload": {
+        "contractVersion": "installation.diagnostics.v1",
+        "kind": "installation_diagnostics",
+        "entryPath": "/api/v1/admin/installations/aifina/diagnostics",
+        "slot": "admin.installation.diagnostics",
+        "requiredRole": "crm.installation_admin",
+        "requiredCapability": "crm.installations.diagnose",
+        "requiresAppSeat": false,
+        "workspaceRequiresAppSeat": true,
+        "containsFinancialData": true,
+        "grantsWorkspaceAccess": false,
+        "grantsTransferRights": false,
+        "allowsRebind": false,
+        "effectsCount": 0,
+        "permissionsVersion": "rv_7",
+        "policyEpoch": 7,
+        "returnParent": "/admin/installations",
+        "overallStatus": "ready_for_seat_assignment",
+        "warnings": [],
+        "recoveryAction": "assign_seat_and_retry_workspace",
+        "installation": {
+          "installationId": "inst_01J00000000000000000000001",
+          "appCode": "axiomasoft.aifina",
+          "environment": "cloud",
+          "lifecycleState": "active",
+          "manifestSchemaVersion": "2.0",
+          "adapterVersion": "v1",
+          "bindingCount": 1,
+          "mappingVersion": "m3",
+          "mappingConfirmed": true,
+          "assignmentEpoch": 8
+        },
+        "seatPool": {
+          "appSlot": "app:accounting",
+          "status": "no_seat_assigned",
+          "assignedSeatPresent": false,
+          "poolConsistent": true
+        },
+        "ownerDecision": {
+          "status": "confirmed",
+          "ownerContact": "owner-ops@example.invalid",
+          "decidedAtUtc": "2026-12-27T09:00:00Z"
+        },
+        "observedAtUtc": "2026-12-27T10:30:00Z"
+      }
+    }
+  ]
+}

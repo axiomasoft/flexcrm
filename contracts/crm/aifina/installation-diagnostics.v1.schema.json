@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:aifina.installation_diagnostics.v1",
+  "title": "Pre-seat CRM installation diagnostics contract (v1)",
+  "description": "Separates CRM installation diagnostics (no personal app:accounting seat, zero financial data, read-only) from the iFina workspace panels (aifina_settings_panel and all sibling panels), which ALWAYS require a personal app:accounting seat in every version (zero owner bypass).",
+  "oneOf": [
+    { "$ref": "#/$defs/installationDiagnosticsResponse" },
+    { "$ref": "#/$defs/problemResponse" }
+  ],
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "isoUtcTimestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "recoveryActionEnum": {
+      "type": "string",
+      "enum": [
+        "none",
+        "assign_seat_and_retry_workspace",
+        "contact_owner",
+        "verify_binding_and_retry",
+        "upgrade_profile",
+        "reload_after_admission"
+      ]
+    },
+    "installationSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "installationId",
+        "appCode",
+        "environment",
+        "lifecycleState",
+        "manifestSchemaVersion",
+        "adapterVersion",
+        "bindingCount",
+        "mappingVersion",
+        "mappingConfirmed",
+        "assignmentEpoch"
+      ],
+      "properties": {
+        "installationId": { "$ref": "#/$defs/nonEmptyString" },
+        "appCode": { "const": "axiomasoft.aifina" },
+        "environment": {
+          "type": "string",
+          "enum": ["cloud", "on_prem", "staging", "local"]
+        },
+        "lifecycleState": {
+          "type": "string",
+          "enum": ["active", "installing", "degraded", "disabled", "uninstalled"]
+        },
+        "manifestSchemaVersion": { "$ref": "#/$defs/nonEmptyString" },
+        "adapterVersion": { "$ref": "#/$defs/nonEmptyString" },
+        "bindingCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mappingVersion": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "mappingConfirmed": { "type": "boolean" },
+        "assignmentEpoch": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        }
+      }
+    },
+    "seatPoolSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "appSlot",
+        "status",
+        "assignedSeatPresent",
+        "poolConsistent"
+      ],
+      "properties": {
+        "appSlot": { "const": "app:accounting" },
+        "status": {
+          "type": "string",
+          "enum": ["ready", "no_seat_assigned", "unknown", "inconsistent"]
+        },
+        "assignedSeatPresent": { "type": "boolean" },
+        "poolConsistent": { "type": ["boolean", "null"] }
+      }
+    },
+    "ownerDecisionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "ownerContact",
+        "decidedAtUtc"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "pending", "refused"]
+        },
+        "ownerContact": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "decidedAtUtc": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+        }
+      }
+    },
+    "installationDiagnosticsResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contractVersion",
+        "kind",
+        "entryPath",
+        "slot",
+        "requiredRole",
+        "requiredCapability",
+        "requiresAppSeat",
+        "workspaceRequiresAppSeat",
+        "containsFinancialData",
+        "grantsWorkspaceAccess",
+        "grantsTransferRights",
+        "allowsRebind",
+        "effectsCount",
+        "permissionsVersion",
+        "policyEpoch",
+        "returnParent",
+        "overallStatus",
+        "warnings",
+        "recoveryAction",
+        "installation",
+        "seatPool",
+        "ownerDecision",
+        "observedAtUtc"
+      ],
+      "properties": {
+        "contractVersion": { "const": "installation.diagnostics.v1" },
+        "kind": { "const": "installation_diagnostics" },
+        "entryPath": { "const": "/api/v1/admin/installations/aifina/diagnostics" },
+        "slot": { "const": "admin.installation.diagnostics" },
+        "requiredRole": { "const": "crm.installation_admin" },
+        "requiredCapability": { "const": "crm.installations.diagnose" },
+        "requiresAppSeat": { "const": false },
+        "workspaceRequiresAppSeat": { "const": true },
+        "containsFinancialData": { "const": false },
+        "grantsWorkspaceAccess": { "const": false },
+        "grantsTransferRights": { "const": false },
+        "allowsRebind": { "const": false },
+        "effectsCount": { "const": 0 },
+        "permissionsVersion": { "$ref": "#/$defs/nonEmptyString" },
+        "policyEpoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "returnParent": { "const": "/admin/installations" },
+        "overallStatus": {
+          "type": "string",
+          "enum": [
+            "ready_for_seat_assignment",
+            "binding_missing",
+            "binding_ambiguous",
+            "mapping_unconfirmed",
+            "owner_decision_pending",
+            "degraded"
+          ]
+        },
+        "warnings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonEmptyString" },
+          "uniqueItems": true
+        },
+        "recoveryAction": { "$ref": "#/$defs/recoveryActionEnum" },
+        "installation": { "$ref": "#/$defs/installationSummary" },
+        "seatPool": { "$ref": "#/$defs/seatPoolSummary" },
+        "ownerDecision": { "$ref": "#/$defs/ownerDecisionSummary" },
+        "observedAtUtc": { "$ref": "#/$defs/isoUtcTimestamp" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "installation": {
+                "properties": {
+                  "bindingCount": { "const": 0 }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "overallStatus": { "const": "binding_missing" },
+              "recoveryAction": { "const": "contact_owner" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "installation": {
+                "properties": {
+                  "bindingCount": { "minimum": 2 }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "overallStatus": { "const": "binding_ambiguous" },
+              "recoveryAction": { "const": "contact_owner" }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "overallStatus": { "const": "ready_for_seat_assignment" }
+            }
+          },
+          "then": {
+            "properties": {
+              "installation": {
+                "properties": {
+                  "bindingCount": { "const": 1 },
+                  "mappingConfirmed": { "const": true }
+                }
+              },
+              "ownerDecision": {
+                "properties": {
+                  "status": { "const": "confirmed" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "problemResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contractVersion",
+        "kind",
+        "status",
+        "code",
+        "detail",
+        "permissionsVersion",
+        "policyEpoch",
+        "returnParent",
+        "ownerContact",
+        "recoveryAction",
+        "workspaceRequiresAppSeat",
+        "containsFinancialData",
+        "effectsCount"
+      ],
+      "properties": {
+        "contractVersion": { "const": "installation.diagnostics.v1" },
+        "kind": { "const": "problem" },
+        "status": {
+          "type": "integer",
+          "enum": [403, 404, 409, 422, 503]
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "installation.diagnostics.access_denied",
+            "installation.diagnostics.workspace_seat_required",
+            "installation.diagnostics.payment_status_forbidden",
+            "installation.diagnostics.financial_data_forbidden",
+            "installation.diagnostics.pair_ambiguous",
+            "installation.diagnostics.pair_missing",
+            "installation.diagnostics.operation_unsupported",
+            "installation.diagnostics.owner_decision_required"
+          ]
+        },
+        "detail": { "$ref": "#/$defs/nonEmptyString" },
+        "permissionsVersion": { "$ref": "#/$defs/nonEmptyString" },
+        "policyEpoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "returnParent": { "$ref": "#/$defs/nonEmptyString" },
+        "ownerContact": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "recoveryAction": { "$ref": "#/$defs/recoveryActionEnum" },
+        "workspaceRequiresAppSeat": { "const": true },
+        "containsFinancialData": { "const": false },
+        "effectsCount": { "const": 0 }
+      }
+    }
+  }
+}
