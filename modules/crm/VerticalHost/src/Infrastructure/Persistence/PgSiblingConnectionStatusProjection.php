@@ -4,32 +4,33 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Persistence;
 
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Problem\DomainProblem;
 use FlexChassis\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusProjection;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
-use Illuminate\Database\ConnectionInterface;
 use JsonException;
 
 /**
  * PostgreSQL-backed implementation of `sibling.connection.status` (`C74-BLK-02` / `DEV-C74-04`).
  *
- * Calls `integration.aifina_sibling_connection_status_v1(?::uuid, ?::uuid)` (`SECURITY DEFINER`,
- * pinned `search_path`, strict `S08` tenant/company binding) and `PgInstalledAppRepository::findBySlug()`
- * inside the caller's active scoped DB transaction.
+ * Resolves the active tenant-scoped connection dynamically via `ScopedDatabasePort::connection()`
+ * on every call (`S08`), never retaining a singleton connection across tenants, and reads
+ * `mod.installed_apps` plus `integration.aifina_sibling_connection_status_v1(?::uuid, ?::uuid)`
+ * (`SECURITY DEFINER`, pinned `search_path`).
  */
 final readonly class PgSiblingConnectionStatusProjection implements SiblingConnectionStatusProjection
 {
     public function __construct(
-        private ConnectionInterface $db,
-        private PgInstalledAppRepository $apps,
+        private ScopedDatabasePort $database,
     ) {}
 
     public function load(string $accountId, string $companyId): array
     {
-        $app = $this->apps->findBySlug($accountId, AiFinaFederatedModule::APP_SLUG);
+        $db = $this->database->connection();
+        $app = (new PgInstalledAppRepository($db))->findBySlug($accountId, AiFinaFederatedModule::APP_SLUG);
 
-        $row = $this->db->selectOne(
+        $row = $db->selectOne(
             'SELECT integration.aifina_sibling_connection_status_v1(?::uuid, ?::uuid) AS snapshot',
             [$accountId, $companyId],
         );

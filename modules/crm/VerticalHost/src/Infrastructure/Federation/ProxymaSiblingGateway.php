@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use Closure;
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
 use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
 use FlexChassis\Kernel\Json\JcsCanonicalizer;
 use FlexChassis\Kernel\Problem\DomainProblem;
@@ -48,6 +49,7 @@ final readonly class ProxymaSiblingGateway
         private ?ConnectionInterface $db = null,
         private ?SduiPayloadSanitizer $sduiSanitizer = null,
         private JcsCanonicalizer $canonicalizer = new JcsCanonicalizer(),
+        private ?ScopedDatabasePort $scopedDatabase = null,
     ) {}
 
     /**
@@ -914,6 +916,14 @@ final readonly class ProxymaSiblingGateway
 
     private function assertOutsideDatabaseTransaction(string $method): void
     {
+        if ($this->scopedDatabase !== null && $this->scopedDatabase->isActive()) {
+            throw new DomainProblem(
+                category: ProblemCategory::Internal,
+                errorCode: 'vertical_host.external_io_inside_tx_forbidden',
+                detail: sprintf('S04 violation: ProxymaSiblingGateway::%s() must never run inside an open scoped DB transaction.', $method),
+                httpStatusOverride: 500,
+            );
+        }
         if ($this->db !== null && $this->db->transactionLevel() > 0) {
             throw new DomainProblem(
                 category: ProblemCategory::Internal,

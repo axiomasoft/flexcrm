@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
+use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusContextResolver;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusProjection;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry as SdkVerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalManifestValidator;
 use FlexCrm\Modules\VerticalHost\Domain\ZeroRuntimeDdlGuard;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\ProxymaCurlTransport;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\ProxymaSiblingGateway;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\RuntimeSiblingConnectionStatusContextResolver;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
-use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgInstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgSiblingConnectionStatusProjection;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Events\Dispatcher;
-use Illuminate\Database\ConnectionInterface;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 use Packman\Context\Contracts\ContextResolverInterface;
@@ -49,12 +53,33 @@ final class VerticalHostServiceProvider extends ServiceProvider
 
             return CompiledVerticalRegistry::fromCacheFile(dirname($cache).'/verticals.php', resolveNative: $app->make(...));
         });
-        $this->app->singleton(SiblingConnectionStatusProjection::class, static function (Application $app): SiblingConnectionStatusProjection {
-            $db = $app->make(ConnectionInterface::class);
+        $this->app->scoped(SiblingConnectionStatusProjection::class, static fn (Application $app): SiblingConnectionStatusProjection =>
+            new PgSiblingConnectionStatusProjection(
+                database: $app->make(ScopedDatabasePort::class),
+            ));
+        $this->app->scoped(SiblingConnectionStatusContextResolver::class, static function (Application $app): SiblingConnectionStatusContextResolver {
+            /** @var array<string, mixed> $cfg */
+            $cfg = is_array(config('verticals.aifina', [])) ? config('verticals.aifina', []) : [];
+            $tariffGate = $app->bound(TariffGatePort::class) ? $app->make(TariffGatePort::class) : null;
 
-            return new PgSiblingConnectionStatusProjection(
-                db: $db,
-                apps: new PgInstalledAppRepository($db),
+            return RuntimeSiblingConnectionStatusContextResolver::fromConfig(
+                database: $app->make(ScopedDatabasePort::class),
+                tariffGate: $tariffGate,
+                config: $cfg,
+            );
+        });
+        $this->app->scoped(ProxymaSiblingGateway::class, static function (Application $app): ProxymaSiblingGateway {
+            $raw = config('verticals.aifina.proxyma', []);
+            /** @var array<string, mixed> $proxymaCfg */
+            $proxymaCfg = is_array($raw) ? $raw : [];
+            $secret = is_string($proxymaCfg['webhook_signing_secret'] ?? null)
+                ? $proxymaCfg['webhook_signing_secret']
+                : '';
+
+            return new ProxymaSiblingGateway(
+                transport: ProxymaCurlTransport::fromConfig($proxymaCfg),
+                webhookSigningSecret: $secret,
+                scopedDatabase: $app->bound(ScopedDatabasePort::class) ? $app->make(ScopedDatabasePort::class) : null,
             );
         });
     }

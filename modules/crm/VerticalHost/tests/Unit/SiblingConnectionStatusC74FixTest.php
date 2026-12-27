@@ -226,7 +226,7 @@ final class SiblingConnectionStatusC74FixTest extends TestCase
         ], JSON_THROW_ON_ERROR);
 
         $seenSql = [];
-        $db = $this->createMock(ConnectionInterface::class);
+        $db = $this->createMock(Connection::class);
         $db->method('selectOne')->willReturnCallback(static function (string $sql, array $bindings) use (&$seenSql, $appRow, $snapshotJson): mixed {
             $seenSql[] = [$sql, $bindings];
             if (str_contains($sql, 'FROM mod.installed_apps')) {
@@ -239,7 +239,7 @@ final class SiblingConnectionStatusC74FixTest extends TestCase
             return null;
         });
 
-        $projection = new PgSiblingConnectionStatusProjection($db, new PgInstalledAppRepository($db));
+        $projection = new PgSiblingConnectionStatusProjection($this->makeScopedPort($db));
         $loaded = $projection->load(self::ACCOUNT_ID, self::COMPANY_A);
 
         self::assertCount(2, $seenSql);
@@ -252,9 +252,9 @@ final class SiblingConnectionStatusC74FixTest extends TestCase
         self::assertSame(['unknown_o4_outcome'], $loaded['warnings']);
 
         // Missing snapshot row fails closed (503).
-        $emptyDb = $this->createMock(ConnectionInterface::class);
+        $emptyDb = $this->createMock(Connection::class);
         $emptyDb->method('selectOne')->willReturn(null);
-        $emptyProj = new PgSiblingConnectionStatusProjection($emptyDb, new PgInstalledAppRepository($emptyDb));
+        $emptyProj = new PgSiblingConnectionStatusProjection($this->makeScopedPort($emptyDb));
         try {
             $_ = $emptyProj->load(self::ACCOUNT_ID, self::COMPANY_A);
             self::fail('Expected 503 when projection returns null.');
@@ -643,6 +643,33 @@ final class SiblingConnectionStatusC74FixTest extends TestCase
             public function assignableRoleIds(): array
             {
                 return [];
+            }
+        };
+    }
+
+    private function makeScopedPort(Connection $db): ScopedDatabasePort
+    {
+        return new readonly class($db) implements ScopedDatabasePort {
+            public function __construct(private Connection $db) {}
+
+            public function run(callable $fn): mixed
+            {
+                return $fn();
+            }
+
+            public function isActive(): bool
+            {
+                return true;
+            }
+
+            public function scope(): ScopeContext
+            {
+                throw new RuntimeException('Not used in projection unit test.');
+            }
+
+            public function connection(): Connection
+            {
+                return $this->db;
             }
         };
     }
