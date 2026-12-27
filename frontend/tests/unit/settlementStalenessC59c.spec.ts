@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import DealPanel, {
   clearSettlementSummaryCache,
@@ -177,7 +177,7 @@ describe('C59c: settlement staleness, offline notice, revocation and tooltip scr
     expect(wrapper.get('[data-testid="deal-settlement-items"]').text()).toContain('700000')
     expect(wrapper.find('[data-testid="deal-settlement-totals"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="deal-settlement-refresh-btn"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="deal-settlement-financial-cmd"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="deal-settlement-financial-cmd"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -330,6 +330,129 @@ describe('C59c: settlement staleness, offline notice, revocation and tooltip scr
     expect(box.attributes('data-accepted-as-full-success')).toBe('false')
     expect(wrapper.find('[data-testid="deal-settlement-totals"]').exists()).toBe(false)
     expect(box.text()).toContain('часть направлений скрыта')
+    wrapper.unmount()
+  })
+
+  it('C59C-B1: blocks real F3 draft-write guard (isDraftWriteBlocked, deal-exit-save-btn, saveDraftAndWaitBeforeExit) when offline, stale, incomplete, conflict, or revoked', async () => {
+    const cases: Array<{ label: string; expectedState: string; snapshot: DealSettlementSummarySnapshot; nowMs?: number }> = [
+      {
+        label: 'offline',
+        expectedState: 'offline',
+        snapshot: makeSnapshot({ disconnected: true, complete: false, totalsByCurrency: null }),
+        nowMs: SOURCE_TIME_MS + 90_000,
+      },
+      {
+        label: 'stale',
+        expectedState: 'stale',
+        snapshot: makeSnapshot({ stalenessSeconds: 95 }),
+        nowMs: SOURCE_TIME_MS + 95_000,
+      },
+      {
+        label: 'incomplete',
+        expectedState: 'incomplete',
+        snapshot: makeSnapshot({ complete: false, pageAborted: true, totalsByCurrency: null }),
+      },
+      {
+        label: 'conflict',
+        expectedState: 'conflict',
+        snapshot: makeSnapshot({ repeatedCursor: true, totalsByCurrency: null }),
+      },
+      {
+        label: 'revoked',
+        expectedState: 'revoked',
+        snapshot: makeSnapshot({ companyId: COMPANY_B }),
+      },
+    ]
+
+    for (const c of cases) {
+      clearSettlementSummaryCache()
+      const { pinia } = setupSession()
+      const draftSaveBeforeExit = vi.fn().mockResolvedValue({
+        status: 'confirmed' as const,
+        companyId: COMPANY_A,
+        policyEpoch: 7,
+      })
+      const wrapper = mount(DealPanel, {
+        props: {
+          deal: makeDeal(),
+          stages: STAGES,
+          lostReasons: [],
+          canMoveStage: false,
+          canEditDeal: false,
+          f1InvoiceModuleInstalled: true,
+          f3DeliveryEnabled: true,
+          draftSaveBeforeExit,
+          settlementSummary: c.snapshot,
+          settlementNowMs: c.nowMs ?? SOURCE_TIME_MS,
+        },
+        global: { plugins: [pinia] },
+      })
+
+      const vm = wrapper.vm as unknown as {
+        onDraftP3Input: (v: string) => boolean
+        requestCompanySwitchWithDraftCheck: (target: string | null) => boolean
+        saveDraftAndWaitBeforeExit: () => Promise<boolean>
+        isDraftWriteBlocked: boolean
+      }
+      expect(vm.isDraftWriteBlocked, c.label).toBe(true)
+      vm.onDraftP3Input('Финансовый черновик')
+      expect(vm.requestCompanySwitchWithDraftCheck(COMPANY_B), c.label).toBe(false)
+      await nextTick()
+
+      const saveBtn = wrapper.get('[data-testid="deal-exit-save-btn"]')
+      expect(saveBtn.attributes('disabled'), c.label).toBeDefined()
+
+      const saved = await vm.saveDraftAndWaitBeforeExit()
+      expect(saved, c.label).toBe(false)
+      expect(draftSaveBeforeExit, c.label).toHaveBeenCalledTimes(0)
+      await nextTick()
+      expect(wrapper.get('[data-testid="deal-exit-draft-notice"]').text().length, c.label).toBeGreaterThan(0)
+      const blocked = wrapper.emitted('f1NavigationBlocked')
+      expect(blocked, c.label).toBeTruthy()
+      expect(blocked![blocked!.length - 1]![0], c.label).toMatchObject({
+        reason: `settlement_${c.expectedState}`,
+        eventName: 'draft-save-exit',
+      })
+      wrapper.unmount()
+    }
+
+    // Recovery: fresh settlement unblocks real F3 draft-write guard and sends save command.
+    clearSettlementSummaryCache()
+    const { pinia } = setupSession()
+    const draftSaveFresh = vi.fn().mockResolvedValue({
+      status: 'confirmed' as const,
+      companyId: COMPANY_A,
+      policyEpoch: 7,
+    })
+    const wrapper = mount(DealPanel, {
+      props: {
+        deal: makeDeal(),
+        stages: STAGES,
+        lostReasons: [],
+        canMoveStage: false,
+        canEditDeal: false,
+        f1InvoiceModuleInstalled: true,
+        f3DeliveryEnabled: true,
+        draftSaveBeforeExit: draftSaveFresh,
+        settlementSummary: makeSnapshot({ stalenessSeconds: 5 }),
+        settlementNowMs: SOURCE_TIME_MS + 5_000,
+      },
+      global: { plugins: [pinia] },
+    })
+    const vm = wrapper.vm as unknown as {
+      onDraftP3Input: (v: string) => boolean
+      requestCompanySwitchWithDraftCheck: (target: string | null) => boolean
+      saveDraftAndWaitBeforeExit: () => Promise<boolean>
+      isDraftWriteBlocked: boolean
+    }
+    expect(vm.isDraftWriteBlocked).toBe(false)
+    vm.onDraftP3Input('Финансовый черновик')
+    expect(vm.requestCompanySwitchWithDraftCheck(COMPANY_B)).toBe(false)
+    await nextTick()
+    expect(wrapper.get('[data-testid="deal-exit-save-btn"]').attributes('disabled')).toBeUndefined()
+    const savedFresh = await vm.saveDraftAndWaitBeforeExit()
+    expect(savedFresh).toBe(true)
+    expect(draftSaveFresh).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 })

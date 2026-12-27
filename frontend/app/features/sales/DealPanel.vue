@@ -1120,7 +1120,9 @@ const hasAcceptedPendingAttempt = computed(
       draftAttemptState.value === 'unknown'),
 )
 
-const isDraftWriteBlocked = computed(() => props.isLegacyWidget || !props.f3DeliveryEnabled)
+const isDraftWriteBlocked = computed(
+  () => props.isLegacyWidget || !props.f3DeliveryEnabled || settlementFinancialCommandsDisabled.value,
+)
 
 function syncDraftP3ToRegistry(): void {
   ensureDraftAttemptCleanupRegistered()
@@ -1317,6 +1319,20 @@ async function saveDraftAndWaitBeforeExit(): Promise<boolean> {
       ? 'Доставка F3 отключена: попытка o4 на паузе, новых документов нет.'
       : 'Доставка F3 отключена: новые отправки остановлены.'
     emit('f1NavigationBlocked', { reason: 'f3_delivery_disabled', eventName: 'draft-save-exit' })
+    return false
+  }
+  if (settlementFinancialCommandsDisabled.value) {
+    const reasonState = settlementView.value?.state ?? 'unavailable'
+    exitNoticeType.value = 'warning'
+    exitNotice.value =
+      reasonState === 'offline'
+        ? 'Нет связи со сверкой: финансовые команды заблокированы до восстановления.'
+        : reasonState === 'revoked'
+          ? 'Доступ к сводке расчётов ограничен: финансовые команды заблокированы.'
+          : reasonState === 'stale'
+            ? 'Данные сверки устарели: финансовые команды заблокированы до обновления.'
+            : 'Сводка расчётов неполная или конфликтует: финансовые команды заблокированы.'
+    emit('f1NavigationBlocked', { reason: `settlement_${reasonState}`, eventName: 'draft-save-exit' })
     return false
   }
   if (
@@ -3849,16 +3865,6 @@ onBeforeUnmount(() => {
                 Итого {{ tot.currency }}: оплачено {{ tot.paid.minor }}, остаток {{ tot.due.minor }} ({{ tot.invoiceCount }})
               </span>
             </div>
-            <FxFlex v-if="settlementView.state !== 'revoked'" gap="xs">
-              <FxButton
-                size="tiny"
-                secondary
-                :disabled="settlementFinancialCommandsDisabled"
-                data-testid="deal-settlement-financial-cmd"
-              >
-                Финансовая команда
-              </FxButton>
-            </FxFlex>
           </div>
           <FxAlert
             v-if="isF1ModuleEnabled && isLegacyWidget"
