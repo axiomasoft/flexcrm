@@ -1,0 +1,477 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:flexcrm:crm:aifina.ks2_package_receipt.v2",
+  "title": "KS-2 act to accounting package and receipt correlation contract (v2)",
+  "description": "Distinguishes multiple revisions of the same construction stage act. Stage number alone cannot identify a revision; retries resolve to a single designated recipient and one receipt. UI tabs are strictly read-only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "basis",
+    "basisKeySha256",
+    "correlation",
+    "delivery",
+    "receipt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "2.0"
+    },
+    "basis": {
+      "$ref": "#/$defs/basis"
+    },
+    "basisKeySha256": {
+      "$ref": "#/$defs/hex64"
+    },
+    "correlation": {
+      "$ref": "#/$defs/correlation"
+    },
+    "delivery": {
+      "$ref": "#/$defs/delivery"
+    },
+    "receipt": {
+      "$ref": "#/$defs/receipt"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "properties": {
+              "revisionNo": { "minimum": 2 }
+            },
+            "required": ["revisionNo"]
+          }
+        },
+        "required": ["basis"]
+      },
+      "then": {
+        "properties": {
+          "correlation": {
+            "properties": {
+              "supersedesKs2Id": { "$ref": "#/$defs/uuidV7" }
+            },
+            "required": ["supersedesKs2Id"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "delivery": {
+            "properties": {
+              "inboundChannel": { "const": "ui_tab_read" }
+            },
+            "required": ["inboundChannel"]
+          }
+        },
+        "required": ["delivery"]
+      },
+      "then": {
+        "properties": {
+          "delivery": {
+            "properties": {
+              "mode": { "const": "read_only" }
+            }
+          },
+          "receipt": {
+            "properties": {
+              "effectsCreated": { "const": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "delivery": {
+            "properties": {
+              "inboundChannel": { "const": "finance_document_event" },
+              "designatedChannel": { "const": "ks_package_command" }
+            },
+            "required": ["inboundChannel", "designatedChannel"]
+          }
+        },
+        "required": ["delivery"]
+      },
+      "then": {
+        "properties": {
+          "delivery": {
+            "properties": {
+              "mode": { "const": "reconcile_only" }
+            }
+          },
+          "receipt": {
+            "properties": {
+              "effectsCreated": { "const": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "delivery": {
+            "properties": {
+              "inboundChannel": { "const": "ks_package_command" },
+              "designatedChannel": { "const": "finance_document_event" }
+            },
+            "required": ["inboundChannel", "designatedChannel"]
+          }
+        },
+        "required": ["delivery"]
+      },
+      "then": {
+        "properties": {
+          "delivery": {
+            "properties": {
+              "mode": { "const": "reconcile_only" }
+            }
+          },
+          "receipt": {
+            "properties": {
+              "effectsCreated": { "const": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "receipt": {
+            "properties": {
+              "state": { "const": "accepted" }
+            },
+            "required": ["state"]
+          }
+        },
+        "required": ["receipt"]
+      },
+      "then": {
+        "properties": {
+          "receipt": {
+            "properties": {
+              "targetDocId": { "$ref": "#/$defs/prefixedUlidDoc" },
+              "cmdReceiptId": { "$ref": "#/$defs/prefixedUlidRcp" }
+            },
+            "required": ["targetDocId", "cmdReceiptId"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "receipt": {
+            "properties": {
+              "idempotencyReplayed": { "const": true }
+            },
+            "required": ["idempotencyReplayed"]
+          }
+        },
+        "required": ["receipt"]
+      },
+      "then": {
+        "properties": {
+          "receipt": {
+            "properties": {
+              "effectsCreated": { "const": 0 }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "uuidV7": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "hex64": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "prefixedUlidOrg": {
+      "type": "string",
+      "pattern": "^org_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidDoc": {
+      "type": "string",
+      "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidRcp": {
+      "type": "string",
+      "pattern": "^(rcp|cmd)_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidRet": {
+      "type": "string",
+      "pattern": "^ret_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "prefixedUlidJrn": {
+      "type": "string",
+      "pattern": "^(jrn|doc)_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "wireMoney": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minor", "currency"],
+      "properties": {
+        "minor": {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    },
+    "basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Permanent uniqueness key B for a single finalized KS-2 act revision. Excludes transient delivery fields (operationId, eventId, sessionId, jti, targetDocId, route URL).",
+      "required": [
+        "installationId",
+        "environment",
+        "accountId",
+        "companyId",
+        "tenantOrgId",
+        "externalSystem",
+        "contractUuid",
+        "stageNumber",
+        "sourceKind",
+        "ks2ActId",
+        "revisionNo",
+        "primaryKind"
+      ],
+      "properties": {
+        "installationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "environment": {
+          "type": "string",
+          "enum": ["cloud", "on_prem", "staging", "local"]
+        },
+        "accountId": { "$ref": "#/$defs/uuidV7" },
+        "companyId": { "$ref": "#/$defs/uuidV7" },
+        "tenantOrgId": { "$ref": "#/$defs/prefixedUlidOrg" },
+        "externalSystem": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_]{2,64}$"
+        },
+        "contractUuid": { "$ref": "#/$defs/uuidV7" },
+        "stageNumber": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sourceKind": {
+          "const": "construction.ks2_act"
+        },
+        "ks2ActId": { "$ref": "#/$defs/uuidV7" },
+        "revisionNo": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "primaryKind": {
+          "const": "ks2_act"
+        }
+      }
+    },
+    "correlation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "siteId",
+        "estimateId",
+        "actNumber",
+        "supersedesKs2Id",
+        "accountingDirection",
+        "acceptanceKind",
+        "acceptedOn",
+        "smeta421Digest",
+        "edoEnvelopeRef",
+        "finalizationKey",
+        "outboxIdempotencyKey",
+        "documentJcsSha256",
+        "ks2TotalGross",
+        "ks2Vat",
+        "acceptedNet",
+        "retainageGuarantee"
+      ],
+      "properties": {
+        "siteId": { "$ref": "#/$defs/uuidV7" },
+        "estimateId": { "$ref": "#/$defs/uuidV7" },
+        "actNumber": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "supersedesKs2Id": {
+          "anyOf": [
+            { "$ref": "#/$defs/uuidV7" },
+            { "type": "null" }
+          ]
+        },
+        "accountingDirection": {
+          "type": "string",
+          "enum": ["receivable_sale", "payable_purchase"]
+        },
+        "acceptanceKind": {
+          "type": "string",
+          "enum": ["BILATERAL", "PARTIAL_WITH_PROTOCOL", "UNILATERAL_753_4"]
+        },
+        "acceptedOn": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "smeta421Digest": { "$ref": "#/$defs/hex64" },
+        "edoEnvelopeRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "finalizationKey": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "outboxIdempotencyKey": { "$ref": "#/$defs/hex64" },
+        "documentJcsSha256": { "$ref": "#/$defs/hex64" },
+        "ks2TotalGross": { "$ref": "#/$defs/wireMoney" },
+        "ks2Vat": { "$ref": "#/$defs/wireMoney" },
+        "acceptedNet": { "$ref": "#/$defs/wireMoney" },
+        "retainageGuarantee": { "$ref": "#/$defs/wireMoney" }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "singleRecipient",
+        "designatedChannel",
+        "inboundChannel",
+        "mode",
+        "operationId",
+        "attemptKey",
+        "eventId",
+        "idempotencyHeaderKey",
+        "aifinaCommandKey"
+      ],
+      "properties": {
+        "singleRecipient": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "designatedChannel": {
+          "type": "string",
+          "enum": ["ks_package_command", "finance_document_event"]
+        },
+        "inboundChannel": {
+          "type": "string",
+          "enum": ["ks_package_command", "finance_document_event", "ui_tab_read"]
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["create", "reconcile_only", "read_only"]
+        },
+        "operationId": { "$ref": "#/$defs/uuidV7" },
+        "attemptKey": { "$ref": "#/$defs/hex64" },
+        "eventId": {
+          "anyOf": [
+            { "$ref": "#/$defs/uuidV7" },
+            { "type": "null" }
+          ]
+        },
+        "idempotencyHeaderKey": {
+          "anyOf": [
+            { "type": "string", "minLength": 1, "maxLength": 256 },
+            { "type": "null" }
+          ]
+        },
+        "aifinaCommandKey": {
+          "const": "seams.construction.ks_package.apply"
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "ks2ActId",
+        "revisionNo",
+        "basisKeySha256",
+        "targetDocId",
+        "cmdReceiptId",
+        "postingJournalId",
+        "retentionId",
+        "idempotencyReplayed",
+        "permissionsVersion",
+        "acceptedNet",
+        "ks2Vat",
+        "retainageGuarantee",
+        "payableKs3",
+        "effectsCreated"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["accepted", "pending", "conflict", "not_received"]
+        },
+        "ks2ActId": { "$ref": "#/$defs/uuidV7" },
+        "revisionNo": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "basisKeySha256": { "$ref": "#/$defs/hex64" },
+        "targetDocId": {
+          "anyOf": [
+            { "$ref": "#/$defs/prefixedUlidDoc" },
+            { "type": "null" }
+          ]
+        },
+        "cmdReceiptId": {
+          "anyOf": [
+            { "$ref": "#/$defs/prefixedUlidRcp" },
+            { "type": "null" }
+          ]
+        },
+        "postingJournalId": {
+          "anyOf": [
+            { "$ref": "#/$defs/prefixedUlidJrn" },
+            { "type": "null" }
+          ]
+        },
+        "retentionId": {
+          "anyOf": [
+            { "$ref": "#/$defs/prefixedUlidRet" },
+            { "type": "null" }
+          ]
+        },
+        "idempotencyReplayed": { "type": "boolean" },
+        "permissionsVersion": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "acceptedNet": {
+          "anyOf": [
+            { "$ref": "#/$defs/wireMoney" },
+            { "type": "null" }
+          ]
+        },
+        "ks2Vat": {
+          "anyOf": [
+            { "$ref": "#/$defs/wireMoney" },
+            { "type": "null" }
+          ]
+        },
+        "retainageGuarantee": {
+          "anyOf": [
+            { "$ref": "#/$defs/wireMoney" },
+            { "type": "null" }
+          ]
+        },
+        "payableKs3": {
+          "anyOf": [
+            { "$ref": "#/$defs/wireMoney" },
+            { "type": "null" }
+          ]
+        },
+        "effectsCreated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    }
+  }
+}
