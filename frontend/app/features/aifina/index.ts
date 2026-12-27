@@ -33,6 +33,35 @@ export {
 } from './f1HostContract'
 
 export {
+  KS2_ACCOUNTING_PLACEMENT_CODE,
+  KS2_ENTITY_TYPE,
+  KS2_MIN_TARIFF_FEATURE,
+  KS2_RECEIPT_SCHEMA_VERSION,
+  KS2_REQUIRED_APP_SLOT,
+  KS2_REQUIRED_CAPABILITY,
+  clearKs2AccountingTabState,
+  computeKs2RevisionComparison,
+  evaluateKs2PlacementGate,
+  formatKs2WireMoney,
+  reconcileKs2ReceiptsForRevision,
+  sanitizeKs2FoundationRoute,
+  type Ks2AccountingLookupPort,
+  type Ks2AccountingLookupRequest,
+  type Ks2AccountingLookupResponse,
+  type Ks2ConfirmedRevisionView,
+  type Ks2FoundationDocumentLink,
+  type Ks2PackageReceiptV2Record,
+  type Ks2PlacementGateState,
+  type Ks2RevisionComparison,
+  type Ks2RevisionOption,
+  type Ks2WireMoney,
+  type PersistedKs2TabState,
+  type ReconciledKs2ReceiptSummary,
+} from './Ks2AccountingTab.vue'
+
+export { default as Ks2AccountingTab } from './Ks2AccountingTab.vue'
+
+export {
   F1_ALLOWED_LIST_FALLBACK_ROUTE,
   F1_ALLOWED_READ_OPERATIONS,
   createF1ReadActionHost,
