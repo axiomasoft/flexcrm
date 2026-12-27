@@ -403,15 +403,25 @@ const storageScopeKey = computed(() => {
   ].join('|')
 })
 
+const isPlacementDisabledForActiveCompany = computed(() => {
+  const companyId = session.activeCompanyId
+  if (!companyId) return false
+  const disabledForCompany = props.placementGate.disabledPlacementsByCompany?.[companyId] ?? []
+  return disabledForCompany.includes(RECONCILIATION_PLACEMENT_CODE)
+})
+
 const currentAdmissionKey = computed(() => {
   return [
     session.activeAccountId ?? 'no-acc',
     session.activeCompanyId ?? 'no-co',
+    props.companyRef,
+    props.initialDeepLink ?? 'no-link',
     session.activeRoleId ?? 'no-role',
     String(session.policyEpoch ?? 'no-epoch'),
     props.placementGate.permissionsVersion,
     props.placementGate.featureEnabled ? 'f1' : 'f0',
     props.placementGate.placementEnabled ? 'p1' : 'p0',
+    isPlacementDisabledForActiveCompany.value ? 'dp1' : 'dp0',
     props.placementGate.hasAppSeat ? 's1' : 's0',
     props.placementGate.hasCapability ? 'c1' : 'c0',
     props.placementGate.f1ReadOnlyProfile ? 'ro1' : 'ro0',

@@ -297,7 +297,7 @@ describe('C67d: CompanyReconciliationTab Z307 and Z311', () => {
       { name: 'feature_removed', mutate: (g) => { g.featureEnabled = false; g.permissionsVersion = 'rv_8' } },
       { name: 'seat_removed', mutate: (g) => { g.hasAppSeat = false; g.permissionsVersion = 'rv_8' } },
       { name: 'reconciliation_cap_revoked', mutate: (g) => { g.hasCapability = false; g.permissionsVersion = 'rv_8' } },
-      { name: 'placement_disabled_for_company', mutate: (g) => { g.disabledPlacementsByCompany = { [COMPANY_A]: [RECONCILIATION_PLACEMENT_CODE] }; g.permissionsVersion = 'rv_8' } },
+      { name: 'placement_disabled_for_company', mutate: (g) => { g.disabledPlacementsByCompany = { [COMPANY_A]: [RECONCILIATION_PLACEMENT_CODE] } } },
       { name: 'company_switched', mutate: (_g, s) => { s.activeCompanyId = COMPANY_B } },
       { name: 'role_revoked_epoch_bump', mutate: (g, s) => { s.activeRoleId = ROLE_AUD; s.policyEpoch = 8; g.permissionsVersion = 'rv_8'; g.hasCapability = false } },
       { name: 'f1_profile_closed', mutate: (g) => { g.f1ReadOnlyProfile = true; g.permissionsVersion = 'rv_8' } },
@@ -383,14 +383,160 @@ describe('C67d: CompanyReconciliationTab Z307 and Z311', () => {
     expect(readB).toHaveBeenCalledTimes(1)
     wrapperB.unmount()
 
-    // Re-admission in Company A fetches fresh data for Company A.
+    // Re-admission in Company A with unchanged permissionsVersion fetches fresh data for Company A.
     session.activeCompanyId = COMPANY_A
     gateA.disabledPlacementsByCompany = {}
-    gateA.permissionsVersion = 'rv_9'
     await flushPromises()
     expect(readA).toHaveBeenCalledTimes(1)
     expect(wrapperA.find('[data-testid="recon-results"]').exists()).toBe(true)
     wrapperA.unmount()
+  })
+
+  it('C67D-B1: closes ready view and re-reads on per-company placement toggle without changing permissionsVersion; ignores other company toggle', async () => {
+    const { pinia } = setupSession(COMPANY_A)
+    const gate = reactive(makeGate({ permissionsVersion: 'rv_7' }))
+    const readA = vi.fn(async () => makeZ307Payload())
+
+    const wrapper = mount(CompanyReconciliationTab, {
+      global: { plugins: [pinia] },
+      props: {
+        companyRef: COMPANY_REF_A,
+        placementGate: gate,
+        readPort: { readComparison: readA },
+      },
+    })
+    await flushPromises()
+    expect(readA).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="recon-results"]').exists()).toBe(true)
+    expect(wrapper.attributes('data-period-hidden')).toBe('false')
+    expect(wrapper.attributes('data-rows-hidden')).toBe('false')
+
+    // Disabling Company B must NOT trigger abort/reload in Company A.
+    gate.disabledPlacementsByCompany = { [COMPANY_B]: [RECONCILIATION_PLACEMENT_CODE] }
+    await flushPromises()
+    expect(readA).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="recon-results"]').exists()).toBe(true)
+
+    // Disable Company A placement WITHOUT changing permissionsVersion -> immediate denied state.
+    gate.disabledPlacementsByCompany = { [COMPANY_A]: [RECONCILIATION_PLACEMENT_CODE] }
+    await flushPromises()
+    expect(wrapper.find('[data-testid="recon-denied"]').exists()).toBe(true)
+    expect(wrapper.attributes('data-period-hidden')).toBe('true')
+    expect(wrapper.attributes('data-rows-hidden')).toBe('true')
+    expect(wrapper.attributes('data-permissions-version')).toBe('rv_7')
+    expect(wrapper.attributes('data-effects-created')).toBe('0')
+    expect(wrapper.find('[data-testid="recon-controls"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="recon-results"]').exists()).toBe(false)
+
+    // Re-enable Company A placement WITHOUT changing permissionsVersion -> automatic reload.
+    gate.disabledPlacementsByCompany = {}
+    await flushPromises()
+    expect(readA).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="recon-results"]').exists()).toBe(true)
+    expect(wrapper.attributes('data-period-hidden')).toBe('false')
+    expect(wrapper.attributes('data-rows-hidden')).toBe('false')
+
+    // In-place array mutation on disabledPlacementsByCompany also closes the view.
+    gate.disabledPlacementsByCompany = { [COMPANY_A]: [] }
+    await flushPromises()
+    expect(wrapper.find('[data-testid="recon-results"]').exists()).toBe(true)
+    ;(gate.disabledPlacementsByCompany[COMPANY_A] as string[]).push(RECONCILIATION_PLACEMENT_CODE)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="recon-denied"]').exists()).toBe(true)
+    expect(wrapper.attributes('data-period-hidden')).toBe('true')
+    expect(wrapper.attributes('data-rows-hidden')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('C67D-B1: aborts in-flight request and denies on companyRef or initialDeepLink change', async () => {
+    for (const tc of [
+      { name: 'companyRef_changed', propUpdate: { companyRef: COMPANY_REF_B } },
+      { name: 'initialDeepLink_foreign_company', propUpdate: { initialDeepLink: `/vertical/aifina?company=${COMPANY_B}` } },
+    ] as const) {
+      const { pinia } = setupSession(COMPANY_A)
+      const pending = deferred<ReconciliationComparisonPayload>()
+      let capturedSignal: AbortSignal | null = null
+      const readPort: ReconciliationReadPort = {
+        readComparison: vi.fn((_req, signal) => {
+          capturedSignal = signal
+          return pending.promise
+        }),
+      }
+      const wrapper = mount(CompanyReconciliationTab, {
+        global: { plugins: [pinia] },
+        props: {
+          companyRef: COMPANY_REF_A,
+          placementGate: makeGate(),
+          readPort,
+        },
+      })
+      await nextTick()
+
+      await wrapper.setProps(tc.propUpdate)
+      await flushPromises()
+
+      expect(capturedSignal?.aborted, `${tc.name}: request must be aborted`).toBe(true)
+
+      pending.resolve(makeZ307Payload())
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="recon-denied"]').exists(), `${tc.name}: denied must show`).toBe(true)
+      expect(wrapper.attributes('data-period-hidden'), `${tc.name}: period hidden`).toBe('true')
+      expect(wrapper.attributes('data-rows-hidden'), `${tc.name}: rows hidden`).toBe('true')
+      expect(wrapper.find('[data-testid="recon-results"]').exists(), `${tc.name}: results hidden`).toBe(false)
+      wrapper.unmount()
+      clearCompanyReconciliationState()
+    }
+  })
+
+  it('resets saved period and selected row after Back when admission changes', async () => {
+    const { pinia, session } = setupSession(COMPANY_A, ROLE_ACC, 7)
+    const readPort: ReconciliationReadPort = {
+      readComparison: vi.fn(async (req) => makeZ307Payload({
+        periodStart: req.periodStart,
+        periodEnd: req.periodEnd,
+        timeZone: req.timeZone,
+        rightsVersion: req.permissionsVersion,
+        policyEpoch: req.policyEpoch ?? 7,
+      })),
+    }
+
+    const wrapper1 = mount(CompanyReconciliationTab, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+      props: {
+        companyRef: COMPANY_REF_A,
+        placementGate: makeGate({ permissionsVersion: 'rv_7' }),
+        readPort,
+      },
+    })
+    await flushPromises()
+
+    await wrapper1.get('[data-testid="recon-period-select"]').setValue('2026-11')
+    await flushPromises()
+    expect(wrapper1.get('[data-testid="recon-period-label"]').text()).toContain('2026-11-01 — 2026-11-30')
+
+    await wrapper1.get('[data-testid="recon-row-btn-184"]').trigger('click')
+    expect(wrapper1.find('[data-testid="recon-selected-detail"]').exists()).toBe(true)
+    await wrapper1.get('[data-testid="recon-open-basis-btn"]').trigger('click')
+    wrapper1.unmount()
+
+    // Admission changes before Back -> period resets to default (2026-12) and row selection is cleared.
+    session.policyEpoch = 8
+    const wrapper2 = mount(CompanyReconciliationTab, {
+      attachTo: document.body,
+      global: { plugins: [pinia] },
+      props: {
+        companyRef: COMPANY_REF_A,
+        placementGate: makeGate({ permissionsVersion: 'rv_8' }),
+        readPort,
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper2.get('[data-testid="recon-period-label"]').text()).toContain('2026-12-01 — 2026-12-31')
+    expect(wrapper2.find('[data-testid="recon-selected-detail"]').exists()).toBe(false)
+    wrapper2.unmount()
   })
 
   it('rejects 403/404/503, pageshow bfcache revocation, wrong discrepancy sign, and unsafe links without auto-substitution', async () => {
