@@ -16,7 +16,7 @@ use JsonException;
 use Throwable;
 
 /**
- * Isolated deal settlement projection applier & reader (`C62a`, `Z301`, `Z303`).
+ * Isolated deal settlement projection applier & reader (`C62a`, `C62b`, `C62c`, `Z301`, `Z303`, `Z304`).
  *
  * Consumes the C61a/b/c subscription contract (`aifina@ece8a7f4df4174e5fbaf1c629191f3b3c248c3ed`):
  * - Stream strictly pinned to `deal_settlement_projection_v1` (legacy `account_62_receivables` rejected with 422).
@@ -464,84 +464,16 @@ final readonly class DealSettlementProjectionApplier
         string $independentSettlementVersion,
         bool $complete,
     ): array {
-        if (! $complete) {
-            throw $this->problem(409, 'aifina.subscription.reconciliation_required', 'Cannot publish incomplete projection build.');
-        }
-
-        if ($expectedScope === [] || ! isset($expectedScope['accountId'], $expectedScope['companyId'], $expectedScope['orgId'])) {
-            throw $this->problem(422, 'aifina.subscription.body_conflict', 'Missing required scope binding.');
-        }
+        $verified = $this->verifyStagingParity(
+            $buildId,
+            $expectedScope,
+            $independentRows,
+            $independentSettlementVersion,
+            $complete,
+        );
 
         $accountId = (string) $expectedScope['accountId'];
         $companyId = (string) $expectedScope['companyId'];
-        $orgId = (string) $expectedScope['orgId'];
-
-        $expectedByKey = [];
-        foreach ($independentRows as $rawRow) {
-            $row = $this->validateProjectionRow($rawRow, $orgId);
-            $expectedByKey[$row['rowKey']] = $row;
-        }
-        ksort($expectedByKey);
-
-        $storedRowsRaw = $this->db->select(
-            'SELECT * FROM integration.aifina_projection_get_build_rows_v1(?::uuid, ?::uuid, ?::uuid)',
-            [$buildId, $accountId, $companyId],
-        );
-
-        $actualByKey = [];
-        foreach ($storedRowsRaw as $rec) {
-            $r = (array) $rec;
-            $key = (string) ($r['row_key'] ?? '');
-            $ccy = (string) ($r['currency'] ?? '');
-            $actualByKey[$key] = [
-                'rowKey' => $key,
-                'dealUuid' => (string) ($r['deal_uuid'] ?? ''),
-                'invoiceId' => (string) ($r['invoice_id'] ?? ''),
-                'currency' => $ccy,
-                'documentStatus' => (string) ($r['document_status'] ?? ''),
-                'settlementState' => (string) ($r['settlement_state'] ?? ''),
-                'documentRevision' => (string) ($r['document_revision'] ?? ''),
-                'settlementVersion' => (string) ($r['settlement_version'] ?? ''),
-                'totalGross' => ['minor' => (string) ($r['total_gross_minor'] ?? '0'), 'currency' => $ccy],
-                'paid' => ['minor' => (string) ($r['paid_minor'] ?? '0'), 'currency' => $ccy],
-                'due' => ['minor' => (string) ($r['due_minor'] ?? '0'), 'currency' => $ccy],
-                'openItemPresent' => (bool) ($r['open_item_present'] ?? false),
-                'historyAvailable' => (bool) ($r['history_available'] ?? false),
-            ];
-        }
-        ksort($actualByKey);
-
-        if (array_keys($expectedByKey) !== array_keys($actualByKey)) {
-            throw $this->problem(
-                409,
-                'aifina.subscription.reconciliation_required',
-                'Projection keys diverge from independent direct reading; build not published.',
-                ['policyEpoch' => (int) ($expectedScope['policyEpoch'] ?? 0)],
-            );
-        }
-
-        foreach ($expectedByKey as $key => $exp) {
-            $act = $actualByKey[$key];
-            if (
-                $act['currency'] !== $exp['currency']
-                || $act['documentStatus'] !== $exp['documentStatus']
-                || $act['documentRevision'] !== $exp['documentRevision']
-                || $act['settlementVersion'] !== $exp['settlementVersion']
-                || $act['totalGross']['minor'] !== $exp['totalGross']['minor']
-                || $act['paid']['minor'] !== $exp['paid']['minor']
-                || $act['due']['minor'] !== $exp['due']['minor']
-                || $act['settlementState'] !== $exp['settlementState']
-                || $act['openItemPresent'] !== $exp['openItemPresent']
-                || $act['historyAvailable'] !== $exp['historyAvailable']
-            ) {
-                throw $this->problem(
-                    409,
-                    'aifina.subscription.reconciliation_required',
-                    sprintf('Projection parity mismatch on row %s at %s; build not published.', $key, $independentSettlementVersion),
-                );
-            }
-        }
-
         $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
         try {
             $res = $this->db->select(
@@ -557,14 +489,15 @@ final readonly class DealSettlementProjectionApplier
         return [
             'buildId' => (string) ($first['build_id'] ?? $buildId),
             'state' => (string) ($first['state'] ?? 'published'),
-            'totalsByCurrency' => $this->computeTotalsByCurrency(array_values($actualByKey)),
+            'totalsByCurrency' => $verified['totalsByCurrency'],
         ];
     }
 
     /**
-     * Strict switchover publication (`C62c`): verifies parity against independent direct reading,
-     * validates live policy/permission/mapping/assignment/appGrant epochs, both source/consumer
-     * generations, TTL deadline `T`, revocation floor, and absence of tombstoned rows inside
+     * Strict switchover publication (`C62b`/`C62c`): verifies parity against independent direct reading
+     * (keys, currencies, versions, sums, and live read permissions), validates live
+     * policy/permission/mapping/assignment/appGrant epochs, both source/consumer generations,
+     * TTL deadline `T`, revocation floor, and absence of tombstoned rows inside
      * `integration.aifina_projection_publish_build_v2`, and purges replaced active rows.
      *
      * @param array<string, mixed> $liveScope
@@ -579,84 +512,16 @@ final readonly class DealSettlementProjectionApplier
         string $independentSettlementVersion,
         bool $complete,
     ): array {
-        if (! $complete) {
-            throw $this->problem(409, 'aifina.subscription.reconciliation_required', 'Cannot publish incomplete projection build.');
-        }
-
-        if ($liveScope === [] || ! isset($liveScope['accountId'], $liveScope['companyId'], $liveScope['orgId'])) {
-            throw $this->problem(422, 'aifina.subscription.body_conflict', 'Missing required live scope binding.');
-        }
+        $verified = $this->verifyStagingParity(
+            $buildId,
+            $liveScope,
+            $independentRows,
+            $independentSettlementVersion,
+            $complete,
+        );
 
         $accountId = (string) $liveScope['accountId'];
         $companyId = (string) $liveScope['companyId'];
-        $orgId = (string) $liveScope['orgId'];
-
-        $expectedByKey = [];
-        foreach ($independentRows as $rawRow) {
-            $row = $this->validateProjectionRow($rawRow, $orgId);
-            $expectedByKey[$row['rowKey']] = $row;
-        }
-        ksort($expectedByKey);
-
-        $storedRowsRaw = $this->db->select(
-            'SELECT * FROM integration.aifina_projection_get_build_rows_v1(?::uuid, ?::uuid, ?::uuid)',
-            [$buildId, $accountId, $companyId],
-        );
-
-        $actualByKey = [];
-        foreach ($storedRowsRaw as $rec) {
-            $r = (array) $rec;
-            $key = (string) ($r['row_key'] ?? '');
-            $ccy = (string) ($r['currency'] ?? '');
-            $actualByKey[$key] = [
-                'rowKey' => $key,
-                'dealUuid' => (string) ($r['deal_uuid'] ?? ''),
-                'invoiceId' => (string) ($r['invoice_id'] ?? ''),
-                'currency' => $ccy,
-                'documentStatus' => (string) ($r['document_status'] ?? ''),
-                'settlementState' => (string) ($r['settlement_state'] ?? ''),
-                'documentRevision' => (string) ($r['document_revision'] ?? ''),
-                'settlementVersion' => (string) ($r['settlement_version'] ?? ''),
-                'totalGross' => ['minor' => (string) ($r['total_gross_minor'] ?? '0'), 'currency' => $ccy],
-                'paid' => ['minor' => (string) ($r['paid_minor'] ?? '0'), 'currency' => $ccy],
-                'due' => ['minor' => (string) ($r['due_minor'] ?? '0'), 'currency' => $ccy],
-                'openItemPresent' => (bool) ($r['open_item_present'] ?? false),
-                'historyAvailable' => (bool) ($r['history_available'] ?? false),
-            ];
-        }
-        ksort($actualByKey);
-
-        if (array_keys($expectedByKey) !== array_keys($actualByKey)) {
-            throw $this->problem(
-                409,
-                'aifina.subscription.reconciliation_required',
-                'Projection keys diverge from independent direct reading; build not published.',
-                ['policyEpoch' => (int) ($liveScope['policyEpoch'] ?? 0)],
-            );
-        }
-
-        foreach ($expectedByKey as $key => $exp) {
-            $act = $actualByKey[$key];
-            if (
-                $act['currency'] !== $exp['currency']
-                || $act['documentStatus'] !== $exp['documentStatus']
-                || $act['documentRevision'] !== $exp['documentRevision']
-                || $act['settlementVersion'] !== $exp['settlementVersion']
-                || $act['totalGross']['minor'] !== $exp['totalGross']['minor']
-                || $act['paid']['minor'] !== $exp['paid']['minor']
-                || $act['due']['minor'] !== $exp['due']['minor']
-                || $act['settlementState'] !== $exp['settlementState']
-                || $act['openItemPresent'] !== $exp['openItemPresent']
-                || $act['historyAvailable'] !== $exp['historyAvailable']
-            ) {
-                throw $this->problem(
-                    409,
-                    'aifina.subscription.reconciliation_required',
-                    sprintf('Projection parity mismatch on row %s at %s; build not published.', $key, $independentSettlementVersion),
-                );
-            }
-        }
-
         $nowIso = $this->nowUtc()->format('Y-m-d\TH:i:s.u\Z');
         try {
             $res = $this->db->select(
@@ -686,7 +551,183 @@ final readonly class DealSettlementProjectionApplier
         return [
             'buildId' => (string) ($first['build_id'] ?? $buildId),
             'state' => (string) ($first['state'] ?? 'published'),
-            'totalsByCurrency' => $this->computeTotalsByCurrency(array_values($actualByKey)),
+            'totalsByCurrency' => $verified['totalsByCurrency'],
+        ];
+    }
+
+    /**
+     * Verifies staging build parity against an independent direct reading across row keys (catching
+     * single-ID swaps even when currency totals match), currencies, versions, sums, and live read
+     * permissions (`C62b`). Never mutates or publishes on failure.
+     *
+     * @param array<string, mixed> $scope
+     * @param list<array<string, mixed>> $independentRows
+     * @return array{rows: list<array<string, mixed>>, totalsByCurrency: list<array<string, mixed>>}
+     */
+    private function verifyStagingParity(
+        string $buildId,
+        array $scope,
+        array $independentRows,
+        string $independentSettlementVersion,
+        bool $complete,
+    ): array {
+        $auditCtx = [
+            'policyEpoch' => (int) ($scope['policyEpoch'] ?? 0),
+            'permissionVersion' => (int) ($scope['permissionVersion'] ?? 0),
+            'assignmentEpoch' => (int) ($scope['assignmentEpoch'] ?? 0),
+            'independentSettlementVersion' => $independentSettlementVersion,
+            'publishedEffects' => 0,
+        ];
+
+        if (! $complete) {
+            throw $this->problem(
+                409,
+                'aifina.subscription.reconciliation_required',
+                'Cannot publish incomplete projection build.',
+                array_merge($auditCtx, ['mismatchKind' => 'incomplete_build']),
+            );
+        }
+
+        if ($scope === [] || ! isset($scope['accountId'], $scope['companyId'], $scope['orgId'])) {
+            throw $this->problem(
+                422,
+                'aifina.subscription.body_conflict',
+                'Missing required scope binding.',
+                $auditCtx,
+            );
+        }
+
+        if (($scope['hasDocPrimaryRead'] ?? true) !== true || ($scope['accessRevoked'] ?? false) === true) {
+            throw $this->problem(
+                403,
+                'aifina.subscription.inactive',
+                'Read permission revoked or absent; staging build publication stopped.',
+                array_merge($auditCtx, ['mismatchKind' => 'permission_revoked']),
+            );
+        }
+
+        if (preg_match(self::SETTLEMENT_VERSION_REGEX, $independentSettlementVersion) !== 1) {
+            throw $this->problem(
+                422,
+                'aifina.subscription.body_conflict',
+                'independentSettlementVersion does not match required format.',
+                $auditCtx,
+            );
+        }
+
+        $accountId = (string) $scope['accountId'];
+        $companyId = (string) $scope['companyId'];
+        $orgId = (string) $scope['orgId'];
+
+        $expectedByKey = [];
+        $seenExpectedInvoices = [];
+        foreach ($independentRows as $rawRow) {
+            $row = $this->validateProjectionRow($rawRow, $orgId);
+            if (isset($expectedByKey[$row['rowKey']])) {
+                throw $this->problem(
+                    409,
+                    'aifina.subscription.body_conflict',
+                    'Duplicate rowKey in independent direct reading: '.$row['rowKey'],
+                    array_merge($auditCtx, ['mismatchKind' => 'independent_duplicate_key']),
+                );
+            }
+            $invKey = $row['dealUuid'].':'.$row['invoiceId'];
+            if (isset($seenExpectedInvoices[$invKey]) && $seenExpectedInvoices[$invKey] !== $row['currency']) {
+                throw $this->problem(
+                    409,
+                    'aifina.subscription.body_conflict',
+                    'Conflicting currency in independent direct reading for invoice '.$row['invoiceId'],
+                    array_merge($auditCtx, ['mismatchKind' => 'independent_currency_conflict']),
+                );
+            }
+            $seenExpectedInvoices[$invKey] = $row['currency'];
+            $expectedByKey[$row['rowKey']] = $row;
+        }
+        ksort($expectedByKey);
+
+        $storedRowsRaw = $this->db->select(
+            'SELECT * FROM integration.aifina_projection_get_build_rows_v1(?::uuid, ?::uuid, ?::uuid)',
+            [$buildId, $accountId, $companyId],
+        );
+
+        $actualByKey = [];
+        foreach ($storedRowsRaw as $rec) {
+            $r = (array) $rec;
+            $key = (string) ($r['row_key'] ?? '');
+            $ccy = (string) ($r['currency'] ?? '');
+            $actualByKey[$key] = [
+                'rowKey' => $key,
+                'dealUuid' => (string) ($r['deal_uuid'] ?? ''),
+                'invoiceId' => (string) ($r['invoice_id'] ?? ''),
+                'currency' => $ccy,
+                'documentStatus' => (string) ($r['document_status'] ?? ''),
+                'settlementState' => (string) ($r['settlement_state'] ?? ''),
+                'documentRevision' => (string) ($r['document_revision'] ?? ''),
+                'settlementVersion' => (string) ($r['settlement_version'] ?? ''),
+                'totalGross' => ['minor' => (string) ($r['total_gross_minor'] ?? '0'), 'currency' => $ccy],
+                'paid' => ['minor' => (string) ($r['paid_minor'] ?? '0'), 'currency' => $ccy],
+                'due' => ['minor' => (string) ($r['due_minor'] ?? '0'), 'currency' => $ccy],
+                'openItemPresent' => (bool) ($r['open_item_present'] ?? false),
+                'historyAvailable' => (bool) ($r['history_available'] ?? false),
+            ];
+        }
+        ksort($actualByKey);
+
+        $expectedTotals = $this->computeTotalsByCurrency(array_values($expectedByKey));
+        $actualTotals = $this->computeTotalsByCurrency(array_values($actualByKey));
+
+        if (array_keys($expectedByKey) !== array_keys($actualByKey)) {
+            throw $this->problem(
+                409,
+                'aifina.subscription.reconciliation_required',
+                'Projection keys diverge from independent direct reading; build not published.',
+                array_merge($auditCtx, [
+                    'mismatchKind' => 'row_key_mismatch',
+                    'totalsMatchedDespiteKeyMismatch' => $expectedTotals === $actualTotals,
+                    'expectedRowCount' => count($expectedByKey),
+                    'actualRowCount' => count($actualByKey),
+                ]),
+            );
+        }
+
+        foreach ($expectedByKey as $key => $exp) {
+            $act = $actualByKey[$key];
+            if (
+                $act['currency'] !== $exp['currency']
+                || $act['documentStatus'] !== $exp['documentStatus']
+                || $act['documentRevision'] !== $exp['documentRevision']
+                || $act['settlementVersion'] !== $exp['settlementVersion']
+                || $act['totalGross']['minor'] !== $exp['totalGross']['minor']
+                || $act['paid']['minor'] !== $exp['paid']['minor']
+                || $act['due']['minor'] !== $exp['due']['minor']
+                || $act['settlementState'] !== $exp['settlementState']
+                || $act['openItemPresent'] !== $exp['openItemPresent']
+                || $act['historyAvailable'] !== $exp['historyAvailable']
+            ) {
+                throw $this->problem(
+                    409,
+                    'aifina.subscription.reconciliation_required',
+                    sprintf('Projection parity mismatch on row %s at %s; build not published.', $key, $independentSettlementVersion),
+                    array_merge($auditCtx, [
+                        'mismatchKind' => 'row_field_mismatch',
+                        'rowKey' => $key,
+                    ]),
+                );
+            }
+        }
+
+        if ($expectedTotals !== $actualTotals) {
+            throw $this->problem(
+                409,
+                'aifina.subscription.reconciliation_required',
+                'Projection currency totals diverge from independent direct reading; build not published.',
+                array_merge($auditCtx, ['mismatchKind' => 'totals_mismatch']),
+            );
+        }
+
+        return [
+            'rows' => array_values($actualByKey),
+            'totalsByCurrency' => $actualTotals,
         ];
     }
 
@@ -1558,6 +1599,8 @@ final readonly class DealSettlementProjectionApplier
             if (str_contains($msg, $code)) {
                 return $this->problem($status, $code, $msg, [
                     'policyEpoch' => (int) ($expectedScope['policyEpoch'] ?? 0),
+                    'permissionVersion' => (int) ($expectedScope['permissionVersion'] ?? 0),
+                    'assignmentEpoch' => (int) ($expectedScope['assignmentEpoch'] ?? 0),
                 ]);
             }
         }
@@ -1571,6 +1614,8 @@ final readonly class DealSettlementProjectionApplier
                 'cursorStopped' => true,
                 'rollbackSupportedTo' => self::ROLLBACK_FALLBACK,
                 'policyEpoch' => (int) ($expectedScope['policyEpoch'] ?? 0),
+                'permissionVersion' => (int) ($expectedScope['permissionVersion'] ?? 0),
+                'assignmentEpoch' => (int) ($expectedScope['assignmentEpoch'] ?? 0),
             ],
             httpStatusOverride: 409,
             previous: $e,
