@@ -113,7 +113,7 @@ final class DealSettlementProjectionApplierC62aTest extends TestCase
 
         // Verify parity against independent reading and publish
         $independent = [$this->rowR13A(), $this->rowR11B('r11')];
-        $published = $applier->verifyAndPublishBuild(self::BUILD_1, $scope, $independent, 'r13', true);
+        $published = $applier->verifyAndPublishBuild(self::BUILD_1, array_merge($scope, ['hasDocPrimaryRead' => true]), $independent, 'r13', true);
         self::assertSame('published', $published['state']);
         self::assertSame('500000', $published['totalsByCurrency'][0]['paid']['minor']);
         self::assertSame('750000', $published['totalsByCurrency'][0]['due']['minor']);
@@ -140,7 +140,7 @@ final class DealSettlementProjectionApplierC62aTest extends TestCase
 
         $_ = $applier->beginStagingBuild(self::BUILD_1, $scope);
         $_ = $applier->applySnapshotPage($this->snapshotR12Json(), $scope, self::BUILD_1);
-        $_ = $applier->verifyAndPublishBuild(self::BUILD_1, $scope, [$this->rowR12A(), $this->rowR11B('r12')], 'r12', true);
+        $_ = $applier->verifyAndPublishBuild(self::BUILD_1, array_merge($scope, ['hasDocPrimaryRead' => true]), [$this->rowR12A(), $this->rowR11B('r12')], 'r12', true);
 
         // Disconnect 90 seconds after r12 -> stale_offline with stalenessSeconds=90
         $offline = $applier->readProjection($this->liveScope($scope, true), $sourceTime->getTimestamp() + 90, false);
@@ -187,7 +187,7 @@ final class DealSettlementProjectionApplierC62aTest extends TestCase
         $newScope['permissionVersion'] = 4;
         $_ = $applier->beginStagingBuild(self::BUILD_3, $newScope);
         $_ = $applier->applySnapshotPage($this->snapshotR12Json(4, 4), $newScope, self::BUILD_3);
-        $_ = $applier->verifyAndPublishBuild(self::BUILD_3, $newScope, [$this->rowR12A(), $this->rowR11B('r12')], 'r12', true);
+        $_ = $applier->verifyAndPublishBuild(self::BUILD_3, array_merge($newScope, ['hasDocPrimaryRead' => true]), [$this->rowR12A(), $this->rowR11B('r12')], 'r12', true);
         $restored = $applier->readProjection($this->liveScope($newScope, true), $sourceTime->getTimestamp() + 100, true);
         self::assertTrue($restored['summaryVisible']);
         self::assertSame('fresh', $restored['status']);
@@ -637,6 +637,9 @@ final class InMemoryProjectionConnection implements ConnectionInterface
                 'permission_version' => (int) $bindings[12],
                 'mapping_version' => (int) $bindings[13],
                 'assignment_epoch' => (int) $bindings[14],
+                'source_origin_lineage_id' => (string) $bindings[15],
+                'source_lineage_id' => (string) $bindings[16],
+                'source_db_writer_epoch' => (int) $bindings[17],
                 'consumer_restore_generation' => (int) $bindings[18],
                 'state' => 'staging',
                 'last_event_id' => null,
@@ -782,11 +785,29 @@ final class InMemoryProjectionConnection implements ConnectionInterface
             return array_map(static fn (array $r): object => (object) $r, array_values($this->rows[$buildId] ?? []));
         }
 
-        if (str_contains($query, 'aifina_projection_publish_build_v1')) {
+        if (str_contains($query, 'aifina_projection_publish_build_v2') || str_contains($query, 'aifina_projection_publish_build_v1')) {
             $buildId = (string) $bindings[0];
             $b = &$this->builds[$buildId];
             if ($b['state'] !== 'staging' || ! $b['complete']) {
                 throw new RuntimeException('aifina.subscription.reconciliation_required: not publishable');
+            }
+            if (str_contains($query, 'aifina_projection_publish_build_v2')) {
+                if (
+                    $b['policy_epoch'] !== (int) $bindings[3]
+                    || $b['permission_version'] !== (int) $bindings[4]
+                    || $b['mapping_version'] !== (int) $bindings[5]
+                    || $b['assignment_epoch'] !== (int) $bindings[6]
+                ) {
+                    throw new RuntimeException('aifina.subscription.stale_cursor: live epoch mismatch');
+                }
+                if (
+                    $b['source_origin_lineage_id'] !== (string) $bindings[8]
+                    || $b['source_lineage_id'] !== (string) $bindings[9]
+                    || $b['source_db_writer_epoch'] !== (int) $bindings[10]
+                    || $b['consumer_restore_generation'] !== (int) $bindings[11]
+                ) {
+                    throw new RuntimeException('aifina.subscription.generation_mismatch: live generation mismatch');
+                }
             }
             foreach ($this->builds as &$other) {
                 if ($other['state'] === 'published' && $other['build_id'] !== $buildId) {
@@ -798,16 +819,27 @@ final class InMemoryProjectionConnection implements ConnectionInterface
             return [(object) ['build_id' => $buildId, 'state' => 'published']];
         }
 
-        if (str_contains($query, 'aifina_projection_read_v1')) {
-            $now = new DateTimeImmutable((string) $bindings[10]);
+        if (str_contains($query, 'aifina_projection_read_v2') || str_contains($query, 'aifina_projection_read_v1')) {
+            $isV2 = str_contains($query, 'aifina_projection_read_v2');
+            $now = new DateTimeImmutable((string) $bindings[$isV2 ? 15 : 10]);
             foreach ($this->builds as $b) {
-                if (
-                    $b['state'] === 'published'
+                $matches = $b['state'] === 'published'
                     && $b['policy_epoch'] === (int) $bindings[6]
                     && $b['permission_version'] === (int) $bindings[7]
-                    && $b['assignment_epoch'] === (int) $bindings[8]
-                    && $b['consumer_restore_generation'] === (int) $bindings[9]
-                ) {
+                    && ($isV2
+                        ? (
+                            $b['mapping_version'] === (int) $bindings[8]
+                            && $b['assignment_epoch'] === (int) $bindings[9]
+                            && $b['source_origin_lineage_id'] === (string) $bindings[11]
+                            && $b['source_lineage_id'] === (string) $bindings[12]
+                            && $b['source_db_writer_epoch'] === (int) $bindings[13]
+                            && $b['consumer_restore_generation'] === (int) $bindings[14]
+                        )
+                        : (
+                            $b['assignment_epoch'] === (int) $bindings[8]
+                            && $b['consumer_restore_generation'] === (int) $bindings[9]
+                        ));
+                if ($matches) {
                     $src = new DateTimeImmutable((string) $b['source_time_utc']);
                     $rows = [];
                     foreach ($this->rows[(string) $b['build_id']] ?? [] as $r) {

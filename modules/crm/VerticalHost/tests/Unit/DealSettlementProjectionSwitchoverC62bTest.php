@@ -504,6 +504,219 @@ final class DealSettlementProjectionSwitchoverC62bTest extends TestCase
         self::assertSame('settlement.snapshot.v2', $afterWithdraw['rollbackSupportedTo']);
     }
 
+    #[Test]
+    public function c62b_blockers_01_to_04_fail_closed_dual_entrypoint_version_parity_atomic_tx_and_audit_context(): void
+    {
+        $now = new DateTimeImmutable('2026-12-28T10:00:00Z', new DateTimeZone('UTC'));
+        $conn = new InMemorySwitchoverProjectionConnection($this->jcs);
+        $applier = new DealSettlementProjectionApplier($conn, $this->jcs, static fn (): DateTimeImmutable => $now);
+
+        $scope7 = $this->baseScope();
+        $rowA12 = $this->makeRow(self::DOC_A, 'RUB', '1000000', '700000', '300000', 'PARTIAL', 'r12');
+        $rowB10 = $this->makeRow(self::DOC_B, 'RUB', '250000', '0', '250000', 'UNPAID', 'r10');
+
+        // Prepare baseline published r11 and a complete staging build on r12
+        $_ = $applier->beginStagingBuild(self::BUILD_R11_ACTIVE, $scope7);
+        $rowA11 = $this->makeRow(self::DOC_A, 'RUB', '1000000', '400000', '600000', 'PARTIAL', 'r11');
+        $_ = $applier->applySnapshotPage(
+            $this->makeSnapshotJson($scope7, 'snap_blk_r11_001', 'r11', 110, [$rowA11, $rowB10], true, null),
+            $scope7,
+            self::BUILD_R11_ACTIVE,
+        );
+        $_ = $applier->verifyAndPublishBuildStrict(self::BUILD_R11_ACTIVE, $scope7, [$rowA11, $rowB10], 'r11', true);
+
+        $_ = $applier->beginStagingBuild(self::BUILD_R13_VERIFIED, $scope7);
+        $_ = $applier->applySnapshotPage(
+            $this->makeSnapshotJson($scope7, 'snap_blk_r12_001', 'r12', 120, [$rowA12, $rowB10], true, null),
+            $scope7,
+            self::BUILD_R13_VERIFIED,
+        );
+
+        // C62B-BLK-01: omitted, null, or false hasDocPrimaryRead MUST fail closed with 403 on BOTH entry points
+        $scopeMissingPerm = $scope7;
+        unset($scopeMissingPerm['hasDocPrimaryRead']);
+        $scopeNullPerm = $scope7;
+        $scopeNullPerm['hasDocPrimaryRead'] = null;
+        $scopeFalsePerm = $scope7;
+        $scopeFalsePerm['hasDocPrimaryRead'] = false;
+
+        foreach ([$scopeMissingPerm, $scopeNullPerm, $scopeFalsePerm] as $badPermScope) {
+            foreach ([true, false] as $useStrict) {
+                try {
+                    if ($useStrict) {
+                        $_ = $applier->verifyAndPublishBuildStrict(self::BUILD_R13_VERIFIED, $badPermScope, [$rowA12, $rowB10], 'r12', true);
+                    } else {
+                        $_ = $applier->verifyAndPublishBuild(self::BUILD_R13_VERIFIED, $badPermScope, [$rowA12, $rowB10], 'r12', true);
+                    }
+                    self::fail('Expected 403 fail-closed when hasDocPrimaryRead is missing/null/false');
+                } catch (DomainProblem $e) {
+                    self::assertSame(403, $e->httpStatus());
+                    self::assertSame('aifina.subscription.inactive', $e->context['contractCode'] ?? null);
+                    self::assertSame('permission_revoked', $e->context['mismatchKind'] ?? null);
+                    self::assertSame(0, $e->context['publishedEffects'] ?? null);
+                    self::assertSame(3, $e->context['policyEpoch'] ?? null);
+                    self::assertSame(5, $e->context['permissionVersion'] ?? null);
+                    self::assertSame(7, $e->context['assignmentEpoch'] ?? null);
+                    self::assertSame('settlement.snapshot.v2', $e->context['rollbackSupportedTo'] ?? null);
+                }
+            }
+        }
+
+        // C62B-BLK-02: BOTH verifyAndPublishBuild AND verifyAndPublishBuildStrict MUST reject stale assignmentEpoch (7->8),
+        // policyEpoch, permissionVersion, mappingVersion, and restore generations with 409 and publishedEffects=0
+        $staleCases = [
+            ['assignmentEpoch' => 8, 'expectedCode' => 'aifina.subscription.stale_cursor'],
+            ['policyEpoch' => 4, 'expectedCode' => 'aifina.subscription.stale_cursor'],
+            ['permissionVersion' => 6, 'expectedCode' => 'aifina.subscription.stale_cursor'],
+            ['mappingVersion' => 3, 'expectedCode' => 'aifina.subscription.stale_cursor'],
+            ['consumerRestoreGeneration' => 2, 'expectedCode' => 'aifina.subscription.generation_mismatch'],
+        ];
+        foreach ($staleCases as $case) {
+            $drifted = $scope7;
+            $expectedCode = $case['expectedCode'];
+            unset($case['expectedCode']);
+            foreach ($case as $k => $v) {
+                $drifted[$k] = $v;
+            }
+            foreach ([false, true] as $useStrict) {
+                try {
+                    if ($useStrict) {
+                        $_ = $applier->verifyAndPublishBuildStrict(self::BUILD_R13_VERIFIED, $drifted, [$rowA12, $rowB10], 'r12', true);
+                    } else {
+                        $_ = $applier->verifyAndPublishBuild(self::BUILD_R13_VERIFIED, $drifted, [$rowA12, $rowB10], 'r12', true);
+                    }
+                    self::fail('Expected 409 on drifted live scope');
+                } catch (DomainProblem $e) {
+                    self::assertSame(409, $e->httpStatus());
+                    self::assertSame($expectedCode, $e->context['contractCode'] ?? null);
+                    self::assertSame(0, $e->context['publishedEffects'] ?? null);
+                    self::assertSame($drifted['policyEpoch'], $e->context['policyEpoch'] ?? null);
+                    self::assertSame($drifted['permissionVersion'], $e->context['permissionVersion'] ?? null);
+                    self::assertSame($drifted['assignmentEpoch'], $e->context['assignmentEpoch'] ?? null);
+                    self::assertSame('settlement.snapshot.v2', $e->context['rollbackSupportedTo'] ?? null);
+                }
+            }
+        }
+
+        // C62B-BLK-03: builds.settlement_version (r12) != independentSettlementVersion (r13) MUST stop publication
+        // and roll back the single switchover transaction so r11 remains active and staging remains staging
+        foreach ([false, true] as $useStrict) {
+            try {
+                if ($useStrict) {
+                    $_ = $applier->verifyAndPublishBuildStrict(self::BUILD_R13_VERIFIED, $scope7, [$rowA12, $rowB10], 'r13', true);
+                } else {
+                    $_ = $applier->verifyAndPublishBuild(self::BUILD_R13_VERIFIED, $scope7, [$rowA12, $rowB10], 'r13', true);
+                }
+                self::fail('Expected 409 settlement_version_mismatch when build is r12 and independent is r13');
+            } catch (DomainProblem $e) {
+                self::assertSame(409, $e->httpStatus());
+                self::assertSame('aifina.subscription.reconciliation_required', $e->context['contractCode'] ?? null);
+                self::assertSame('settlement_version_mismatch', $e->context['mismatchKind'] ?? null);
+                self::assertSame('r12', $e->context['buildSettlementVersion'] ?? null);
+                self::assertSame('r13', $e->context['independentSettlementVersion'] ?? null);
+                self::assertSame(0, $e->context['publishedEffects'] ?? null);
+            }
+        }
+        self::assertSame('staging', $conn->builds[self::BUILD_R13_VERIFIED]['state']);
+        self::assertSame('published', $conn->builds[self::BUILD_R11_ACTIVE]['state']);
+
+        // C62B-BLK-04: decodeAndValidateCommonEnvelope / applyChangePage / mapSqlException failures MUST include
+        // policyEpoch, permissionVersion, assignmentEpoch, rollbackSupportedTo, cursorStopped=true, publishedEffects=0
+        $scope8 = $this->baseScope([
+            'assignmentEpoch' => 8,
+            'policyEpoch' => 4,
+            'permissionVersion' => 6,
+            'consumerRestoreGeneration' => 2,
+        ]);
+        // 4a. assignment_changed (envelope 7 against live 8)
+        try {
+            $_ = $applier->applySnapshotPage(
+                $this->makeSnapshotJson($this->baseScope(['policyEpoch' => 4, 'permissionVersion' => 6, 'assignmentEpoch' => 7, 'consumerRestoreGeneration' => 2]), 'snap_blk4_a_0001', 'r13', 200, [$rowA12], true, null),
+                $scope8,
+                self::BUILD_R13_VERIFIED,
+            );
+            self::fail('Expected 409 assignment_changed');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
+            self::assertSame('aifina.subscription.assignment_changed', $e->context['contractCode'] ?? null);
+            self::assertSame(4, $e->context['policyEpoch'] ?? null);
+            self::assertSame(6, $e->context['permissionVersion'] ?? null);
+            self::assertSame(8, $e->context['assignmentEpoch'] ?? null);
+            self::assertSame(0, $e->context['publishedEffects'] ?? null);
+            self::assertTrue((bool) ($e->context['cursorStopped'] ?? false));
+            self::assertSame('settlement.snapshot.v2', $e->context['rollbackSupportedTo'] ?? null);
+        }
+
+        // 4b. generation_mismatch (consumerRestoreGeneration=1 against live 2)
+        try {
+            $_ = $applier->applySnapshotPage(
+                $this->makeSnapshotJson($this->baseScope(['policyEpoch' => 4, 'permissionVersion' => 6, 'assignmentEpoch' => 8, 'consumerRestoreGeneration' => 1]), 'snap_blk4_g_0001', 'r13', 200, [$rowA12], true, null),
+                $scope8,
+                self::BUILD_R13_VERIFIED,
+            );
+            self::fail('Expected 409 generation_mismatch');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
+            self::assertSame('aifina.subscription.generation_mismatch', $e->context['contractCode'] ?? null);
+            self::assertSame(4, $e->context['policyEpoch'] ?? null);
+            self::assertSame(6, $e->context['permissionVersion'] ?? null);
+            self::assertSame(8, $e->context['assignmentEpoch'] ?? null);
+            self::assertSame(0, $e->context['publishedEffects'] ?? null);
+            self::assertSame('settlement.snapshot.v2', $e->context['rollbackSupportedTo'] ?? null);
+        }
+
+        // 4c. stale_cursor (policyEpoch=3 against live 4)
+        try {
+            $_ = $applier->applySnapshotPage(
+                $this->makeSnapshotJson($this->baseScope(['policyEpoch' => 3, 'permissionVersion' => 6, 'assignmentEpoch' => 8, 'consumerRestoreGeneration' => 2]), 'snap_blk4_p_0001', 'r13', 200, [$rowA12], true, null),
+                $scope8,
+                self::BUILD_R13_VERIFIED,
+            );
+            self::fail('Expected 409 stale_cursor');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
+            self::assertSame('aifina.subscription.stale_cursor', $e->context['contractCode'] ?? null);
+            self::assertSame(4, $e->context['policyEpoch'] ?? null);
+            self::assertSame(6, $e->context['permissionVersion'] ?? null);
+            self::assertSame(8, $e->context['assignmentEpoch'] ?? null);
+            self::assertSame(0, $e->context['publishedEffects'] ?? null);
+            self::assertSame('settlement.snapshot.v2', $e->context['rollbackSupportedTo'] ?? null);
+        }
+
+        // 4d. gap_detected (fromWatermark 130 > build last_commit_seq 120) via mapSqlException
+        try {
+            $_ = $applier->applyChangePage(
+                $this->makeChangeJson($scope7, 130, 140, [$this->makeUpsertEvent('evt_blk4_gap_001', null, 140, $rowA12)], false, 'cur_blk4_gap_001'),
+                $scope7,
+                self::BUILD_R13_VERIFIED,
+            );
+            self::fail('Expected 409 gap_detected');
+        } catch (DomainProblem $e) {
+            self::assertSame(409, $e->httpStatus());
+            self::assertSame('aifina.subscription.gap_detected', $e->context['contractCode'] ?? null);
+            self::assertSame(3, $e->context['policyEpoch'] ?? null);
+            self::assertSame(5, $e->context['permissionVersion'] ?? null);
+            self::assertSame(7, $e->context['assignmentEpoch'] ?? null);
+            self::assertSame(0, $e->context['publishedEffects'] ?? null);
+            self::assertSame('settlement.snapshot.v2', $e->context['rollbackSupportedTo'] ?? null);
+        }
+
+        // 4e. applyChangePage with subscriptionActive=false -> 403 inactive with full audit context
+        $inactiveJson = str_replace('"subscriptionActive":true', '"subscriptionActive":false', $this->makeChangeJson($scope7, 120, 121, [], false, 'cur_blk4_inact_1'));
+        try {
+            $_ = $applier->applyChangePage($inactiveJson, $scope7, self::BUILD_R13_VERIFIED);
+            self::fail('Expected 403 inactive');
+        } catch (DomainProblem $e) {
+            self::assertSame(403, $e->httpStatus());
+            self::assertSame('aifina.subscription.inactive', $e->context['contractCode'] ?? null);
+            self::assertSame(3, $e->context['policyEpoch'] ?? null);
+            self::assertSame(5, $e->context['permissionVersion'] ?? null);
+            self::assertSame(7, $e->context['assignmentEpoch'] ?? null);
+            self::assertSame(0, $e->context['publishedEffects'] ?? null);
+            self::assertSame('settlement.snapshot.v2', $e->context['rollbackSupportedTo'] ?? null);
+        }
+    }
+
     /**
      * @param array<string, mixed> $overrides
      * @return array{
