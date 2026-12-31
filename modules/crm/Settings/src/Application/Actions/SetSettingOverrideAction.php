@@ -231,7 +231,7 @@ final readonly class SetSettingOverrideAction
         string $settingKey,
     ): array {
         return match ($input->scopeLevel) {
-            SettingsScopeLevel::GLOBAL => [null, null, null, 'system', null],
+            SettingsScopeLevel::GLOBAL => [null, null, null, 'global', null],
             SettingsScopeLevel::PLAN_APP => (function () use ($input, $ctx): array {
                 $slot = $input->scopeRef ?? ($ctx->licensedAppSlots[0] ?? 'plan:base');
                 $refUuid = preg_match(self::UUID_PATTERN, $slot) === 1 ? strtolower($slot) : self::deterministicSlotUuid($slot);

@@ -29,6 +29,9 @@ use FlexCrm\Modules\Feed\Domain\FeedPermissionCatalogContributor;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedEventConsumer;
 use FlexCrm\Modules\Feed\Presentation\Wire\ApplyProjectFenceHandler;
 use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
+use FlexCMS\Sdk\Placements\PlacementSlot;
+use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Sdk\CellModuleManifest;
 
 final readonly class FeedModuleManifest implements CellModuleManifest
@@ -111,7 +114,17 @@ final readonly class FeedModuleManifest implements CellModuleManifest
 
     public function placements(): array
     {
-        return [];
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'feed.nav.stream',
+                appSlug: 'feed',
+                slot: PlacementSlot::LEFT_NAV_PRIMARY,
+                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
+                title: 'Лента',
+                entrypoint: '/feed/all',
+                sortOrder: 25,
+            ),
+        ];
     }
 
     public function homeApp(): ?string { return $this->cellId(); }

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c0484f15d8829dc9b0d417f3f7c0f025",
+    "content-hash": "869b3fa6534446e861ecfd050b7e6eb4",
     "packages": [
         {
             "name": "axiomasoft/azguard",
@@ -2368,6 +2368,78 @@
             "description": "Product-neutral dual-mode transactional outbox (classic sys_outbox_events/receipts and partitioned PG with Dirty-Set coordinator, fenced consumer, and 3-phase remote custody intent worker)."
         },
         {
+            "name": "flexcms/panels",
+            "version": "3.0.0",
+            "dist": {
+                "type": "zip",
+                "url": "../../.private-platform/flexcms/dist/flexcms-panels-3.0.0.zip",
+                "shasum": "17c70bc45d12f9a26003f8cf42a31942a1e35df0"
+            },
+            "require": {
+                "axiomasoft/packman": "^0.1",
+                "axiomasoft/packman-panels": "^0.1",
+                "ext-filter": "*",
+                "flexcms/foundation": "3.0.0",
+                "flexcms/sdk": "3.0.0",
+                "illuminate/contracts": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": ">=8.5 <8.7"
+            },
+            "require-dev": {
+                "axiomasoft/packman-schema": "^0.1",
+                "flexcms/custom-fields": "^2.0",
+                "larastan/larastan": "^3.12",
+                "laravel/pint": "^1.32",
+                "mockery/mockery": "^1.6",
+                "orchestra/testbench": "^11.3",
+                "orchestra/testbench-core": "^11.5",
+                "psr/clock": "^1.0"
+            },
+            "type": "library",
+            "extra": {
+                "branch-alias": {
+                    "dev-main": "2.0.x-dev"
+                },
+                "flexcms": {
+                    "layer": "platform"
+                },
+                "laravel": {
+                    "providers": [
+                        "FlexCMS\\Panels\\PanelsServiceProvider"
+                    ]
+                },
+                "packman": {
+                    "error-prefix": "panels",
+                    "owns": [
+                        "Laravel"
+                    ],
+                    "package-type": "integration",
+                    "profile": "laravel-package",
+                    "schema-version": 1,
+                    "stability": "stable"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "FlexCMS\\Panels\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "FlexCMS\\Panels\\Tests\\": "tests/"
+                }
+            },
+            "scripts": {
+                "lint:check": [
+                    "pint --test"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "Trusted CoreX context integration for Packman panels and saved views."
+        },
+        {
             "name": "flexcms/runtime",
             "version": "3.0.0",
             "dist": {
@@ -2775,7 +2847,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Organization",
-                "reference": "ca08898fab7252a519946cfbe1222c0f955cce0e"
+                "reference": "7508569c3440a33f1f3ee995be9dd422d8773811"
             },
             "require": {
                 "axiomasoft/packman-plugins": "0.1.2",
@@ -2784,6 +2856,7 @@
                 "brick/math": "^1.0",
                 "flexcms/kernel": "^3.0",
                 "flexcms/outbox": "^3.0",
+                "flexcms/panels": "^3.0",
                 "flexcms/runtime": "^3.0",
                 "flexcms/sdk": "^3.0",
                 "flexcms/wire": "^3.0",
@@ -2930,11 +3003,12 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/crm/Settings",
-                "reference": "17ea4e6ff3bf536da96978462e8920a199dacef1"
+                "reference": "994779fd69338bd1c966788f6022b503c916ed6e"
             },
             "require": {
                 "ext-sodium": "*",
                 "flexcms/kernel": "^3.0",
+                "flexcms/panels": "^3.0",
                 "flexcms/runtime": "^3.0",
                 "flexcms/sdk": "^3.0",
                 "flexcrm/crm-sdk": "^1.0",

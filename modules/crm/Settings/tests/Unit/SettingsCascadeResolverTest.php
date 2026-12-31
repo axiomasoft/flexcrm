@@ -37,7 +37,7 @@ final class SettingsCascadeResolverTest extends TestCase
         $roleId = '0194f3a0-0007-7000-8000-000000000007';
         $userId = '0194f3a0-0008-7000-8000-000000000008';
 
-        $systemOverride = new SettingOverride(UuidV7::generate(), null, $definition->key, SettingsScopeLevel::GLOBAL, null, null, 'from_system', false, 1, 'system');
+        $systemOverride = new SettingOverride(UuidV7::generate(), null, $definition->key, SettingsScopeLevel::GLOBAL, null, null, 'from_system', false, 1, 'global');
         $planOverride = new SettingOverride(UuidV7::generate(), null, $definition->key, SettingsScopeLevel::PLAN_APP, null, null, 'from_plan_app', false, 1, 'plan:base', $accountId);
         $accountOverride = new SettingOverride(UuidV7::generate(), null, $definition->key, SettingsScopeLevel::ACCOUNT, $accountId, null, 'from_account', false, 1, $accountId, $accountId);
         $companyOverride = new SettingOverride(UuidV7::generate(), $companyId, $definition->key, SettingsScopeLevel::COMPANY, $companyId, null, 'from_company', false, 1, $companyId, $accountId);
@@ -114,6 +114,8 @@ final class SettingsCascadeResolverTest extends TestCase
         $defaultResult = $resolver->resolve($definition, []);
         self::assertSame('default_list', $defaultResult['value']);
         self::assertSame(SettingsScopeLevel::GLOBAL, $defaultResult['effective_level']);
+        self::assertSame('global', $defaultResult['effective_scope_ref']);
+        self::assertSame('global', $defaultResult['steps'][0]->scopeRef);
     }
 
     public function test_locked_by_parent_blocks_child_override(): void

@@ -9,6 +9,7 @@
         "brick/math": "^1.0",
         "flexcms/kernel": "^3.0",
         "flexcms/outbox": "^3.0",
+        "flexcms/panels": "^3.0",
         "flexcms/runtime": "^3.0",
         "flexcms/sdk": "^3.0",
         "flexcms/wire": "^3.0",

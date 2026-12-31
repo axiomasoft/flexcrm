@@ -29,13 +29,17 @@ use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Cache\RedisEffectiveSettingsCache;
 use FlexCrm\Modules\Settings\Infrastructure\Crypto\SodiumSettingSecretCipher;
 use FlexCrm\Modules\Settings\Infrastructure\Organization\OrganizationDepartmentHierarchyAdapter;
+use FlexCMS\Panels\Registries\SettingsSchemaRegistry;
+use FlexCrm\Modules\Settings\Infrastructure\Panels\CrmSettingsSchemaRegistrar;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepository;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingOverrideRepository;
 use FlexCMS\Sdk\Access\PermissionCatalogContributor;
 use FlexCMS\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Settings\CrmSettingsHierarchy;
 use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
 use FlexCMS\Sdk\Settings\SettingDefinition;
+use FlexCMS\Sdk\Settings\SettingsScopeHierarchy;
 use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
@@ -143,6 +147,18 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
                 : null,
         ));
 
+        $this->app->singleton(CrmSettingsHierarchy::class, static fn (): CrmSettingsHierarchy => new CrmSettingsHierarchy());
+        $this->app->alias(CrmSettingsHierarchy::class, SettingsScopeHierarchy::class);
+        $this->app->singleton(CrmSettingsSchemaRegistrar::class, static fn (Application $c): CrmSettingsSchemaRegistrar => new CrmSettingsSchemaRegistrar(
+            hierarchy: $c->make(SettingsScopeHierarchy::class),
+        ));
+        $this->app->singleton(SettingsSchemaRegistry::class, static function (Application $c): SettingsSchemaRegistry {
+            $registry = new SettingsSchemaRegistry();
+            /** @var iterable<ModuleSettingsContributor> $tagged */
+            $tagged = $c->tagged(self::CONTRIBUTOR_TAG);
+
+            return $c->make(CrmSettingsSchemaRegistrar::class)->registerContributors($registry, $tagged);
+        });
         $this->app->singleton(SettingsCascadeResolver::class);
         $this->app->singleton(JsonSchemaValueValidator::class);
         $this->app->singleton(SettingsWarmupService::class, static fn (Application $c): SettingsWarmupService => new SettingsWarmupService(

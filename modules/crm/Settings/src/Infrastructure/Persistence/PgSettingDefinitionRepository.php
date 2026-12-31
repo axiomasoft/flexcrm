@@ -436,7 +436,7 @@ final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
     private static function scopeFromName(string $name): ?SettingsScopeLevel
     {
         return match (strtolower($name)) {
-            'system' => SettingsScopeLevel::GLOBAL,
+            'global', 'system' => SettingsScopeLevel::GLOBAL,
             'plan_app' => SettingsScopeLevel::PLAN_APP,
             'account' => SettingsScopeLevel::ACCOUNT,
             'company' => SettingsScopeLevel::COMPANY,

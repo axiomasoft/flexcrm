@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Application\Actions;
 
 use Closure;
+use FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
 use FlexCrm\Modules\Sites\Infrastructure\Vaulter\PublicReleaseMediaClient;
 use FlexCMS\Sdk\Attributes\Operation;
@@ -16,6 +17,7 @@ final readonly class ActivateSiteReleaseAction
     public function __construct(
         private PublishSiteRepository $repository,
         private ?PublicReleaseMediaClient $mediaClient = null,
+        private ?PublicSitePublisherPort $publisher = null,
     ) {}
 
     /**
@@ -65,6 +67,16 @@ final readonly class ActivateSiteReleaseAction
         // Purge previous release cache after pointer switch
         if ($cacheInvalidator !== null && $result['previousReleaseId'] !== null) {
             $cacheInvalidator($siteId, $result['previousReleaseId']);
+        }
+
+        // S04: notify external publisher strictly post-commit outside DB transaction
+        if ($this->publisher !== null) {
+            $this->publisher->activateRelease(
+                $companyId,
+                $siteId,
+                $releaseId,
+                $result['previousReleaseId'],
+            );
         }
 
         return $result;

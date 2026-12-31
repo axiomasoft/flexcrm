@@ -30,6 +30,9 @@ use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussionSyncService;
 use FlexCrm\Modules\Messenger\Domain\MessengerPermissionCatalogContributor;
 use FlexCrm\Modules\Messenger\Presentation\Wire\ApplyProjectFenceHandler;
 use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
+use FlexCMS\Sdk\Placements\PlacementSlot;
+use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Sdk\CellModuleManifest;
 
 final readonly class MessengerModuleManifest implements CellModuleManifest
@@ -127,7 +130,17 @@ final readonly class MessengerModuleManifest implements CellModuleManifest
 
     public function placements(): array
     {
-        return [];
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'messenger.nav.chats',
+                appSlug: 'messenger',
+                slot: PlacementSlot::LEFT_NAV_PRIMARY,
+                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
+                title: 'Мессенджер',
+                entrypoint: '/messenger/chats',
+                sortOrder: 20,
+            ),
+        ];
     }
 
     public function homeApp(): ?string { return $this->cellId(); }

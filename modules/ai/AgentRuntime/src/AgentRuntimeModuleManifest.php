@@ -7,6 +7,9 @@ namespace FlexCrm\Modules\AgentRuntime;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunAction;
 use FlexCrm\Modules\AgentRuntime\Application\Queries\GetAgentRunStatusQuery;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentRuntimeServiceProvider;
+use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
+use FlexCMS\Sdk\Placements\PlacementSlot;
+use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Sdk\CellModuleManifest;
 
 /**
@@ -69,7 +72,17 @@ final readonly class AgentRuntimeModuleManifest implements CellModuleManifest
 
     public function placements(): array
     {
-        return [];
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'ai.nav.assistant',
+                appSlug: 'ai',
+                slot: PlacementSlot::LEFT_NAV_APPS,
+                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
+                title: 'AI Ассистент',
+                entrypoint: '/ai/assistant',
+                sortOrder: 80,
+            ),
+        ];
     }
 
     public function homeApp(): ?string { return $this->cellId(); }

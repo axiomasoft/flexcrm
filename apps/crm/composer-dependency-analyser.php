@@ -46,6 +46,7 @@ return (new Configuration())
         'axiomasoft/packman-plugins',
         'axiomasoft/packman-schema',
         'brick/math',
+        'flexcms/panels',
         'flexcrm/crm-sdk',
         'flexcrm/vertical-hospitality',
         'rlanvin/php-rrule',

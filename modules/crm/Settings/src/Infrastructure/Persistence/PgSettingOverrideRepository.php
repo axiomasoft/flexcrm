@@ -82,7 +82,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
                 ON s.override_id = o.id
              WHERE o.setting_key = ?
                AND (
-                   (o.scope_level = 'system' AND o.account_id IS NULL)
+                   (o.scope_level IN ('global', 'system') AND o.account_id IS NULL)
                    OR (o.scope_level = 'plan_app' AND o.account_id = ?::uuid AND o.scope_ref_id = ANY(?::uuid[]))
                    OR (o.scope_level = 'account' AND o.account_id = ?::uuid AND o.scope_ref_id = ?::uuid)
                    OR (o.scope_level = 'company' AND o.account_id = ?::uuid AND o.company_id = ?::uuid AND o.scope_ref_id = ?::uuid)
@@ -91,6 +91,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
                    OR (o.scope_level = 'user' AND o.account_id = ?::uuid AND o.scope_ref_id = ?::uuid AND o.company_id = ?::uuid)
                )
              ORDER BY CASE o.scope_level
+                          WHEN 'global' THEN 1
                           WHEN 'system' THEN 1
                           WHEN 'plan_app' THEN 2
                           WHEN 'account' THEN 3
@@ -154,7 +155,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         $this->assertWireDeadlineBudget();
         $conn = $this->resolveConnection();
         $scopeCtx = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
-        $levelStr = strtolower($scopeLevel->name);
+        $levelStr = self::toStorageScopeLevel($scopeLevel);
         $resolvedAccountId = $accountId ?? ($scopeLevel !== SettingsScopeLevel::GLOBAL ? $scopeCtx?->accountId : null);
         $resolvedCompanyId = $companyId ?? (self::isCompanyBoundScope($scopeLevel) ? $scopeCtx?->scopeId : null);
 
@@ -293,7 +294,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         array $override,
         ?int $expectedVersion,
     ): array {
-        $levelStr = strtolower($override['scope_level']->name);
+        $levelStr = self::toStorageScopeLevel($override['scope_level']);
         $encodedValue = json_encode($override['value'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         $existing = $db->selectOne(
@@ -476,7 +477,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         ?string $accountId,
         ?string $companyId,
     ): bool {
-        $levelStr = strtolower($scopeLevel->name);
+        $levelStr = self::toStorageScopeLevel($scopeLevel);
         $existing = $db->selectOne(
             <<<'SQL'
             SELECT id, version
@@ -545,7 +546,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
 
         $levelName = (string) ($data['scope_level'] ?? '');
         $scopeLevel = match (strtolower($levelName)) {
-            'system' => SettingsScopeLevel::GLOBAL,
+            'global', 'system' => SettingsScopeLevel::GLOBAL,
             'plan_app' => SettingsScopeLevel::PLAN_APP,
             'account' => SettingsScopeLevel::ACCOUNT,
             'company' => SettingsScopeLevel::COMPANY,
@@ -608,6 +609,17 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         }
 
         return $record;
+    }
+
+    /**
+     * Maps canonical `SettingsScopeLevel::GLOBAL` to the pinned PostgreSQL storage value (`'system'`)
+     * required by `chk_setting_overrides_account_presence` and RLS policies in `settings.setting_overrides`.
+     */
+    private static function toStorageScopeLevel(SettingsScopeLevel $scopeLevel): string
+    {
+        return $scopeLevel === SettingsScopeLevel::GLOBAL
+            ? 'system'
+            : strtolower($scopeLevel->name);
     }
 
     private static function isCompanyBoundScope(SettingsScopeLevel $scopeLevel): bool

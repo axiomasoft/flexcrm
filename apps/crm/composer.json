@@ -28,6 +28,7 @@
         "ext-mbstring": "*",
         "ext-sodium": "*",
         "flexcms/kernel": "3.0.0",
+        "flexcms/panels": "3.0.0",
         "flexcms/runtime": "3.0.0",
         "flexcms/sdk": "3.0.0",
         "flexcrm/crm-sdk": "1.0.0",

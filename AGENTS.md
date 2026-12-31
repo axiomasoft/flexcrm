@@ -31,3 +31,11 @@ S18 Record benchmarks and reject skipped qualification.
 S21 Load zero vendor migrations.
 
 If .codegraph/ exists, use codegraph_explore or codegraph explore before grep or source reads.
+
+## FlexCMS Ecosystem Convergence
+
+- FlexCMS (`flexcms/*`) is the single platform core consumed via signed Ed25519 `type: "artifact"` `platform-dist` (`architecture/manifests/platform-lock.json` + `platform-trust.json`, `tools/bin/sync-platform` -> gitignored `.private-platform/flexcms/dist`).
+- `flexcrm/modules/crm/Sdk` (`flexcrm/crm-sdk`) holds ONLY CRM-specific contracts (`Vertical*`, `Federated*`, `FinanceDocument*`, `VatRateCode`, `DiscussionProfile`, `DriveProfile`, `CellModuleManifest`) extending Ring-1 `flexcms/sdk` (`ModuleContract`).
+- `flexcrm/packages/` holds zero duplicate chassis after `P11`. Vendor package names match upstream without aliasing (shared cross-repo SHA parity gate).
+- `FlexCRM` supports two profiles via `architecture/manifests/profiles.json`: `distributed` (6 cells, PG 19, `pm.max_requests=1`, `octane_forbidden=true`) and `modular-box` (`apps/box`, single PG 19 DB, `ENABLE+FORCE` InitPlan RLS, `BoxControlPlane`, self-signed `tenant_binding`, `gate --profile=box`).
+- Never import `FlexCMS\*` directly from `modules/crm/Sites/*` (use `flexcrm/bridge-sites-flexcms` in `apps/box` only).

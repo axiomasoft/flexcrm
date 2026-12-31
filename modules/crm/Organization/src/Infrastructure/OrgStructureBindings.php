@@ -72,6 +72,9 @@ use FlexCrm\Modules\Organization\Infrastructure\Entitlements\ThreeTierEntitlemen
 use FlexCrm\Modules\Organization\Infrastructure\Identity\ControlPlaneProfileLookup;
 use FlexCrm\Modules\Organization\Infrastructure\Identity\MountedProfileWireKeys;
 use FlexCrm\Modules\Organization\Infrastructure\Outbox\OutboxOrgEventPublisher;
+use FlexCMS\Panels\Registries\AppPlacementRegistry;
+use FlexCMS\Panels\Registries\NavigationRegistry;
+use FlexCrm\Modules\Organization\Infrastructure\Panels\CrossCellShellSnapshotLoader;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgCompanyRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgDepartmentMemberRepository;
@@ -165,6 +168,13 @@ final class OrgStructureBindings
         ));
         $app->singleton(OrgUserSyncService::class);
         $app->singleton(OrgUserSyncConsumer::class);
+        $app->singleton(CrossCellShellSnapshotLoader::class, static fn (Application $c): CrossCellShellSnapshotLoader => new CrossCellShellSnapshotLoader(
+            dirname($c->basePath(), 2).'/'.CrossCellShellSnapshotLoader::DEFAULT_RELATIVE_PATH,
+        ));
+        $app->singleton(AppPlacementRegistry::class, static fn (Application $c): AppPlacementRegistry =>
+            $c->make(CrossCellShellSnapshotLoader::class)->load()['placements']);
+        $app->singleton(NavigationRegistry::class, static fn (Application $c): NavigationRegistry =>
+            $c->make(CrossCellShellSnapshotLoader::class)->load()['navigation']);
         $app->bindIf(OrgMutationPolicy::class, OrgLocalPolicy::class);
         $app->bindIf(SearchReadProjector::class, NullSearchReadProjector::class);
         $app->register(PluginsServiceProvider::class);

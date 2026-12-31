@@ -8,6 +8,7 @@ use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtension;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
+use FlexCrm\Modules\Organization\Infrastructure\Panels\CrossCellShellSnapshotLoader;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ use Illuminate\Http\Request;
 final readonly class ShellBootstrapController
 {
     private const string ENTRY_ID_PATTERN = '/^[a-z][a-z0-9_-]{1,63}$/D';
+    private const string INTERNAL_ROUTE_PATTERN = '/^\/[a-z][a-z0-9-]*(?:\/[a-z0-9_-]+)*$/D';
     private const string VERTICAL_ROUTE_PATTERN = '/^\/vertical\/[a-z][a-z0-9-]*(?:\/[a-z0-9_-]+)*$/D';
     private const string ICON_PATTERN = '/^[a-z][a-z0-9-]{0,63}$/D';
 
@@ -40,6 +42,7 @@ final readonly class ShellBootstrapController
         private OrgTransaction $transactions,
         private PgConnectionResolver $connections,
         private ?ShellNavigationExtension $navExtensions = null,
+        private ?CrossCellShellSnapshotLoader $shellSnapshot = null,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -129,8 +132,10 @@ final readonly class ShellBootstrapController
             $subdomainHost = (string) ($routeMeta['subdomain_host'] ?? '') ?: $request->getHttpHost();
 
             $baseSidebar = self::buildSidebar($proof);
-            $projected = self::projectVerticalEntries($proof, $this->navExtensions, $baseSidebar);
-            $sidebar = [...$baseSidebar, ...$projected];
+            $crossCell = self::projectCrossCellPlacements($proof, $this->shellSnapshot ?? new CrossCellShellSnapshotLoader(), $baseSidebar);
+            $withCrossCell = [...$baseSidebar, ...$crossCell];
+            $projected = self::projectVerticalEntries($proof, $this->navExtensions, $withCrossCell);
+            $sidebar = [...$withCrossCell, ...$projected];
 
             $hashParts = [
                 $proof->companyId(),
@@ -139,6 +144,14 @@ final readonly class ShellBootstrapController
                 (string) $proof->policyEpoch(),
                 implode(',', $proof->effectivePermissions()),
             ];
+            if ($crossCell !== []) {
+                $xcellTokens = array_map(
+                    static fn (array $item): string => (string) $item['id'].'='.(string) $item['route'],
+                    $crossCell,
+                );
+                sort($xcellTokens);
+                $hashParts[] = 'xcell:'.implode(',', $xcellTokens);
+            }
             if ($projected !== []) {
                 $extTokens = array_map(
                     static fn (array $item): string => (string) $item['id'].'='.(string) $item['route'],
@@ -345,6 +358,79 @@ final readonly class ShellBootstrapController
         }
 
         return $sidebar;
+    }
+
+    /**
+     * Projects cross-cell AOT placements (`messenger`, `files`, `feed`, `ai`) from
+     * `contracts/crm/shell-bootstrap-snapshot.json` via `AppPlacementRegistry` without
+     * importing cross-cell PHP classes or duplicating existing sidebar routes.
+     *
+     * @param list<array<string, mixed>> $existingSidebar
+     * @return list<array<string, mixed>>
+     */
+    private static function projectCrossCellPlacements(
+        AccessProof $proof,
+        CrossCellShellSnapshotLoader $loader,
+        array $existingSidebar,
+    ): array {
+        $snapshot = $loader->load();
+        $payload = $snapshot['placements']->toUiBootstrapPayload(
+            permissionChecker: static fn (string $permission): bool => $proof->allows($permission),
+        );
+
+        $seenIds = [];
+        $seenRoutes = [];
+        self::collectExistingKeys($existingSidebar, $seenIds, $seenRoutes);
+
+        $iconByItemId = [];
+        foreach ($snapshot['navigation']->items() as $navItem) {
+            if ($navItem->icon !== null && preg_match(self::ICON_PATTERN, $navItem->icon) === 1) {
+                $iconByItemId[$navItem->id] = $navItem->icon;
+            }
+        }
+
+        $projected = [];
+        foreach ($payload['placements'] as $placement) {
+            $slot = $placement['slot'];
+            if ($slot !== 'left_nav_primary' && $slot !== 'left_nav_apps') {
+                continue;
+            }
+
+            $rawId = $placement['placementId'];
+            $id = str_replace('.', '-', $rawId);
+            $route = $placement['entrypoint'];
+            $title = trim($placement['title']);
+
+            if (preg_match(self::ENTRY_ID_PATTERN, $id) !== 1) {
+                continue;
+            }
+            if ($title === '' || mb_strlen($title, 'UTF-8') > 80 || preg_match('/[\x00-\x1f\x7f]/', $title) === 1) {
+                continue;
+            }
+            if (preg_match(self::INTERNAL_ROUTE_PATTERN, $route) !== 1) {
+                continue;
+            }
+            if (isset($seenIds[$id]) || isset($seenRoutes[$route])) {
+                continue;
+            }
+
+            $entry = [
+                'id' => $id,
+                'type' => 'item',
+                'section_group' => $slot === 'left_nav_primary' ? 'primary' : 'more',
+                'title' => $title,
+                'route' => $route,
+            ];
+            if (isset($iconByItemId[$rawId])) {
+                $entry['icon'] = $iconByItemId[$rawId];
+            }
+
+            $seenIds[$id] = true;
+            $seenRoutes[$route] = true;
+            $projected[] = $entry;
+        }
+
+        return $projected;
     }
 
     /**

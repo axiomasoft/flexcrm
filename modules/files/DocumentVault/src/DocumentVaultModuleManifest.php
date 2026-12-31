@@ -32,6 +32,9 @@ use FlexCrm\Sdk\CellModuleManifest;
 use FlexCMS\Sdk\Access\PermissionCatalogContributor;
 use FlexCMS\Sdk\Access\PermissionDefinition;
 use FlexCMS\Sdk\Access\RolePresetGrant;
+use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
+use FlexCMS\Sdk\Placements\PlacementSlot;
+use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
@@ -240,7 +243,17 @@ final readonly class DocumentVaultModuleManifest implements CellModuleManifest, 
 
     public function placements(): array
     {
-        return [];
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'files.nav.drive',
+                appSlug: 'files',
+                slot: PlacementSlot::LEFT_NAV_PRIMARY,
+                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
+                title: 'Диск',
+                entrypoint: '/drive/files',
+                sortOrder: 30,
+            ),
+        ];
     }
 
     public function homeApp(): ?string { return $this->cellId(); }

@@ -2,10 +2,10 @@
     "schema_version": 2,
     "cell": "central",
     "protocol_version": "2026-03-26",
-    "manifest_hash": "jcs-sha256-v1:87019c2be4a4d7d4358de3284c126a9d6c9f8fa5921e51bc07e087ed10116a0f",
+    "manifest_hash": "jcs-sha256-v1:4a91cfcb651369f672a87e2d045c149281f68b79b414fe2c84908b480da0adb0",
     "ed25519_key_id": "flexcrm-aot-v1",
     "ed25519_public_key": "V/JWW16NQ4d+TOXrVqrsSqI+JwXUgfKHo9FvFIL3EMQ=",
-    "ed25519_signature": "imuAzxf4AE5jF5gSfOLE8Soi67OuftZB1c0UWsIbwM2YV9lKXhglWVKHiCAI50eP8iwAcDINwPvkv4XdSjk3Bg==",
+    "ed25519_signature": "PcROhStUESAze8htj/It87JXJxCd3MoyCNIbvBwXNj4LI1+boVtYAonFX8mrYGlLO9mYK+2JEFYd3nAEJqbYAg==",
     "tools": [
         {
             "schema_version": 2,

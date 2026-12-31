@@ -709,9 +709,18 @@ function deptracConfig(string $cell): string
             $yaml .= "        - { type: classLike, value: '$pattern' }\n";
         }
     }
+    $hasCmsIsolation = $cell === 'crm';
+    $cmsVerticalPattern = '^FlexCMS\\\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\\\)';
+    if ($hasCmsIsolation) {
+        $yaml .= "    - name: FlexCmsCmsVertical\n      collectors:\n        - { type: classLike, value: '$cmsVerticalPattern' }\n";
+        $cellPrefixes[] = 'FlexCMS\\\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\\\)';
+    }
     $externalPattern = '^(?!(?:'.implode('|', $cellPrefixes).'))';
     $yaml .= "    - name: External\n      collectors:\n        - { type: classLike, value: '$externalPattern' }\n";
     $yaml .= "  ruleset:\n";
+    if ($hasCmsIsolation) {
+        $yaml .= "    FlexCmsCmsVertical: []\n";
+    }
     $yaml .= "    External: [".implode(', ', $allLayerNames)."]\n";
     foreach ($rows as $row) {
         $name = str_starts_with($row['path'], 'modules/verticals/') ? 'Vertical_'.$row['id'] : $row['id'];

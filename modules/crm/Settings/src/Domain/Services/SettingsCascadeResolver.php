@@ -9,8 +9,10 @@ use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Settings\Domain\Entities\CascadeResolutionStep;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
 use FlexCMS\Sdk\Settings\CascadeEvaluator;
+use FlexCMS\Sdk\Settings\CrmSettingsHierarchy;
 use FlexCMS\Sdk\Settings\SettingDefinition;
 use FlexCMS\Sdk\Settings\SettingOverrideLayer;
+use FlexCMS\Sdk\Settings\SettingsScopeHierarchy;
 use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 
 final readonly class SettingsCascadeResolver
@@ -19,10 +21,16 @@ final readonly class SettingsCascadeResolver
 
     public function __construct(
         private CascadeEvaluator $evaluator = new CascadeEvaluator(),
+        private SettingsScopeHierarchy $hierarchy = new CrmSettingsHierarchy(),
     ) {}
 
+    public function hierarchy(): SettingsScopeHierarchy
+    {
+        return $this->hierarchy;
+    }
+
     /**
-     * Evaluates the 7-level cascade (`System -> Plan/App -> Account -> Company -> Department(ltree) -> ActiveRole -> User`)
+     * Evaluates the 7-level cascade (`global -> plan_app -> account -> company -> department(ltree) -> active_role -> user`)
      * delegating top-level precedence to `FlexCMS\Sdk\Settings\CascadeEvaluator`.
      *
      * @param list<SettingOverride> $overrides
@@ -348,7 +356,7 @@ final readonly class SettingsCascadeResolver
             if ($level === SettingsScopeLevel::GLOBAL && $bucket === []) {
                 $steps[] = new CascadeResolutionStep(
                     scopeLevel: SettingsScopeLevel::GLOBAL,
-                    scopeRef: 'system',
+                    scopeRef: $this->hierarchy->defaultLevel(),
                     deptPath: null,
                     applied: $winningOverride === null && $effectiveLevel === SettingsScopeLevel::GLOBAL,
                     locked: false,

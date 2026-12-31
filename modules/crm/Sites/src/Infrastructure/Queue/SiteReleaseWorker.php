@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Infrastructure\Queue;
 
 use Closure;
+use FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
 use FlexCrm\Modules\Sites\Infrastructure\Vaulter\PublicReleaseMediaClient;
 use Illuminate\Database\ConnectionInterface;
@@ -23,6 +24,7 @@ final readonly class SiteReleaseWorker
     public function __construct(
         private PublishSiteRepository $repository,
         private ?PublicReleaseMediaClient $mediaClient = null,
+        private ?PublicSitePublisherPort $publisher = null,
     ) {}
 
     /**
@@ -93,6 +95,23 @@ final readonly class SiteReleaseWorker
         // Post-commit cache invalidation for old release
         if ($cacheInvalidator !== null && $result['previousReleaseId'] !== null && $result['previousReleaseId'] !== $releaseId) {
             $cacheInvalidator($siteId, $result['previousReleaseId']);
+        }
+
+        // S04: external publisher adapter executes strictly post-commit outside DB transaction
+        if ($this->publisher !== null) {
+            $this->publisher->publishRelease(
+                $companyId,
+                $siteId,
+                $releaseId,
+                $result['manifestDigest'],
+                $result,
+            );
+            $this->publisher->activateRelease(
+                $companyId,
+                $siteId,
+                $releaseId,
+                $result['previousReleaseId'],
+            );
         }
 
         $result['mediaGrants'] = $mediaGrants;
