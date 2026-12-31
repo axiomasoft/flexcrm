@@ -1,5 +1,12 @@
-import type { ShellBootstrap, SidebarEntry } from '~/core/contracts/shell.contracts'
-import { flattenSidebarItems } from './navTree'
+import {
+  RETURN_STORAGE_PREFIX,
+  clearAllDealReturnContexts,
+  defaultSessionStorage,
+  installedNavigation,
+  routeInstalled,
+} from './installedVerticals'
+
+export { clearAllDealReturnContexts, installedNavigation, routeInstalled }
 
 export const AIFINA_VERTICAL_NAME = 'aifina'
 export const AIFINA_HOST_INVOICES_PREFIX = '/vertical/aifina/invoices'
@@ -12,7 +19,6 @@ const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 const INVOICE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
 const RETURN_KEY_RE = /^[A-Za-z0-9_-]{8,64}$/
 const FILTER_KEY_RE = /^[A-Za-z0-9_.:-]{1,64}$/
-const RETURN_STORAGE_PREFIX = 'flexcrm.f1.return.'
 const RETURN_TTL_MS = 30 * 60 * 1000
 const FORBIDDEN_PATH_SEGMENTS: ReadonlySet<string> = new Set([
   'new',
@@ -842,15 +848,6 @@ export function sanitizeHostInvoiceQuery(rawQuery: Readonly<Record<string, unkno
   return { query, stripped, invalidDealUuid, forbiddenInput }
 }
 
-function defaultSessionStorage(): Storage | null {
-  if (typeof window === 'undefined') return null
-  try {
-    return window.sessionStorage
-  } catch {
-    return null
-  }
-}
-
 export function saveDealReturnContext(
   input: {
     readonly returnKey: string
@@ -998,22 +995,6 @@ export function clearDealReturnContext(
   const returnKey = sanitizeReturnKey(returnKeyRaw)
   if (!returnKey || !storage) return
   storage.removeItem(RETURN_STORAGE_PREFIX + returnKey)
-}
-
-export function clearAllDealReturnContexts(
-  storage: Storage | null = defaultSessionStorage(),
-): void {
-  if (!storage) return
-  const keysToDelete: string[] = []
-  for (let i = 0; i < storage.length; i++) {
-    const key = storage.key(i)
-    if (key && key.startsWith(RETURN_STORAGE_PREFIX)) {
-      keysToDelete.push(key)
-    }
-  }
-  for (const key of keysToDelete) {
-    storage.removeItem(key)
-  }
 }
 
 export function sanitizeExternalReturnParam(raw: unknown): string | null {
@@ -1201,47 +1182,5 @@ export async function resolveHostInvoiceTarget(input: {
     removeFromHistory: false,
     fallback: 'none',
     effectsCount: 0,
-  }
-}
-
-declare const __FLEXCRM_VERTICALS__: string[]
-const installed = typeof __FLEXCRM_VERTICALS__ === 'undefined' ? [] : __FLEXCRM_VERTICALS__
-
-export function routeInstalled(path: string, names: readonly string[] = installed) {
-  const match = /^\/vertical\/([^/?#]+)/.exec(path)
-  return !match || names.includes(match[1]!)
-}
-
-// The server supplies the role-specific subset. A build may ship an even smaller set.
-export function installedNavigation(nav: ShellBootstrap['navigation'], names = installed) {
-  const keep = ({ route }: { route?: string }) => !route || routeInstalled(route, names)
-  function filter(entries: SidebarEntry[]): SidebarEntry[] {
-    return entries.filter(keep).flatMap((entry) => {
-      const item = { ...entry }
-      // F1 accounting entry never exposes standalone quick-create commands in the host menu (C29, Z274).
-      if (item.id === 'aifina_main_nav' || (item.route && /^\/vertical\/aifina(?:\/|$)/.test(item.route))) {
-        delete item.quick_create
-      }
-      if (item.children) item.children = filter(item.children)
-      if (item.type === 'group' && !item.children?.length) return []
-      if (item.top_menu)
-        item.top_menu = item.top_menu
-          .filter(keep)
-          .map((link) => (link.children ? { ...link, children: link.children.filter(keep) } : link))
-      if (item.workspace_rail)
-        item.workspace_rail = {
-          ...item.workspace_rail,
-          tabs: item.workspace_rail.tabs.filter(keep),
-        }
-      return [item]
-    })
-  }
-  const sidebar = filter(nav.sidebar)
-  const fallback = flattenSidebarItems(sidebar).find((item) => item.route)?.route
-  return {
-    sidebar,
-    default_route: routeInstalled(nav.default_route, names)
-      ? nav.default_route
-      : (fallback ?? '/messenger/chats'),
   }
 }

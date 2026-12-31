@@ -1,5 +1,6 @@
 import { cleanDrafts } from '~/core/drafts/storage'
-import { clearAllDealReturnContexts, type F1ScopeDescriptor } from '~/core/navigation/verticals'
+import { clearAllDealReturnContexts } from '~/core/navigation/installedVerticals'
+import type { F1ScopeDescriptor } from '~/core/navigation/verticals'
 import { defineStore } from 'pinia'
 import {
   clearServerQueryCache,
