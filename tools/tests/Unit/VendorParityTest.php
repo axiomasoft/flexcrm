@@ -33,10 +33,10 @@ final class VendorParityTest extends TestCase
             $byId[(string) $repo['id']] = $repo;
         }
 
-        $this->assertSame('569323ba78e75b9a2b89dfab624d830659fa6c5b', $byId['chatom']['commit']);
+        $this->assertSame('586eeef89d961990c1a5054079d64b8da67b4b8d', $byId['chatom']['commit']);
         $this->assertSame('909b7472e57af20eb65e85bbc7434a2c912655bb', $byId['packman']['commit']);
         $this->assertSame('098d2fc66831b326a1dc481503beb439d559a060', $byId['azguard']['commit']);
-        $this->assertSame('cab9863a02b4f8b1ea80287fb214e3b92511d332', $byId['vaulter']['commit']);
+        $this->assertSame('ea998de6fdc3702ca3bfe3358866e33068857843', $byId['vaulter']['commit']);
         $this->assertSame('6f29e3f6d51c0c31b6046cedb8321281c1f30f25', $byId['tenant']['commit']);
 
         /** @var array<string, mixed> $policy */

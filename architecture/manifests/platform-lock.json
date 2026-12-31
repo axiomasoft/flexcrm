@@ -36,16 +36,16 @@
       "version": "1.0.0"
     },
     "vaulter": {
-      "commit": "cab9863a02b4f8b1ea80287fb214e3b92511d332",
+      "commit": "ea998de6fdc3702ca3bfe3358866e33068857843",
       "version": "1.0.0",
       "dist_commit": "5fac0d6345374e6c22193b69c08a2bf67da0eff2",
-      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors vaulter@5fac0d63; workspace pinned to upstream origin/main vaulter@cab9863a (both 1.0.0)"
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors vaulter@5fac0d63; workspace pinned to upstream origin/main vaulter@ea998de6 (both 1.0.0)"
     },
     "chatom": {
-      "commit": "569323ba78e75b9a2b89dfab624d830659fa6c5b",
+      "commit": "586eeef89d961990c1a5054079d64b8da67b4b8d",
       "version": "1.0.0",
       "dist_commit": "1c2b8683c5615abc02d233c62c744be8ec956e67",
-      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors chatom@1c2b8683; workspace pinned to upstream origin/main chatom@569323ba (both 1.0.0)"
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors chatom@1c2b8683; workspace pinned to upstream origin/crm-func/F1.5 chatom@586eeef8 (both 1.0.0)"
     }
   }
 }
