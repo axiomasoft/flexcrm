@@ -23,8 +23,11 @@ import {
   StorefrontOrderSchema,
   StorefrontQuoteSchema,
 } from '~/core/contracts/storefront.contracts'
-import { createCellCall, type CellCall, unavailable } from './cellTransport'
+import { newIdempotencyKey, unavailable } from './apiHelpers'
+import type { CellCall } from './cellTransport'
 import type { ApiContextHeaders, ApiTransport } from './transport'
+
+export { newIdempotencyKey }
 
 function readCookie(name: string): string | null {
   if (typeof document === 'undefined') return null
@@ -36,13 +39,6 @@ function readCookie(name: string): string | null {
     }
   }
   return null
-}
-
-export function newIdempotencyKey(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return `fx-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
 export interface HttpClientOptions {
@@ -199,12 +195,18 @@ export function createHttpTransport(options: HttpClientOptions): ApiTransport & 
     return v.parse(init.schema, parsedJson)
   }
 
-  const call = createCellCall((path, init) => {
-    if (!options.getAccessAssertion) {
-      throw new ApiError({ type: 'about:blank', title: 'Не подтверждена сессия.', status: 401 })
-    }
-    return request(path, init)
-  })
+  let cellCallPromise: Promise<CellCall> | null = null
+  const call: CellCall = ((operation, input, context, signal) => {
+    cellCallPromise ??= import('./cellTransport').then(({ createCellCall }) =>
+      createCellCall((path, init) => {
+        if (!options.getAccessAssertion) {
+          throw new ApiError({ type: 'about:blank', title: 'Не подтверждена сессия.', status: 401 })
+        }
+        return request(path, init)
+      }),
+    )
+    return cellCallPromise.then((fn) => fn(operation, input, context, signal))
+  }) as CellCall
   const workspace: ApiTransport['workspace'] = async (context, action, data, signal) => {
     if (!v.is(WorkspaceActionSchema, action)) throw unavailable()
     return request('/api/v1/ui/workspace' + (action ? '/' + action : ''), {

@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, toValue, type MaybeRefOrGetter } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import * as v from 'valibot'
-import { unavailable } from '~/core/api/cellTransport'
+import { unavailable } from '~/core/api/apiHelpers'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { useWorkspaceChanges } from './useWorkspaceChanges'
 import { invalidateWorkspace, type WorkspaceChange } from '~/core/api/workspaceChanges'

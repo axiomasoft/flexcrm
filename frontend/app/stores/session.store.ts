@@ -8,7 +8,7 @@ import {
   getApiClient,
   getRuntimeConfigSnapshot,
 } from '~/core/api/clientSingleton'
-import { newIdempotencyKey } from '~/core/api/httpClient'
+import { newIdempotencyKey } from '~/core/api/apiHelpers'
 import { resolveTenantSubdomain } from '~/core/config/runtimeConfig'
 import {
   type AccountSummary,
