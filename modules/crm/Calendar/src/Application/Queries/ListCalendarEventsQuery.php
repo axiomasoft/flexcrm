@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Application\Queries;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Calendar\Domain\Contracts\EventRepository;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\FromQuery;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\FromQuery;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class ListCalendarEventsInput
 {
@@ -88,7 +88,7 @@ final readonly class ListCalendarEventsQuery
     #[\NoDiscard]
     public function execute(ListCalendarEventsInput $in, OperationContext $ctx): ListCalendarEventsOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'calendar.active_company_required',
             detail: 'Listing events requires an active company.',

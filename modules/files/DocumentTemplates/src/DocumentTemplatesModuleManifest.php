@@ -15,12 +15,12 @@ use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningEvidenceQuery;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `DocumentTemplates` module manifest for the `files` cell (3 MCP tools + Wire/REST operations).
  */
-final readonly class DocumentTemplatesModuleManifest implements ModuleManifest
+final readonly class DocumentTemplatesModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -87,4 +87,8 @@ final readonly class DocumentTemplatesModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

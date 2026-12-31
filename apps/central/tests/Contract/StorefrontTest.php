@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Apps\Central\Tests\Contract;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Application\Contracts\CheckoutOrderRepository;
 use FlexCrm\Modules\Billing\Application\Contracts\CheckoutPaymentProvider;
 use FlexCrm\Modules\Billing\Application\Services\CheckoutOrders;

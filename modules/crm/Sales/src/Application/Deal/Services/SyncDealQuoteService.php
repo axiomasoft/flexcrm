@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Application\Deal\Services;
 use FlexCrm\Modules\Sales\Application\Deal\Ports\DealItemsRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\DealTotalsDto;
 use FlexCrm\Modules\Sales\Contracts\QuoteSync;

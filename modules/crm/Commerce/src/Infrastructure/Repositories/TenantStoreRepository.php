@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Database\Query\Builder;
 

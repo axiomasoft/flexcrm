@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence;
 
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\QueueContextBoundary;
-use FlexChassis\Runtime\QueueRegistry;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Runtime\QueueContextBoundary;
+use FlexCMS\Runtime\QueueRegistry;
 use FlexCrm\Modules\DocumentTemplates\Application\Render\Actions\RunDocumentRenderAction;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;

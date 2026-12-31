@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Tenancy\CellProcessScope;
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
 use FlexCrm\Modules\Audit\Application\Actions\AppendEncryptedAuditRecordAction;
 use FlexCrm\Modules\Audit\Application\Ports\AuditArchiveCopy;

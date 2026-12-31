@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Presentation\Http;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Provisioning\Application\ProvisionAccountHandler;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

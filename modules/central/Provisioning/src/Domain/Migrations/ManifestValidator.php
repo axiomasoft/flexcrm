@@ -47,7 +47,7 @@ final readonly class ManifestValidator
 
     private const string VERTICAL_SLUG_PATTERN = '/\A[a-z][a-z0-9_]{1,47}\z/';
 
-    private const string PATH_ALLOWLIST_PATTERN = '/\A(?:apps\/(?:crm|files|messenger|feed|ai)\/database\/migrations|apps\/crm\/database\/migrations\/(?:mod|integration)|modules\/crm\/[A-Za-z0-9_]+\/src\/Infrastructure\/Migrations|modules\/verticals\/[A-Za-z0-9_]+\/database\/migrations|modules\/verticals\/[A-Za-z0-9_]+\/migrations\/vert-[a-z0-9_-]+|packages\/outbox\/database\/migrations)\/[A-Za-z0-9_]+\.php\z/';
+    private const string PATH_ALLOWLIST_PATTERN = '/\A(?:apps\/(?:crm|files|messenger|feed|ai)\/database\/migrations|apps\/crm\/database\/migrations\/(?:mod|integration)|modules\/crm\/[A-Za-z0-9_]+\/src\/Infrastructure\/Migrations|modules\/verticals\/[A-Za-z0-9_]+\/database\/migrations|modules\/verticals\/[A-Za-z0-9_]+\/migrations\/vert-[a-z0-9_-]+)\/[A-Za-z0-9_]+\.php\z/';
 
     private const string EXPECTED_SCHEMA_REF = '../schemas/tenant-migrations.schema.json';
 
@@ -442,7 +442,6 @@ final readonly class ManifestValidator
             $root.'/modules/crm/*/src/Infrastructure/Migrations/*.php',
             $root.'/modules/verticals/*/database/migrations/*.php',
             $root.'/modules/verticals/*/migrations/vert-*/*.php',
-            $root.'/packages/outbox/database/migrations/*.php',
         ];
 
         $revisionPatterns = array_map(static fn (string $pattern): string => dirname($pattern).'/revisions/*/*.php', $patterns);

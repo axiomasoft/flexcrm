@@ -30,7 +30,7 @@ $keys = env('TENANT_ROUTE_PUBLIC_KEYS', '{}');
 if (!is_string($keys)) {
     throw new RuntimeException('TENANT_ROUTE_PUBLIC_KEYS must be a JSON object.');
 }
-$routeKeys = json_decode((new \FlexChassis\Wire\Jcs\JcsCanonicalizer())->canonicalize($keys, zeroFloat: true), false, 4, JSON_THROW_ON_ERROR);
+$routeKeys = json_decode((new \FlexCMS\Kernel\Json\JcsCanonicalizer())->canonicalize($keys, zeroFloat: true), false, 4, JSON_THROW_ON_ERROR);
 if (!$routeKeys instanceof stdClass || array_filter(get_object_vars($routeKeys), 'is_string') !== get_object_vars($routeKeys)) {
     throw new RuntimeException('TENANT_ROUTE_PUBLIC_KEYS must map key IDs to public keys.');
 }

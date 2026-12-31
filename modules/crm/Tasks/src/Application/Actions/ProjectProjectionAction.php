@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Dtos\ProjectProjectionInput;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\ProjectProjectionRepository;
 

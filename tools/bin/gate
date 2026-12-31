@@ -198,6 +198,7 @@ if [[ "$requested" == full || "$requested" == nightly ]]; then
 
   "$PHP_BIN" -r '
     require "tools/vendor/autoload.php";
+    if (is_file("tools/testing/autoload-platform.php")) { require "tools/testing/autoload-platform.php"; }
     $attestor = new FlexCrm\Tools\Gate\EvidenceAttestor();
     $capsDoc = json_decode(file_get_contents("architecture/manifests/capabilities.json"), true, 512, JSON_THROW_ON_ERROR);
     $caps = [];

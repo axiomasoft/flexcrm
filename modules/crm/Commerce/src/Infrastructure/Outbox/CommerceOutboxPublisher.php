@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Outbox;
 
 use Closure;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Outbox\Contracts\OutboxPublishReceipt;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Outbox\Contracts\OutboxPublishReceipt;
+use FlexCMS\Outbox\Writer\OutboxWriter;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -46,7 +46,7 @@ final readonly class CommerceOutboxPublisher
         int $revision = 1,
     ): OutboxPublishReceipt {
         $db = ($this->connection)();
-        $companyId = $ctx->activeCompanyId?->value;
+        $companyId = $ctx->activeScopeId?->value;
         if ($companyId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
@@ -66,7 +66,7 @@ final readonly class CommerceOutboxPublisher
             originScopeType: 'company',
             originScopeId: $companyId,
             actorType: 'human',
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             activeRoleId: $ctx->activeRoleId?->value,
             orderingKey: $event->orderingKey(),
             orderingSeq: max(1, $revision),

@@ -8,14 +8,14 @@ use FlexCrm\Modules\Tasks\Application\Dtos\DeleteTaskRecurrenceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningInputMapper;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceRuleService;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.recurrence.delete', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Archive a task recurrence rule')]
 #[ExposeRest(method: HttpMethod::DELETE, path: '/api/v1/tasks/recurrence/{id}', successStatus: 204)]

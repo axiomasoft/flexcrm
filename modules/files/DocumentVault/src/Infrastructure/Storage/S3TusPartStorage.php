@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Storage;
 
-use FlexChassis\Kernel\Database\LocalPortTransactionGuard;
+use FlexCMS\Kernel\Database\LocalPortTransactionGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPartStorage;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPart;
 use Illuminate\Database\DatabaseManager;

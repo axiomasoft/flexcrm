@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\McpHub\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusInput;
 use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusQuery;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
 use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
-use FlexCrm\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\Operation;
 use JsonException;
 use SensitiveParameter;
 use stdClass;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgress, SubmissionReconciler, UkepSignatureVerifier, WebhookEgress};
 use FlexCrm\Modules\ExternalEgress\Domain\{LlmSseProxymaProhibition, ProviderRoutePolicy, WebhookDestinationPolicy};
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\{FlexCrmEgressExtensionProvider, WebhookProxymaTransport, WebhookProxymaWireEndpoint};

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use AzGuard\Contracts\Storage\TransactionContextInitializer;
-use FlexChassis\Kernel\Database\TenantBindingMismatchException;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
+use FlexCMS\Kernel\Database\TenantBindingMismatchException;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Runtime\Tenancy\TenantRefBridge;
 use Illuminate\Database\ConnectionInterface;
 use PDO;
 use Tenant\Exceptions\Context\ContextDenied;

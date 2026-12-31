@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use Vaulter\Configuration\IdsOptions;
 use Vaulter\Drive\Models\Node;
 use Vaulter\Drive\Repositories\NodeReadRepository;

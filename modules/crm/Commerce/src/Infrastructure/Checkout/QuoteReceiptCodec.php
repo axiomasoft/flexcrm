@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Checkout;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 
 /**
  * Authenticated versioned AES-256-GCM codec for:

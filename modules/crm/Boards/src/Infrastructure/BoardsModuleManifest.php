@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Boards\Infrastructure;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Application\Actions\ConfigureBoardColumnsAction;
 use FlexCrm\Modules\Boards\Application\Actions\LinkEntityDependencyAction;
 use FlexCrm\Modules\Boards\Application\Actions\MoveBoardCardAction;
@@ -38,17 +38,17 @@ use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgColumnAggregateQuery;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgEntityDependencyRepository;
 use FlexCrm\Modules\Boards\Presentation\Http\BoardsEndpointCatalog;
 use FlexCrm\Modules\Boards\Presentation\Projection\BoardColumnSummaryProjector;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 
-final class BoardsModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor
+final class BoardsModuleManifest extends ServiceProvider implements CellModuleManifest, PermissionCatalogContributor
 {
     public const string STAGE_GATEWAY_HANDLER_BINDING = 'flexcrm.boards.stage_transition_handler';
 
@@ -362,4 +362,8 @@ final class BoardsModuleManifest extends ServiceProvider implements ModuleManife
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

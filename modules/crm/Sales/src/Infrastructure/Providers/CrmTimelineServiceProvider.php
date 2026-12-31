@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Providers;
 
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sales\Application\Activity\Ports\ActivityRepository;
 use FlexCrm\Modules\Sales\Application\Analytics\Ports\{ActivityRollup, AnalyticsRepository};
 use FlexCrm\Modules\Sales\Application\Conversation\Ports\ConversationRepository;

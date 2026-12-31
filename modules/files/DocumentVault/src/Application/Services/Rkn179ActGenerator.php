@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\DocumentVault\Application\Services;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
 use LogicException;
 
 /**

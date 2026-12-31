@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;

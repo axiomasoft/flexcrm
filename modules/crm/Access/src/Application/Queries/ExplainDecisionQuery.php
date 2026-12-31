@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
@@ -14,14 +14,14 @@ use FlexCrm\Modules\Access\Domain\Contracts\RoleAssignmentRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\ExplainTraceAfterHook;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class ExplainDecisionInput
 {
@@ -95,7 +95,7 @@ final readonly class ExplainDecisionQuery
     public function execute(ExplainDecisionInput $in, OperationContext $ctx): ExplainDecisionOutput
     {
         $accountId = $ctx->accountId->value;
-        $actorId = $ctx->actorUserId->value;
+        $actorId = $ctx->actorId->value;
         $isMutate = strtolower($in->intent) === 'mutate' || strtolower($in->intent) === 'write';
         $afterHookEffect = $this->explainTraceAfterHook?->lastTrace()['effect'] ?? null;
 
@@ -188,7 +188,7 @@ final readonly class ExplainDecisionQuery
 
         // Contour 4: OrgMembership
         if ($in->targetCompanyId !== null && $in->targetCompanyId !== '') {
-            if (!in_array($in->targetCompanyId, $ctx->visibleCompanyIds, true)) {
+            if (!in_array($in->targetCompanyId, $ctx->visibleScopeIds, true)) {
                 $deniedAt = 'OrgMembership';
                 $denyReason = 'org.company_scope_denied';
                 $steps[] = new ExplainContourStep('OrgMembership', 'denied', $denyReason, 'Target company is outside visible_company_ids.');

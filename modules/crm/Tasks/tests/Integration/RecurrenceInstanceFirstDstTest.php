@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Actions\MaterializeRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceRuleService;

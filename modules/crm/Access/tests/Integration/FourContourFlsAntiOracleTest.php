@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Tests\Integration;
 
 use Closure;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\ExportEpochFencedCursor;
 use FlexCrm\Modules\Access\Application\Services\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Application\Services\LeakproofQueryCompiler;

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma;
 
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireOutcome;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireRequest;
+use FlexCMS\Wire\WireResult;
 use FlexCrm\Modules\ExternalEgress\Application\DeliverWebhookHandler;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;

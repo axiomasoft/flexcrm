@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Billing\Tests\Unit;
 use Billium\Contracts\Data\Envelopes\ExecutionStatus;
 use Billium\Execution\Data\ExecutionScope;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Billing\Application\Services\HamiltonTariffPriceCalculator;
 use FlexCrm\Modules\Billing\Domain\Contracts\PricingQuoteRepository;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\CheckoutPaymentIntent;

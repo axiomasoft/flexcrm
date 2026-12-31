@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
-use FlexChassis\Kernel\KernelServiceProvider;
+use FlexCMS\Kernel\KernelServiceProvider;
 use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
 use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier;
 use LogicException;

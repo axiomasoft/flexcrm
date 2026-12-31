@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Persistence\Pg;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Domain\Contracts\QuoteRepository;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialQuote;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;

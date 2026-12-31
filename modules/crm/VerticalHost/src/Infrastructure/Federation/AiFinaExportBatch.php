@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 
 /**
  * Batch of Account 62 (`62%`) receivables intents returned by `AiFinaExportPort::pullAccount62Batch()`.

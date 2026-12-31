@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Identity;
 
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireOutcome;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Application\Ports\ProfileLookup;
 use FlexCrm\Modules\Organization\Contracts\UuidGenerator;

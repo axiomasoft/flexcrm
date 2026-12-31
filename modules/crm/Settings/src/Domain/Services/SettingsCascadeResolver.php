@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Domain\Services;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Settings\Domain\Entities\CascadeResolutionStep;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
-use FlexCrm\Sdk\Settings\CascadeEvaluator;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingOverrideLayer;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\Settings\CascadeEvaluator;
+use FlexCMS\Sdk\Settings\SettingDefinition;
+use FlexCMS\Sdk\Settings\SettingOverrideLayer;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 
 final readonly class SettingsCascadeResolver
 {
@@ -23,7 +23,7 @@ final readonly class SettingsCascadeResolver
 
     /**
      * Evaluates the 7-level cascade (`System -> Plan/App -> Account -> Company -> Department(ltree) -> ActiveRole -> User`)
-     * delegating top-level precedence to `FlexCrm\Sdk\Settings\CascadeEvaluator`.
+     * delegating top-level precedence to `FlexCMS\Sdk\Settings\CascadeEvaluator`.
      *
      * @param list<SettingOverride> $overrides
      * @return array{
@@ -345,12 +345,12 @@ final readonly class SettingsCascadeResolver
         foreach (SettingsScopeLevel::cases() as $level) {
             $bucket = $grouped[$level->value] ?? [];
 
-            if ($level === SettingsScopeLevel::SYSTEM && $bucket === []) {
+            if ($level === SettingsScopeLevel::GLOBAL && $bucket === []) {
                 $steps[] = new CascadeResolutionStep(
-                    scopeLevel: SettingsScopeLevel::SYSTEM,
+                    scopeLevel: SettingsScopeLevel::GLOBAL,
                     scopeRef: 'system',
                     deptPath: null,
-                    applied: $winningOverride === null && $effectiveLevel === SettingsScopeLevel::SYSTEM,
+                    applied: $winningOverride === null && $effectiveLevel === SettingsScopeLevel::GLOBAL,
                     locked: false,
                     ignoredDueToParentLock: false,
                     rawOrMaskedValue: ($definition->secret && $maskSecrets) ? self::REDACTED_SECRET : $definition->defaultValue,

@@ -7,23 +7,23 @@ namespace FlexCrm\Verticals\Construction\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Kernel\Database\ExternalIoGuard;
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use FlexCrm\Verticals\Construction\Application\Services\ConstructionFinanceDocumentMapper;
 use FlexCrm\Verticals\Construction\Domain\Contracts\EstimateRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\Ks2ActRepository;
@@ -103,7 +103,7 @@ final readonly class FinalizeKs2ActAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'construction.active_company_required',
             detail: 'Active company context is required.',
@@ -175,7 +175,7 @@ final readonly class FinalizeKs2ActAction
                 financeOperationId: $ctx->operationId->value,
                 pdfFileId: $pdfFileId,
                 statutoryHoldUntil: $statutoryHoldUntil,
-                finalizedBy: $ctx->actorUserId->value,
+                finalizedBy: $ctx->actorId->value,
                 finalizedAt: $now,
             );
             $typstContext = $this->typstBuilder->buildKs2Context(
@@ -220,7 +220,7 @@ final readonly class FinalizeKs2ActAction
                 financeOperationId: $ctx->operationId->value,
                 pdfFileId: $pdfFileId,
                 statutoryHoldUntil: $statutoryHoldUntil,
-                finalizedBy: $ctx->actorUserId->value,
+                finalizedBy: $ctx->actorId->value,
                 finalizedAt: $now,
             );
 
@@ -243,8 +243,8 @@ final readonly class FinalizeKs2ActAction
                 originScopeType: 'company',
                 originScopeId: $signedDoc->companyId,
                 actorType: 'human',
-                actorId: $ctx->actorUserId->value,
-                activeRoleId: $ctx->activeRoleId?->value ?? $ctx->actorUserId->value,
+                actorId: $ctx->actorId->value,
+                activeRoleId: $ctx->activeRoleId?->value ?? $ctx->actorId->value,
                 orderingKey: $signedDoc->sourceEntityRef->toUrn(),
                 orderingSeq: $signedDoc->documentRevision,
                 revision: $signedDoc->documentRevision,

@@ -7,16 +7,16 @@ namespace FlexCrm\Modules\SavedViews\Tests\Unit;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
+use FlexCMS\Kernel\Database\ExternalIoGuard;
 use FlexCrm\Modules\SavedViews\Application\Services\WakeupEngineService;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntentHandler;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupTransport;
 use FlexCrm\Modules\SavedViews\Infrastructure\Security\ExternalIoTransactionBoundaryGuard;
 use FlexCrm\Modules\SavedViews\Infrastructure\Wakeup\OutboxRedisWakeupTransport;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
@@ -281,19 +281,20 @@ final class WakeupEngineServiceTest extends TestCase
     private function makeContext(string $companyId): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString('0194f3a0-0101-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString('0194f3a0-0103-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString('0194f3a0-0103-7000-8000-000000000003'),
             activeRoleId: UuidV7::fromString('0194f3a0-0104-7000-8000-000000000004'),
-            orgScopeLtree: 'hq.sales',
+            scopePath: 'hq.sales',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-0105-7000-8000-000000000005'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

@@ -8,9 +8,9 @@ use Brick\Math\BigInteger;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AiMetering\Domain\Contracts\AiQuotaAccountRepository;
 use InvalidArgumentException;
 

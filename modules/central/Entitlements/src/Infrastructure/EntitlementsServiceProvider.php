@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure;
 
-use FlexChassis\Wire\Server\WireRouteRegistrar;
+use FlexCMS\Wire\Server\WireRouteRegistrar;
 use FlexCrm\Modules\Entitlements\Infrastructure\Wire\EntitlementsWireEndpoint;
 use FlexCrm\Modules\Entitlements\Infrastructure\Wire\QuotasWireEndpoint;
 use FlexCrm\Modules\Entitlements\Presentation\Snapshot\EntitlementsInternalWireController;

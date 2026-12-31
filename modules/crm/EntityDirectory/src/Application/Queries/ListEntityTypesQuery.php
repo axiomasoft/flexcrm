@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
 use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class ListEntityTypesInput
 {

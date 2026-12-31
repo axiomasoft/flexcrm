@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 
 /**
  * Browser-facing F1 read-only sibling gateway guard (`execution/23-flex/specs/read.md`, `Z260`).

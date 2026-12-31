@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Infrastructure\Outbox;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Outbox\Contracts\EventPublisherInterface;
-use FlexChassis\Outbox\Contracts\OutboxPublishReceipt;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Outbox\Contracts\EventPublisherInterface;
+use FlexCMS\Outbox\Contracts\OutboxPublishReceipt;
+use FlexCMS\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Billing\Contracts\AiFinaExporter;
 use FlexCrm\Modules\Billing\Domain\Events\SubledgerJournalReadyV1;
 use Illuminate\Database\ConnectionInterface;
@@ -41,7 +41,7 @@ final readonly class SubledgerToAiFinaOutboxPublisher
         ?OutboxWriter $outboxWriter = null,
     ) {
         $this->jcs = $jcs ?? new JcsCanonicalizer();
-        $this->outboxWriter = $outboxWriter ?? new OutboxWriter(schema: 'integration', rejectFloats: true);
+        $this->outboxWriter = $outboxWriter ?? new OutboxWriter(schema: 'cp_integration', rejectFloats: true);
     }
 
     /**

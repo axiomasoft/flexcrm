@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use Throwable;
 
 /**

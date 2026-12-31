@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentVault;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestResourceGuard;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestResourceGuard;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgCompanyReference;

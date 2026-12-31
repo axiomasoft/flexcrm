@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Application;
 
 use Closure;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
 
 final class ProposeSmetaRepairWireHandler
 {

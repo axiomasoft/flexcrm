@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Commerce\Presentation\Http\Requests;
 
 use Brick\Math\Exception\MathException;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 
 use Illuminate\Http\JsonResponse;

@@ -8,7 +8,7 @@ use FlexCrm\Modules\SmartProcesses\Application\Projection\Services\ListSmartProc
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessRecords;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\StageTransitioner;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests\SmartProcessRequest;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Resources\SmartProcessResource;

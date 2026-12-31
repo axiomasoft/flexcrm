@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
 use Closure;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Database\Connection;

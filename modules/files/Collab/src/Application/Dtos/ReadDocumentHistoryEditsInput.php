@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Dtos;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexCrm\Sdk\Attributes\FromQuery;
-use FlexCrm\Sdk\Attributes\FromRoute;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Sdk\Attributes\FromQuery;
+use FlexCMS\Sdk\Attributes\FromRoute;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 

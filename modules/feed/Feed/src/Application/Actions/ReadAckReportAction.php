@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;

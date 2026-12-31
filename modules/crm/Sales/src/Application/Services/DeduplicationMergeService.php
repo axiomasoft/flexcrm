@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Services;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\DuplicateFinder;
 use FlexCrm\Modules\Sales\Domain\Events\EntityMergedEvent;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Coordinates two-phase (`dry_run` + HITL) counterparty deduplication merge with strict ascending-UUID
@@ -46,14 +46,14 @@ final readonly class DeduplicationMergeService
         ?string $dryRunPlanDigest,
         OperationContext $ctx,
     ): array {
-        if ($ctx->activeCompanyId === null) {
+        if ($ctx->activeScopeId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'sales.active_company_required',
                 detail: 'Merging entities requires an active company scope.',
             );
         }
-        $companyId = $ctx->activeCompanyId->value;
+        $companyId = $ctx->activeScopeId->value;
 
         $normalizedKind = strtolower(trim($entityKind));
         if ($normalizedKind !== 'company' && $normalizedKind !== 'contact') {
@@ -121,7 +121,7 @@ final readonly class DeduplicationMergeService
             sourceId: $sourceId,
             targetId: $targetId,
             mergeOperationId: $mergeOperationId,
-            actorUserId: $ctx->actorUserId->value,
+            actorUserId: $ctx->actorId->value,
             event: $event,
             ctx: $ctx,
         );

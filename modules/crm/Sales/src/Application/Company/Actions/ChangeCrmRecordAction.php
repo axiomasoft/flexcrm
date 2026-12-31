@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Company\Actions;
 
-use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
+use FlexCMS\Kernel\Entitlements\LocalEntityCapPort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;

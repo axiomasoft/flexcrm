@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http\Omnichannel;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Messenger\Application\Ports\Omnichannel\OmnichannelIngressQueue;
 use FlexCrm\Modules\Messenger\Application\Services\Omnichannel\OmnichannelWebhookSignature;
 use FlexCrm\Modules\Messenger\Infrastructure\Omnichannel\MountedOmnichannelWebhookKeys;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Sales\Application\Deal\Services\SyncDealQuoteService;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Deal\SyncedQuote;
 use FlexCrm\Modules\Sales\Domain\Money\DealTotalsCalculator;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;

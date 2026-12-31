@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
 use LogicException;
 use Vaulter\Database\VaulterDatabase;
 use Vaulter\Drive\Actions\Content\ClaimScanWorkAction;

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use Illuminate\Contracts\Redis\Factory;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Tests\Unit;
 
-use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Data\DepartmentImpactEvidence;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;

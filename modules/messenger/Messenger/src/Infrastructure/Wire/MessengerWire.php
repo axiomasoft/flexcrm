@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Wire;
 
-use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
 
 final class MessengerWire
 {

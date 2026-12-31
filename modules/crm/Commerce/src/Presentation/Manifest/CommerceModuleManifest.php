@@ -8,12 +8,12 @@ use Closure;
 use FlexCrm\Modules\Commerce\Application\Actions\{ApplyPaymentReceiptAction, AutoIssueOrderOnDealWonAction, CheckoutTenantCartAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, QuoteTenantCartAction, ReceiveOrderReturnAction, ReconcileStockOrderAction, ReturnOrderLinesAction, StartOrderPaymentAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
 use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrderReturnsQuery, ListOrdersQuery, ReadOrderPaymentAttemptQuery, ReadPublicOrderReceiptQuery, ReadPublicStoreCatalogQuery, ReadPublicStoreProductQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
-use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
+use FlexCMS\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
+use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
 
-final readonly class CommerceModuleManifest implements ModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
+final readonly class CommerceModuleManifest implements CellModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
 {
     public function moduleSlug(): string { return 'commerce'; }
     public function cellId(): string { return 'crm'; }
@@ -35,7 +35,7 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
     }
 
     /**
-     * @param Closure(\FlexChassis\Kernel\Events\EventEnvelope): void $outboxWriter
+     * @param Closure(\FlexCMS\Kernel\Events\EventEnvelope): void $outboxWriter
      */
     #[\NoDiscard]
     public function createFinanceDocumentBridge(Closure $outboxWriter): CommerceFinanceDocumentBridge
@@ -136,4 +136,8 @@ final readonly class CommerceModuleManifest implements ModuleManifest, Permissio
             ),
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

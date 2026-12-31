@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 
 /**
  * Typed AST node for `FilterQuerySpec`: either a logical group (`and`/`or`) or a leaf predicate.

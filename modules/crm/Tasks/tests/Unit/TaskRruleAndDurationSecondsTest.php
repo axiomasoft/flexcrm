@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
 use FlexCrm\Modules\Tasks\Application\Actions\ConfigureTaskRecurrenceAction;
@@ -46,8 +46,8 @@ use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
 use FlexCrm\Modules\Tasks\Infrastructure\Calendar\CalendarModuleWorkReader;
 use FlexCrm\Modules\Tasks\Infrastructure\Recurrence\RlanvinRruleEvaluator;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';
@@ -469,21 +469,22 @@ final class TaskRruleAndDurationSecondsTest extends TestCase
     private function makeContext(string $channel = 'in_process', ?string $callerCell = null): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: null,
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: $channel,
-            callerCell: $callerCell,
+            callerApp: $callerCell,
         );
     }
 }

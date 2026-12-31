@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Application\Kpi\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Domain\Kpi\PerformanceMetric as Metric;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;

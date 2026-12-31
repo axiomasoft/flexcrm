@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Queries;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{ListChannelMessagesInput, ListChannelMessagesOutput, MessengerMessageItemDto};
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use FlexCMS\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
 
 #[Operation(
@@ -38,7 +38,7 @@ final readonly class ListChannelMessagesQuery
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.chat_unavailable', 'Chat gateway is unavailable.');
         }
 
-        $page = $this->chat->messages($ctx->actorUserId->value, $input->channelId, $input->cursor);
+        $page = $this->chat->messages($ctx->actorId->value, $input->channelId, $input->cursor);
         $rawItems = array_slice($page['items'] ?? [], 0, $input->limit);
         $items = array_map(
             static fn (array $row): MessengerMessageItemDto => new MessengerMessageItemDto(

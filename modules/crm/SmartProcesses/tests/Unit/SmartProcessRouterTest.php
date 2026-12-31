@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Tests\Unit;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistry;
 use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistry;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Providers\SmartProcessesServiceProvider;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\SmartProcessRecordController;

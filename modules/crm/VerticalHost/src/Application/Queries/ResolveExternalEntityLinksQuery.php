@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Application\Queries;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'vertical_host.sibling.resolve_entity_links',
@@ -51,9 +51,9 @@ final readonly class ResolveExternalEntityLinksQuery
     public function execute(ResolveExternalEntityLinksInput $input, OperationContext $ctx): ResolveExternalEntityLinksOutput
     {
         $accountId = $ctx->accountId->value;
-        $companyId = $ctx->activeCompanyId?->value;
-        if ($companyId === null && $ctx->visibleCompanyIds !== []) {
-            $companyId = $ctx->visibleCompanyIds[0];
+        $companyId = $ctx->activeScopeId?->value;
+        if ($companyId === null && $ctx->visibleScopeIds !== []) {
+            $companyId = $ctx->visibleScopeIds[0];
         }
         $activeCapabilities = $this->capabilitiesResolver !== null ? ($this->capabilitiesResolver)($ctx) : [];
         $fieldPolicy = $this->fieldPolicyResolver !== null ? ($this->fieldPolicyResolver)($ctx) : null;
@@ -83,7 +83,7 @@ final readonly class ResolveExternalEntityLinksQuery
             return new ResolveExternalEntityLinksOutput([], [], 0);
         }
 
-        $foundByRef = $this->links->findByExternalEntityRefs($accountId, $ctx->visibleCompanyIds, $targetRefs);
+        $foundByRef = $this->links->findByExternalEntityRefs($accountId, $ctx->visibleScopeIds, $targetRefs);
         $hasSeat = $ctx->hasLicensedAppSlot(self::TARIFF_SLOT_ACCOUNTING);
 
         $resolvedRefs = [];

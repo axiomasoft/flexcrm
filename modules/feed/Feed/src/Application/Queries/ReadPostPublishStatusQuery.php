@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Queries;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedTransaction};
 use FlexCrm\Modules\Feed\Contracts\FeedUuid;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;

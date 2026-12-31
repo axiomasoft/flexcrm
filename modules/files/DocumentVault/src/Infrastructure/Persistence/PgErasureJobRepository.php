@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCMS\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\ErasureJobRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\ComplianceReceipts;

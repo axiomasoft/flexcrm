@@ -28,10 +28,10 @@ use FlexCrm\Modules\Feed\Application\Queries\{
 use FlexCrm\Modules\Feed\Domain\FeedPermissionCatalogContributor;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedEventConsumer;
 use FlexCrm\Modules\Feed\Presentation\Wire\ApplyProjectFenceHandler;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\CellModuleManifest;
 
-final readonly class FeedModuleManifest implements ModuleManifest
+final readonly class FeedModuleManifest implements CellModuleManifest
 {
     public const array PROJECT_WIRE_ROUTES = [
         EnsureProjectFeedGroupAction::PATH => EnsureProjectFeedGroupAction::OPERATION,
@@ -113,4 +113,8 @@ final readonly class FeedModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

@@ -4,28 +4,28 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Actions;
 
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\StreamingJsonLexer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\EntityDirectory\Application\Dto\EntityRelationDto;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\IdempotencyKeyStore;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\EntityRelation;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
+use FlexCMS\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
 use JsonException;
 
@@ -71,7 +71,7 @@ final readonly class LinkEntitiesAction
     #[\NoDiscard]
     public function execute(LinkEntitiesInput $input, OperationContext $ctx): LinkEntitiesOutput
     {
-        $company = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $company = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'entities.active_company_required',
             detail: 'Linking entities requires an active company.',
@@ -137,7 +137,7 @@ final readonly class LinkEntitiesAction
             'target_id' => $target->id->value,
             'relation_kind' => $input->relationKind,
             'metadata' => $canonical,
-            'created_by_actor_id' => $ctx->actorUserId->value,
+            'created_by_actor_id' => $ctx->actorId->value,
         ], self::eventContext($ctx, $company));
 
         $output = new LinkEntitiesOutput(EntityRelationDto::fromArray(EntityRelation::fromRecord($result['relation'])->toArray()), $result['changed']);
@@ -209,7 +209,7 @@ final readonly class LinkEntitiesAction
         return [
             'account_id' => $ctx->accountId->value,
             'company_id' => $company,
-            'actor_id' => $ctx->actorUserId->value,
+            'actor_id' => $ctx->actorId->value,
             'active_role_id' => $ctx->activeRoleId?->value,
             'traceparent' => $ctx->traceparent,
             'operation_id' => $ctx->operationId->value,

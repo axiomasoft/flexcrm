@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Recurrence\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceDateExpander;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceInstancePublisher;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceRepository;

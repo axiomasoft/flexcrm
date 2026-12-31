@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Hospitality;
 
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\Verticals\VerticalEntityTypeContributor;
 use FlexCrm\Sdk\Verticals\VerticalLifecycleHook;
 use FlexCrm\Sdk\Verticals\VerticalModule;

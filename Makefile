@@ -51,7 +51,7 @@ verify-oci:
 test-docker: check-php
 	@test -r apps/ai/vendor/autoload.php || { echo 'Install the Composer dependencies in apps/ai for the Docker tests.' >&2; exit 1; }
 	APP_ENV=testing TEST_SERVICE_PATH=apps/ai "$(PHP_BIN)" "$(PHPUNIT)" --no-configuration \
-		--bootstrap packages/testing/tests/integration-bootstrap.php --do-not-cache-result \
+		--bootstrap tools/testing/integration-bootstrap.php --do-not-cache-result \
 		--fail-on-empty-test-suite --fail-on-skipped --fail-on-incomplete --fail-on-deprecation \
 		--fail-on-notice --fail-on-warning --fail-on-phpunit-deprecation --fail-on-risky tools/tests/Docker
 

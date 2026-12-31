@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Domain\Token;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 
 interface SheetRoomTokenIssuer
 {

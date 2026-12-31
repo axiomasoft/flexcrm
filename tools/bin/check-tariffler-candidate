@@ -249,7 +249,7 @@ function metering(string $name): array
 {
     $xml = "/tmp/$name.xml";
     $cmd = [PHP_BINARY, 'tools/vendor/bin/phpunit', '--no-configuration', '--bootstrap',
-        'packages/testing/tests/integration-bootstrap.php', '--do-not-record-test-run-history', '--fail-on-warning',
+        'tools/testing/integration-bootstrap.php', '--do-not-record-test-run-history', '--fail-on-warning',
         '--fail-on-risky', '--fail-on-skipped', '--fail-on-empty-test-suite', "--log-junit=$xml",
         'modules/central/AiMetering/tests'];
     $process = proc_open($cmd, [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
@@ -269,7 +269,7 @@ function metering(string $name): array
                 && str_contains($error, 'SQLSTATE[23503]') && str_contains($error, 'trf_plan_versions_space_id_fkey')
                 && str_contains($error, 'CatalogStore.php:100') => '23503 trf_plan_versions_space_id_fkey CatalogStore:100',
             str_ends_with((string) $case['class'], '\AiMeteringPostgresInvariantsTest')
-                && (string) $case->error['type'] === FlexChassis\Kernel\Database\DirectStateMutationException::class
+                && (string) $case->error['type'] === FlexCMS\Kernel\Database\DirectStateMutationException::class
                 && str_contains($error, 'DirectStateMutationException') && str_contains($error, 'ai_metering.cllm_metering_records.state')
                 && str_contains($error, 'AiMeteringPostgresInvariantsTest.php:35') => 'protected state AiMeteringPostgresInvariantsTest:35',
             default => 'unexpected',
@@ -321,7 +321,7 @@ function hostProbe(string $stage, string $run): array
     }
     (new ClusterRoleBootstrapper())->bootstrapClusterRoles($admin, $passwords);
     $normal = metering($stage);
-    require 'packages/testing/tests/integration-bootstrap.php';
+    require 'tools/testing/integration-bootstrap.php';
     require 'modules/central/AiMetering/tests/Integration/AiMeteringPostgresFixture.php';
     $result = ['php' => PHP_VERSION, 'postgres' => $admin->query('SHOW server_version')->fetchColumn(),
         'tests' => count($normal['tests']), 'assertions' => $normal['assertions'], 'errors' => $normal['errors'],
@@ -640,8 +640,8 @@ function qualify(array $args): int
             'test_environment' => 'Run from the checkout root with the isolated Central PG19 fixture, its live test environment, APP_ENV=testing, TEST_SERVICE_PATH=apps/central and TEST_FRAMEWORK_AUTOLOAD=apps/central/vendor/autoload.php.',
             'rerun' => ['composer --working-dir=apps/central dump-autoload --no-plugins --no-scripts',
                 'composer --working-dir=apps/central test:ai-metering',
-                'tools/vendor/bin/phpunit --no-configuration --bootstrap packages/testing/tests/integration-bootstrap.php --list-tests apps/central/tests/Feature',
-                'tools/vendor/bin/phpunit --no-configuration --bootstrap packages/testing/tests/integration-bootstrap.php --fail-on-skipped --fail-on-empty-test-suite --filter="TarifflerSchemaAndS21Test|ClassBSeatCustodyRaceTest|ClassDStorageGaugeLegalHoldSplitTest" apps/central/tests/Feature'],
+                'tools/vendor/bin/phpunit --no-configuration --bootstrap tools/testing/integration-bootstrap.php --list-tests apps/central/tests/Feature',
+                'tools/vendor/bin/phpunit --no-configuration --bootstrap tools/testing/integration-bootstrap.php --fail-on-skipped --fail-on-empty-test-suite --filter="TarifflerSchemaAndS21Test|ClassBSeatCustodyRaceTest|ClassDStorageGaugeLegalHoldSplitTest" apps/central/tests/Feature'],
         ];
         $result['qualified'] = !$host['schema']['missing'] && !$host['schema']['capacity_holds']
             && $host['schema']['capacity_allocations'] && $host['schema']['grant_freezes']

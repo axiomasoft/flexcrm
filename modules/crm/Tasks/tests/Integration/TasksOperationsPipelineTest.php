@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use Closure;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexCrm\Modules\Tasks\Application\Actions\ChecklistItemPatchInput;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskInput;
@@ -25,9 +25,9 @@ use FlexCrm\Modules\Tasks\Domain\Entities\ChecklistItem;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\TasksModuleManifest;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -322,19 +322,20 @@ final class TasksOperationsPipelineTest extends TestCase
     private function makeContext(?string $idempotencyKey = null): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: null,
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

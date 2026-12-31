@@ -14,7 +14,9 @@
     "flexcms/outbox",
     "flexcms/runtime",
     "flexcms/panels",
-    "flexcms/testing"
+    "flexcms/testing",
+    "flexcms/foundation",
+    "flexcms/operations"
   ],
   "vendors": {
     "packman": {

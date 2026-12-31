@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Sites;
 
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Application\Actions\ReceiveSiteRequestAction;
 use FlexCrm\Modules\Sales\Application\Dtos\ReceiveSiteRequestInput;
 use FlexCrm\Modules\Sales\Contracts\ReceiveSiteRequest;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use Packman\Context\Contracts\ContextResolverInterface;
 use Packman\Context\Contracts\ContextScopeInterface;
 use Packman\Context\Data\ScopeRef;

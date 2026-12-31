@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Identity\Application\Actions;
 use FlexCrm\Modules\Identity\Application\Ports\TwoFactorProvider;
 use FlexCrm\Modules\Identity\Application\Ports\TwoFactorRepository;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 
 final readonly class VerifyTwoFactorAction
 {

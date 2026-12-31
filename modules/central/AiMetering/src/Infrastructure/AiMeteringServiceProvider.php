@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AiMetering\Infrastructure;
 
 use ControLLM\Laravel\ControLLMServiceProvider;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditSettlement;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;

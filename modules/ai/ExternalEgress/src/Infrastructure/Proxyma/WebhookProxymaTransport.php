@@ -6,16 +6,16 @@ namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\PostgresIdentity;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgress;
 use FlexCrm\Modules\ExternalEgress\Domain\WebhookDestinationPolicy;
 use Illuminate\Contracts\Foundation\Application;
@@ -70,7 +70,7 @@ final readonly class WebhookProxymaTransport implements WebhookEgress
         $budget = $call->deadline->statementTimeoutMs();
         $timeout = min(15000, $budget - 500);
         if ($timeout < 1) {
-            throw \FlexChassis\Wire\Client\WireDeadlineBudget::exceeded();
+            throw \FlexCMS\Wire\Client\WireDeadlineBudget::exceeded();
         }
         $fingerprint = hash('sha256', json_encode([$subscription, $url, hash('sha256', $body)], JSON_THROW_ON_ERROR));
         $claim = $receipts->claim($tenant->value, $delivery, $key, $call, $subscription, $fingerprint);

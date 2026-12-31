@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\TimeLog\Ports\TimerRepository;
 use FlexCrm\Modules\Tasks\Domain\TimeLog\ActiveTimer;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;

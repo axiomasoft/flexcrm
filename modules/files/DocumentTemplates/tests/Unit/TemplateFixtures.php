@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Tests;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Ooxml\OoxmlSanitizer;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;

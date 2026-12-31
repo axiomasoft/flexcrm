@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Infrastructure;
 
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use RuntimeException;
 use Throwable;
-use FlexChassis\Runtime\SafeTenantRuntime;
+use FlexCMS\Runtime\SafeTenantRuntime;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority;

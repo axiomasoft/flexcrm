@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Presentation\Http\Requests\CommerceRequest;
 use PHPUnit\Framework\TestCase;
 

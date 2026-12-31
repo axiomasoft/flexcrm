@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Presentation\Http\Routes;
 
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\Entitlements\RedisSignedEntitlementGate;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\Entitlements\RedisSignedEntitlementGate;
 use FlexCrm\Files\Operations\FilesOwnerAdmission;
 use FlexCrm\Files\Operations\FilesOwnerCommandRegistry;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\NodeBatchWireController;

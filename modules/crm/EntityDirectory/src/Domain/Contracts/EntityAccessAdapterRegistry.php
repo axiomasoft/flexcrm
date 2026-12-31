@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Domain\Contracts;
 
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
 
 /**
  * Resolves the owning-module EntityAccessAdapter of an entity type (exact key first, then `<domain>.*`).

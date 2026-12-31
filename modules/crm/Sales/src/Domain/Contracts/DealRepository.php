@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Domain\Contracts;
 
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Events\DomainEvent;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Pure role contract for `sales.deals` and `sales.deal_quote_snapshots` persistence with OCC.

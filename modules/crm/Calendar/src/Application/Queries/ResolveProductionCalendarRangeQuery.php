@@ -6,18 +6,18 @@ namespace FlexCrm\Modules\Calendar\Application\Queries;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Calendar\Domain\Contracts\WorkCalendarRepository;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\ValueObjects\ProductionDayClassification;
 use FlexCrm\Modules\Calendar\Infrastructure\Persistence\Pg\PgWorkCalendarRepository;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class ResolveProductionCalendarRangeInput
 {
@@ -67,7 +67,7 @@ final readonly class ResolveProductionCalendarRangeQuery
         ResolveProductionCalendarRangeInput $in,
         OperationContext $ctx,
     ): ResolveProductionCalendarRangeOutput {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'calendar.active_company_required',
             detail: 'Resolving production calendar requires an active company.',

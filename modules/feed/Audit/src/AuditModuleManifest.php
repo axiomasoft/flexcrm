@@ -10,10 +10,10 @@ use FlexCrm\Modules\Audit\Domain\AuditPermissionCatalogContributor;
 use FlexCrm\Modules\Audit\Infrastructure\EventsAuditServiceProvider;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\AuditIngestor;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookOutboxConsumer;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\CellModuleManifest;
 
-final readonly class AuditModuleManifest implements ModuleManifest
+final readonly class AuditModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -77,4 +77,8 @@ final readonly class AuditModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

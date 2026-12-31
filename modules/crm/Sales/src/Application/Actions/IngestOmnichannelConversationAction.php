@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\LeadRequestRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\PipelineRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\TimelineRepository;
 use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class IngestOmnichannelConversationInput
 {
@@ -138,7 +138,7 @@ final readonly class IngestOmnichannelConversationAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'sales.active_company_required',
             detail: 'Ingesting omnichannel conversation requires an active company scope.',
@@ -177,7 +177,7 @@ final readonly class IngestOmnichannelConversationAction
             'company_id' => $companyId,
             'pipeline_id' => $pipelineId,
             'stage_id' => $stageId,
-            'owner_user_id' => $ctx->actorUserId->value,
+            'owner_user_id' => $ctx->actorId->value,
             'title' => trim($input->subject) !== '' ? trim($input->subject) : 'Inbound '.$conversation->channel->value,
             'status' => 'new',
             'source_channel' => $conversation->channel->value,
@@ -193,7 +193,7 @@ final readonly class IngestOmnichannelConversationAction
             'company_id' => $companyId,
             'entity_type' => 'sales.request',
             'entity_id' => $persistedRequestId,
-            'actor_id' => $ctx->actorUserId->value,
+            'actor_id' => $ctx->actorId->value,
             'activity_kind' => 'inbound_'.$conversation->channel->value,
             'subject' => trim($input->subject) !== '' ? trim($input->subject) : 'Inbound message',
             'payload' => [

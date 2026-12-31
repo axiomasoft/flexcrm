@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Notifications\Application\Dto\{DispatchNotificationBatchInput, DispatchNotificationBatchOutput};
-use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use FlexCMS\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
 use JsonException;
 use stdClass;
@@ -59,7 +59,7 @@ final readonly class DispatchNotificationBatchAction
         }
 
         try {
-            $accepted = $this->handler->handle($ctx->activeCompanyId?->value, $batch);
+            $accepted = $this->handler->handle($ctx->activeScopeId?->value, $batch);
         } catch (InvalidArgumentException $e) {
             throw new DomainProblem(ProblemCategory::Validation, 'notifications.invalid_batch_item', $e->getMessage());
         }

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sites\Application\Queries;
 
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\AcceptFormSubmissionRepository;
 use FlexCrm\Modules\Sites\Presentation\Http\VerifiedPublicSiteHost;
-use FlexCrm\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.forms.receipt', transactional: false, summary: 'Read opaque public form submission receipt status.')]

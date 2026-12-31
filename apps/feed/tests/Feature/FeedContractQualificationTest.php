@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Runtime\Operations\BoundarySchemaPolicy;
-use FlexChassis\Runtime\Operations\RecursiveBoundarySchemaValidator;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Runtime\Operations\BoundarySchemaPolicy;
+use FlexCMS\Runtime\Operations\RecursiveBoundarySchemaValidator;
 use FlexCrm\Modules\Audit\AuditModuleManifest;
 use FlexCrm\Modules\Feed\FeedModuleManifest;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;

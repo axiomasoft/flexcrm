@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Domain\SmartProcess;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldType;

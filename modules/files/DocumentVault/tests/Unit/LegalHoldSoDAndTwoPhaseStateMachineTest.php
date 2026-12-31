@@ -7,12 +7,12 @@ namespace FlexCrm\Modules\DocumentVault\Tests\Unit;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Outbox\Contracts\ConsumedDelivery;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PlaceLegalHoldAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PlaceLegalHoldInput;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReleaseLegalHoldAction;
@@ -25,8 +25,8 @@ use FlexCrm\Modules\DocumentVault\Domain\Contracts\ErasureJobRepository;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldPlacement;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
@@ -411,19 +411,20 @@ final class LegalHoldSoDAndTwoPhaseStateMachineTest extends TestCase
         array $licensedSlots = ['plan:base', 'addon:compliance_archive'],
     ): OperationContext {
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString($actorId),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString($actorId),
             activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000099'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: $licensedSlots,
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000200'),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

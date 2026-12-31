@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Server\WireCommandStore;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Wire\Server\WireCommandStore;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
 use FlexCrm\Modules\Identity\Application\Ports\Clock;
 use FlexCrm\Modules\Identity\Application\Ports\IdentityEventPublisher;

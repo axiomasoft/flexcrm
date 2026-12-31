@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Presentation\Http\Support;
 
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 
 final readonly class EtagPreconditionGuard
 {

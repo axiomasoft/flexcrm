@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Tasks\Application\Actions;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Runtime\Operations\OperationResultEnvelope;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Access\Contracts\{AccessPipeline, PreparedAuthorization};
 use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskFromSourceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
@@ -17,8 +17,8 @@ use FlexCrm\Modules\Tasks\Application\Task\Ports\{TaskEventPublisher, TaskReposi
 use FlexCrm\Modules\Tasks\Application\Task\Services\{ScheduleTaskDeadlines, TaskAccess, TaskFieldPaths};
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\CreateTaskFromSourceRepository;
-use FlexCrm\Sdk\Attributes\{ExposeRest, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\{ExposeRest, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\Connection;
 
 #[Operation(id: 'tasks.task.create_from_source', mutation: true, idempotency: IdempotencyPolicy::REQUIRED_JCS_24H, summary: 'Create a task from a visible message')]
@@ -111,8 +111,8 @@ final readonly class CreateTaskFromSourceAction
     {
         return $this->access->prepare('tsk.task.create', TaskFieldPaths::forRecord($fields),
             feature: TaskAccess::FEATURE, input: $fields, resource: [
-                'company_id' => $ctx->activeCompanyId?->value, 'owner_id' => $fields['assignee_id'],
-                'author_id' => $ctx->actorUserId->value, 'assignee_id' => $fields['assignee_id'],
+                'company_id' => $ctx->activeScopeId?->value, 'owner_id' => $fields['assignee_id'],
+                'author_id' => $ctx->actorId->value, 'assignee_id' => $fields['assignee_id'],
                 'department_id' => null, 'pipeline_id' => $fields['project_id'] ?? null, 'stage' => null,
             ]);
     }

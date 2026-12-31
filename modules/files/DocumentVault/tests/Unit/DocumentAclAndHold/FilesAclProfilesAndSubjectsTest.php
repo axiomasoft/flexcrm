@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FlexCrmSubjectEnumerator;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\EnumeratingAzGuardPermissionDriver;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclActor;

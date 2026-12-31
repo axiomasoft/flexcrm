@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox\EntityLifecycleOutboxPublisher;
-use FlexCrm\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Entity\EntityRef;
 use Illuminate\Database\ConnectionInterface;
 
 /**

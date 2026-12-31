@@ -357,10 +357,10 @@ final class FetchPrivateTest extends TestCase
 
             $bootstrapApp = (string) file_get_contents($cellDir . '/bootstrap/app.php');
             $this->assertTrue(
-                str_contains($bootstrapApp, 'Service::configure') || str_contains($bootstrapApp, 'CellBootstrap::create'),
-                "Bootstrap in {$cell} must use Service::configure or CellBootstrap::create",
+                str_contains($bootstrapApp, 'Service::configure') || str_contains($bootstrapApp, 'AppBootstrap::create'),
+                "Bootstrap in {$cell} must use Service::configure or AppBootstrap::create",
             );
-            $runtimeService = (string) file_get_contents($this->repoRoot . '/packages/runtime/src/Service.php');
+            $runtimeService = (string) file_get_contents($this->repoRoot . '/apps/crm/vendor/flexcms/runtime/src/Service.php');
             $this->assertStringContainsString('withEvents(discover: false)', $runtimeService);
 
             $cacheCfgRaw = (string) file_get_contents($cellDir . '/config/cache.php');

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Feed;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Tenancy\CellAdmissionExchange;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\Tenancy\CellAdmissionExchange;
+use FlexCMS\Runtime\TenantSqlGuard;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Feed\Application\Ports\FeedReadAdmission;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Illuminate\Database\Connection;

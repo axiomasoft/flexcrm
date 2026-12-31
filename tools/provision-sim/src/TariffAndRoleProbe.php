@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use App\Tenancy\OrgScopeExtensionDecoder;
 use AzGuard\AzGuard;
 use AzGuard\Exceptions\Authorization\VisibilityNotSupportedException;
 use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\TenantRef;
 use Closure;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexCMS\Runtime\PostgresIdentity;
+use FlexCMS\Runtime\Tenancy\TenantBindingAdapter;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;

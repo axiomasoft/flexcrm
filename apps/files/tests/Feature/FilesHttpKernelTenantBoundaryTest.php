@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Http\CellBootstrap;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Server\AuthorizerInterface;
-use FlexChassis\Wire\Server\AuthzSnapshot;
-use FlexChassis\Wire\Server\EpochFenceReaderInterface;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireResponse;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Bootstrap\AppBootstrap;
+use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Wire\Server\AuthorizerInterface;
+use FlexCMS\Wire\Server\AuthzSnapshot;
+use FlexCMS\Wire\Server\EpochFenceReaderInterface;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireResponse;
 use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\RenderSnapshotWireHandler;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
@@ -98,7 +98,7 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
 
         self::assertTrue($app->bound(ContextRequestBoundary::class));
         self::assertTrue($app->bound(TenantRuntime::class));
-        self::assertTrue($kernel->hasMiddleware(CellBootstrap::class));
+        self::assertTrue($kernel->hasMiddleware(AppBootstrap::class));
         self::assertTrue($kernel->hasMiddleware(CellHttpTenantAdmission::class));
         self::assertTrue($kernel->hasMiddleware(ContextRequestBoundaryMiddleware::class));
 
@@ -313,7 +313,7 @@ final class FilesHttpKernelTenantBoundaryTest extends TestCase
     }
 
     /**
-     * @return array{wire: \FlexChassis\Wire\WireRequest, http: Request}
+     * @return array{wire: \FlexCMS\Wire\WireRequest, http: Request}
      */
     private function signed(WireProtocol $sender, WireOperation $operation, string $accountId, string $incarnation): array
     {

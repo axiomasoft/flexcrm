@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\ConfirmDriveMoveInput;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;

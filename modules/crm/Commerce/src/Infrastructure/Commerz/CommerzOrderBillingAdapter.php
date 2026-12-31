@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Commerz;
 
 use Axiomasoft\Commerz\Contracts\CommerzException;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzOrderBillingGateway;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
 use Throwable;

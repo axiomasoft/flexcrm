@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Ai\Tenancy;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Tenancy\CellTenantBinding;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Tenancy\CellTenantBinding;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\AgentRuntime\Presentation\SmetaWireController;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaWireEndpoint;
 use FlexCrm\Modules\ExternalEgress\Presentation\Wire\ProxymaWireController;

@@ -2,17 +2,15 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Runtime\Http\CellBootstrap;
-use FlexChassis\Runtime\Http\CellBootstrapConfig;
-use FlexChassis\Testing\TestGuardConfig;
+use FlexCMS\Runtime\Bootstrap\AppBootstrap;
+use FlexCMS\Runtime\Bootstrap\AppBootstrapConfig;
+use FlexCMS\Runtime\Enums\RuntimeTopology;
+use FlexCMS\Testing\TestGuardConfig;
 
-if (!class_exists(CellBootstrap::class) || !class_exists(TestGuardConfig::class)) {
-    require_once dirname(__DIR__, 3).'/packages/runtime/src/bootstrap.php';
-}
-
-return CellBootstrap::create(new CellBootstrapConfig(
+return AppBootstrap::create(new AppBootstrapConfig(
     basePath: dirname(__DIR__),
-    cellId: 'ai',
+    appId: 'ai',
+    topology: RuntimeTopology::Distributed,
     errorUrnPrefix: 'urn:flexcrm:error:',
-    testGuardPrefix: 'flexcrm',
+    testGuardPrefix: class_exists(TestGuardConfig::class) ? 'flexcrm' : null,
 ));

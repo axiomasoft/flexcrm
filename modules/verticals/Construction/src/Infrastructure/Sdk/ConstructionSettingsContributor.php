@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Infrastructure\Sdk;
 
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
+use FlexCMS\Sdk\Settings\SettingDefinition;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 
 /**
  * Declarative Construction vertical settings validated against JSON Schema Draft 2020-12 (`ADR-N13`).

@@ -17,8 +17,6 @@
         "axiomasoft/commerz-shipping": "0.1.0",
         "axiomasoft/commerz-stored-value": "0.1.0",
         "axiomasoft/commerz-subscriptions": "0.1.0",
-        "axiomasoft/flex-kernel": "1.0.0",
-        "axiomasoft/flex-sdk": "1.0.0",
         "axiomasoft/packman": "0.1.4 as 0.1.2",
         "axiomasoft/packman-modules": "0.1.4 as 0.1.2",
         "axiomasoft/packman-panels": "0.1.4 as 0.1.2",
@@ -29,6 +27,10 @@
         "brick/math": "^1.0",
         "ext-mbstring": "*",
         "ext-sodium": "*",
+        "flexcms/kernel": "3.0.0",
+        "flexcms/runtime": "3.0.0",
+        "flexcms/sdk": "3.0.0",
+        "flexcrm/crm-sdk": "1.0.0",
         "flexcrm/mod-access": "*@dev",
         "flexcrm/mod-attendance": "*@dev",
         "flexcrm/mod-boards": "*@dev",
@@ -40,6 +42,7 @@
         "flexcrm/mod-sales": "*@dev",
         "flexcrm/mod-saved-views": "*@dev",
         "flexcrm/mod-settings": "*@dev",
+        "flexcrm/mod-sites": "*@dev",
         "flexcrm/mod-smart-processes": "*@dev",
         "flexcrm/mod-tasks": "*@dev",
         "flexcrm/mod-vertical-host": "*@dev",
@@ -52,8 +55,7 @@
         "psr/log": "^3.0",
         "rlanvin/php-rrule": "3.0.0.1",
         "sabre/dav": "^4.7.1",
-        "symfony/http-kernel": "^8.0",
-        "flexcrm/mod-sites": "*@dev"
+        "symfony/http-kernel": "^8.0"
     },
     "extra": {
         "laravel": {
@@ -69,17 +71,12 @@
         },
         {
             "type": "path",
-            "url": "../../packages/*",
+            "url": "../../modules/crm/Sdk",
             "options": {
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/flex-kernel": "1.0.0",
-                    "axiomasoft/flex-outbox": "1.0.0",
-                    "axiomasoft/flex-runtime": "1.0.0",
-                    "axiomasoft/flex-sdk": "1.0.0",
-                    "axiomasoft/flex-testing": "1.0.0",
-                    "axiomasoft/flex-wire": "1.0.0"
+                    "flexcrm/crm-sdk": "1.0.0"
                 }
             }
         },
@@ -420,5 +417,8 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "require-dev": {
+        "flexcms/testing": "3.0.0"
+    }
 }

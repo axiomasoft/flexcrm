@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Pg;
 
 use Closure;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Outbox\SalesOutboxPublisher;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 /**

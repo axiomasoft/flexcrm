@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\ExternalEgress\Domain\Contracts\ExternalMcpTransport;
 use FlexCrm\Modules\ExternalEgress\Domain\ValueObjects\ExternalMcpPinnedTool;
 use FlexCrm\Modules\ExternalEgress\Domain\ValueObjects\ExternalTrustTaintMark;

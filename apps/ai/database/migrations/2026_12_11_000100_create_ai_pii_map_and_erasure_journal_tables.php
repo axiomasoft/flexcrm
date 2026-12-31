@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\FlexTenantMigration;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Database\FlexTenantMigration;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
 
 return new class extends FlexTenantMigration

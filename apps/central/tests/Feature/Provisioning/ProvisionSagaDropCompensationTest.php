@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Provisioning\Application\SagaStepExecutor;
 use FlexCrm\Modules\Provisioning\Infrastructure\PostgresProvisioningCatalog;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresDropJournalRepository;

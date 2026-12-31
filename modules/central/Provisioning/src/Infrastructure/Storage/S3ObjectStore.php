@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Storage;
 
-use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\ConnectionHygiene;
 use InvalidArgumentException;
 use RuntimeException;
 

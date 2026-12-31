@@ -7,7 +7,7 @@ namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 use FlexCrm\Modules\Identity\Application\Actions\DeliverRegistrationAction;
 use FlexCrm\Modules\Identity\Application\Ports\RegistrationDelivery;
 use FlexCrm\Modules\Identity\Infrastructure\RegistrationVerificationMail;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use Illuminate\Support\Facades\Notification;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;

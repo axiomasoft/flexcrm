@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Presentation\Http;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Illuminate\Http\Request;
 

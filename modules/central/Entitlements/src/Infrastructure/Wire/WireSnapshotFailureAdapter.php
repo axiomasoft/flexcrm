@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotFailureRecorder;
 
 final readonly class WireSnapshotFailureAdapter implements SnapshotFailureRecorder

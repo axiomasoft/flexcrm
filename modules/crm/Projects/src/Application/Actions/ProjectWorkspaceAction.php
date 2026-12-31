@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Application\Actions;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
@@ -18,7 +18,7 @@ use FlexCrm\Modules\Projects\Application\Dtos\ProjectWorkspaceInput;
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use FlexCrm\Modules\Projects\Infrastructure\Outbox\ProjectOutboxWorker;
 use FlexCrm\Modules\Projects\Infrastructure\Repositories\ProjectWorkspaceRepository;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\Connection;
 
 final readonly class ProjectWorkspaceAction
@@ -45,9 +45,9 @@ final readonly class ProjectWorkspaceAction
     private function authorize(OperationContext $ctx, ?array $input = null, string $permission = 'tsk.project.manage'): PreparedAuthorization
     {
         $grant = $this->access->prepare($permission, self::FIELDS, feature: 'tasks.processes.enabled',
-            input: $input, resource: ['company_id' => $ctx->activeCompanyId?->value], collection: $input === null);
-        if ($grant->staleEntitlements || $grant->accountId !== $ctx->accountId->value || $grant->companyId !== $ctx->activeCompanyId?->value
-            || $grant->actorId !== $ctx->actorUserId->value || $grant->activeRoleId !== $ctx->activeRoleId?->value
+            input: $input, resource: ['company_id' => $ctx->activeScopeId?->value], collection: $input === null);
+        if ($grant->staleEntitlements || $grant->accountId !== $ctx->accountId->value || $grant->companyId !== $ctx->activeScopeId?->value
+            || $grant->actorId !== $ctx->actorId->value || $grant->activeRoleId !== $ctx->activeRoleId?->value
             || $grant->policyEpoch !== $ctx->policyEpoch || $ctx->isExpired(hrtime(true))
             || !$grant->allowsWholeCompany()) {
             throw new DomainProblem(ProblemCategory::Authorization, 'projects.authorization_denied', 'Project access is unavailable.');
@@ -178,7 +178,7 @@ final readonly class ProjectWorkspaceAction
         }
         $permission = $membership && $fields['action'] !== 'join' ? 'projects.member.manage' : 'tsk.project.manage';
         if ($membership && $fields['action'] === 'join'
-            && ($fields['user_id'] !== $ctx->actorUserId->value || $fields['role'] !== 'project_member')) {
+            && ($fields['user_id'] !== $ctx->actorId->value || $fields['role'] !== 'project_member')) {
             throw self::invalid();
         }
         $grant = $this->authorize($ctx, $fields, $permission);

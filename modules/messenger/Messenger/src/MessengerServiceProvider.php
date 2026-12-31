@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger;
 
-use FlexChassis\Runtime\QueueRegistry;
+use FlexCMS\Runtime\QueueRegistry;
 use FlexCrm\Modules\Messenger\Application\Actions\FreezeHoldingDirectsAction;
 use FlexCrm\Modules\Messenger\Application\Ports\AgentReplyRetention;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;

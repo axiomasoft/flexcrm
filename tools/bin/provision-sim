@@ -3,8 +3,8 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Testing\LaravelDestructiveGuard;
-use FlexChassis\Testing\UnsafeDatabaseTargetException;
+use FlexCMS\Testing\LaravelDestructiveGuard;
+use FlexCMS\Testing\UnsafeDatabaseTargetException;
 use FlexCrm\Tools\ProvisionSim\PresetProjectionGenerator;
 use FlexCrm\Tools\ProvisionSim\PresetRegistry;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimRunner;
@@ -20,12 +20,12 @@ if (is_file($toolsAutoload)) {
 
 spl_autoload_register(static function (string $class) use ($root): void {
     $prefixes = [
-        'FlexChassis\\Kernel\\' => '/packages/kernel/src/',
-        'FlexChassis\\Outbox\\' => '/packages/outbox/src/',
-        'FlexChassis\\Runtime\\' => '/packages/runtime/src/',
-        'FlexChassis\\Testing\\' => '/packages/testing/src/',
-        'FlexChassis\\Wire\\' => '/packages/wire/src/',
-        'FlexCrm\\Sdk\\' => '/packages/sdk/src/',
+        'FlexCMS\\Kernel\\' => '/apps/central/vendor/flexcms/kernel/src/',
+        'FlexCMS\\Outbox\\' => '/apps/central/vendor/flexcms/outbox/src/',
+        'FlexCMS\\Runtime\\' => '/apps/central/vendor/flexcms/runtime/src/',
+        'FlexCMS\\Testing\\' => '/apps/central/vendor/flexcms/testing/src/',
+        'FlexCMS\\Wire\\' => '/apps/central/vendor/flexcms/wire/src/',
+        'FlexCrm\\Sdk\\' => '/modules/crm/Sdk/src/',
         'FlexCrm\\Tools\\ProvisionSim\\' => '/tools/provision-sim/src/',
         'FlexCrm\\DbVerify\\' => '/tools/db-verify/src/',
         'FlexCrm\\Modules\\Provisioning\\' => '/modules/central/Provisioning/src/',
@@ -102,7 +102,7 @@ $emit = static function (array $payload, int $exitCode) use ($jsonMode, $receipt
 };
 
 try {
-    $bootstrap = $root.'/packages/runtime/src/bootstrap.php';
+    $bootstrap = $root.'/tools/testing/autoload-platform.php';
     if (!is_file($bootstrap)) {
         throw new RuntimeException('Chassis runtime bootstrap not found.');
     }

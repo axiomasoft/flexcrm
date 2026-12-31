@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Tests\Feature;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Outbox\Contracts\ConsumedDelivery;
 use FlexCrm\Modules\Collab\Application\Actions\AddDocumentCommentAction;
 use FlexCrm\Modules\Collab\Application\Actions\AddMcpDocumentCommentInput;
 use FlexCrm\Modules\Collab\Application\Actions\ApplyDocumentProposalAction;
@@ -43,8 +43,8 @@ use FlexCrm\Modules\DocumentVault\Application\Queries\EvaluateFilesAclBatchInput
 use FlexCrm\Modules\DocumentVault\Application\Queries\EvaluateFilesAclBatchQuery;
 use FlexCrm\Modules\DocumentVault\Application\Services\FourVectorPermissionVersionService;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class HybridAclSyncAndCollabWireTest extends TestCase
@@ -517,21 +517,22 @@ final class HybridAclSyncAndCollabWireTest extends TestCase
     private function makeContext(string $channel, ?string $callerCell, ?string $idempotencyKey): OperationContext
     {
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::USER_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::USER_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: '1.2',
+            scopePath: '1.2',
             licensedAppSlots: ['plan:base', 'addon:collab'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-0000000000dd'),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: $channel,
-            callerCell: $callerCell,
+            callerApp: $callerCell,
         );
     }
 }

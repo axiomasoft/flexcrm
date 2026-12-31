@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Tests\Feature;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunAction;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunInput;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
@@ -19,8 +19,8 @@ use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
 use FlexCrm\Modules\McpHub\Application\Services\WireOperationMcpExecutor;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -479,19 +479,20 @@ final class ConfirmationGateTwoPhaseE2eTest extends TestCase
 
         // OperationContext has idempotencyKey set, yet approvalTicket is null -> MUST create gate, NOT cancel!
         $ctx = new OperationContext(
+            appId: 'ai',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: SdkUuidV7::fromString(self::REQUESTER_ID),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: SdkUuidV7::fromString(self::REQUESTER_ID),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString('01950000-0000-7000-8000-000000000777'),
             idempotencyKey: 'idemp-http-key-not-approval-ticket',
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 10_000_000_000,
+            deadline: 10_000_000_000,
             channel: 'mcp',
         );
 

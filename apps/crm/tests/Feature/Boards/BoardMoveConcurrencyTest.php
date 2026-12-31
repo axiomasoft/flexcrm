@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Boards;
 
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Application\Actions\ConfigureBoardColumnsAction;
 use FlexCrm\Modules\Boards\Application\Actions\ConfigureBoardColumnsInput;
 use FlexCrm\Modules\Boards\Application\Actions\MoveBoardCardAction;
@@ -31,8 +31,8 @@ use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardCardPositionReposit
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardColumnRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgColumnAggregateQuery;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\PostgresConnection;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;
@@ -427,19 +427,20 @@ final class BoardMoveConcurrencyTest extends TestCase
     private function makeContext(string $companyId, string $actorId, int $policyEpoch = 1): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString($this->accountId),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString($actorId),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString($actorId),
             activeRoleId: null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: $policyEpoch,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: KernelUuidV7::generate(),
             traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 30_000_000_000,
+            deadline: (int) hrtime(true) + 30_000_000_000,
             channel: 'rest',
         );
     }

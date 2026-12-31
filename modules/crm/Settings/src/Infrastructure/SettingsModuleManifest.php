@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Runtime\Tenancy\ActiveScopeFrame;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Settings\Application\Actions\ResetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Queries\ExplainSettingsCascadeQuery;
@@ -31,12 +31,12 @@ use FlexCrm\Modules\Settings\Infrastructure\Crypto\SodiumSettingSecretCipher;
 use FlexCrm\Modules\Settings\Infrastructure\Organization\OrganizationDepartmentHierarchyAdapter;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepository;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingOverrideRepository;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
+use FlexCMS\Sdk\Settings\SettingDefinition;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
@@ -45,7 +45,7 @@ use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 use Tenant\Laravel\Configuration\TenantOptions;
 
-final class SettingsModuleManifest extends ServiceProvider implements ModuleManifest, ModuleSettingsContributor, PermissionCatalogContributor
+final class SettingsModuleManifest extends ServiceProvider implements CellModuleManifest, ModuleSettingsContributor, PermissionCatalogContributor
 {
     public const string CONTRIBUTOR_TAG = 'flexcrm.settings.contributors';
 
@@ -391,4 +391,8 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
             binding: new TenantBindingExpectation($binding->resourceRef, $binding->incarnation, $frame->recoveryGeneration),
         );
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

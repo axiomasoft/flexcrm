@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Application\Actions;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\AgentRuntime\Application\Ports\ToolPolicyStore;
 use FlexCrm\Modules\AgentRuntime\Contracts\{RuntimeFailure, RuntimePrincipal};
 

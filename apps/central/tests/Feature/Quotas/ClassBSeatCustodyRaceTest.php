@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Quotas;
 
 use Closure;
-use FlexChassis\Kernel\Database\DirectStateMutationException;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Tests\Support\WireFixture;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireResponse;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Kernel\Database\DirectStateMutationException;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCrm\Tools\Testing\WireFixture;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireResponse;
+use FlexCMS\Wire\WireResult;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\EntitlementsDatabaseFixture;
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
@@ -42,7 +42,7 @@ use Tariffler\Core\Storage\CommandJournal;
 use Tariffler\Quotas\Meters\SeatOccupancy;
 
 require_once dirname(__DIR__).'/Entitlements/TarifflerSchemaAndS21Test.php';
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 
 #[Group('pg-integration')]
 final class ClassBSeatCustodyRaceTest extends TestCase

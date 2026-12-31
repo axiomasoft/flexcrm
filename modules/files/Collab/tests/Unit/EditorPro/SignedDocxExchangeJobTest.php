@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Tests\EditorPro;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\QueueContextBoundary;
-use FlexChassis\Runtime\QueueRegistry;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\QueueContextBoundary;
+use FlexCMS\Runtime\QueueRegistry;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\Collab\Application\Exchange\Actions\RunDocxExchangeJob;
 use FlexCrm\Modules\Collab\Contracts\DocxExchange;

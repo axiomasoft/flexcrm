@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentTemplates;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\DownloadSigningArtifactInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningEvidenceInput;
@@ -19,8 +19,8 @@ use FlexCrm\Modules\DocumentVault\Application\Stream\Services\StreamGrant;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\LaravelStreamGrantCodec;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuid;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuid;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
@@ -149,19 +149,20 @@ final class SigningSafeAccessTest extends TestCase
         $scope = $this->scope($companyId);
         $zero = SdkUuid::fromString('00000000-0000-7000-8000-000000000000');
         $opCtx = new OperationContext(
+            appId: 'files',
             accountId: SdkUuid::fromString($scope->accountId),
-            activeCompanyId: SdkUuid::fromString($companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$companyId],
-            actorUserId: SdkUuid::fromString((string) $scope->actorId),
+            activeScopeId: SdkUuid::fromString($companyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$companyId],
+            actorId: SdkUuid::fromString((string) $scope->actorId),
             activeRoleId: SdkUuid::fromString((string) $scope->activeRoleId),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: [],
             policyEpoch: 1,
             operationId: $zero,
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
 

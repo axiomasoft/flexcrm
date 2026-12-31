@@ -10,13 +10,13 @@ use FlexCrm\Modules\DocumentVault\Application\Dtos\FilesExecutionScope;
 use FlexCrm\Modules\DocumentVault\Application\Upload\Actions\CompleteTusUploadAction;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScopeFactory;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'files.uploads.complete', mutation: true, idempotency: IdempotencyPolicy::REQUIRED_JCS_24H, summary: 'Complete and commit a staged vault upload')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/files/uploads/complete')]

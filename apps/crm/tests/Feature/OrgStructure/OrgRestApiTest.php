@@ -5,24 +5,24 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireTransportInterface;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Tests\Support\WireFixture;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexCMS\Runtime\PostgresIdentity;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestRunJournal;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Client\WireTransportInterface;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCrm\Tools\Testing\WireFixture;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireRequest;
+use FlexCMS\Wire\WireResponse;
+use FlexCMS\Wire\WireResult;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
@@ -53,7 +53,7 @@ use Tenant\Laravel\Http\ContextRequestBoundary;
 use Throwable;
 
 require_once dirname(__DIR__).'/Tenancy/SafeTenantRuntimeL1L2Test.php';
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 require_once dirname(__DIR__, 5).'/modules/crm/Organization/src/Infrastructure/OrgStructureServiceProvider.php';
 require_once dirname(__DIR__, 5).'/modules/central/Provisioning/src/Domain/ClusterRoleCatalog.php';
 require_once dirname(__DIR__, 5).'/modules/central/Provisioning/src/Infrastructure/Postgres/PostgresRoleProvisioner.php';
@@ -491,7 +491,7 @@ final class OrgRestApiTest extends OrgHttpPostgresTestCase
     public function test_org_routes_write_read_and_remove_memberships_with_documented_responses(): void
     {
         $allocation = UuidV7::generate();
-        $this->controlPlane(static fn (string $operation, \FlexChassis\Wire\Server\WireCall $call): array => match ($operation) {
+        $this->controlPlane(static fn (string $operation, \FlexCMS\Wire\Server\WireCall $call): array => match ($operation) {
             'acquire-capacity' => ['allocation_ref' => $allocation, 'resource_id' => $call->payload()->resource_id],
         });
         $companies = '/api/v1/org/companies';

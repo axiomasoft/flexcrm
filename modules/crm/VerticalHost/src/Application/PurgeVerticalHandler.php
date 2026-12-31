@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Application;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Domain\Problems\VerticalHostProblems;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalDescriptor;
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalLifecycle;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase as Phase;

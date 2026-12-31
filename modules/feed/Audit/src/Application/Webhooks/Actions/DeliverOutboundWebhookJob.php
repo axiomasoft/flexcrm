@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Webhooks\Actions;
 
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Webhooks\DeliveryResult;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{ProxymaWebhookDelivery, WebhookDeliveryStore, WebhookSecretCipher};
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\{WebhookRetryPolicy, WebhookSignature};

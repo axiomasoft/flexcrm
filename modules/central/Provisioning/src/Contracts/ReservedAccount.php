@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Contracts;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 
 /** A persisted order-line reference. It is neither a payment receipt nor a Wire input. */
 final readonly class ReservedAccount

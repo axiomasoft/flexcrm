@@ -13,7 +13,7 @@ use AzGuard\Kernel\Decision\Grant;
 use AzGuard\Kernel\Decision\RestrictionResult;
 use AzGuard\Kernel\Decision\RoleContribution;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use Throwable;

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Tests\Integration;
 
 use Closure;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\SavedViews\Application\Actions\CreateSavedViewAction;
 use FlexCrm\Modules\SavedViews\Application\Actions\CreateSavedViewInput;
 use FlexCrm\Modules\SavedViews\Application\Actions\DeleteSavedViewAction;
@@ -41,10 +41,10 @@ use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemorySavedViewExecu
 use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
 use FlexCrm\Modules\SavedViews\Infrastructure\Sql\PgFilterAstCompiler;
 use FlexCrm\Modules\SavedViews\Presentation\Http\SavedViewResponseProjector;
-use FlexCrm\Sdk\Access\FieldAccessMode;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Access\FieldAccessMode;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
@@ -107,7 +107,7 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
 
             public function resolveModes(EntityTypeKey $entityType, array $fields, OperationContext $ctx): array
             {
-                $isAdmin = $ctx->actorUserId->value === $this->adminId;
+                $isAdmin = $ctx->actorId->value === $this->adminId;
                 $modes = [];
                 foreach ($fields as $field) {
                     $modes[$field] = match ($field) {
@@ -429,7 +429,7 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
                 $current = $this->store[$entity->id] ?? null;
                 if ($current === null || $current->version !== $expectedVersion) {
                     throw new DomainProblem(
-                        category: \FlexChassis\Kernel\Problem\ProblemCategory::Conflict,
+                        category: \FlexCMS\Kernel\Problem\ProblemCategory::Conflict,
                         errorCode: 'views.version_conflict',
                         detail: 'Version conflict.',
                     );
@@ -489,19 +489,20 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
     private function makeContext(string $companyId, string $actorId, string $roleId, string $orgLtree): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString('0194f3a0-0101-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString($actorId),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString($actorId),
             activeRoleId: UuidV7::fromString($roleId),
-            orgScopeLtree: $orgLtree,
+            scopePath: $orgLtree,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-0105-7000-8000-000000000005'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'mcp',
         );
     }

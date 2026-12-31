@@ -25,8 +25,8 @@ use Commerz\Sales\Orders\Data\DraftOrder;
 use Commerz\Sales\Orders\Data\OrderId;
 use Commerz\Sales\Orders\Data\OrderLineId;
 use Commerz\Sales\Orders\Enums\CancelReason;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class CommerzOrderRepository implements OrderPlacementPort

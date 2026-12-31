@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Analysis;
 
-use FlexChassis\Kernel\Database\Sql\PgTableReferenceScanner;
+use FlexCMS\Kernel\Database\Sql\PgTableReferenceScanner;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PHPStan\Analyser\Scope;

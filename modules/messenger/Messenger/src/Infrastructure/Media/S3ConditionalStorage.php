@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\ContentAddressedStorage;
 use FlexCrm\Modules\Messenger\Domain\VaulterUploadSession;
 

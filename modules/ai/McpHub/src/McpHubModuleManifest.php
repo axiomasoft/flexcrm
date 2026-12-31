@@ -10,13 +10,13 @@ use FlexCrm\Modules\McpHub\Application\Queries\GetConfirmationStatusQuery;
 use FlexCrm\Modules\McpHub\Application\Queries\InvokeDelegatedToolQuery;
 use FlexCrm\Modules\McpHub\Application\Queries\ListMcpDomainsQuery;
 use FlexCrm\Modules\McpHub\Infrastructure\McpHubServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `McpHub` module manifest for the `ai` cell (5 native MCP meta-tools;
  * deferred `iFina` federated proxies are excluded from native M15 catalogs per §5.9).
  */
-final readonly class McpHubModuleManifest implements ModuleManifest
+final readonly class McpHubModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -78,4 +78,8 @@ final readonly class McpHubModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireProtocol;
 use Illuminate\Contracts\Container\Container;
 
 /**

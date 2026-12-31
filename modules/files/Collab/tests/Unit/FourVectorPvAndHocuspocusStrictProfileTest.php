@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Tests;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Collab\Domain\Revocation\FourVector;
 use FlexCrm\Modules\Collab\Infrastructure\Hocuspocus\CollabHubAuthenticator;
 use FlexCrm\Modules\DocumentVault\Application\Services\FourVectorPermissionVersionService;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -241,21 +241,22 @@ final class FourVectorPvAndHocuspocusStrictProfileTest extends TestCase
     private function makeContext(): OperationContext
     {
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::USER_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::USER_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: '1.2',
+            scopePath: '1.2',
             licensedAppSlots: ['plan:base', 'addon:collab'],
             policyEpoch: 3,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-0000000000ff'),
             idempotencyKey: 'at1:approved-1',
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'wire',
-            callerCell: 'crm',
+            callerApp: 'crm',
         );
     }
 }

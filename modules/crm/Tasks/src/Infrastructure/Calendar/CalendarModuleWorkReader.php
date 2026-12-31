@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Calendar;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use ReflectionMethod;
 use ReflectionNamedType;
 
@@ -192,7 +192,7 @@ final readonly class CalendarModuleWorkReader implements WorkCalendarReader
         $bound = $this->contextResolver !== null ? ($this->contextResolver)() : null;
         $normalizedCompanyId = strtolower(trim($companyId));
 
-        if ($bound instanceof OperationContext && $bound->activeCompanyId?->value === $normalizedCompanyId) {
+        if ($bound instanceof OperationContext && $bound->activeScopeId?->value === $normalizedCompanyId) {
             return $bound;
         }
 
@@ -203,19 +203,20 @@ final readonly class CalendarModuleWorkReader implements WorkCalendarReader
         $fallbackUuid = static fn (): UuidV7 => UuidV7::fromString(KernelUuidV7::generate());
 
         return new OperationContext(
+            appId: 'crm',
             accountId: $bound instanceof OperationContext ? $bound->accountId : $fallbackUuid(),
-            activeCompanyId: UuidV7::fromString($normalizedCompanyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$normalizedCompanyId],
-            actorUserId: $bound instanceof OperationContext ? $bound->actorUserId : $fallbackUuid(),
+            activeScopeId: UuidV7::fromString($normalizedCompanyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$normalizedCompanyId],
+            actorId: $bound instanceof OperationContext ? $bound->actorId : $fallbackUuid(),
             activeRoleId: null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: $bound instanceof OperationContext ? $bound->licensedAppSlots : ['plan:base'],
             policyEpoch: $bound instanceof OperationContext ? $bound->policyEpoch : 0,
             operationId: $fallbackUuid(),
             idempotencyKey: null,
             traceparent: '00-11111111111111111111111111111111-1111111111111111-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

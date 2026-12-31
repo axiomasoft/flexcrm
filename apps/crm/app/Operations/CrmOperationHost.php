@@ -5,23 +5,23 @@ declare(strict_types=1);
 namespace App\Operations;
 
 use BackedEnum;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7 as Identifiers;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
-use FlexChassis\Runtime\Operations\PipelineHooks;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Identifiers\UuidV7 as Identifiers;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Outbox\Contracts\DirtySetSignalInterface;
+use FlexCMS\Runtime\Operations\CompiledOperationSpec;
+use FlexCMS\Runtime\Operations\OperationRequestEnvelope;
+use FlexCMS\Runtime\Operations\OperationResultEnvelope;
+use FlexCMS\Runtime\Operations\PipelineHooks;
 use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\AdmittedClaimsExtractor;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\Response;
@@ -122,6 +122,7 @@ final class CrmOperationHost
             flsReadProjectorFn: fn (ScopeContext $scope, CompiledOperationSpec $spec, array $payload): array => $this->resource->project($this->grant, $payload),
             dirtySetSignalerFn: fn (ScopeContext $scope): bool => $this->app->make(DirtySetSignalInterface::class)->signal($scope->accountId, (int) (microtime(true) * 1000)),
             contextFactoryFn: fn (ScopeContext $scope, OperationRequestEnvelope $envelope, CompiledOperationSpec $spec): OperationContext => new OperationContext(
+                'crm',
                 UuidV7::fromString($this->grant->accountId), UuidV7::fromString($this->grant->companyId), $scope->scopeMode->value, $scope->visibleScopeIds,
                 UuidV7::fromString($this->grant->actorId), UuidV7::fromString($this->grant->activeRoleId), null, [$this->entitlement($spec)['appSlot']],
                 $this->grant->policyEpoch, UuidV7::fromString(Identifiers::generate()), $envelope->idempotencyKey,

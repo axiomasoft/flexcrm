@@ -278,7 +278,7 @@
                 "metering.*",
                 "billing.*"
             ],
-            "transport": "packages/outbox (Contour B carrier_intents + Redis Dirty-Set ZSET)",
+            "transport": "flexcms/outbox (Contour B integration_intents + Redis Dirty-Set ZSET)",
             "evidence_tier": "declared_in_catalog",
             "target_phase": "P2.8"
         },

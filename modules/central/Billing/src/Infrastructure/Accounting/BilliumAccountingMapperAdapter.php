@@ -8,7 +8,7 @@ use Billium\Platform\Contracts\Accounting\AccountingMapper;
 use Billium\Platform\Data\Accounting\AccountingMappingStatus;
 use Billium\Platform\Data\Accounting\AccountingSourceRecord;
 use DomainException;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
+use FlexCMS\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Billing\Domain\Accounting\AccountingFactEnvelopeDto;
 use FlexCrm\Modules\Billing\Domain\Accounting\SourceFactRefGenerator;
 

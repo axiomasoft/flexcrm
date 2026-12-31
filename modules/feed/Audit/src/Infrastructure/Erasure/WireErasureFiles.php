@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Wire\Client\{WireClient, WireDeadlineBudget};
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\{WireOperation, WireOutcome};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Wire\Client\{WireClient, WireDeadlineBudget};
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use Ramsey\Uuid\Uuid;
 use stdClass;

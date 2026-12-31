@@ -9,14 +9,14 @@ use ControLLM\Catalog\Ed25519SnapshotSigner;
 use ControLLM\Contracts\Data\RateCardEntry;
 use ControLLM\Contracts\Data\RateCardSnapshot;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestRunJournal;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Central\Providers\AiMeteringAuthorityServiceProvider;
 use FlexCrm\Central\Providers\TarifflerMigrationPrunerServiceProvider;
 use FlexCrm\Modules\AiMetering\Application\Actions\AuthorizeDispatchAction;
@@ -493,8 +493,8 @@ final class SettleTransactionQ16bPostgresTest extends TestCase
         try {
             $pdo = (new PostgresAdmin($host, $port, $dbName, $user, $password))->catalog()->pdo();
             $pdo->exec('ALTER DATABASE "'.$dbName.'" OWNER TO cp_owner');
-            $pdo->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
-            $pdo->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+            $pdo->exec('CREATE SCHEMA cp_integration AUTHORIZATION cp_owner');
+            $pdo->exec('GRANT USAGE, CREATE ON SCHEMA cp_integration TO cp_migrator');
 
             $centralPath = dirname(__DIR__, 5).'/apps/central';
             require_once $centralPath.'/app/Providers/TarifflerMigrationPrunerServiceProvider.php';
@@ -522,7 +522,7 @@ final class SettleTransactionQ16bPostgresTest extends TestCase
             $app->boot();
 
             $connections = $app->make(DatabaseManager::class);
-            $repository = new DatabaseMigrationRepository($connections, 'integration.schema_migrations');
+            $repository = new DatabaseMigrationRepository($connections, 'cp_integration.schema_migrations');
             $repository->setSource('control_plane');
             $repository->createRepository();
             $migrator = new Migrator($repository, $connections, $app->make('files'), $app->make('events'));
@@ -596,7 +596,7 @@ final class SettleTransactionQ16bPostgresTest extends TestCase
 
         return [
             'default' => 'control_plane',
-            'migrations' => 'integration.schema_migrations',
+            'migrations' => 'cp_integration.schema_migrations',
             'connections' => [
                 'control_plane' => $base('cp_migrator', $this->requireEnv('FLEXCRM_DB_PASSWORD_CP_MIGRATOR')),
                 'control_plane::direct' => $base('cp_migrator', $this->requireEnv('FLEXCRM_DB_PASSWORD_CP_MIGRATOR')),

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Erasure;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
 use Ramsey\Uuid\Uuid;
 

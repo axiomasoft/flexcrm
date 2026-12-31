@@ -6,10 +6,10 @@ namespace FlexCrm\Verticals\Hospitality\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Verticals\Hospitality\Application\Queries\GetReservationInput;
 use FlexCrm\Verticals\Hospitality\Application\Queries\GetReservationQuery;
 use FlexCrm\Verticals\Hospitality\Application\Queries\ListReservationsInput;
@@ -217,19 +217,20 @@ final class FolioLineLoadAndReservationListTest extends TestCase
     private function context(?string $companyId = self::COMPANY_ID): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: $companyId !== null ? UuidV7::fromString($companyId) : null,
-            companyMode: 'single',
-            visibleCompanyIds: $companyId !== null ? [$companyId] : [],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: $companyId !== null ? UuidV7::fromString($companyId) : null,
+            scopeMode: 'single',
+            visibleScopeIds: $companyId !== null ? [$companyId] : [],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['app:hospitality'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-9303-7000-8000-000000000090'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

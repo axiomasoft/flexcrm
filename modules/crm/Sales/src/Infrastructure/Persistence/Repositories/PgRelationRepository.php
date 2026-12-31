@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Relation\Ports\RelationRepository;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
 use Illuminate\Database\Query\Builder;

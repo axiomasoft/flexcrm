@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Commerce\Tests\Feature;
 
 use App\Http\Middleware\EnsureFeatureLicensed;
 use Closure;
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Entitlements\EntitlementDecision;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\Commerce\Presentation\Http\Controllers\CommerceController;

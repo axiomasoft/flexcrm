@@ -7,21 +7,21 @@ namespace FlexCrm\Modules\Attendance\Application\Queries;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Attendance\Application\Services\TkRfHolidayRuleService;
 use FlexCrm\Modules\Attendance\Domain\Contracts\TimesheetRepository;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\FromQuery;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\FromQuery;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class GetMyTimesheetInput
 {
@@ -89,7 +89,7 @@ final readonly class GetMyTimesheetQuery
     {
         TkRfHolidayRuleService::assertAttendanceSeat($ctx, $this->seatVerifier);
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'attendance.active_company_required',
             detail: 'Reading own timesheet requires an active company.',
@@ -105,7 +105,7 @@ final readonly class GetMyTimesheetQuery
         }
 
         $period = $this->timesheets->findOrCreatePeriod($companyId, $month);
-        $row = $this->timesheets->findRowForEmployee($companyId, $period->id, $ctx->actorUserId->value);
+        $row = $this->timesheets->findRowForEmployee($companyId, $period->id, $ctx->actorId->value);
 
         $entries = [];
         if ($row !== null) {
@@ -122,7 +122,7 @@ final readonly class GetMyTimesheetQuery
             periodId: $period->id,
             periodMonth: $period->periodMonth->format('Y-m-01'),
             periodStatus: $period->status,
-            employeeMemberId: $ctx->actorUserId->value,
+            employeeMemberId: $ctx->actorId->value,
             workedMinutes: $row?->workedMinutes->minutes ?? 0,
             workedDays: $row?->workedDays ?? 0,
             absenceCodes: $entries,

@@ -61,7 +61,7 @@ final readonly class MeteringDatabase
                     AND pg_catalog.current_setting('server_version_num')::int / 10000 = 19
                     AND pg_catalog.to_regclass('public.tenant_binding') IS NULL
                     AND pg_catalog.current_setting('search_path') =
-                        'provisioning, identity, entitlements, billing, ai_metering, integration, ext, pg_temp'
+                        'provisioning, identity, entitlements, billing, ai_metering, cp_integration, ext, pg_temp'
                     AND pg_catalog.to_regclass('trf_reservations') = pg_catalog.to_regclass('entitlements.trf_reservations')
                     AND pg_catalog.to_regclass('cllm_metering_records') = pg_catalog.to_regclass('ai_metering.cllm_metering_records')
                 SQL, [$database, $user], false) !== true || $db->getRawPdo() !== $pdo) {

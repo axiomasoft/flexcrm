@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http\EntityDiscussions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\GetEntityDiscussionBadgesAction;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\SearchMessagesHandler;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\SubscribeToEntityDiscussionAction;

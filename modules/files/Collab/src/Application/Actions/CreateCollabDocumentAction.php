@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Application\Actions;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Creates a collaborative Hocuspocus document node with create-only `files.collab_rooms` seeding
@@ -53,7 +53,7 @@ final readonly class CreateCollabDocumentAction
     #[\NoDiscard]
     public function execute(CreateCollabDocumentInput $input, OperationContext $ctx): CreateCollabDocumentOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403, detail: 'A verified company scope is required.');
+        $companyId = $ctx->activeScopeId?->value ?? throw CollabProblems::fromCode('scope_required', 403, detail: 'A verified company scope is required.');
 
         if (! PermissionScope::isUuid($input->driveId)
             || ($input->parentId !== null && ! PermissionScope::isUuid($input->parentId))) {
@@ -92,7 +92,7 @@ final readonly class CreateCollabDocumentAction
             'node_id' => strtolower($nodeId),
             'name' => $name,
             'room_name' => $roomName,
-            'created_by_user_id' => $ctx->actorUserId->value,
+            'created_by_user_id' => $ctx->actorId->value,
             'jcs_digest' => $jcsDigest,
         ]);
 

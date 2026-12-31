@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Infrastructure;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireOutcome;
 use FlexCrm\Verticals\Construction\Contracts\KsActSigner;
 use Illuminate\Support\Str;
 

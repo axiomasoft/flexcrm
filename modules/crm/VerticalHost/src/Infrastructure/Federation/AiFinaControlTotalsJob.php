@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 
 /**

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Presentation\Wire;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireRequest;
+use FlexCMS\Wire\WireResponse;
 use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommand;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\WakeupTenantSelection;
 use Illuminate\Database\QueryException;

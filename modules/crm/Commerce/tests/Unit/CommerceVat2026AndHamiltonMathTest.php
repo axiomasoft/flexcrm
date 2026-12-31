@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealAction;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealInput;
 use FlexCrm\Modules\Commerce\Application\Actions\QuoteLineInput;
@@ -17,13 +17,13 @@ use FlexCrm\Modules\Commerce\Domain\Contracts\QuoteRepository;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialQuote;
 use FlexCrm\Modules\Commerce\Domain\ValueObjects\MoneyLineTotals;
 use FlexCrm\Modules\Commerce\Domain\ValueObjects\RationalVatRate;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 $root = dirname(__DIR__, 5);
-require_once $root.'/packages/testing/tests/bootstrap.php';
+require_once $root.'/tools/testing/bootstrap.php';
 foreach ([
     '/modules/crm/Commerce/src/Domain/Problems/CommerceProblems.php',
     '/modules/crm/Commerce/src/Domain/ValueObjects/MoneyLineTotals.php',
@@ -181,7 +181,7 @@ final class CommerceVat2026AndHamiltonMathTest extends TestCase
         self::assertSame(40_000, $synced->totalVatMinor);
         self::assertSame(240_000, $synced->totalGrossMinor);
 
-        $stored = $repo->findById((string) $ctx->activeCompanyId?->value, $created->quoteId);
+        $stored = $repo->findById((string) $ctx->activeScopeId?->value, $created->quoteId);
         self::assertNotNull($stored);
         self::assertSame(20, $stored->lines[0]->vatRate->numerator);
         self::assertSame(100, $stored->lines[0]->vatRate->denominator);
@@ -222,19 +222,20 @@ final class CommerceVat2026AndHamiltonMathTest extends TestCase
         $companyId = SdkUuidV7::fromString('019a0000-0000-7000-8000-000000000010');
 
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString('019a0000-0000-7000-8000-000000000001'),
-            activeCompanyId: $companyId,
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId->value],
-            actorUserId: SdkUuidV7::fromString('019a0000-0000-7000-8000-000000000020'),
+            activeScopeId: $companyId,
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId->value],
+            actorId: SdkUuidV7::fromString('019a0000-0000-7000-8000-000000000020'),
             activeRoleId: SdkUuidV7::fromString('019a0000-0000-7000-8000-000000000030'),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['app:commerce'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString('019a0000-0000-7000-8000-000000000040'),
             idempotencyKey: 'idem-001',
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

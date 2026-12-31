@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Deal\Ports\DealItemsRepository;
 use FlexCrm\Modules\Sales\Contracts\DealTotalsDto;
 use FlexCrm\Modules\Sales\Domain\Deal\SyncedQuote;

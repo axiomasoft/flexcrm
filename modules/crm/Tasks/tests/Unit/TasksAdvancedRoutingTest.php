@@ -7,9 +7,9 @@ namespace FlexCrm\Modules\Tasks\Tests\Unit;
 use App\Http\Middleware\EnsureFeatureLicensed;
 use Closure;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceInstancePublisher;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Runtime\TenantSqlGuard;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
@@ -48,15 +48,15 @@ final class TasksAdvancedRoutingTest extends TestCase
         $proof->method('allows')->willReturn(true);
         $proof->method('accountId')->willReturn('account');
         $proof->method('policyEpoch')->willReturn(1);
-        $db = $this->createStub(\FlexChassis\Kernel\Database\ScopedDatabasePort::class);
+        $db = $this->createStub(\FlexCMS\Kernel\Database\ScopedDatabasePort::class);
         $db->method('run')->willReturnCallback(static fn (Closure $work) => $work());
-        $db->method('scope')->willReturn(new \FlexChassis\Kernel\Scope\ScopeContext(
+        $db->method('scope')->willReturn(new \FlexCMS\Kernel\Scope\ScopeContext(
             'flexcrm', 'account', 'incarnation', '018f0000-0000-7000-8000-000000000010',
-            \FlexChassis\Kernel\Scope\ScopeMode::Scoped, ['018f0000-0000-7000-8000-000000000010'],
-            '018f0000-0000-7000-8000-000000000020', 'role', \FlexChassis\Kernel\Scope\SchemaSearchPath::from(['tasks']),
+            \FlexCMS\Kernel\Scope\ScopeMode::Scoped, ['018f0000-0000-7000-8000-000000000010'],
+            '018f0000-0000-7000-8000-000000000020', 'role', \FlexCMS\Kernel\Scope\SchemaSearchPath::from(['tasks']),
             scopeGucNoun: 'company',
         ));
-        $app->instance(\FlexChassis\Kernel\Database\ScopedDatabasePort::class, $db);
+        $app->instance(\FlexCMS\Kernel\Database\ScopedDatabasePort::class, $db);
         $access = $this->createStub(\FlexCrm\Modules\Access\Contracts\AccessPipeline::class);
         $access->method('prepare')->willReturnCallback(static fn () => $tariff->requireFeature('account', 'tasks.recurrence_dependencies_kpi', true, 1));
         $app->instance(\FlexCrm\Modules\Access\Contracts\AccessPipeline::class, $access);

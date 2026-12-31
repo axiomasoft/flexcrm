@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Acl\Actions;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\AccessibleNodeRepository;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Support\Str;

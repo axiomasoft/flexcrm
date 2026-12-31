@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Application\Pipeline;
 
 use Brick\Math\BigInteger;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use Throwable;
 
 final readonly class ValidateTariffEntitlementStage

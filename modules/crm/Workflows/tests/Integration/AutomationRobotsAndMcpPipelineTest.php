@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\DispatchAutomationEventAction;
 use FlexCrm\Modules\Workflows\Application\Actions\DispatchAutomationEventInput;
 use FlexCrm\Modules\Workflows\Application\Actions\HandleRobotCallbackAction;
@@ -41,8 +41,8 @@ use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\PartnerAppRobotAd
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\SendChatMessageRobot;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\TarifflerQuotaPacer;
 use FlexCrm\Modules\Workflows\Presentation\Manifest\WorkflowsModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Tools\Lint\NamingLintRunner;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use PHPUnit\Framework\TestCase;
@@ -262,19 +262,20 @@ final class AutomationRobotsAndMcpPipelineTest extends TestCase
     private function makeContext(string $companyId, string $accountId): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString($accountId),
-            activeCompanyId: SdkUuidV7::fromString($companyId),
-            companyMode: 'single',
-            visibleCompanyIds: [$companyId],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: SdkUuidV7::fromString($companyId),
+            scopeMode: 'single',
+            visibleScopeIds: [$companyId],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 5_000_000_000,
+            deadline: 5_000_000_000,
             channel: 'in_process',
         );
     }

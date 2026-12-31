@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;

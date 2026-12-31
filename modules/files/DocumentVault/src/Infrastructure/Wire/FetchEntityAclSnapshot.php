@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Wire;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireOutcome;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\EntityAclSnapshot;
 use Illuminate\Support\Str;
 use InvalidArgumentException;

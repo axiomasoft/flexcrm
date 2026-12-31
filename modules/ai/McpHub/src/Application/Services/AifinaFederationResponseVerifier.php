@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\McpHub\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JsonObject;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JsonObject;
+use FlexCMS\Kernel\Json\StreamingJsonLexer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use JsonException;
 use stdClass;
 

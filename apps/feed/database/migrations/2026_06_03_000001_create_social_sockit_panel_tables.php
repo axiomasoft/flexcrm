@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 
-use FlexChassis\Kernel\Database\FlexTenantMigration;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Database\FlexTenantMigration;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\SocKitPanelMigration;
 use Illuminate\Database\Connection;

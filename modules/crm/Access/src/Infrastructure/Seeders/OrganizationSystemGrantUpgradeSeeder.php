@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Seeders;
 
 use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Runtime\Tenancy\TenantBindingAdapter;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgEpochFenceRepository;
 use Illuminate\Cache\CacheManager;

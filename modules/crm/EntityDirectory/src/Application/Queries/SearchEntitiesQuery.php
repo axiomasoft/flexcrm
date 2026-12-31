@@ -5,24 +5,24 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\EntityDirectory\Application\Dto\SearchEntityHitDto;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\SearchReadProjector;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\SearchDocumentEntry;
 use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Global entity search: BitmapOr candidates from `entities.search_documents`, then EntityAuthority filtering so a
@@ -76,15 +76,15 @@ final readonly class SearchEntitiesQuery
                 throw self::invalid('entity_types entries must be <domain>.<entity> keys.');
             }
         }
-        if ($ctx->activeRoleId === null || $ctx->activeCompanyId === null) {
+        if ($ctx->activeRoleId === null || $ctx->activeScopeId === null) {
             return new SearchEntitiesOutput([]);
         }
 
-        $companies = $ctx->visibleCompanyIds;
+        $companies = $ctx->visibleScopeIds;
         $records = $this->projector->search([
             'text' => $text,
             'company_ids' => $companies,
-            'actor_id' => $ctx->actorUserId->value,
+            'actor_id' => $ctx->actorId->value,
             'active_role_id' => $ctx->activeRoleId->value,
             'entity_types' => array_values(array_unique($input->entityTypes)),
             'limit' => min(SearchReadProjector::MAX_LIMIT, $input->limit * self::CANDIDATE_FACTOR),
@@ -98,7 +98,7 @@ final readonly class SearchEntitiesQuery
             }
             $visibleTypes = $this->types->findVisible(
                 array_map(static fn (SearchDocumentEntry $entry): string => $entry->ref->type->value, $entries),
-                $ctx->activeCompanyId->value,
+                $ctx->activeScopeId->value,
             );
             $candidates = [];
             foreach ($entries as $entry) {

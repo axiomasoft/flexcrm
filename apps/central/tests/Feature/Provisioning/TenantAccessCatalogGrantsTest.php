@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\PostgresIdentity;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestRunJournal;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantAccessInitialSeeder;
 use PDO;
@@ -17,7 +17,7 @@ use Pdo\Pgsql;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 
 #[Group('integration')]
 final class TenantAccessCatalogGrantsTest extends TestCase

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Console;
 
 use FlexCrm\Modules\Audit\Application\Actions\VerifyAuditHistoryAction;
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
+use FlexCMS\Runtime\Tenancy\CellProcessScope;
 use Illuminate\Console\Command;
 
 final class VerifyAuditMerkleCommand extends Command

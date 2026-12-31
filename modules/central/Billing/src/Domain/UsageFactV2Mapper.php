@@ -8,7 +8,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\BigInteger;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
+use FlexCMS\Kernel\Money\ZeroFloatAssertion;
 use InvalidArgumentException;
 
 final class UsageFactV2Mapper

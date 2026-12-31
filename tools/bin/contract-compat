@@ -20,10 +20,10 @@ if (is_file($toolsAutoload)) {
 
 spl_autoload_register(static function (string $class) use ($root): void {
     $prefixes = [
-        'FlexChassis\\Kernel\\' => '/packages/kernel/src/',
-        'FlexChassis\\Wire\\' => '/packages/wire/src/',
-        'FlexChassis\\Runtime\\' => '/packages/runtime/src/',
-        'FlexCrm\\Sdk\\' => '/packages/sdk/src/',
+        'FlexCMS\\Kernel\\' => '/apps/crm/vendor/flexcms/kernel/src/',
+        'FlexCMS\\Wire\\' => '/apps/crm/vendor/flexcms/wire/src/',
+        'FlexCMS\\Runtime\\' => '/apps/crm/vendor/flexcms/runtime/src/',
+        'FlexCrm\\Sdk\\' => '/modules/crm/Sdk/src/',
         'FlexCrm\\Modules\\Billing\\' => '/modules/central/Billing/src/',
         'FlexCrm\\Modules\\VerticalHost\\' => '/modules/crm/VerticalHost/src/',
         'FlexCrm\\Modules\\McpHub\\' => '/modules/ai/McpHub/src/',
@@ -471,14 +471,14 @@ try {
         }
     }
 
-    $v2Header = new \FlexChassis\Wire\Signing\WireHeaderConfig('FlexCrm', 'crm', $cells, 'central', 'Signature', 'scope_id', 'scope_mode');
-    $n1Header = new \FlexChassis\Wire\Signing\WireHeaderConfig('X-FlexCrm', 'crm', $cells, 'central', 'Signature', 'company_id', 'company_mode');
+    $v2Header = new \FlexCMS\Wire\Signing\WireHeaderConfig('FlexCrm', 'crm', $cells, 'central', 'Signature', 'scope_id', 'scope_mode');
+    $n1Header = new \FlexCMS\Wire\Signing\WireHeaderConfig('X-FlexCrm', 'crm', $cells, 'central', 'Signature', 'company_id', 'company_mode');
     if ($v2Header->signature() !== 'FlexCrm-Signature' || $n1Header->signature() !== 'X-FlexCrm-Signature') {
         $breakingIssues[] = 'wire_header_n1_compat_missing';
     }
 
-    $projectorSource = (string) file_get_contents($root.'/packages/runtime/src/Http/ProblemProjector.php');
-    $wireProtoSource = (string) file_get_contents($root.'/packages/wire/src/WireProtocol.php');
+    $projectorSource = (string) file_get_contents($root.'/apps/crm/vendor/flexcms/runtime/src/Http/ProblemProjector.php');
+    $wireProtoSource = (string) file_get_contents($root.'/apps/crm/vendor/flexcms/wire/src/WireProtocol.php');
     if (!str_contains($wireProtoSource, 'request_rejection') || !str_contains($projectorSource, 'toSignedWireRejection')) {
         $breakingIssues[] = 'wire_signed_request_rejection_missing';
     }
@@ -492,7 +492,7 @@ try {
         $breakingIssues[] = 'messenger_feed_asyncapi_separation_missing';
     }
 
-    $sdkEvents = $globFiles($root.'/packages/sdk/src/Events/*.php');
+    $sdkEvents = $globFiles($root.'/apps/crm/vendor/flexcms/sdk/src/Events/*.php');
     foreach ($sdkEvents as $ef) {
         $content = (string) file_get_contents($ef);
         if (preg_match_all('/core\.entity\.[a-z_]+\.v1/', $content, $em) > 0) {
@@ -558,9 +558,9 @@ try {
     // 4. Public package APIs (*Port in packages/kernel, AiFinaExportPort, SQL security_invoker views)
     $kernelPorts = ['McpToolPort', 'AuditPort', 'LocalEntityCapPort', 'TariffGatePort', 'ScopedDatabasePort'];
     foreach ($kernelPorts as $port) {
-        if (!interface_exists('FlexChassis\\Kernel\\Ports\\'.$port)
-            && !interface_exists('FlexChassis\\Kernel\\Entitlements\\'.$port)
-            && !interface_exists('FlexChassis\\Kernel\\Database\\'.$port)) {
+        if (!interface_exists('FlexCMS\\Kernel\\Ports\\'.$port)
+            && !interface_exists('FlexCMS\\Kernel\\Entitlements\\'.$port)
+            && !interface_exists('FlexCMS\\Kernel\\Database\\'.$port)) {
             $breakingIssues[] = 'missing_kernel_port:'.$port;
         }
     }

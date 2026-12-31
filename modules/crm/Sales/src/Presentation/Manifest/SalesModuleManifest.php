@@ -6,12 +6,12 @@ namespace FlexCrm\Modules\Sales\Presentation\Manifest;
 
 use FlexCrm\Modules\Sales\Application\Actions\{ConvertLeadAction, CreateDealAction, CreateLeadAction, CreateRequestAction, FinalizeDealWonAction, IngestOmnichannelConversationAction, LinkSalesEntitiesAction, LogActivityAction, MergeSalesEntitiesAction, MoveDealStageAction, QualifyRequestAction, ReceiveSiteRequestAction, RecordMarketingConsentAction, SyncDealQuoteSnapshotAction, UpdateDealAction, UpsertCompanyAction, UpsertContactAction};
 use FlexCrm\Modules\Sales\Application\Queries\{FindDuplicateCounterpartiesQuery, GetPipelineAnalyticsQuery, GetSalesEntityCardQuery, ListPipelinesQuery, ListTimelineQuery, SearchCounterpartiesQuery, SearchDealsQuery, SearchLeadsQuery, SearchRequestsQuery};
-use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
+use FlexCMS\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
+use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
 
-final readonly class SalesModuleManifest implements ModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
+final readonly class SalesModuleManifest implements CellModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
 {
     public function moduleSlug(): string { return 'sales'; }
     public function cellId(): string { return 'crm'; }
@@ -95,8 +95,12 @@ final readonly class SalesModuleManifest implements ModuleManifest, PermissionCa
                 jsonSchema202012: ['type' => 'string', 'enum' => ['disabled', 'optional', 'mandatory']],
                 defaultValue: 'optional',
                 minEditableLevel: SettingsScopeLevel::ACCOUNT,
-                maxOverrideLevel: SettingsScopeLevel::RESOURCE,
+                maxOverrideLevel: SettingsScopeLevel::USER,
             ),
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application;
 
-use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexChassis\Kernel\Entitlements\PreparedEntityCap;
+use FlexCMS\Kernel\Entitlements\LocalEntityCapPort;
+use FlexCMS\Kernel\Entitlements\PreparedEntityCap;
 use FlexCrm\Modules\Organization\Application\Actions\ArchiveDepartmentAction;
 use FlexCrm\Modules\Organization\Application\Actions\AssignDepartmentMemberAction;
 use FlexCrm\Modules\Organization\Application\Actions\CreateDepartmentAction;

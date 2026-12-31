@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence;
 
 use Closure;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityTypeCatalogRepository;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
 use Illuminate\Database\ConnectionInterface;
 
 /**

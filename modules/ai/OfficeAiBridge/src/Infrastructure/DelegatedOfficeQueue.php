@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\OfficeAiBridge\Infrastructure;
 
-use FlexChassis\Runtime\{QueueContextBoundary, QueueRegistry};
+use FlexCMS\Runtime\{QueueContextBoundary, QueueRegistry};
 use FlexCrm\Modules\DocumentVault\Infrastructure\AiBridge\{OfficeExecutionScope, TariffEntitlementRestriction};
 use FlexCrm\Modules\OfficeAiBridge\Application\{CurrentOfficeRun, OfficeRunAuthority, ProjectOfficeStream};
 use Illuminate\Contracts\Encryption\Encrypter;

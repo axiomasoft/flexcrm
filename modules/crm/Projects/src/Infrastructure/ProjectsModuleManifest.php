@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Projects\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
-use FlexChassis\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Database\ExternalIoGuard;
+use FlexCMS\Kernel\Database\TransactionState;
 use FlexCrm\Modules\Projects\Infrastructure\Repositories\ProjectWorkspaceRepository;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\ProjectsWireAdmission;
 use FlexCrm\Modules\Projects\Application\Actions\ChangeProjectMembershipAction;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Projects\Application\Actions\BindProjectDepartmentAction;
 use FlexCrm\Modules\Projects\Application\Actions\CreateProjectFromTemplateAction;
 use FlexCrm\Modules\Projects\Application\Actions\LinkEntityToProjectAction;
@@ -40,24 +40,24 @@ use FlexCrm\Modules\Projects\Infrastructure\Persistence\PgProjectRepository;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\WireDriveProvisioningClient;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\WireFeedProvisioningClient;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\WireMessengerProvisioningClient;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
+use FlexCMS\Sdk\Access\RolePresetGrant;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityTypeContributor;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Entity\EntityTypeContributor;
+use FlexCMS\Sdk\Entity\EntityTypeDescriptor;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Entity\RetentionProfile;
+use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 
-final class ProjectsModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor, EntityTypeContributor
+final class ProjectsModuleManifest extends ServiceProvider implements CellModuleManifest, PermissionCatalogContributor, EntityTypeContributor
 {
     public const string ASSIGNED_ENTITY_READER_BINDING = 'flexcrm.projects.assigned_entity_reader';
 
@@ -419,23 +419,29 @@ final class ProjectsModuleManifest extends ServiceProvider implements ModuleMani
         return [
             new EntityTypeDescriptor(
                 typeKey: EntityTypeKey::fromString('projects.project'),
-                ownerCell: 'crm',
+                ownerApp: 'crm',
                 qualifiedTable: 'projects.projects',
                 displayName: 'Project',
-                discussionProfile: new DiscussionProfile(enabled: true, autoCreateChannel: true),
-                driveProfile: new DriveProfile(
-                    enabled: true,
-                    profileCode: 'crm_entity',
-                    defaultSubfolders: ProjectProvisioningOrchestrator::DEFAULT_DRIVE_SEED_FOLDERS,
-                    usesPrincipalGroupUrn: true,
-                ),
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_art21',
                     supportsLegalHold402Fz: true,
                 ),
                 supportsBoards: true,
                 supportsSavedViews: true,
+                extensions: [
+                    'discussionProfile' => new DiscussionProfile(enabled: true, autoCreateChannel: true),
+                    'driveProfile' => new DriveProfile(
+                    enabled: true,
+                    profileCode: 'crm_entity',
+                    defaultSubfolders: ProjectProvisioningOrchestrator::DEFAULT_DRIVE_SEED_FOLDERS,
+                    usesPrincipalGroupUrn: true,
+                ),
+                ],
             ),
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

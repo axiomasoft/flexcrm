@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
 use FlexCrm\Modules\Organization\Application\Dtos\DepartmentChangePreviewInput;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;

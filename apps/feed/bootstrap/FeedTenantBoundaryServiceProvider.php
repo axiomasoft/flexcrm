@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Feed;
 
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Runtime\Tenancy\CellTenantRuntimeFactory;
+use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
+use FlexCMS\Runtime\Tenancy\CellTenantRuntimeFactory;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Kernel as LaravelKernel;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\ApplySheetProposalAction;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\ApplySheetProposalInput;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\CreateUniverSheetAction;
@@ -19,8 +19,8 @@ use FlexCrm\Modules\Spreadsheets\Application\Services\GuardedWorkbookRuntime;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Providers\SpreadsheetsScopeServiceProvider;
 use FlexCrm\Modules\Spreadsheets\Presentation\Console\SyncSpreadsheetsTariffCommand;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class GuardedWorkbookAndCsvCwe1236Test extends TestCase
@@ -383,21 +383,22 @@ final class GuardedWorkbookAndCsvCwe1236Test extends TestCase
     private function makeContext(string $channel, ?string $callerCell): OperationContext
     {
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::USER_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::USER_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base', 'addon:sheets'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-0000000000ee'),
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: $channel,
-            callerCell: $callerCell,
+            callerApp: $callerCell,
         );
     }
 }

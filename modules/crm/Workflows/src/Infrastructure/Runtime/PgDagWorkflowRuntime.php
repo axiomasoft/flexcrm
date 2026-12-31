@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Runtime;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Contracts\ApprovalBallotRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowExecutionRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowRuntime;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\Workflows\Domain\Entities\StepToken;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowDefinitionVersion;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowExecution;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Native PostgreSQL 19 DAG workflow runtime driving `workflows.executions`,
@@ -56,7 +56,7 @@ final readonly class PgDagWorkflowRuntime implements WorkflowRuntime
             definitionVersion: $version->versionNo,
             entityType: $entityType,
             entityId: $entityId,
-            requesterUserId: $ctx->actorUserId->value,
+            requesterUserId: $ctx->actorId->value,
             runtimeBackend: 'pg_dag',
             externalRunId: null,
             state: 'running',

@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireOutcome;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireRequest;
+use FlexCMS\Wire\WireResponse;
+use FlexCMS\Wire\WireResult;
 use FlexCrm\Modules\Entitlements\Application\Quotas\QuotaWireCommand;
 use FlexCrm\Modules\Entitlements\Application\Services\QuotaOperationService;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;

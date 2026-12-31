@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\Tenancy;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestResourceGuard;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestResourceGuard;
 use FlexCrm\Files\FilesDriveAdmission;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
@@ -139,7 +139,7 @@ final class FilesDriveAdmissionTest extends TestCase
         ] as $body) {
             try {
                 FilesDriveAdmission::validateNewBody($request($body), 'POST', $path);
-            } catch (\Tenant\Exceptions\Context\ContextDenied|\FlexChassis\Wire\Jcs\DuplicateJsonKeyException) {
+            } catch (\Tenant\Exceptions\Context\ContextDenied|\FlexCMS\Kernel\Json\DuplicateJsonKeyException) {
                 self::assertTrue(true);
                 continue;
             }

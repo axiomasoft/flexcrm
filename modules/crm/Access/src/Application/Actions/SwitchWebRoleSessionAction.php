@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Actions;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
 use FlexCrm\Modules\Access\Application\Ports\AccessOutbox;
 use FlexCrm\Modules\Access\Application\Ports\ActiveRoleSessionRepository;

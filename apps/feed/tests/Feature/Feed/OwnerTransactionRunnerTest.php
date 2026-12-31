@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexCMS\Testing\ServiceComponentTestCase;
 use FlexCrm\Feed\FeedPublicationScopeFacility;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedOwnerTransactionRunner, FeedPanelProvider, SocKitActor, SocKitGate};

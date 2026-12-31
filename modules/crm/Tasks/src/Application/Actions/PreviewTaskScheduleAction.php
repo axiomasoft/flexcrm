@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Dtos\PreviewTaskScheduleInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningInputMapper;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\PreviewTaskScheduleRepository;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.schedule.preview', mutation: false, idempotency: IdempotencyPolicy::NONE, summary: 'Preview task schedule and dependency chain impacts')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/schedule/preview', successStatus: 200)]
@@ -43,7 +43,7 @@ final readonly class PreviewTaskScheduleAction
             throw new DomainProblem(ProblemCategory::Validation, 'protocol.invalid_input', 'plannedStartAt and non-negative estimatedSeconds are required.');
         }
 
-        $companyId = $ctx->activeCompanyId->toString();
+        $companyId = $ctx->activeScopeId->toString();
         $accessCheck = $canRead ?? static fn (array $task): bool => $task['company_id'] === $companyId;
 
         $result = $this->db->run(fn (): array => $this->repository->preview(

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Ai\Feature;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\StreamingJsonLexer;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use FlexCrm\Modules\AgentRuntime\Application\Services\StrictHitlGateAuthorizer;
 use FlexCrm\Modules\McpHub\Application\Queries\DescribeToolInput;
@@ -24,8 +24,8 @@ use FlexCrm\Modules\McpHub\Presentation\McpStreamableHttpController;
 use FlexCrm\Modules\OfficeAiBridge\Domain\Contracts\RealtimeBroker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreaker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisStreamsReverbBroker;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Config\Repository as ConfigContract;
 use Illuminate\Contracts\Foundation\Application as ApplicationContract;
 use Illuminate\Contracts\Redis\Connection as RedisConnection;
@@ -764,19 +764,20 @@ final class E2eMcpDiscoveryAnd5dRevocationTest extends TestCase
     private function makeOperationContext(): OperationContext
     {
         return new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::REQUESTER_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'scoped',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::REQUESTER_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000999'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 10_000_000_000,
+            deadline: 10_000_000_000,
             channel: 'mcp',
         );
     }

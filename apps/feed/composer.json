@@ -4,11 +4,6 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "axiomasoft/flex-kernel": "1.0.0",
-        "axiomasoft/flex-outbox": "1.0.0",
-        "axiomasoft/flex-runtime": "1.0.0",
-        "axiomasoft/flex-sdk": "1.0.0",
-        "axiomasoft/flex-wire": "1.0.0",
         "axiomasoft/packman": "0.1.4",
         "axiomasoft/packman-plugins": "0.1.4",
         "axiomasoft/packman-schema": "0.1.4",
@@ -19,6 +14,12 @@
         "axiomasoft/tenant": "^1.0",
         "axiomasoft/tenant-laravel": "^1.0",
         "brick/math": "^1.0",
+        "flexcms/kernel": "3.0.0",
+        "flexcms/outbox": "3.0.0",
+        "flexcms/runtime": "3.0.0",
+        "flexcms/sdk": "3.0.0",
+        "flexcms/wire": "3.0.0",
+        "flexcrm/crm-sdk": "1.0.0",
         "flexcrm/mod-audit": "*@dev",
         "flexcrm/mod-feed": "*@dev",
         "laravel/framework": "^13.44",
@@ -38,17 +39,12 @@
         },
         {
             "type": "path",
-            "url": "../../packages/*",
+            "url": "../../modules/crm/Sdk",
             "options": {
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/flex-kernel": "1.0.0",
-                    "axiomasoft/flex-outbox": "1.0.0",
-                    "axiomasoft/flex-runtime": "1.0.0",
-                    "axiomasoft/flex-sdk": "1.0.0",
-                    "axiomasoft/flex-testing": "1.0.0",
-                    "axiomasoft/flex-wire": "1.0.0"
+                    "flexcrm/crm-sdk": "1.0.0"
                 }
             }
         },
@@ -82,6 +78,17 @@
                 "reference": "config",
                 "versions": {
                     "axiomasoft/packman": "0.1.4"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/modules",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-modules": "0.1.4"
                 }
             }
         },
@@ -198,5 +205,8 @@
             "FlexCrm\\Feed\\": "bootstrap/",
             "App\\Console\\": "app/Console/"
         }
+    },
+    "require-dev": {
+        "flexcms/testing": "3.0.0"
     }
 }

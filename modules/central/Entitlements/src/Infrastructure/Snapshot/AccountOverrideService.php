@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotExportService;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;

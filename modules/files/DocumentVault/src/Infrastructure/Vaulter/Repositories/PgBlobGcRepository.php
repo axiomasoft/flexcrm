@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobDeletion;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobGcRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;

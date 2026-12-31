@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Storage;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use Tenant\Postgres\Contracts\Lifecycle\RecoveryAnchor;
 use Tenant\Postgres\Exceptions\RecoveryUnsupported;
 use Tenant\Postgres\Exceptions\RetentionHistoryMissing;

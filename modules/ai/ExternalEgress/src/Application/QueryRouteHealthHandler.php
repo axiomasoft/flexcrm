@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Application;
 
-use FlexChassis\Wire\Server\WireCall;
+use FlexCMS\Wire\Server\WireCall;
 use FlexCrm\Modules\ExternalEgress\Contracts\GovernedEgress;
 use FlexCrm\Modules\ExternalEgress\Domain\ProviderRoutePolicy;
 use InvalidArgumentException;

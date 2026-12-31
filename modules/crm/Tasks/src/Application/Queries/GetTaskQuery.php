@@ -9,22 +9,22 @@ use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\ReadTaskAction;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\TransitionTaskAction;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository;
 use FlexCrm\Modules\Tasks\Domain\Task\{TaskRules, TaskRuleViolation, TaskSnapshot, TaskTransition};
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\RecordTaskResultRepository;
 use FlexCrm\Modules\Access\Contracts\{FieldPolicyEnforcer, FieldPolicyMode};
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\WireError;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.task.get', mutation: false, summary: 'Get task details by ID')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/tasks/tasks/{id}')]

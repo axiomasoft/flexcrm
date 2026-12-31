@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\UploadSessionRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Binds a scanned clean blob pointer to an entity node/revision (`Wire #7`, `files.blobs.bind_pointer`).
@@ -59,7 +59,7 @@ final readonly class BindBlobPointerAction
             throw DocumentVaultProblems::fromCode('validation_failed', 422, detail: 'Valid uploadId, nodeId, and revisionId UUIDs are required.');
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $session = $this->sessions->findById($ctx->accountId->value, $companyId, $input->uploadId);
         if ($session === null) {
             throw DocumentVaultProblems::fromCode('blob_not_found', 404, detail: 'Upload blob session not found.');
@@ -69,12 +69,12 @@ final readonly class BindBlobPointerAction
             throw DocumentVaultProblems::fromCode('tenant_mismatch', 403, detail: 'Blob account binding mismatch.');
         }
 
-        if ($ctx->channel === 'wire' && $ctx->callerCell === null) {
+        if ($ctx->channel === 'wire' && $ctx->callerApp === null) {
             throw DocumentVaultProblems::fromCode('caller_cell_forbidden', 403, detail: 'Wire bind_pointer requires a verified callerCell.');
         }
 
         $ownerCell = (string) ($session['caller_service'] ?? $input->ownerCell);
-        if ($ctx->channel === 'wire' && ($ownerCell === '' || $ownerCell !== $ctx->callerCell)) {
+        if ($ctx->channel === 'wire' && ($ownerCell === '' || $ownerCell !== $ctx->callerApp)) {
             throw DocumentVaultProblems::fromCode('caller_cell_forbidden', 403, detail: 'Caller cell does not own this blob session.');
         }
 

@@ -13,12 +13,9 @@ return (new Configuration())
         __DIR__.'/config',
         __DIR__.'/routes',
     ], false)
-    ->ignoreUnknownClasses([
-        'FlexChassis\Testing\TestGuardConfig',
-    ])
+    ->ignoreErrorsOnPackage('flexcms/testing', [ErrorType::DEV_DEPENDENCY_IN_PROD])
     ->ignoreErrorsOnPackages([
-        'axiomasoft/flex-outbox',
-        'axiomasoft/flex-runtime',
+        'flexcms/outbox',
     ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtensions([
         'ext-pdo_pgsql',
@@ -31,7 +28,9 @@ return (new Configuration())
         'agentools/sdk',
         'axiomasoft/controllm',
         'axiomasoft/controllm-contracts',
-        'axiomasoft/flex-sdk',
+        'flexcms/kernel',
+        'flexcms/sdk',
+        'flexcrm/crm-sdk',
         'axiomasoft/vaulter-ai-agentools',
         'axiomasoft/vaulter-ai-laravel-ai',
         'brick/math',

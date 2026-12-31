@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Migrations;
 
-use FlexChassis\Kernel\Database\FlexTenantMigration;
-use FlexChassis\Outbox\Database\Migrations\IntegrationSchemaInstaller;
-use FlexChassis\Outbox\Schema\OutboxRoleMap;
-use FlexChassis\Outbox\Schema\OutboxSchemaConfig;
+use FlexCMS\Kernel\Database\FlexTenantMigration;
+use FlexCMS\Outbox\Database\Migrations\IntegrationSchemaInstaller;
+use FlexCMS\Outbox\Schema\OutboxRoleMap;
+use FlexCMS\Outbox\Schema\OutboxSchemaConfig;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use Illuminate\Database\ConnectionInterface;

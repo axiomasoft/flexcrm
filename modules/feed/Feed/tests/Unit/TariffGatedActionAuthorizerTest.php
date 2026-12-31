@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
-use FlexChassis\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
+use FlexCMS\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedTransaction};
 use FlexCrm\Modules\Feed\CompanyFeedServiceProvider;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedDatabase;

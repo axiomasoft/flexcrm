@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Tests\Unit;
 
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeIntents;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Application\Services\RealtimeIntentWorker;

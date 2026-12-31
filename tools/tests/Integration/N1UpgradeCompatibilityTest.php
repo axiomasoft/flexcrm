@@ -7,28 +7,28 @@ namespace FlexCrm\Tools\Tests\Integration;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Intent\IntentRepository;
-use FlexChassis\Outbox\Intent\IntentState;
-use FlexChassis\Outbox\Intent\IntentWorker;
-use FlexChassis\Outbox\Tests\Integration\OutboxPgAndRedisTestSupport;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Signing\WireKey;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Outbox\Intent\IntentRepository;
+use FlexCMS\Outbox\Intent\IntentState;
+use FlexCMS\Outbox\Intent\IntentWorker;
+use FlexCMS\Outbox\Tests\Integration\OutboxPgAndRedisTestSupport;
+use FlexCMS\Runtime\Http\ProblemProjector;
+use FlexCMS\Runtime\Http\ProblemProjectorConfig;
+use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
+use FlexCMS\Wire\Signing\KeyRingInterface;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\Signing\WireKey;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireOutcome;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireRequest;
+use FlexCMS\Wire\WireResponse;
 use FlexCrm\DbVerify\CatalogVerifier;
 use FlexCrm\DbVerify\GrantsApplier;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
@@ -487,13 +487,13 @@ final class N1UpgradeCompatibilityTest extends TestCase
                 workerRoles: ['feed_worker', 'crm_core_worker'],
                 operatorRoles: ['feed_maintenance'],
             );
-            $intentWorker = new IntentWorker(new class implements \FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface {
-                public function dispatch(\FlexChassis\Outbox\Contracts\RemoteCustodyRequest $request): \FlexChassis\Wire\Client\WireReceipt
+            $intentWorker = new IntentWorker(new class implements \FlexCMS\Outbox\Contracts\RemoteCustodyTransportInterface {
+                public function dispatch(\FlexCMS\Outbox\Contracts\RemoteCustodyRequest $request): \FlexCMS\Wire\Client\WireReceipt
                 {
-                    return new \FlexChassis\Wire\Client\WireReceipt(
+                    return new \FlexCMS\Wire\Client\WireReceipt(
                         $request->operationId,
-                        new \FlexChassis\Wire\Jcs\JcsDigest($request->inputDigest),
-                        \FlexChassis\Wire\WireResult::applied((object) ['ok' => true], 200, 1),
+                        new \FlexCMS\Kernel\Json\JcsDigest($request->inputDigest),
+                        \FlexCMS\Wire\WireResult::applied((object) ['ok' => true], 200, 1),
                     );
                 }
             });
@@ -625,7 +625,7 @@ final class N1UpgradeCompatibilityTest extends TestCase
             self::assertContains('required_app_seat', $mountCols);
             self::assertSame(1, (int) $this->pdoQuery($upgradePdo, "SELECT count(*) FROM ai.ai_catalog_mounts WHERE catalog_code = 'kb_legacy'")->fetchColumn());
 
-            $leaseState = $this->pdoQuery($upgradePdo, sprintf("SELECT state FROM integration.carrier_intents WHERE id = '%s'::uuid", $activeIntent->id))->fetchColumn();
+            $leaseState = $this->pdoQuery($upgradePdo, sprintf("SELECT state FROM integration.integration_intents WHERE id = '%s'::uuid", $activeIntent->id))->fetchColumn();
             self::assertSame('submitting', $leaseState);
 
             $viewRelOpts = $this->pdoQuery($upgradePdo, "SELECT array_to_string(c.reloptions, ',') FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'crm' AND c.relname = 'crm_deals' AND c.relkind = 'v'")->fetchColumn();

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Routing\OutboxConsumerNames;
-use FlexChassis\Outbox\Transport\Nats64ShardSubjectRouter;
-use FlexChassis\Outbox\Transport\NatsJetStreamTriggerSeam;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Outbox\Routing\OutboxConsumerNames;
+use FlexCMS\Outbox\Transport\Nats64ShardSubjectRouter;
+use FlexCMS\Outbox\Transport\NatsJetStreamTriggerSeam;
 use FlexCrm\Modules\Audit\Application\Ports\AuditTransportState;
 use FlexCrm\Modules\Audit\Contracts\EventPublisher;
 use FlexCrm\Modules\Audit\Contracts\PublishedEventReceipt;

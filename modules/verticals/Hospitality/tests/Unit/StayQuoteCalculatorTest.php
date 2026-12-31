@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Hospitality\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Verticals\Hospitality\Domain\Entities\RatePlan;
 use FlexCrm\Verticals\Hospitality\Domain\Entities\RoomType;
 use FlexCrm\Verticals\Hospitality\Domain\Entities\SeasonalRate;

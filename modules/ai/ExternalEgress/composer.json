@@ -4,15 +4,16 @@
     "type": "library",
     "license": "proprietary",
     "require": {
-        "php": "^8.6",
-        "axiomasoft/flex-kernel": "^1.0",
-        "axiomasoft/flex-runtime": "^1.0",
-        "axiomasoft/flex-sdk": "^1.0",
-        "axiomasoft/flex-wire": "^1.0",
         "axiomasoft/proxyma-core": "0.1.0",
         "ext-curl": "*",
         "ext-hash": "*",
-        "ext-sodium": "*"
+        "ext-sodium": "*",
+        "flexcms/kernel": "^3.0",
+        "flexcms/runtime": "^3.0",
+        "flexcms/sdk": "^3.0",
+        "flexcms/wire": "^3.0",
+        "flexcrm/crm-sdk": "^1.0",
+        "php": "^8.6"
     },
     "autoload": {
         "psr-4": {

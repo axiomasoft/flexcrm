@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Presentation\Console;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\PostgresClusterProbe;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;

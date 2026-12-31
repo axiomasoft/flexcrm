@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Calendar\Presentation\Manifest;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Calendar\Application\Actions\BookResourceAction;
 use FlexCrm\Modules\Calendar\Application\Actions\CancelCalendarEventAction;
 use FlexCrm\Modules\Calendar\Application\Actions\ManagePersonalReminderAction;
@@ -44,18 +44,18 @@ use FlexCrm\Modules\Calendar\Infrastructure\Persistence\Pg\PgWorkCalendarReposit
 use FlexCrm\Modules\Calendar\Infrastructure\Recurrence\RlanvinCalendarRruleExpander;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Entity\EntityTypeContributor;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Entity\EntityTypeContributor;
+use FlexCMS\Sdk\Entity\EntityTypeDescriptor;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Entity\RetentionProfile;
+use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -68,7 +68,7 @@ use stdClass;
  * schema `calendar.*`, RU_FEDERAL production calendar owner, PG 19 GiST resource booking,
  * SabreDAV sync, 13 canonical MCP tools).
  */
-final class CalendarModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor, EntityTypeContributor
+final class CalendarModuleManifest extends ServiceProvider implements CellModuleManifest, PermissionCatalogContributor, EntityTypeContributor
 {
     public function __construct(mixed $app = null)
     {
@@ -183,18 +183,18 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
                     if ($conn === null) {
                         return;
                     }
-                    $companyId = $ctx->activeCompanyId?->value ?? $ctx->accountId->value;
+                    $companyId = $ctx->activeScopeId?->value ?? $ctx->accountId->value;
                     $envelope = $outboxWriter->buildEnvelope(
                         eventId: UuidV7::generate(),
                         eventType: $eventType,
                         producerCell: 'crm',
                         routingScope: 'intra_account',
                         accountId: $ctx->accountId->value,
-                        scopeId: $ctx->activeCompanyId?->value,
-                        originScopeType: $ctx->activeCompanyId !== null ? 'company' : 'account',
+                        scopeId: $ctx->activeScopeId?->value,
+                        originScopeType: $ctx->activeScopeId !== null ? 'company' : 'account',
                         originScopeId: $companyId,
                         actorType: 'human',
-                        actorId: $ctx->actorUserId->value,
+                        actorId: $ctx->actorId->value,
                         activeRoleId: $ctx->activeRoleId?->value,
                         orderingKey: 'calendar:'.$aggregateId,
                         orderingSeq: 1,
@@ -238,19 +238,20 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
                     $companyUuid = SdkUuidV7::fromString($companyId);
                     $zero = SdkUuidV7::fromString('00000000-0000-7000-8000-000000000000');
                     $ctx = new OperationContext(
+                        appId: 'crm',
                         accountId: $companyUuid,
-                        activeCompanyId: $companyUuid,
-                        companyMode: 'company',
-                        visibleCompanyIds: [$companyUuid->value],
-                        actorUserId: $zero,
+                        activeScopeId: $companyUuid,
+                        scopeMode: 'company',
+                        visibleScopeIds: [$companyUuid->value],
+                        actorId: $zero,
                         activeRoleId: null,
-                        orgScopeLtree: null,
+                        scopePath: null,
                         licensedAppSlots: ['plan:base'],
                         policyEpoch: 1,
                         operationId: SdkUuidV7::fromString(UuidV7::generate()),
                         idempotencyKey: null,
                         traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-                        deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                        deadline: (int) hrtime(true) + 5_000_000_000,
                         channel: 'in_process',
                     );
 
@@ -423,15 +424,21 @@ final class CalendarModuleManifest extends ServiceProvider implements ModuleMani
         return [
             new EntityTypeDescriptor(
                 typeKey: EntityTypeKey::fromString('calendar.event'),
-                ownerCell: 'crm',
+                ownerApp: 'crm',
                 qualifiedTable: 'calendar.events',
                 displayName: 'Calendar Event',
-                discussionProfile: new DiscussionProfile(enabled: true),
-                driveProfile: new DriveProfile(enabled: false),
                 retentionProfile: new RetentionProfile(supportsLegalHold402Fz: false),
                 supportsBoards: false,
                 supportsSavedViews: false,
+                extensions: [
+                    'discussionProfile' => new DiscussionProfile(enabled: true),
+                    'driveProfile' => new DriveProfile(enabled: false),
+                ],
             ),
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

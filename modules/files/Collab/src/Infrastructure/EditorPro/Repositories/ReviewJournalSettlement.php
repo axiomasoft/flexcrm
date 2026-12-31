@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories;
 
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Collab\Infrastructure\Outbox\SuggestionDecisionBridge;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;

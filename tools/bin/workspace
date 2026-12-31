@@ -235,8 +235,8 @@ function jcsCanonicalize(mixed $value): string
     } elseif (is_file('/opt/flexcrm-tools/vendor/autoload.php')) {
         require_once '/opt/flexcrm-tools/vendor/autoload.php';
     }
-    if (class_exists(\FlexChassis\Kernel\Json\JcsCanonicalizer::class)) {
-        return (new \FlexChassis\Kernel\Json\JcsCanonicalizer())->canonicalizeValue($value);
+    if (class_exists(\FlexCMS\Kernel\Json\JcsCanonicalizer::class)) {
+        return (new \FlexCMS\Kernel\Json\JcsCanonicalizer())->canonicalizeValue($value);
     }
 
     $sortRecursive = static function (mixed $v) use (&$sortRecursive): mixed {
@@ -573,8 +573,9 @@ function preparePackman(string $out): void
     $realRoot = realpath(ROOT);
     requireThat(is_string($realRoot), 'Cannot resolve workspace root');
 
-    $packageManifests = glob(ROOT.'/packages/*/composer.json');
-    requireThat(is_array($packageManifests) && $packageManifests !== [], 'No workspace Composer packages found');
+    $packageManifests = glob(ROOT.'/packages/*/composer.json') ?: [];
+    $sdkManifest = ROOT.'/modules/crm/Sdk/composer.json';
+    requireThat(is_file($sdkManifest), 'Missing modules/crm/Sdk/composer.json');
 
     $descriptor = static function (string $path, ?array $module = null) use ($out, $realRoot): array {
         stagePackmanSources($realRoot.'/'.$path, $out.'/'.$path);
@@ -589,10 +590,14 @@ function preparePackman(string $out): void
     };
 
     $packages = array_map(static fn (string $manifest): array => $descriptor('packages/'.basename(dirname($manifest))), $packageManifests);
-    $graph = $core = $packages;
-    $extensionsByCell = array_fill_keys(CELLS, $packages);
+    $sdkEntry = $descriptor('modules/crm/Sdk', ['owns_prefixes' => []]);
+    $graph = $core = [...$packages, $sdkEntry];
+    $extensionsByCell = array_fill_keys(CELLS, [...$packages, $sdkEntry]);
     $verticalTerms = ['cns[_.]'];
     foreach (modules() as $module) {
+        if ($module['path'] === 'modules/crm/Sdk') {
+            continue;
+        }
         if (is_file(ROOT.'/'.$module['path'].'/composer.json')) {
             $entry = $descriptor($module['path'], $module);
             $graph[] = $entry;
@@ -619,7 +624,7 @@ function preparePackman(string $out): void
     // Link at each package root, so its recursive scan starts inside the staged tree.
     $legacy = array_merge($graph, array_map(static fn (string $cell): array => $descriptor("apps/$cell"), CELLS));
     $verticalTerms[] = '(?:construction|smeta|ks2|ks3|421pr|gge)(?![a-z0-9])';
-    $chassis = array_values(array_filter($packages, static fn (array $package): bool => $package['path'] !== 'packages/sdk'));
+    $chassis = array_values(array_filter($packages, static fn (array $package): bool => $package['path'] !== 'modules/crm/Sdk'));
     $scopes = [
         'legacy-leakage' => [$legacy, '~(?<![a-z0-9_])(?:edufy|school_id)(?![a-z0-9_])~i'],
         'core-leakage' => [$core, '~(?<![a-z0-9])(?:'.implode('|', array_unique($verticalTerms)).')~i'],
@@ -639,19 +644,21 @@ function preparePackman(string $out): void
             requireThat(is_string($source) && (is_dir($parent) || mkdir($parent, 0755, true)) && symlink($source, $link),
                 "Cannot stage Packman scan scope $scope: $path");
         }
+        $scopeDir = "$out/$scope";
+        requireThat(is_dir($scopeDir) || mkdir($scopeDir, 0755, true), "Cannot create Packman scan scope $scope");
         $scopeConfig = $config;
         $scopeConfig['packages'] = $entries;
         if ($pattern !== null) {
             $scopeConfig['gates'] = ['zero_leakage' => ['forbidden_patterns' => [$pattern]]];
         }
-        writeJson("$out/$scope/packman.json", $scopeConfig);
+        writeJson("$scopeDir/packman.json", $scopeConfig);
     }
 }
 
 function analysisPaths(string $cell): array
 {
     $paths = [];
-    foreach (array_merge(cellRoots($cell), ['packages']) as $path) {
+    foreach (cellRoots($cell) as $path) {
         if (is_dir(ROOT.'/'.$path)) {
             $paths[] = realpath(ROOT.'/'.$path);
         }
@@ -662,7 +669,10 @@ function analysisPaths(string $cell): array
 function deptracConfig(string $cell): string
 {
     $allModules = modules();
-    $rows = array_values(array_filter($allModules, static fn (array $row): bool => $row['cell'] === $cell));
+    $rows = array_values(array_filter(
+        $allModules,
+        static fn (array $row): bool => $row['cell'] === $cell && ($row['kind'] ?? 'core') !== 'library',
+    ));
     $splitCell = in_array($cell, ['messenger', 'feed'], true);
     $roots = $splitCell
         ? array_map(static fn (string $path): string => '../../'.$path, array_column($rows, 'path'))
@@ -724,7 +734,7 @@ function bootCheck(string $cell, string $junit): void
     foreach (['TEST_SERVICE_PATH' => $base, 'APP_PACKAGES_CACHE' => $junit.'.packages.php', 'APP_SERVICES_CACHE' => $junit.'.services.php'] as $key => $value) {
         putenv($key.'='.$value);
     }
-    checked([PHP_BINARY, phpunitPath($cell), '--no-configuration', '--bootstrap', ROOT.'/packages/testing/tests/unit-bootstrap.php',
+    checked([PHP_BINARY, phpunitPath($cell), '--no-configuration', '--bootstrap', ROOT.'/tools/testing/unit-bootstrap.php',
         '--do-not-record-test-run-history', '--fail-on-warning', '--fail-on-risky', '--fail-on-skipped', '--log-junit', $junit, "$base/tests/Boot"], $base);
     requireThat(junitCount($junit) > 0, 'Boot test produced no evidence');
 }
@@ -823,8 +833,8 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
                         $realRoot = realpath(ROOT);
                         requireThat(is_string($realRoot), 'Cannot resolve workspace root');
                         $yaml = str_replace(
-                            ['../../modules/', '../../packages/', '../../apps/'],
-                            [$realRoot.'/modules/', $realRoot.'/packages/', $realRoot.'/apps/'],
+                            ['../../modules/', '../../apps/'],
+                            [$realRoot.'/modules/', $realRoot.'/apps/'],
                             $yaml,
                         );
                     }

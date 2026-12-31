@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Database\Query\Builder;
 

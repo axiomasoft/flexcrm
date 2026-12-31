@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Identity;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireKey;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Wire\Signing\KeyRingInterface;
+use FlexCMS\Wire\Signing\WireKey;
 use JsonException;
 use RuntimeException;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
-use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexCMS\Testing\ServiceComponentTestCase;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
 use RuntimeException;

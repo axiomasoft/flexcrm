@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexCMS\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\VerticalHost\VerticalHostModule;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Foundation\Application;
@@ -43,6 +43,8 @@ final readonly class VerticalRegistryListener
         }
         $documents = array_map(static fn (string $path): string =>
             file_get_contents($path) ?: throw new RuntimeException('Cannot read app manifest '.$path), $paths);
-        $_compiled = $this->sdkCompiler->compileVerticalManifests($documents, dirname($cache).'/verticals.php');
+        $schemaJson = file_get_contents($root.'/contracts/_shared/app-manifest.v2.schema.json')
+            ?: throw new RuntimeException('Cannot read app-manifest.v2.schema.json');
+        $_compiled = $this->sdkCompiler->compileVerticalManifests($documents, dirname($cache).'/verticals.php', $schemaJson);
     }
 }

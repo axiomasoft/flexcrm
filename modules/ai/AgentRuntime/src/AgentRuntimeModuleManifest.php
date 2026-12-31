@@ -7,12 +7,12 @@ namespace FlexCrm\Modules\AgentRuntime;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunAction;
 use FlexCrm\Modules\AgentRuntime\Application\Queries\GetAgentRunStatusQuery;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentRuntimeServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `AgentRuntime` module manifest for the `ai` cell (2 native MCP tools).
  */
-final readonly class AgentRuntimeModuleManifest implements ModuleManifest
+final readonly class AgentRuntimeModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -71,4 +71,8 @@ final readonly class AgentRuntimeModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

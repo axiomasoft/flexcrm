@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\FileSecrets;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\FileSecrets;
 use RuntimeException;
 use Throwable;
 

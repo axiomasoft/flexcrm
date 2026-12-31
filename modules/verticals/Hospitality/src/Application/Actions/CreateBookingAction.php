@@ -7,18 +7,18 @@ namespace FlexCrm\Verticals\Hospitality\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 use FlexCrm\Verticals\Hospitality\Domain\Contracts\FolioRepository;
 use FlexCrm\Verticals\Hospitality\Domain\Contracts\RatePlanRepository;
 use FlexCrm\Verticals\Hospitality\Domain\Contracts\ReservationRepository;
@@ -98,7 +98,7 @@ final readonly class CreateBookingAction
     #[\NoDiscard]
     public function execute(CreateBookingInput $in, OperationContext $ctx): CreateBookingOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'hospitality.active_company_required',
             detail: 'Creating a booking requires an active company context.',
@@ -184,7 +184,7 @@ final readonly class CreateBookingAction
             currency: $quote['currency'],
             otaChannelCode: $in->otaChannelCode,
             otaExternalId: $in->otaExternalId,
-            createdBy: $ctx->actorUserId->value,
+            createdBy: $ctx->actorId->value,
             createdAt: $now,
             updatedAt: $now,
         );
@@ -225,7 +225,7 @@ final readonly class CreateBookingAction
                 vatRateCode: $nightLine['vat_rate_code'],
                 vatMinor: $nightLine['vat_minor'],
                 grossMinor: $nightLine['gross_minor'],
-                createdBy: $ctx->actorUserId->value,
+                createdBy: $ctx->actorId->value,
                 createdAt: $now,
             ));
         }

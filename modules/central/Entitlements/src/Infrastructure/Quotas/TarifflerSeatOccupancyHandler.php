@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Quotas;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\Query\Builder;

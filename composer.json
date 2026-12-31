@@ -4,10 +4,11 @@
   "type": "project",
   "license": "proprietary",
   "require": {
-    "php": "~8.6.0",
-    "axiomasoft/flex-sdk": "^1.0",
+    "flexcms/sdk": "^3.0",
+    "flexcrm/crm-sdk": "^1.0",
     "flexcrm/vertical-construction": "^1.0",
-    "opis/json-schema": "^2.6"
+    "opis/json-schema": "^2.6",
+    "php": "~8.6.0"
   },
   "require-dev": {
     "phpunit/phpunit": "^11.5"
@@ -19,22 +20,6 @@
     {
       "type": "artifact",
       "url": ".private-platform/flexcms/dist"
-    },
-    {
-      "type": "path",
-      "url": "packages/*",
-      "options": {
-        "symlink": true,
-        "reference": "config",
-        "versions": {
-          "axiomasoft/flex-kernel": "1.0.0",
-          "axiomasoft/flex-outbox": "1.0.0",
-          "axiomasoft/flex-runtime": "1.0.0",
-          "axiomasoft/flex-sdk": "1.0.0",
-          "axiomasoft/flex-testing": "1.0.0",
-          "axiomasoft/flex-wire": "1.0.0"
-        }
-      }
     },
     {
       "type": "path",
@@ -97,6 +82,17 @@
       "url": "modules/crm/VerticalHost",
       "options": {
         "symlink": true
+      }
+    },
+    {
+      "type": "path",
+      "url": "modules/crm/Sdk",
+      "options": {
+        "symlink": true,
+        "reference": "config",
+        "versions": {
+          "flexcrm/crm-sdk": "1.0.0"
+        }
       }
     },
     {

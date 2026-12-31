@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Tests\EditorPro;
 
-use FlexChassis\Runtime\QueueContextBoundary;
+use FlexCMS\Runtime\QueueContextBoundary;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\Collab\Application\Exchange\Actions\QueueDocxExchangeAction;

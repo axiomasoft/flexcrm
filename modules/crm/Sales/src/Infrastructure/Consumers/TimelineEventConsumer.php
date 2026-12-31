@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Consumers;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Outbox\Contracts\ConsumedDelivery;
+use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Sales\Contracts\TimelineWriter;

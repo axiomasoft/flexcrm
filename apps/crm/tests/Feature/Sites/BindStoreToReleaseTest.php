@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Sites;
 
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Application\Queries\ReadPublicStoreCatalogQuery;
 use FlexCrm\Modules\Commerce\Application\Queries\ReadPublicStoreProductQuery;
 use FlexCrm\Modules\Sites\Application\Actions\ActivateSiteReleaseAction;

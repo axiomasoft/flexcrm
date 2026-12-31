@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Repositories;
 
 use App\Operations\OperationReceiptStore;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\{JcsCanonicalizer, JcsDigest};
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
-use FlexChassis\Wire\Client\{WireClient, WireDeadlineBudget};
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\{WireError, WireOperation, WireOutcome, WireProtocol};
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\{JcsCanonicalizer, JcsDigest};
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Runtime\Operations\OperationResultEnvelope;
+use FlexCMS\Wire\Client\{WireClient, WireDeadlineBudget};
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\{WireError, WireOperation, WireOutcome, WireProtocol};
 use FlexCrm\Modules\Access\Contracts\{AccessPipeline, PreparedAuthorization};
 use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskFromSourceInput;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Infrastructure\Wire\ReadSceneSourceClient;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\Connection;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;
@@ -46,11 +46,11 @@ final readonly class CreateTaskFromSourceRepository
     public function assertScope(PreparedAuthorization $grant, OperationContext $ctx): void
     {
         $scope = $this->db->scope();
-        if ($scope->scopeMode !== ScopeMode::Scoped || $ctx->companyMode !== $scope->scopeMode->value || !$scope->verifyBinding || !$scope->binding
+        if ($scope->scopeMode !== ScopeMode::Scoped || $ctx->scopeMode !== $scope->scopeMode->value || !$scope->verifyBinding || !$scope->binding
             || $scope->actorId !== $grant->actorId || $scope->accountId !== $grant->accountId
             || $scope->scopeId !== $grant->companyId || $scope->activeRoleId !== $grant->activeRoleId
             || $grant->staleEntitlements || $ctx->accountId->value !== $grant->accountId
-            || $ctx->activeCompanyId?->value !== $grant->companyId || $ctx->actorUserId->value !== $grant->actorId
+            || $ctx->activeScopeId?->value !== $grant->companyId || $ctx->actorId->value !== $grant->actorId
             || $ctx->activeRoleId?->value !== $grant->activeRoleId || $ctx->policyEpoch !== $grant->policyEpoch) {
             throw TaskRuleViolation::denied('authorization_denied', 'Task authorization changed.');
         }

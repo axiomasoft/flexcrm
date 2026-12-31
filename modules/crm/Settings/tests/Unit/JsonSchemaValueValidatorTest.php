@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideInput;
 use FlexCrm\Modules\Settings\Application\Services\SettingsWarmupService;
@@ -15,10 +15,10 @@ use FlexCrm\Modules\Settings\Domain\Contracts\SettingOverrideRepository;
 use FlexCrm\Modules\Settings\Domain\Services\JsonSchemaValueValidator;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Crypto\SodiumSettingSecretCipher;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Settings\SettingDefinition;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class JsonSchemaValueValidatorTest extends TestCase
@@ -212,7 +212,7 @@ final class JsonSchemaValueValidatorTest extends TestCase
                 $existing = $this->rows[$k] ?? null;
                 if ($existing === null) {
                     if ($expectedVersion !== null && $expectedVersion > 0) {
-                        throw new DomainProblem(\FlexChassis\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Missing row for OCC.');
+                        throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Missing row for OCC.');
                     }
                     $override['version'] = 1;
                     $this->rows[$k] = $override;
@@ -220,7 +220,7 @@ final class JsonSchemaValueValidatorTest extends TestCase
                     return $override;
                 }
                 if ($expectedVersion !== null && $existing['version'] !== $expectedVersion) {
-                    throw new DomainProblem(\FlexChassis\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Version mismatch.');
+                    throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Version mismatch.');
                 }
                 $override['version'] = (int) $existing['version'] + 1;
                 $this->rows[$k] = $override;
@@ -285,19 +285,20 @@ final class JsonSchemaValueValidatorTest extends TestCase
         $opUuid = UuidV7::fromString('0194f3a0-0004-7000-8000-000000000004');
 
         $ctx = new OperationContext(
+            appId: 'crm',
             accountId: $accountUuid,
-            activeCompanyId: $companyUuid,
-            companyMode: 'single',
-            visibleCompanyIds: [$companyUuid->value],
-            actorUserId: $actorUuid,
+            activeScopeId: $companyUuid,
+            scopeMode: 'single',
+            visibleScopeIds: [$companyUuid->value],
+            actorId: $actorUuid,
             activeRoleId: null,
-            orgScopeLtree: 'hq.sales',
+            scopePath: 'hq.sales',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: $opUuid,
             idempotencyKey: 'idem-settings-test-1',
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'mcp',
         );
 

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Quotas;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Application\Quotas\StorageSampleBatch;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;

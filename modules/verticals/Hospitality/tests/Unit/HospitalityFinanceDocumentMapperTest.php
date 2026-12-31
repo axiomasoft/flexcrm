@@ -6,7 +6,7 @@ namespace FlexCrm\Verticals\Hospitality\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;

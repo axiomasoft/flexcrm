@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\{ErasureAuditEvidence, FinalizeErasure};
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;

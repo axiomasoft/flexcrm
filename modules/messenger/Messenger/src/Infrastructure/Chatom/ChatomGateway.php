@@ -28,8 +28,8 @@ use Chatom\Messages\Data\SendMessage;
 use Chatom\Reactions\Contracts\Reactions;
 use Chatom\Reactions\Data\AddReaction;
 use Closure;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use Illuminate\Database\DatabaseManager;
 

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateInput;
 use FlexCrm\Modules\Tasks\Application\Actions\LinkTaskDependencyAction;
@@ -29,8 +29,8 @@ use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\LagWorkMinutes;
 use FlexCrm\Modules\Tasks\Infrastructure\Calendar\CalendarModuleWorkReader;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';
@@ -142,7 +142,7 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
             {
                 $from = is_object($in) ? (string) ($in->fromDate ?? '') : (string) ($in['fromDate'] ?? '');
                 $to = is_object($in) ? (string) ($in->toDate ?? '') : (string) ($in['toDate'] ?? '');
-                $this->calls[] = ['from' => $from, 'to' => $to, 'company' => $ctx->activeCompanyId?->value];
+                $this->calls[] = ['from' => $from, 'to' => $to, 'company' => $ctx->activeScopeId?->value];
 
                 $minutes = match ($from) {
                     '2026-04-30' => 420,
@@ -472,19 +472,20 @@ final class TaskDagCycleAndWorkdayMathTest extends TestCase
     private function makeContext(): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: null,
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

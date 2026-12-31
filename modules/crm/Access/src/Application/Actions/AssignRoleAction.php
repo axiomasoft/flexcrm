@@ -6,21 +6,21 @@ namespace FlexCrm\Modules\Access\Application\Actions;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleAssignmentRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleRepository;
 use FlexCrm\Modules\Access\Domain\Guards\AntiEscalationPolicyGuard;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class AssignRoleInput
 {
@@ -123,7 +123,7 @@ final readonly class AssignRoleAction
 
         $assignmentId = UuidV7::generate();
         $nowIso = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');
-        $companyScope = $in->targetCompanyId ?? $ctx->activeCompanyId?->value;
+        $companyScope = $in->targetCompanyId ?? $ctx->activeScopeId?->value;
 
         $this->assignments->saveAssignment([
             'account_id' => $accountId,

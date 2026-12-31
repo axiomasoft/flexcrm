@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireReceipt;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOperation;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Client\WireReceipt;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\WireOperation;
 use Illuminate\Support\Str;
 
 final readonly class WireMeteringClient implements MeteringWireGateway

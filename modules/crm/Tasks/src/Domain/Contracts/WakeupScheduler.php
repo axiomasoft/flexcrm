@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Domain\Contracts;
 
 use DateTimeImmutable;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Pure role contract for scheduling delayed wakeups via `WakeupDriver` (zero cron polling).

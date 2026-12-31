@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Workspace;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Actions\RecordTaskResultAction;
 use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use Illuminate\Database\Query\Builder;
 

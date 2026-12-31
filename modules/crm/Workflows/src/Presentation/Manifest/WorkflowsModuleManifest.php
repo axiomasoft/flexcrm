@@ -7,16 +7,16 @@ namespace FlexCrm\Modules\Workflows\Presentation\Manifest;
 use FlexCrm\Modules\Workflows\Application\Actions\{CancelSigningAttemptAction, CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DecidePersonnelDraftAction, DispatchAutomationEventAction, PreparePersonnelCaseAction, ReconcileSigningAttemptAction, RegisterSigningEnvelopeAction, SavePersonnelDraftAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartSigningAttemptAction, StartWorkflowAction, StopPersonnelBatchAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
 use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, ExportSigningRegistryQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListPersonnelCasesQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery, ReadPersonnelBatchQuery, ReadPersonnelCaseQuery, ReadSigningAttemptQuery, ReadSigningEnvelopeQuery, ReadSigningRegistryQuery};
 use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
-use FlexCrm\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCMS\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
+use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative module manifest for `Workflows` (`flexcrm/mod-workflows`, schema `workflows.*`),
  * registering all public operations (8 MCP tools) and Outbox consumers (excluding inbound
  * financial notification signals, which must never bypass authoritative reconciliation).
  */
-final readonly class WorkflowsModuleManifest implements ModuleManifest, PermissionCatalogContributor
+final readonly class WorkflowsModuleManifest implements CellModuleManifest, PermissionCatalogContributor
 {
     public function moduleSlug(): string { return 'workflows'; }
     public function cellId(): string { return 'crm'; }
@@ -125,4 +125,8 @@ final readonly class WorkflowsModuleManifest implements ModuleManifest, Permissi
             ],
         );
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

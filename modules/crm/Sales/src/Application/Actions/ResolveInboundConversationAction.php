@@ -7,10 +7,10 @@ namespace FlexCrm\Modules\Sales\Application\Actions;
 use FlexCrm\Modules\Sales\Application\Dtos\ResolveInboundConversationInput;
 use FlexCrm\Modules\Sales\Application\Dtos\ResolveInboundConversationOutput;
 use FlexCrm\Modules\Sales\Application\Ports\InboundConversationResolution;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'sales.conversations.resolve_inbound',

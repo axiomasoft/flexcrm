@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Sales\Domain\Money;
 use Brick\Math\BigDecimal;
 use Brick\Math\BigInteger;
 use Brick\Math\RoundingMode;
-use FlexChassis\Kernel\Money\MoneyAmount;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
+use FlexCMS\Kernel\Money\MoneyAmount;
+use FlexCMS\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Sales\Contracts\DealTotalsDto;
 use InvalidArgumentException;
 

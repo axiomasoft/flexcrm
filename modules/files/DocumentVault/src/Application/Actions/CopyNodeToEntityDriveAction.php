@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Copy-on-write node pointer duplication into an EntityDrive/ProjectDrive (`Wire #3`, `files.nodes.copy_to_entity_drive`, `0` S3 copies).
@@ -59,7 +59,7 @@ final readonly class CopyNodeToEntityDriveAction
             throw DocumentVaultProblems::fromCode('validation_failed', 422, detail: 'Valid nodeId and targetDriveId UUIDs are required.');
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $source = $this->nodes->findById($ctx->accountId->value, $companyId, $input->nodeId);
         if ($source === null) {
             throw DocumentVaultProblems::fromCode('source_not_found', 404, detail: 'Source node was not found.');
@@ -95,7 +95,7 @@ final readonly class CopyNodeToEntityDriveAction
             sourceNodeId: $input->nodeId,
             targetDriveId: $input->targetDriveId,
             targetParentId: $input->targetParentId,
-            actorUserId: $ctx->actorUserId->value,
+            actorUserId: $ctx->actorId->value,
             newName: $input->newName,
             idempotencyKey: $ctx->idempotencyKey,
             jcsDigest: $jcsDigest,

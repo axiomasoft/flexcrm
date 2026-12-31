@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
+use FlexCMS\Runtime\Tenancy\ActiveScopeFrame;
 use AzGuard\Contracts\Tenancy\TenantMembership;
 use AzGuard\Contracts\Tenancy\TenantResolver;
 use AzGuard\Kernel\Identity\SubjectRef;

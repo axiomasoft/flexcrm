@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault;
 
 use FlexCrm\Modules\DocumentVault\Infrastructure\Consumers\InitialFilesDirectoryConsumer;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
+use FlexCMS\Sdk\Events\ConsumerRegistration;
 
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CopyNodeToEntityDriveAction;
@@ -28,10 +28,10 @@ use FlexCrm\Modules\DocumentVault\Application\Queries\ListFolderQuery;
 use FlexCrm\Modules\DocumentVault\Application\Queries\ResolveFilesAccessBatchQuery;
 use FlexCrm\Modules\DocumentVault\Application\Queries\SearchNodesQuery;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
+use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
+use FlexCMS\Sdk\Access\RolePresetGrant;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
@@ -46,7 +46,7 @@ use FlexCrm\Modules\DocumentVault\Presentation\Wire\GrantSiteReleaseMediaWireHan
 /**
  * Declarative `DocumentVault` module manifest for the `files` cell (10 MCP tools + Wire/REST operations).
  */
-final readonly class DocumentVaultModuleManifest implements ModuleManifest, PermissionCatalogContributor
+final readonly class DocumentVaultModuleManifest implements CellModuleManifest, PermissionCatalogContributor
 {
     public function moduleSlug(): string
     {
@@ -242,4 +242,8 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

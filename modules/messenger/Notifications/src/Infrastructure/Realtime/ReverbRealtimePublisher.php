@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Infrastructure\Realtime;
 
 use Closure;
-use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\ResilientReverbRealtimePublisher;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;

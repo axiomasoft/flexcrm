@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure\Persistence;
 
 use Closure;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingDefinitionCatalog;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
+use FlexCMS\Sdk\Settings\SettingDefinition;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Database\ConnectionInterface;
 
 final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
@@ -436,7 +436,7 @@ final class PgSettingDefinitionRepository implements SettingDefinitionCatalog
     private static function scopeFromName(string $name): ?SettingsScopeLevel
     {
         return match (strtolower($name)) {
-            'system' => SettingsScopeLevel::SYSTEM,
+            'system' => SettingsScopeLevel::GLOBAL,
             'plan_app' => SettingsScopeLevel::PLAN_APP,
             'account' => SettingsScopeLevel::ACCOUNT,
             'company' => SettingsScopeLevel::COMPANY,

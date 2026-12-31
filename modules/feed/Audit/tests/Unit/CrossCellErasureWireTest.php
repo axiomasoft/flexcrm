@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Client\{WireClient, WireTransportInterface};
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\{InMemoryRingNonceStore, WireContext, WireHeaderConfig};
-use FlexChassis\Wire\Testing\{ContractDouble, DoubleServer};
-use FlexChassis\Wire\Tests\Support\WireFixture as F;
-use FlexChassis\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Wire\Client\{WireClient, WireTransportInterface};
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\Signing\{InMemoryRingNonceStore, WireContext, WireHeaderConfig};
+use FlexCMS\Wire\Testing\{ContractDouble, DoubleServer};
+use FlexCrm\Tools\Testing\WireFixture as F;
+use FlexCMS\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\{ErasureJobs, FinalizeErasure};
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
@@ -24,7 +24,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Ramsey\Uuid\Uuid;
 
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 
 /**
  * @phpstan-type FilesReceiptData array{erasure_id: string, status?: string|int, purged_at?: string, code?: string, error_code?: string, held_artifacts?: list<object|int>|null}

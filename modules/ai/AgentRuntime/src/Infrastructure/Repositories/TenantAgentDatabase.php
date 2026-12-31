@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Repositories;
 
 use Closure;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext};
-use FlexChassis\Runtime\SafeTenantRuntime;
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext};
+use FlexCMS\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\AgentRuntime\Contracts\RuntimePrincipal;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\TenantMeteringDatabase;
 use Illuminate\Database\PostgresConnection;

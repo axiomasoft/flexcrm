@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Security;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\FileSecrets;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\FileSecrets;
 use FlexCrm\Modules\Audit\Domain\AuditRedactor;
 use InvalidArgumentException;
 use RuntimeException;

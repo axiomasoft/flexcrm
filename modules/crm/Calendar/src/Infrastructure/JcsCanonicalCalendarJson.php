@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Infrastructure;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\Calendar\Contracts\CanonicalCalendarJson;
 
 final readonly class JcsCanonicalCalendarJson implements CanonicalCalendarJson

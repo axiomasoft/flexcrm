@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Attendance\Infrastructure\Eloquent;
 
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Attendance\Contracts\AttendanceQuery;
 use FlexCrm\Modules\Attendance\Domain\ScheduleResolver;
 use Illuminate\Database\Connection;

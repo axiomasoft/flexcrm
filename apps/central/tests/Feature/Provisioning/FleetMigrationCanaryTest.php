@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
 use DateTimeImmutable;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use FlexCMS\Runtime\PostgresIdentity;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestRunJournal;
 use FlexCrm\Modules\Provisioning\Application\FleetMigrationRunner;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;
@@ -31,7 +31,7 @@ use RuntimeException;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
-require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 
 spl_autoload_register(static function (string $class): void {
     $prefix = 'FlexCrm\\Modules\\Provisioning\\';
@@ -400,7 +400,7 @@ final class FleetMigrationCanaryTest extends TestCase
                 $passwords[$loginRole] = self::env('FLEXCRM_DB_PASSWORD_'.strtoupper($loginRole));
             }
             (new ClusterRoleBootstrapper())->bootstrapClusterRoles($controlPdo, $passwords);
-            $controlPdo->exec('CREATE SCHEMA IF NOT EXISTS provisioning; CREATE SCHEMA IF NOT EXISTS identity; CREATE SCHEMA IF NOT EXISTS integration;');
+            $controlPdo->exec('CREATE SCHEMA IF NOT EXISTS provisioning; CREATE SCHEMA IF NOT EXISTS identity; CREATE SCHEMA IF NOT EXISTS cp_integration;');
             // Minimal DDL matching cp_fleet_migrations, cp_schema_states, cp_control_routes for live canary verification.
             $controlPdo->exec(<<<'SQL'
                 CREATE TABLE provisioning.cp_fleet_migrations (

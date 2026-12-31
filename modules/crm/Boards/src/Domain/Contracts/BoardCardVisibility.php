@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Domain\Contracts;
 
 use FlexCrm\Modules\Boards\Domain\Entities\Board;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 interface BoardCardVisibility
 {

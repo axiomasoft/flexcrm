@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Domain;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Events\DomainEvent;
 
 final readonly class OrgDomainEvent implements DomainEvent
 {

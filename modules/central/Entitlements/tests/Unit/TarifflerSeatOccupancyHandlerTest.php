@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Tests\Unit;
 
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Infrastructure\Quotas\TarifflerSeatOccupancyHandler;
 use Illuminate\Config\Repository as ConfigRepository;
 use Illuminate\Database\PostgresConnection;

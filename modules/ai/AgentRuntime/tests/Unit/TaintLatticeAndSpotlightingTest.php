@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Tests\Unit;
 
 use AgenToolsPlatform\Laravel\Plugins\Phase;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Services\AgentRunLoopService;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use FlexCrm\Modules\AgentRuntime\Application\Services\PiiVaultGateway;

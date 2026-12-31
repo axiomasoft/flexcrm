@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Tasks;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Client\{WireClient, WireTransportInterface};
-use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResponse, WireResult};
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Client\{WireClient, WireTransportInterface};
+use FlexCMS\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResponse, WireResult};
 use FlexCrm\Modules\Tasks\Presentation\Wire\MessageTaskLinksWireController;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\CreateTaskFromSourceRepository;

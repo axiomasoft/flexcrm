@@ -7,16 +7,16 @@ namespace FlexCrm\Modules\Tasks\Application\Actions;
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WakeupScheduler;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 use JsonException;
 
 final readonly class ScheduleWakeupInput
@@ -60,15 +60,15 @@ final readonly class ScheduleWakeupAction
     #[\NoDiscard]
     public function execute(ScheduleWakeupInput $in, OperationContext $ctx): ScheduleWakeupOutput
     {
-        if ($ctx->channel === 'wire' && $ctx->callerCell !== 'crm') {
+        if ($ctx->channel === 'wire' && $ctx->callerApp !== 'crm') {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'tasks.wire_caller_forbidden',
-                detail: sprintf('Caller cell "%s" is not allowed to schedule task wakeups.', (string) $ctx->callerCell),
+                detail: sprintf('Caller cell "%s" is not allowed to schedule task wakeups.', (string) $ctx->callerApp),
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'tasks.active_company_required',
             detail: 'Scheduling a wakeup requires an active company.',

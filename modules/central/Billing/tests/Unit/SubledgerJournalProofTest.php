@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Outbox\Contracts\EventPublisherInterface;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Outbox\Contracts\EventPublisherInterface;
 use FlexCrm\Modules\Billing\Domain\Events\SubledgerJournalReadyV1;
 use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerToAiFinaOutboxPublisher;
 use Illuminate\Database\ConnectionInterface;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Audit\Application\Ports\AuditEncryptionIntents;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http\Controllers;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Services\MessengerAttachments;
 use FlexCrm\Modules\Messenger\Domain\AttachmentUpload;
 use FlexCrm\Modules\Messenger\Presentation\Http\Requests\MessengerRequest;

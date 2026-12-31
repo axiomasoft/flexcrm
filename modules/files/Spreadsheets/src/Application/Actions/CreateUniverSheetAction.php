@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Application\Actions;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Wire #15* (`files.nodes.create_univer_sheet`) — creates a Univer workbook node with deterministic `unitId`
@@ -52,7 +52,7 @@ final readonly class CreateUniverSheetAction
     #[\NoDiscard]
     public function execute(CreateUniverSheetInput $input, OperationContext $ctx): CreateUniverSheetOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw SpreadsheetsProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw SpreadsheetsProblems::fromCode('scope_required', 403);
         if (preg_match(self::UUID_PATTERN, $input->driveId) !== 1
             || ($input->parentId !== null && preg_match(self::UUID_PATTERN, $input->parentId) !== 1)) {
             throw SpreadsheetsProblems::fromCode('validation_failed', 422, detail: 'Valid drive_id and optional parent_id UUIDs are required.');
@@ -84,7 +84,7 @@ final readonly class CreateUniverSheetAction
             'parent_id' => $input->parentId !== null ? strtolower($input->parentId) : null,
             'name' => $name,
             'unit_id' => $unitId,
-            'created_by_user_id' => $ctx->actorUserId->value,
+            'created_by_user_id' => $ctx->actorId->value,
             'jcs_digest' => $jcsDigest,
         ]);
 

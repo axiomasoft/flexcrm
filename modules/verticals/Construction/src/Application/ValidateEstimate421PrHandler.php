@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Construction\Application;
 
 use Closure;
-use FlexChassis\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireContext;
 use FlexCrm\Verticals\Construction\Domain\Smeta\Smeta421PrCalculator;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionRepository;
 use FlexCrm\Verticals\Construction\Infrastructure\Smeta\AiGatewaySmetaWireClient;

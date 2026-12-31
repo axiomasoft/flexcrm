@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
+use FlexCMS\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalManifestValidator;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
 use InvalidArgumentException;
@@ -13,15 +15,6 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/kernel/src/Json/JsonObject.php';
-require_once $repoRoot.'/packages/kernel/src/Json/DuplicateJsonKeyException.php';
-require_once $repoRoot.'/packages/kernel/src/Json/StreamingJsonLexer.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JcsCanonicalizer.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JcsDigest.php';
-require_once $repoRoot.'/packages/runtime/src/Operations/BoundarySchemaPolicy.php';
-require_once $repoRoot.'/packages/runtime/src/Operations/RecursiveBoundarySchemaValidator.php';
-require_once $repoRoot.'/packages/runtime/src/Operations/ManifestCompiler.php';
-require_once $repoRoot.'/packages/sdk/src/Verticals/VerticalModule.php';
 require_once $repoRoot.'/modules/crm/VerticalHost/src/Domain/Contracts/VerticalRegistry.php';
 require_once $repoRoot.'/modules/crm/VerticalHost/src/Infrastructure/Packman/CompiledVerticalRegistry.php';
 
@@ -104,9 +97,11 @@ final class ManifestSchemaV2ValidationTest extends TestCase
         $tier3Partner = $this->validTier3ExternalManifest('verified_partner', 'partner_co.logistics_sync', 'logistics_sync', 'app:logistics_sync', 'ext_logistics');
 
         $cachePath = $this->tempDir.'/verticals.php';
+        $schemaJson = (string) file_get_contents(dirname(__DIR__, 5).'/contracts/_shared/app-manifest.v2.schema.json');
         $compiled = $compiler->compileVerticalManifests(
             [$tier1Blueprint, $tier2Native, $tier3Sibling, $tier3Partner],
             $cachePath,
+            $schemaJson,
         );
 
         self::assertSame('2.0', $compiled['schema_version']);
@@ -161,7 +156,8 @@ final class ManifestSchemaV2ValidationTest extends TestCase
         $duplicateB = $this->validTier2NativeVerticalManifest();
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('collision');
-        $_unused = $compiler->compileVerticalManifests([$duplicateA, $duplicateB]);
+        $schemaJson = (string) file_get_contents(dirname(__DIR__, 5).'/contracts/_shared/app-manifest.v2.schema.json');
+        $_unused = $compiler->compileVerticalManifests([$duplicateA, $duplicateB], schemaJson: $schemaJson);
     }
 
     /**
@@ -170,7 +166,8 @@ final class ManifestSchemaV2ValidationTest extends TestCase
     private function assertManifestRejected(ManifestCompiler $compiler, array $manifest, string $expectedSubstr): void
     {
         try {
-            $_res = $compiler->validateAppManifestV2($manifest);
+            $schemaJson = (string) file_get_contents(dirname(__DIR__, 5).'/contracts/_shared/app-manifest.v2.schema.json');
+            $_res = $compiler->validateAppManifestV2($manifest, $schemaJson);
             self::fail('Expected InvalidArgumentException containing: '.$expectedSubstr);
         } catch (InvalidArgumentException $e) {
             self::assertStringContainsStringIgnoringCase($expectedSubstr, $e->getMessage());

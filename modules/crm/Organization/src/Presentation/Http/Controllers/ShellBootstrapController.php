@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
-use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtensionPort;
+use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtension;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use Illuminate\Http\JsonResponse;
@@ -39,7 +39,7 @@ final readonly class ShellBootstrapController
     public function __construct(
         private OrgTransaction $transactions,
         private PgConnectionResolver $connections,
-        private ?ShellNavigationExtensionPort $navExtensions = null,
+        private ?ShellNavigationExtension $navExtensions = null,
     ) {}
 
     public function __invoke(Request $request): JsonResponse
@@ -356,7 +356,7 @@ final readonly class ShellBootstrapController
      */
     private static function projectVerticalEntries(
         AccessProof $proof,
-        ?ShellNavigationExtensionPort $navExtensions,
+        ?ShellNavigationExtension $navExtensions,
         array $existingSidebar,
     ): array {
         if ($navExtensions === null) {

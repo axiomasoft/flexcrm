@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Integration;
 
 use Chatom\Messages\Exceptions\MessageRejectedException;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Testing\ServiceComponentTestCase;
-use FlexChassis\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexChassis\Wire\{WireOperation, WireProtocol, WireResponse};
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Testing\ServiceComponentTestCase;
+use FlexCMS\Wire\Signing\{WireContext, WireHeaderConfig};
+use FlexCMS\Wire\{WireOperation, WireProtocol, WireResponse};
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\MessengerSubjectErasureHandler;
 use FlexCrm\Modules\Messenger\Presentation\Wire\MessengerErasureWireController;
@@ -171,7 +171,7 @@ final class MessengerSubjectErasurePostgresTest extends ServiceComponentTestCase
                 'hop_count' => 0,
             ], $sender->headers);
 
-            $dispatch = function (WireOperation $op, ScopeContext $s, string $opId, ?string $idemKey, string $body) use ($sender, $makeContext): \FlexChassis\Wire\WireResult {
+            $dispatch = function (WireOperation $op, ScopeContext $s, string $opId, ?string $idemKey, string $body) use ($sender, $makeContext): \FlexCMS\Wire\WireResult {
                 $req = $sender->request($op, $makeContext($s), $opId, $idemKey, $body, 10_000, '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
                 $http = $this->call($req->method, $req->path, server: $this->transformHeadersToServerVars($req->headers), content: $req->body);
                 if ($http->getStatusCode() >= 500 && $http->getStatusCode() !== 501) {

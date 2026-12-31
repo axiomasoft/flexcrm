@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestRunJournal;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Infrastructure\GlobalIdentityServiceProvider;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityService;
 use FlexCrm\Modules\Identity\Infrastructure\InvitationService;
@@ -35,7 +35,7 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
-require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 spl_autoload_register(static function (string $class): void {
     $prefix = 'FlexCrm\Modules\Identity\\';
     if (str_starts_with($class, $prefix)) {
@@ -239,8 +239,8 @@ final class IdentityFeatureHarness
             $target = (new PostgresAdmin($host, $port, $name, $admin, $password))->catalog()->pdo();
             $target->exec('ALTER DATABASE "'.$name.'" OWNER TO cp_owner');
             $target->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
-            $target->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
-            $target->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+            $target->exec('CREATE SCHEMA cp_integration AUTHORIZATION cp_owner');
+            $target->exec('GRANT USAGE, CREATE ON SCHEMA cp_integration TO cp_migrator');
 
             $fixture->app = $fixture->boot($cached);
             $config = $fixture->app->make('config');
@@ -260,10 +260,10 @@ final class IdentityFeatureHarness
                 $migrations.'/2026_01_01_000003_add_global_identity_auth_state.php',
                 ...array_map(static fn (string $file): string => $migrations.'/'.$file, $additionalMigrations),
             ]);
-            $installer = require dirname(__DIR__, 5).'/packages/outbox/database/migrations/integration_schema_installer.php';
+            $installer = require dirname(__DIR__, 5).'/apps/central/vendor/flexcms/outbox/database/migrations/integration_schema_installer.php';
             $manager->connection('control_plane')->transaction(static function (Connection $db) use ($installer): void {
                 $db->unprepared('SET LOCAL ROLE cp_owner');
-                $installer->install($db, ownerRole: 'cp_owner',
+                $installer->install($db, schema: 'cp_integration', ownerRole: 'cp_owner',
                     roleToCellMap: ['cp_runtime' => 'central', 'cp_worker' => 'central'],
                     executeRoles: ['cp_runtime'], workerRoles: ['cp_worker']);
             });
@@ -386,7 +386,7 @@ final class IdentityFeatureHarness
     {
         $catalog = (new PostgresAdmin(self::env('TEST_PGHOST'), self::env('TEST_PGPORT'),
             $this->db->getDatabaseName(), self::env('TEST_PGUSERNAME'), getenv('TEST_PGPASSWORD') ?: ''))->catalog();
-        $query = $catalog->pdo()->prepare('SELECT payload_jcs FROM integration.events WHERE event_type = ?');
+        $query = $catalog->pdo()->prepare('SELECT payload_jcs FROM cp_integration.events WHERE event_type = ?');
         $query->execute([$type]);
 
         return array_map(static fn (string $json): array => json_decode($json, true, flags: JSON_THROW_ON_ERROR),

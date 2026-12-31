@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Merge\Services;
 
-use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
+use FlexCMS\Kernel\Entitlements\LocalEntityCapPort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;

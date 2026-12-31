@@ -17,10 +17,10 @@ use FlexCrm\Modules\Notifications\Application\Queries\{
 use FlexCrm\Modules\Notifications\Domain\NotificationsPermissionCatalogContributor;
 use FlexCrm\Modules\Notifications\Infrastructure\NotificationsServiceProvider;
 use FlexCrm\Modules\Notifications\Infrastructure\Outbox\CommsEventConsumer;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\CellModuleManifest;
 
-final readonly class NotificationsModuleManifest implements ModuleManifest
+final readonly class NotificationsModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -97,4 +97,8 @@ final readonly class NotificationsModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Application\Services;
 
 use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
+use FlexCMS\Sdk\Access\RolePresetGrant;
 use ReflectionClass;
 
 /**
@@ -62,7 +62,7 @@ final readonly class PermissionCatalogCompilationPass
                 throw new DomainProblem(
                     category: ProblemCategory::Validation,
                     errorCode: 'access.catalog_invalid_contributor',
-                    detail: 'All permission catalog contributors must implement FlexCrm\Sdk\Access\PermissionCatalogContributor.',
+                    detail: 'All permission catalog contributors must implement FlexCMS\Sdk\Access\PermissionCatalogContributor.',
                 );
             }
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\OfficeAiBridge\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitizer;
 use FlexCrm\Modules\OfficeAiBridge\Application\Queries\ExecuteOfficeProtocolInput;
@@ -13,8 +13,8 @@ use FlexCrm\Modules\OfficeAiBridge\Application\Services\ProjectOfficeStream;
 use FlexCrm\Modules\OfficeAiBridge\Domain\Contracts\RealtimeBroker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreaker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\VaulterAiWireClient;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -371,19 +371,20 @@ final class OfficeAiFourBarriersAndCircuitBreakerTest extends TestCase
     private function makeContext(int $policyEpoch, int $deadlineNs, ?string $idempotencyKey = null): OperationContext
     {
         return new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'scoped',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.office',
+            scopePath: 'root.office',
             licensedAppSlots: ['plan:base'],
             policyEpoch: $policyEpoch,
             operationId: UuidV7::fromString(self::OP_ID),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: $deadlineNs,
+            deadline: $deadlineNs,
             channel: 'mcp',
         );
     }

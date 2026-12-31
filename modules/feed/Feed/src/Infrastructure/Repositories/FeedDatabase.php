@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 
 use Closure;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\SafeTenantRuntime;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\SafeTenantRuntime;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Ports\FeedReadAdmission;
 use Illuminate\Contracts\Container\Container;

@@ -7,11 +7,11 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Entitlements\EntitlementDecision;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Services\SiblingSsoDelegationService;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingTokenIssuer;
@@ -21,8 +21,8 @@ use FlexCrm\Modules\VerticalHost\Domain\Events\ExternalSessionRevokedV1;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppCode;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\DealSettlementProjectionApplier;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -187,21 +187,22 @@ final class DealSettlementProjectionPurgeC62cTest extends TestCase
         );
 
         $ctx = new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_A),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_A],
-            actorUserId: SdkUuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_A),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_A],
+            actorId: SdkUuidV7::fromString(self::ACTOR_ID),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.sales',
+            scopePath: 'root.sales',
             licensedAppSlots: ['app:accounting'],
             policyEpoch: 3,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-c62c-1',
             traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: 'rest',
-            callerCell: 'crm',
+            callerApp: 'crm',
         );
 
         $revRes = $sso->revokeSessions(

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Feed;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Feed\Application\Actions\{
     AcknowledgeAnnouncementAction,
     ClosePollAction,
@@ -21,7 +21,7 @@ use FlexCrm\Modules\Feed\Contracts\{CompanyFeedStore, FeedContext, FeedPost, Pol
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\{FeedDatabase, PgPolls};
 use FlexCrm\Modules\Feed\Tests\Integration\FeedPostgresFixture;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 require_once dirname(__DIR__, 5).'/modules/feed/Feed/tests/Support/FeedPostgresFixture.php';
 

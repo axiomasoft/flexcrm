@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase;
 use FlexCrm\Modules\VerticalHost\Domain\ZeroRuntimeDdlGuard;
 use Illuminate\Database\Query\Builder;

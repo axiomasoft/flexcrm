@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Tests\Unit;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use DateTimeImmutable;
 use DateTimeZone;
 use DOMDocument;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
 use FlexCrm\Verticals\Construction\Domain\Contracts\Fns691XmlBuilder;
 use FlexCrm\Verticals\Construction\Domain\Entities\ConstructionSite;
@@ -20,10 +22,6 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/kernel/src/Problem/ProblemCategory.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/FieldViolation.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/DomainProblem.php';
-require_once $repoRoot.'/packages/sdk/src/Events/Finance/VatRateCode.php';
 require_once $repoRoot.'/modules/verticals/Construction/src/Domain/ValueObjects/SiteWbsPath.php';
 require_once $repoRoot.'/modules/verticals/Construction/src/Domain/ValueObjects/KsDocumentStatus.php';
 require_once $repoRoot.'/modules/verticals/Construction/src/Domain/Entities/ConstructionSite.php';

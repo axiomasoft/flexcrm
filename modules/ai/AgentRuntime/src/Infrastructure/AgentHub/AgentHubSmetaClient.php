@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\AgentHub;
 
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Client\WireDeadlineClass;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Wire\Client\WireDeadlineClass;
 use Illuminate\Http\Client\Factory;
 use InvalidArgumentException;
 use RuntimeException;

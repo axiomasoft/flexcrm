@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Testing\TestGuardConfig;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Testing\TestGuardConfig;
 use PDO;
 use PDOException;
 use RuntimeException;

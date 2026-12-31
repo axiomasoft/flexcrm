@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
-use FlexChassis\Wire\WireError;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;

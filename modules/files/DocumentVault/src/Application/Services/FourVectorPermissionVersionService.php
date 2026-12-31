@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * 4-Vector Permission Version (`pv`) service for hybrid Principal-Group URN ACL fencing (`CF-16`).

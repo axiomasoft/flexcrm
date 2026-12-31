@@ -136,10 +136,10 @@ final class AstCollectorsParityTest extends RuleTestCase
             declare(strict_types=1);
             namespace FlexCrm\Modules\Sales\Application\Actions;
 
-            use FlexCrm\Sdk\Attributes\ExposeMcp;
-            use FlexCrm\Sdk\Attributes\ExposeWire;
-            use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-            use FlexCrm\Sdk\Attributes\RequiresPermission;
+            use FlexCMS\Sdk\Attributes\ExposeMcp;
+            use FlexCMS\Sdk\Attributes\ExposeWire;
+            use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+            use FlexCMS\Sdk\Attributes\RequiresPermission;
 
             #[\Attribute]
             final class ProvidesCapability { public function __construct(public string $capability) {} }
@@ -498,9 +498,9 @@ final class AstCollectorsParityTest extends RuleTestCase
         $fixture = $this->writeFixture('modules/crm/Sales/src/Fixture.php', <<<'PHP'
             <?php
             namespace FlexCrm\Modules\Sales;
-            use FlexChassis\Kernel\Entitlements\TariffGatePort;
-            use FlexChassis\Kernel\Entitlements\RequiresEntitlement as KernelGate;
-            use FlexCrm\Sdk\Attributes\RequiresEntitlement as Sku;
+            use FlexCMS\Kernel\Entitlements\TariffGatePort;
+            use FlexCMS\Kernel\Entitlements\RequiresEntitlement as KernelGate;
+            use FlexCMS\Sdk\Attributes\RequiresEntitlement as Sku;
 
             #[Sku(featureKey: 'crm.core.enabled', quotaKey: 'crm.contacts.limit', appSlot: 'plan:base')]
             #[Sku(featureKey: 'sales.core.enabled', appSlot: 'app:invented')]

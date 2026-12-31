@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Security;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Contracts\AuditJsonCanonicalizer;
 
 final readonly class JcsAuditCanonicalizer implements AuditJsonCanonicalizer

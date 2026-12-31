@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Infrastructure\Providers;
 
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\Client\CurlWireTransport;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Runtime\TenantSqlGuard;
+use FlexCMS\Wire\Client\CurlWireTransport;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\Projects\Application\Actions\ProjectWorkspaceAction;
 use FlexCrm\Modules\Projects\Infrastructure\Repositories\ProjectWorkspaceRepository;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\ProjectsWireAdmission;

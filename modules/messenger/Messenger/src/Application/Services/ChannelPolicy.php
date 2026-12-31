@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;

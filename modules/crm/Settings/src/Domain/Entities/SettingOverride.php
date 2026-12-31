@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Domain\Entities;
 
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingOverrideRepository;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 use InvalidArgumentException;
 
 /**

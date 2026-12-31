@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Workspace;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use Illuminate\Database\Eloquent\Builder;
 use Vaulter\Database\VaulterDatabase;
 use Vaulter\Drive\Enums\DriveStatus;

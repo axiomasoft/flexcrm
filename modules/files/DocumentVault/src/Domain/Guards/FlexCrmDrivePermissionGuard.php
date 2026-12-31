@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Domain\Guards;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use JsonException;
 
 /**
@@ -47,9 +47,9 @@ final readonly class FlexCrmDrivePermissionGuard
 
     public static function requireProjectProvisioner(OperationContext $ctx, string $profile): void
     {
-        if ($ctx->channel !== 'wire' || $ctx->callerCell !== 'crm' || $profile !== 'crm_entity'
-            || $ctx->activeRoleId === null || $ctx->policyEpoch < 1 || $ctx->activeCompanyId === null
-            || $ctx->visibleCompanyIds !== [$ctx->activeCompanyId->value]) {
+        if ($ctx->channel !== 'wire' || $ctx->callerApp !== 'crm' || $profile !== 'crm_entity'
+            || $ctx->activeRoleId === null || $ctx->policyEpoch < 1 || $ctx->activeScopeId === null
+            || $ctx->visibleScopeIds !== [$ctx->activeScopeId->value]) {
             throw DocumentVaultProblems::fromCode('access_denied', 403);
         }
     }
@@ -166,11 +166,11 @@ final readonly class FlexCrmDrivePermissionGuard
         }
 
         $ownerUserId = (string) ($drive['owner_user_id'] ?? $drive['entity_id'] ?? '');
-        $isOwner = $ownerUserId !== '' && hash_equals(strtolower($ownerUserId), strtolower($ctx->actorUserId->value));
+        $isOwner = $ownerUserId !== '' && hash_equals(strtolower($ownerUserId), strtolower($ctx->actorId->value));
         $isFrozenOrOffboarded = ($drive['frozen'] ?? false) === true
             || ($drive['offboarded'] ?? false) === true
             || ($drive['status'] ?? '') === 'offboarded';
-        $hasCustodianEntitlement = $ctx->companyMode === 'system' || $ctx->hasLicensedAppSlot('addon:compliance_archive');
+        $hasCustodianEntitlement = $ctx->scopeMode === 'system' || $ctx->hasLicensedAppSlot('addon:compliance_archive');
         $explicitCustodianGrant = $custodianRead || (($drive['custodian_read'] ?? false) === true);
         $isAuthorizedCustodianRead = ! $isWrite && $isFrozenOrOffboarded && $explicitCustodianGrant && $hasCustodianEntitlement;
 
@@ -288,7 +288,7 @@ final readonly class FlexCrmDrivePermissionGuard
         }
 
         if (! hash_equals(strtolower($ctx->accountId->value), strtolower((string) ($claims['account_id'] ?? '')))
-            || ! hash_equals(strtolower($ctx->actorUserId->value), strtolower((string) ($claims['actor_id'] ?? '')))
+            || ! hash_equals(strtolower($ctx->actorId->value), strtolower((string) ($claims['actor_id'] ?? '')))
             || ! hash_equals($operationId, (string) ($claims['operation_id'] ?? ''))
             || ! hash_equals($jcsDigest, (string) ($claims['jcs_digest'] ?? ''))) {
             throw DocumentVaultProblems::fromCode(
@@ -317,7 +317,7 @@ final readonly class FlexCrmDrivePermissionGuard
         $jcsDigest = JcsDigest::ofCanonical((new JcsCanonicalizer())->canonicalizeValue($payload))->value;
         $claimsJson = json_encode([
             'account_id' => strtolower($ctx->accountId->value),
-            'actor_id' => strtolower($ctx->actorUserId->value),
+            'actor_id' => strtolower($ctx->actorId->value),
             'operation_id' => $operationId,
             'jcs_digest' => $jcsDigest,
             'iat' => $iat,
@@ -390,8 +390,8 @@ final readonly class FlexCrmDrivePermissionGuard
                 || ($node['status'] ?? '') === 'offboarded';
             $custodian = $isFrozenOrOffboarded
                 && ($node['custodian_read'] ?? false) === true
-                && ($ctx->companyMode === 'system' || $ctx->hasLicensedAppSlot('addon:compliance_archive'));
-            if ($ownerId === '' || ($ownerId !== strtolower($ctx->actorUserId->value) && ! $custodian)) {
+                && ($ctx->scopeMode === 'system' || $ctx->hasLicensedAppSlot('addon:compliance_archive'));
+            if ($ownerId === '' || ($ownerId !== strtolower($ctx->actorId->value) && ! $custodian)) {
                 return false;
             }
         }
@@ -407,7 +407,7 @@ final readonly class FlexCrmDrivePermissionGuard
                 return false;
             }
             if (array_intersect($principalKeys, $node['readable_by']) === []
-                && ! in_array(strtolower($ctx->actorUserId->value), array_map('strtolower', $node['readable_by']), true)) {
+                && ! in_array(strtolower($ctx->actorId->value), array_map('strtolower', $node['readable_by']), true)) {
                 return false;
             }
         }
@@ -432,7 +432,7 @@ final readonly class FlexCrmDrivePermissionGuard
 
     private function isCompanyVisible(string $companyId, OperationContext $ctx): bool
     {
-        return $ctx->activeCompanyId !== null && strtolower($ctx->activeCompanyId->value) === $companyId
-            && in_array($companyId, $ctx->visibleCompanyIds, true);
+        return $ctx->activeScopeId !== null && strtolower($ctx->activeScopeId->value) === $companyId
+            && in_array($companyId, $ctx->visibleScopeIds, true);
     }
 }

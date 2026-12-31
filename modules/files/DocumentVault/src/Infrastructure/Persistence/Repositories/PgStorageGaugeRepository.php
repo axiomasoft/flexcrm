@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Domain\StorageGauge\StorageGauge;
 use FlexCrm\Modules\DocumentVault\Domain\StorageGauge\StorageGaugeRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Queries\StorageUsage;

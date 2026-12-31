@@ -9,14 +9,14 @@ use FlexCrm\Modules\Collab\Application\Dtos\CollabPayloadOutput;
 use FlexCrm\Modules\Collab\Application\Dtos\PinDocumentRevisionInput;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewGateway;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'collab.pins.store', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Pin a document revision to protect it from pruning')]
 #[ExposeRest(method: HttpMethod::PUT, path: '/api/v1/docs/{id}/revision-pins/{revision}', successStatus: 201)]

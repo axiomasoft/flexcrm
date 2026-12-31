@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexChassis\Wire\Testing\{ContractDouble, DoubleServer, FaultMode};
-use FlexChassis\Wire\Tests\Support\WireFixture as F;
-use FlexChassis\Wire\{WireOperation, WireProtocol, WireResult};
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\Signing\{WireContext, WireHeaderConfig};
+use FlexCMS\Wire\Testing\{ContractDouble, DoubleServer, FaultMode};
+use FlexCrm\Tools\Testing\WireFixture as F;
+use FlexCMS\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\{ErasureJobs, ErasureParticipants, FinalizeErasure};
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
@@ -19,7 +19,7 @@ use FlexCrm\Modules\Audit\Infrastructure\Erasure\WireKnowKitSubjectPurge;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 
 final class SubjectErasureOrchestratorTest extends TestCase
 {

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Wakeups\Services;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Wire\WireError;
 use LogicException;
 
 final readonly class WorkflowWakeupAdmission

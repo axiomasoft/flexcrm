@@ -6,8 +6,8 @@ namespace FlexCrm\Tests\CrmCore\Feature\Organization;
 
 use App\Operations\CrmOperationIntentDispatcher;
 use App\Tenancy\SpaAssertionHttpAdmission;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Organization\Application\InvitationService;
@@ -78,7 +78,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             if ($operation === 'release-seat') {
                 $this->releases[] = $call->operationId;
                 if ($this->outage) {
-                    throw \FlexChassis\Wire\Client\WireTransportException::timeout();
+                    throw \FlexCMS\Wire\Client\WireTransportException::timeout();
                 }
             }
             if (in_array($operation, ['release-seat', 'revoke-membership'], true)) {
@@ -176,7 +176,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
         self::assertSame([$this->foreignCompany], $this->admin->table('org.company_members')->where('user_id', $this->member)
             ->whereNull('deleted_at')->pluck('company_id')->all());
         self::assertSame('active', $this->admin->table('org.users')->where('id', $this->member)->value('seat_state'));
-        self::assertSame(0, $this->admin->table('integration.carrier_intents')->count());
+        self::assertSame(0, $this->admin->table('integration.integration_intents')->count());
         self::assertSame(1, $this->admin->table('integration.events')->where('event_type', 'org.member.removed')->count());
     }
 
@@ -210,7 +210,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             $lock->prepare('SELECT pg_try_advisory_xact_lock(hashtextextended(?, 6101))')->execute(['org:member-removal:'.self::ACCOUNT]);
             $this->accept($invitation['id'], $user, $email);
             self::fail('Account lock was bypassed.');
-        } catch (\FlexChassis\Kernel\Problem\DomainProblem $error) {
+        } catch (\FlexCMS\Kernel\Problem\DomainProblem $error) {
             self::assertSame(409, $error->httpStatus());
         } finally {
             $lock->rollBack();
@@ -265,12 +265,12 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
         self::assertSame(2, $member->revocation_epoch);
         self::assertSame(1, $this->admin->table('integration.events')->where('event_type', 'org.user.deactivated')->count());
         self::assertSame(['cp.identity.revoke_membership', 'cp.quotas.release_seat'],
-            $this->admin->table('integration.carrier_intents')->orderBy('intent_kind')->pluck('intent_kind')->all());
+            $this->admin->table('integration.integration_intents')->orderBy('intent_kind')->pluck('intent_kind')->all());
         $input = ['delivery_email' => $member->email, 'target_role_id' => $this->employee];
         self::json($this->api('POST', 'invitations', $input), 409);
         self::assertSame(0, $this->issues);
         self::assertSame(0, $this->admin->table('org.invitations')->count());
-        self::assertSame(2, $this->admin->table('integration.carrier_intents')->count());
+        self::assertSame(2, $this->admin->table('integration.integration_intents')->count());
         $event = $this->admin->table('integration.events')->where('event_type', 'org.user.deactivated')->sole();
         $wakeups = $this->admin->table('tasks.wakeups')->where('wakeup_type', 'wfl.deactivated_reroute');
         self::assertSame($event->event_id, $wakeups->sole()->dedupe_key);
@@ -295,7 +295,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             self::assertSame('42501', $error->getCode());
         }
         self::assertSame(1, $wakeups->count());
-        $intents = new \FlexChassis\Outbox\Intent\IntentWorker(
+        $intents = new \FlexCMS\Outbox\Intent\IntentWorker(
             $this->app->make(\FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient::class),
             rejectFloats: true);
         $pass = $intents->processPending($worker, 2);
@@ -317,7 +317,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             self::assertSame($this->member.':2', $effect->idempotency_key);
             $receipt = json_decode($effect->result_json, true, flags: JSON_THROW_ON_ERROR);
             foreach (['revoke', 'release'] as $side) {
-                $intent = $this->admin->table('integration.carrier_intents')->where('idempotency_key', $receipt['operation'].':'.$side)->sole();
+                $intent = $this->admin->table('integration.integration_intents')->where('idempotency_key', $receipt['operation'].':'.$side)->sole();
                 self::assertSame('completed', $intent->state);
                 self::assertSame($receipt[$side.'_id'], $intent->operation_id);
                 self::assertSame($receipt[$side.'_digest'], $intent->input_digest);
@@ -454,12 +454,12 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
         self::assertSame(204, $result->getStatusCode(), (string) $result->getContent());
         $worker = new \Illuminate\Database\PostgresConnection($this->pdo($this->database, 'crm_core_worker',
             self::liveValue('FLEXCRM_DB_PASSWORD_CRM_CORE_WORKER')));
-        $intents = new \FlexChassis\Outbox\Intent\IntentWorker(
+        $intents = new \FlexCMS\Outbox\Intent\IntentWorker(
             $this->app->make(\FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient::class),
             rejectFloats: true);
         $intents->processPending($worker, 2);
         $worker->disconnect();
-        self::assertSame(2, $this->admin->table('integration.carrier_intents')->where('state', 'completed')->count());
+        self::assertSame(2, $this->admin->table('integration.integration_intents')->where('state', 'completed')->count());
         self::assertSame(2, $this->admin->table('org.company_members')->where('user_id', $this->member)->whereNull('deleted_at')->count());
         self::assertSame('org.command_in_progress', self::json($this->api('POST', 'invitations', $input), 409)['error_code']);
         self::assertSame(1, $this->issues);
@@ -482,7 +482,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             self::assertSame('issue-invitation', $operation);
             $operations[] = $call->operationId;
             if (count($operations) === 1) {
-                throw \FlexChassis\Wire\Client\WireTransportException::timeout();
+                throw \FlexCMS\Wire\Client\WireTransportException::timeout();
             }
 
             return ['invitation_id' => $id, 'token_hash' => hash('sha256', random_bytes(32)), 'expires_at' => gmdate('c', time() + 3600)];
@@ -506,7 +506,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             self::assertSame('issue-invitation', $operation);
             if (++$calls === 1) {
                 return $authority->response($call, $authority->failure(
-                    new \FlexChassis\Wire\WireError('validation_failed', 422, 'Invalid delivery.'), null));
+                    new \FlexCMS\Wire\WireError('validation_failed', 422, 'Invalid delivery.'), null));
             }
 
             return ['invitation_id' => UuidV7::generate(), 'invitation_token' => bin2hex(random_bytes(32)), 'expires_at' => gmdate('c', time() + 3600)];

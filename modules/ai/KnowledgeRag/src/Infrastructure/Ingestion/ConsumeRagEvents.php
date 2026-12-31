@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure\Ingestion;
 
-use FlexChassis\Outbox\Consumer\FencedConsumer;
+use FlexCMS\Outbox\Consumer\FencedConsumer;
 use Illuminate\Database\DatabaseManager;
 use RuntimeException;
 

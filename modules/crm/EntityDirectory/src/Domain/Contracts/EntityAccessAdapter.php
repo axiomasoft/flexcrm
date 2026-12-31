@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Domain\Contracts;
 
-use FlexCrm\Sdk\Entity\EntityAccessDecision;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Entity\EntitySummaryItem;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Entity\EntityAccessDecision;
+use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
+use FlexCMS\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Entity\EntitySummaryItem;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Per-owner-module access adapter behind the EntityAuthority (CF-10).

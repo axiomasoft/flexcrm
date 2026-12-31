@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Outbox;
 
 use Closure;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Outbox\Contracts\OutboxPublishReceipt;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Outbox\Contracts\OutboxPublishReceipt;
+use FlexCMS\Outbox\Writer\OutboxWriter;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -44,7 +44,7 @@ final readonly class SalesOutboxPublisher
         int $revision = 1,
     ): OutboxPublishReceipt {
         $db = ($this->connection)();
-        $companyId = $ctx->activeCompanyId?->value;
+        $companyId = $ctx->activeScopeId?->value;
         $eventId = $eventTypeOverride !== null ? UuidV7::generate() : $event->eventId();
         $envelope = $this->outbox->buildEnvelope(
             eventId: $eventId,
@@ -56,7 +56,7 @@ final readonly class SalesOutboxPublisher
             originScopeType: $companyId !== null ? 'company' : 'account',
             originScopeId: $companyId ?? $ctx->accountId->value,
             actorType: 'human',
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             activeRoleId: $ctx->activeRoleId?->value,
             orderingKey: $event->orderingKey(),
             orderingSeq: max(1, $revision),

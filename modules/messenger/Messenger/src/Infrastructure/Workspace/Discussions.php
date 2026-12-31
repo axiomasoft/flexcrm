@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Infrastructure\Workspace;
 
 use Chatom\Documents\Data\MessageDocument;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use Illuminate\Database\Connection;
 use Illuminate\Database\PostgresConnection;
 use LogicException;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Application\Services\AutomationAntiLoopService;
 use FlexCrm\Modules\Workflows\Application\Services\RobotRegistryService;
 use FlexCrm\Modules\Workflows\Domain\Contracts\AutomationRuleRepository;
@@ -16,7 +16,7 @@ use FlexCrm\Modules\Workflows\Domain\Entities\AutomationStepLog;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRunStatus;
 use FlexCrm\Modules\Workflows\Domain\Enums\StepOutcomeState;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class HandleRobotCallbackInput
 {
@@ -57,7 +57,7 @@ final readonly class HandleRobotCallbackAction
     #[\NoDiscard]
     public function execute(HandleRobotCallbackInput $input, OperationContext $ctx): HandleRobotCallbackOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'workflows.active_company_required',
             detail: 'Active company context is required.',

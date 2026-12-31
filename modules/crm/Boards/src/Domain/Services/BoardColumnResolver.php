@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Domain\Services;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Domain\Entities\Board;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardCardPosition;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardColumn;

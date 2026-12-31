@@ -7,8 +7,8 @@ namespace FlexCrm\Verticals\Construction\Domain\Policies;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Verticals\Construction\Domain\Entities\EstimateItem;
 
 /**

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Task\Ports;
 
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 interface TaskStatusEvents
 {

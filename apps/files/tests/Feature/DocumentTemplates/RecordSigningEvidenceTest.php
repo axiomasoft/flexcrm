@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentTemplates;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireOperation;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\RecordSigningEvidenceAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\RecordSigningEvidenceInput;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Repositories\SigningEvidenceRepository;
@@ -67,7 +67,7 @@ final class RecordSigningEvidenceTest extends TestCase
         $adminConn->transaction(static function (Connection $conn) use ($migration): void {
             \Closure::bind(
                 function (Connection $c): void {
-                    $this->upTenant($c, new \FlexChassis\Kernel\Database\RlsPolicyBuilder($c, 'files'));
+                    $this->upTenant($c, new \FlexCMS\Kernel\Database\RlsPolicyBuilder($c, 'files'));
                 },
                 $migration,
                 $migration,
@@ -442,11 +442,11 @@ final class RecordSigningEvidenceTest extends TestCase
             'hop_count' => 0,
             'nonce' => bin2hex(random_bytes(16)),
             'issued_at_unix_ms' => (int) (microtime(true) * 1000),
-        ], new \FlexChassis\Wire\Signing\WireHeaderConfig('X-Flex', 'files', ['central', 'crm', 'files'], 'central', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode'));
+        ], new \FlexCMS\Wire\Signing\WireHeaderConfig('X-Flex', 'files', ['central', 'crm', 'files'], 'central', scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode'));
 
         $json = json_encode($payload, JSON_THROW_ON_ERROR);
-        $hash = \FlexChassis\Wire\Jcs\JcsDigest::ofCanonical($json);
-        $deadline = \FlexChassis\Wire\Client\WireDeadlineBudget::start(5000);
+        $hash = \FlexCMS\Kernel\Json\JcsDigest::ofCanonical($json);
+        $deadline = \FlexCMS\Wire\Client\WireDeadlineBudget::start(5000);
 
         return new WireCall(
             operation: $op,

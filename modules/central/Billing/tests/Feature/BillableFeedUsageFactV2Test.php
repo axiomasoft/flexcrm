@@ -31,7 +31,7 @@ use Billium\Usage\Internal\Storage\AggregateStore;
 use Billium\Usage\Internal\UnresolvedAttribution;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Domain\UsageFactV2Mapper;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumRlsSessionBridge;
 use FlexCrm\Modules\Billing\Infrastructure\Usage\BilliumUsageFactV2Ingester;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedDatabase;
 use FlexCrm\Modules\Feed\Tests\Integration\FeedPostgresFixture;

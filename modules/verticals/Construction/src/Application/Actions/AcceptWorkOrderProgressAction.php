@@ -8,17 +8,17 @@ use Brick\Math\BigDecimal;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 use FlexCrm\Verticals\Construction\Domain\Contracts\WorkOrderRepository;
 
 final readonly class AcceptWorkOrderProgressInput
@@ -75,7 +75,7 @@ final readonly class AcceptWorkOrderProgressAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'construction.active_company_required',
             detail: 'Active company context is required.',
@@ -120,7 +120,7 @@ final readonly class AcceptWorkOrderProgressAction
         $reviewed = $progress->review(
             acceptanceStatus: $input->decision,
             acceptedQuantityFixed6: $acceptedQty,
-            reviewedBy: $ctx->actorUserId->value,
+            reviewedBy: $ctx->actorId->value,
             reviewedAt: $now,
             reviewComment: $input->reviewComment,
         );

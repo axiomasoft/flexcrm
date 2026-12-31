@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\DocumentVault\Application\Upload\Actions\CommitScannedBlobAction;
 use FlexCrm\Modules\DocumentVault\Application\Upload\Actions\ScanStagedUploadAction;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;

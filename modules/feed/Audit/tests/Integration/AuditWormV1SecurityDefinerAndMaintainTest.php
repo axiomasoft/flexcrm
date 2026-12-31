@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Integration;
 
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Runtime\FileSecrets;
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCMS\Runtime\FileSecrets;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\{ErasureAuditEvidence, FinalizeErasure};
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories\PgFinalizeErasure;
 use FlexCrm\Modules\Audit\Infrastructure\Repositories\{AuditSchema, PgAuditPartitions};

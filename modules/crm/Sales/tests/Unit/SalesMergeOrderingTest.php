@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Application\Actions\MergeSalesEntitiesAction;
 use FlexCrm\Modules\Sales\Application\Actions\MergeSalesEntitiesInput;
 use FlexCrm\Modules\Sales\Application\Services\DeduplicationMergeService;
 use FlexCrm\Modules\Sales\Domain\Contracts\DuplicateFinder;
 use FlexCrm\Modules\Sales\Domain\Events\EntityMergedEvent;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Pg\PgDuplicateFinder;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -79,11 +79,11 @@ final class SalesMergeOrderingTest extends TestCase
         });
 
         $pgFinder = new PgDuplicateFinder($conn);
-        $locked = $pgFinder->lockPairForMerge((string) $ctx->activeCompanyId?->value, 'company', $highUuid, $lowUuid);
+        $locked = $pgFinder->lockPairForMerge((string) $ctx->activeScopeId?->value, 'company', $highUuid, $lowUuid);
         self::assertSame([$lowUuid, $highUuid], array_keys($locked));
         self::assertStringContainsString('ORDER BY id ASC', $capturedSql);
         self::assertStringContainsString('FOR NO KEY UPDATE', $capturedSql);
-        self::assertSame([$ctx->activeCompanyId?->value, $lowUuid, $highUuid], $capturedBindings);
+        self::assertSame([$ctx->activeScopeId?->value, $lowUuid, $highUuid], $capturedBindings);
     }
 
     public function testMergeWithoutDryRunDigestFailsClosed(): void
@@ -111,19 +111,20 @@ final class SalesMergeOrderingTest extends TestCase
         $companyId = SdkUuidV7::fromString(UuidV7::generate());
 
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(UuidV7::generate()),
-            activeCompanyId: $companyId,
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId->value],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: $companyId,
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId->value],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'merge-'.UuidV7::generate(),
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Runtime\Json\StrictJsonLexicalGuard;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\DocumentVaultPayloadOutput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\ReadDrivePageInput;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Repositories\ReadDrivePageRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Repositories\ReadNodeInspectorRepository;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -51,8 +51,8 @@ final readonly class SelectRevisionAction
     {
         [$scope, $actor] = RequireFilesScope::resolve($this->request);
         if (!$actor instanceof FilesDrivePrincipal || $actor->scope !== $scope || $context->channel !== 'rest'
-            || $context->accountId->value !== $scope->accountId || $context->activeCompanyId?->value !== $scope->scopeId
-            || $context->actorUserId->value !== $scope->actorId || $context->activeRoleId?->value !== $scope->activeRoleId) {
+            || $context->accountId->value !== $scope->accountId || $context->activeScopeId?->value !== $scope->scopeId
+            || $context->actorId->value !== $scope->actorId || $context->activeRoleId?->value !== $scope->activeRoleId) {
             throw new AccessDeniedHttpException();
         }
         $input->validateRequest($this->request);

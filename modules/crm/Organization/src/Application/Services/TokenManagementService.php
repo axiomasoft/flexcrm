@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Services;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Application\Ports\IdentityWireGateway;
 use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
 use FlexCrm\Modules\Organization\Contracts\UuidGenerator;

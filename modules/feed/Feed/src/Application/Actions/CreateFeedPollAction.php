@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{CreateFeedPollInput, CreateFeedPollOutput};
 use FlexCrm\Modules\Feed\Application\Ports\{FeedIdGenerator, Polls};
 use FlexCrm\Modules\Feed\Application\Services\PollService;
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\{FeedPost, PollDefinition};
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'feed.polls.create',

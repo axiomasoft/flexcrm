@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure;
 
-use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
-use FlexChassis\Outbox\DirtySet\PhpRedisDirtySetClient;
-use FlexChassis\Outbox\DirtySet\RedisDirtySetCoordinator;
-use FlexChassis\Outbox\Transport\NatsJetStreamTriggerSeam;
-use FlexChassis\Outbox\Transport\NatsPublishBridgeInterface;
-use FlexChassis\Outbox\Writer\AfterCommitDirtySetPublisher;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Runtime\FileSecrets;
+use FlexCMS\Outbox\Contracts\DirtySetSignalInterface;
+use FlexCMS\Outbox\DirtySet\PhpRedisDirtySetClient;
+use FlexCMS\Outbox\DirtySet\RedisDirtySetCoordinator;
+use FlexCMS\Outbox\Transport\NatsJetStreamTriggerSeam;
+use FlexCMS\Outbox\Transport\NatsPublishBridgeInterface;
+use FlexCMS\Outbox\Writer\AfterCommitDirtySetPublisher;
+use FlexCMS\Outbox\Writer\OutboxWriter;
+use FlexCMS\Runtime\FileSecrets;
 use FlexCrm\Modules\Audit\Contracts\AuditAnchor;
 use FlexCrm\Modules\Audit\Contracts\AuditArchiveStorage;
 use FlexCrm\Modules\Audit\Contracts\AuditSubjectEncryption;
@@ -26,9 +26,9 @@ use FlexCrm\Modules\Audit\Infrastructure\Transport\HttpAuditAnchor;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\HttpAuditSubjectEncryption;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\NatsJetStreamEventPublisher;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\PostgresOutboxEventPublisher;
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
-use FlexChassis\Wire\Server\PgAccessEpochFence;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Runtime\Tenancy\CellProcessScope;
+use FlexCMS\Wire\Server\PgAccessEpochFence;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 

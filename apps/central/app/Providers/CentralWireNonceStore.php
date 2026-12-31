@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Central\Providers;
 
-use FlexChassis\Wire\Signing\NonceReplayStoreInterface;
-use FlexChassis\Wire\Signing\RedisNonceReplayStore;
+use FlexCMS\Wire\Signing\NonceReplayStoreInterface;
+use FlexCMS\Wire\Signing\RedisNonceReplayStore;
 use Illuminate\Contracts\Redis\Factory;
 use Redis;
 use RuntimeException;

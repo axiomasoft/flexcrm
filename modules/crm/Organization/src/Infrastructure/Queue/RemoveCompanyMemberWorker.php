@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Queue;
 
 use App\Operations\CrmOperationIntentHandler;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Organization\Application\Actions\RemoveCompanyMemberAction;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;

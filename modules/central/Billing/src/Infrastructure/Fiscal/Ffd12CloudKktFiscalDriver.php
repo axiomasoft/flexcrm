@@ -19,7 +19,7 @@ use Billium\Execution\Enums\Fiscal\FiscalCallbackTrustStrategy;
 use Billium\Execution\Enums\Fiscal\FiscalDriverOutcomeState;
 use Billium\Execution\Enums\Fiscal\FiscalReceiptKind;
 use Billium\Execution\Enums\Fiscal\FiscalRoute;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Infrastructure\Payment\FileSecretsMerchantCredentialsAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\Payment\RuPspPaymentDriver;
 use FlexCrm\Modules\Billing\Infrastructure\Payment\UtcMicrosProviderAbsenceVerifier;

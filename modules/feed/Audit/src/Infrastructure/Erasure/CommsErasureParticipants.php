@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
 use Closure;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Signing\WireContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Wire\Signing\WireContext;
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureParticipants;
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories\PgErasureInventory;

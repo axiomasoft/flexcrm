@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Entitlements;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;

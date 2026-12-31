@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Domain\Shared;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetScope;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 

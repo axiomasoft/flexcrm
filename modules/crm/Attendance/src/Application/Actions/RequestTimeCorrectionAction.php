@@ -7,23 +7,23 @@ namespace FlexCrm\Modules\Attendance\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Attendance\Application\Services\TkRfHolidayRuleService;
 use FlexCrm\Modules\Attendance\Domain\Contracts\DayOverrideRepository;
 use FlexCrm\Modules\Attendance\Domain\Entities\DayOverride;
 use FlexCrm\Modules\Attendance\Domain\ValueObjects\WorkMinutes;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class RequestTimeCorrectionInput
 {
@@ -89,7 +89,7 @@ final readonly class RequestTimeCorrectionAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'attendance.active_company_required',
             detail: 'Requesting a time correction requires an active company.',
@@ -102,7 +102,7 @@ final readonly class RequestTimeCorrectionAction
         $saved = $this->overrides->upsert(new DayOverride(
             id: $id,
             companyId: $companyId,
-            employeeMemberId: $ctx->actorUserId->value,
+            employeeMemberId: $ctx->actorId->value,
             workDate: $workDate,
             t13Code: 'PENDING_CORRECTION',
             workedMinutes: $minutes,

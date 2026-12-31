@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
 use DateTimeImmutable;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use FlexCMS\Runtime\PostgresIdentity;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestRunJournal;
 use FlexCrm\DbVerify\CatalogVerifier;
 use FlexCrm\DbVerify\GrantsApplier;
 use FlexCrm\DbVerify\RoleMatrixVerifier;
@@ -37,7 +37,7 @@ use Tenant\Postgres\Internal\Database\SchemaCatalogueSerializer;
 use Tenant\Postgres\Internal\Database\TemplateIntegrityLock;
 use Tenant\Postgres\Internal\Database\TemplateIntegrityVerifier;
 
-require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 
 spl_autoload_register(static function (string $class): void {
     $roots = [
@@ -306,8 +306,8 @@ final class GoldenTemplateAndRolesTest extends TestCase
 
             // Prepare Control Plane catalog tables (`tenant_pg_templates`, `cp_provisioning_sagas`, etc.).
             $controlDba->exec('ALTER DATABASE "'.$controlDb.'" OWNER TO cp_owner');
-            $controlDba->exec('CREATE SCHEMA IF NOT EXISTS integration AUTHORIZATION cp_owner');
-            $controlDba->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+            $controlDba->exec('CREATE SCHEMA IF NOT EXISTS cp_integration AUTHORIZATION cp_owner');
+            $controlDba->exec('GRANT USAGE, CREATE ON SCHEMA cp_integration TO cp_migrator');
             $controlDba->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
             $controlDba->exec('GRANT USAGE, CREATE ON SCHEMA provisioning TO cp_migrator');
             $this->runControlPlaneMigrations($controlDb, $host, $port, $passwords['cp_migrator']);

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Messenger;
 
 use Closure;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Runtime\Tenancy\CellTenantRuntimeFactory;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
+use FlexCMS\Runtime\Tenancy\CellTenantRuntimeFactory;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\PgMessengerTransaction;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Connection;

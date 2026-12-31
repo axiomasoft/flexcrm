@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Contracts;
 
-use FlexChassis\Kernel\Database\InTransactionPort;
+use FlexCMS\Kernel\Database\InTransactionPort;
 use Illuminate\Database\Connection;
 
 #[InTransactionPort('Serialize the calendar event and linked CRM activity in the tenant transaction.')]

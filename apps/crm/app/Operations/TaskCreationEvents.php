@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox\EntityLifecycleOutboxPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStatusEvents;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Operations\OperationContext;
 use LogicException;
 
 final readonly class TaskCreationEvents implements TaskStatusEvents
@@ -49,8 +49,8 @@ final readonly class TaskCreationEvents implements TaskStatusEvents
     {
         return [
             'account_id' => $context->accountId->value,
-            'company_id' => $context->activeCompanyId?->value ?? throw new LogicException('A task event requires its company.'),
-            'actor_id' => $context->actorUserId->value, 'active_role_id' => $context->activeRoleId?->value,
+            'company_id' => $context->activeScopeId?->value ?? throw new LogicException('A task event requires its company.'),
+            'actor_id' => $context->actorId->value, 'active_role_id' => $context->activeRoleId?->value,
             'traceparent' => $context->traceparent, 'operation_id' => $context->operationId->value,
         ];
     }

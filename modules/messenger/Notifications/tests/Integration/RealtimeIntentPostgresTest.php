@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Tests\Integration;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\SafeTenantRuntime;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\SafeTenantRuntime;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Messenger\Application\Ports\SpaceChatGateway;
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;

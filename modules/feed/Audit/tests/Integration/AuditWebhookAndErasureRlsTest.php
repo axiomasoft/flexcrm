@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Integration;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Scope\{ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Runtime\{ConnectionHygiene, FileSecrets, QueueContextBoundary, QueueRegistry};
-use FlexChassis\Testing\{LaravelDestructiveGuard, ServiceComponentTestCase};
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexChassis\Wire\Testing\{ContractDouble, DoubleServer};
-use FlexChassis\Wire\Tests\Support\WireFixture;
-use FlexChassis\Wire\{WireOperation, WireProtocol, WireResult};
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Scope\{ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCMS\Outbox\Consumer\FencedConsumer;
+use FlexCMS\Outbox\Writer\OutboxWriter;
+use FlexCMS\Runtime\{ConnectionHygiene, FileSecrets, QueueContextBoundary, QueueRegistry};
+use FlexCMS\Testing\{LaravelDestructiveGuard, ServiceComponentTestCase};
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\Signing\{WireContext, WireHeaderConfig};
+use FlexCMS\Wire\Testing\{ContractDouble, DoubleServer};
+use FlexCrm\Tools\Testing\WireFixture;
+use FlexCMS\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureRequest;
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\WebhookSecretCipher;
@@ -34,7 +34,7 @@ use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;
 use Ramsey\Uuid\Uuid;
 
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 require_once __DIR__.'/../Support/AuditFixture.php';
 
 #[Group('postgres')]

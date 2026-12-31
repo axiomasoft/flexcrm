@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
-use FlexCrm\Sdk\Access\FieldAccessMode;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Access\FieldAccessMode;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Resolves per-field FLS access modes for the active actor and role (`ADR-N19`).

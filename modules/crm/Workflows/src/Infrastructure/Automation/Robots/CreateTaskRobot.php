@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\RobotStepResult;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Core robot `core.create_task` spawning a task linked to the automation entity.
@@ -38,7 +38,7 @@ final readonly class CreateTaskRobot extends AbstractCoreRobot
         $title = $this->interpolate((string) ($actionConfig['title'] ?? 'Automated task'), $run->triggerSnapshot);
         $assigneeId = isset($actionConfig['assignee_id']) && is_string($actionConfig['assignee_id'])
             ? $actionConfig['assignee_id']
-            : $ctx->actorUserId->value;
+            : $ctx->actorId->value;
 
         $payload = [
             'entity_ref' => $run->entityRef,

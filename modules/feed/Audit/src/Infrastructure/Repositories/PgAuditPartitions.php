@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Audit\Infrastructure\Repositories;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Database\TransactionState;
 use FlexCrm\Modules\Audit\Application\Ports\AuditPartitions;
 use FlexCrm\Modules\Audit\Domain\AuditPartition;
 use Illuminate\Database\ConnectionInterface;

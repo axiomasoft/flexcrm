@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Providers;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\SignedSheetEntitlements;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Schema\SheetTables;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter\SpreadsheetsBindings;

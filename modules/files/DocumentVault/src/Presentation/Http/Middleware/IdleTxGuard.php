@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware;
 
 use Closure;
-use FlexChassis\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Database\TransactionState;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;

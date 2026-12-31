@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Analysis;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
@@ -17,6 +17,8 @@ require_once __DIR__.'/../../../modules/central/Provisioning/src/Domain/Migratio
 $analysisAutoload = getenv('FLEXCRM_ANALYSIS_AUTOLOAD');
 if (is_string($analysisAutoload) && $analysisAutoload !== '' && is_file($analysisAutoload)) {
     require_once $analysisAutoload;
+} elseif (is_file(__DIR__.'/../../testing/autoload-platform.php')) {
+    require_once __DIR__.'/../../testing/autoload-platform.php';
 }
 
 if (is_file(__DIR__.'/../../vendor/autoload.php')) {

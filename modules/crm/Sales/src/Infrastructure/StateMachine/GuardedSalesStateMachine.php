@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\StateMachine;
 
 use Closure;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\StateMachine\InvalidTransitionException;
-use FlexChassis\Kernel\StateMachine\StateMachine;
-use FlexChassis\Kernel\StateMachine\TransitionGraph;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\StateMachine\InvalidTransitionException;
+use FlexCMS\Kernel\StateMachine\StateMachine;
+use FlexCMS\Kernel\StateMachine\TransitionGraph;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesStateMachine;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Tenancy;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\Tenancy\RecoveryGenerationFence;
-use FlexChassis\Runtime\Tenancy\ScopeFacility;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\Tenancy\RecoveryGenerationFence;
+use FlexCMS\Runtime\Tenancy\ScopeFacility;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Config\Repository;
@@ -39,7 +39,7 @@ use Tenant\Exceptions\Verification\StaleRoute;
 use Tenant\Laravel\Data\ResourceDescriptor;
 
 /**
- * Thin FlexCRM tenancy adapter delegating frame lifecycle to stateless FlexChassis\Runtime\Tenancy\ScopeFacility.
+ * Thin FlexCRM tenancy adapter delegating frame lifecycle to stateless FlexCMS\Runtime\Tenancy\ScopeFacility.
  */
 final readonly class OrgScopeFacility implements Facility
 {

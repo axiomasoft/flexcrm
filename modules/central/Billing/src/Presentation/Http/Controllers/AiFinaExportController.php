@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Presentation\Http\Controllers;
 
 use DomainException;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Application\AckAiFinaCursorHandler;
 use FlexCrm\Modules\Billing\Application\ExportAiFinaFactsHandler;
 use FlexCrm\Modules\Billing\Application\RunAccount62ReconciliationHandler;

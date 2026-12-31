@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Infrastructure\Jobs;
 
 use Billium\Core\Contracts\Runtime\CallerContext;
-use FlexChassis\Runtime\ProgressHeartbeat;
-use FlexChassis\Runtime\QueueRegistry;
+use FlexCMS\Runtime\ProgressHeartbeat;
+use FlexCMS\Runtime\QueueRegistry;
 use FlexCrm\Modules\Billing\Application\RelayBillableFeedHandler;
 use Illuminate\Contracts\Container\Container;
 use InvalidArgumentException;

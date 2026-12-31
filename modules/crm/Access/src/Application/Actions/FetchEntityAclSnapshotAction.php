@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Application\Actions;
 
 use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQuery;
 use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;

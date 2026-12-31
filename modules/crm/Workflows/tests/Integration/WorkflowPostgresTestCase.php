@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Entitlements\EntitlementDecision;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowEvents;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Infrastructure\Providers\WorkflowsServiceProvider;
 use FlexCrm\Modules\Tasks\Tests\Integration\TasksCorePostgresTestCase;
 use Illuminate\Container\Container;

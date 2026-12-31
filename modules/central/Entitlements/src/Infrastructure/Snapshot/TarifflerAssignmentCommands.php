@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\WireError;
 use Illuminate\Database\PostgresConnection;
 use LogicException;
 use Tariffler\Core\Catalog\AssignPlan;

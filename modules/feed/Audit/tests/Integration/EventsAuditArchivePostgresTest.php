@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Testing\ServiceComponentTestCase;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Testing\ServiceComponentTestCase;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Actions\ArchiveExpiredAuditPartitionJob;
 use FlexCrm\Modules\Audit\Application\Services\AuditMerkleSealer;
 use FlexCrm\Modules\Audit\Application\Services\AuditMerkleVerifier;
@@ -109,7 +109,7 @@ final class EventsAuditArchivePostgresTest extends ServiceComponentTestCase
         return $db;
     }
 
-    private function seed(Connection $db, \FlexChassis\Kernel\Scope\ScopeContext $scope, AuditPartition $partition,
+    private function seed(Connection $db, \FlexCMS\Kernel\Scope\ScopeContext $scope, AuditPartition $partition,
         AuditCanonicalRow $canonical): void
     {
         $name = $partition->name;

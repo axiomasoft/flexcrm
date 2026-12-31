@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Contract;
 
-use FlexChassis\Wire\WireError;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Runtime\Http\ProblemProjector;
+use FlexCMS\Runtime\Http\ProblemProjectorConfig;
 use FlexCrm\Gate\Tests\FeatureContractsBaseline;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Routes\FilesApiServiceProvider;
@@ -26,7 +26,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
-require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 4).'/tools/testing/autoload-platform.php';
 require_once dirname(__DIR__, 4).'/tools/tests/Gate/FeatureContractsBaseline.php';
 
 final class OfficeFilesOpenApiContractTest extends TestCase

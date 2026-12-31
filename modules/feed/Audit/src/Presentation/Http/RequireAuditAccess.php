@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Http;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Audit\Domain\AuditAccess;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;

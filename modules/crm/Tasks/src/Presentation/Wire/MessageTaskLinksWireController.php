@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Presentation\Wire;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResponse, WireResult};
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResponse, WireResult};
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgAccessAuthorityRepository;
 use FlexCrm\Modules\Access\Infrastructure\Wire\CrmWireRoleProof;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;

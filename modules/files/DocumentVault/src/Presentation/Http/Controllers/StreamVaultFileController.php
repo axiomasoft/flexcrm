@@ -13,7 +13,7 @@ use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnforceAppSeat;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnsureScopeContext;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -48,7 +48,7 @@ final readonly class StreamVaultFileController
         EnforceAppSeat::assertAuthorized($request);
 
         $ctx = $contextOverride ?? EnsureScopeContext::toOperationContext($request);
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
 
         $node = $this->nodes->findById($ctx->accountId->value, $companyId, $nodeId);
         if ($node === null) {

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Wakeup;
 
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireResult;
 
 interface WakeupWireCommand
 {

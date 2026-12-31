@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Application\Incident\Services;
 
 use DateTimeImmutable;
-use FlexChassis\Outbox\Consumer\EqualJitterBackoff;
+use FlexCMS\Outbox\Consumer\EqualJitterBackoff;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\DagExecution;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\WorkflowExecutionStore;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;

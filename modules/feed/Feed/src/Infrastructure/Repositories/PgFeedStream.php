@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Contracts\FeedContext;
 use FlexCrm\Modules\Feed\Contracts\FeedStreamQuery;
 use FlexCrm\Modules\Feed\Domain\FeedCursor;

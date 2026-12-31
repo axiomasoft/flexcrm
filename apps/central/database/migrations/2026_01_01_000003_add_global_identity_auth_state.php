@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\MigrationDownGuard;
-use FlexChassis\Wire\Server\WireCommandStore;
+use FlexCMS\Kernel\Database\MigrationDownGuard;
+use FlexCMS\Wire\Server\WireCommandStore;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 

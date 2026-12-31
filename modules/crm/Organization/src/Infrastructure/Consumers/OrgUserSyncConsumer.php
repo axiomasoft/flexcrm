@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Consumers;
 
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexCMS\Outbox\Contracts\ConsumedDelivery;
+use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Organization\Application\OrgUserSyncService;
 
 final readonly class OrgUserSyncConsumer implements ConsumerHandlerInterface

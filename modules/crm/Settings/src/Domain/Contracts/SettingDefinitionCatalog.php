@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Domain\Contracts;
 
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
+use FlexCMS\Sdk\Settings\SettingDefinition;
 
 interface SettingDefinitionCatalog
 {

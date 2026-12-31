@@ -6,9 +6,9 @@ namespace FlexCrm\Verticals\Hospitality\Infrastructure\Sdk;
 
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
+use FlexCMS\Sdk\Entity\EntityTypeDescriptor;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Entity\RetentionProfile;
 use FlexCrm\Sdk\Verticals\VerticalEntityTypeContributor;
 
 /**
@@ -32,11 +32,9 @@ final readonly class HospitalityEntityTypeContributor implements VerticalEntityT
         return [
             new EntityTypeDescriptor(
                 typeKey: EntityTypeKey::fromString('hospitality.property'),
-                ownerCell: 'crm',
+                ownerApp: 'crm',
                 qualifiedTable: 'vert_hospitality.htl_properties',
                 displayName: 'Hotel Property',
-                discussionProfile: new DiscussionProfile(enabled: true, autoCreateChannel: false),
-                driveProfile: new DriveProfile(enabled: true, profileCode: 'entity_drive'),
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_art21',
                     supportsLegalHold402Fz: false,
@@ -45,14 +43,16 @@ final readonly class HospitalityEntityTypeContributor implements VerticalEntityT
                 supportsBoards: false,
                 supportsSavedViews: true,
                 requiredAppSlot: 'app:hospitality',
+                extensions: [
+                    'discussionProfile' => new DiscussionProfile(enabled: true, autoCreateChannel: false),
+                    'driveProfile' => new DriveProfile(enabled: true, profileCode: 'entity_drive'),
+                ],
             ),
             new EntityTypeDescriptor(
                 typeKey: EntityTypeKey::fromString('hospitality.reservation'),
-                ownerCell: 'crm',
+                ownerApp: 'crm',
                 qualifiedTable: 'vert_hospitality.htl_reservations',
                 displayName: 'Hotel Reservation',
-                discussionProfile: new DiscussionProfile(enabled: true, autoCreateChannel: false),
-                driveProfile: new DriveProfile(enabled: true, profileCode: 'entity_drive'),
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_vs_402fz_pseudonymize_pii_keep_ledger',
                     supportsLegalHold402Fz: true,
@@ -61,14 +61,16 @@ final readonly class HospitalityEntityTypeContributor implements VerticalEntityT
                 supportsBoards: true,
                 supportsSavedViews: true,
                 requiredAppSlot: 'app:hospitality',
+                extensions: [
+                    'discussionProfile' => new DiscussionProfile(enabled: true, autoCreateChannel: false),
+                    'driveProfile' => new DriveProfile(enabled: true, profileCode: 'entity_drive'),
+                ],
             ),
             new EntityTypeDescriptor(
                 typeKey: EntityTypeKey::fromString('hospitality.folio'),
-                ownerCell: 'crm',
+                ownerApp: 'crm',
                 qualifiedTable: 'vert_hospitality.htl_folios',
                 displayName: 'Guest Folio',
-                discussionProfile: new DiscussionProfile(enabled: false, autoCreateChannel: false),
-                driveProfile: new DriveProfile(enabled: true, profileCode: 'entity_drive'),
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_vs_402fz_pseudonymize_pii_keep_ledger',
                     supportsLegalHold402Fz: true,
@@ -77,6 +79,10 @@ final readonly class HospitalityEntityTypeContributor implements VerticalEntityT
                 supportsBoards: false,
                 supportsSavedViews: true,
                 requiredAppSlot: 'app:hospitality',
+                extensions: [
+                    'discussionProfile' => new DiscussionProfile(enabled: false, autoCreateChannel: false),
+                    'driveProfile' => new DriveProfile(enabled: true, profileCode: 'entity_drive'),
+                ],
             ),
         ];
     }

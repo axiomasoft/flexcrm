@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\CrmCore\Tests\Feature\Entitlements;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use App\Http\Middleware\EnsureFeatureLicensed;
-use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
+use FlexCMS\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\DownSnapshotWire;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\SnapshotRedisDouble;
 use FlexCrm\ControlPlane\Tests\Feature\Entitlements\SnapshotTestKeys;

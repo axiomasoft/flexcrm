@@ -2,19 +2,20 @@
     "name": "flexcrm/mod-document-vault",
     "type": "library",
     "require": {
-        "php": "^8.6",
-        "ext-sodium": "*",
-        "axiomasoft/flex-kernel": "^1.0",
-        "axiomasoft/flex-outbox": "^1.0",
-        "axiomasoft/flex-runtime": "^1.0",
-        "axiomasoft/flex-sdk": "^1.0",
-        "axiomasoft/flex-wire": "^1.0",
-        "axiomasoft/vaulter-core": "1.0.0",
-        "axiomasoft/vaulter-media": "1.0.0",
-        "axiomasoft/vaulter-drive": "1.0.0",
-        "axiomasoft/vaulter-documents": "1.0.0",
         "aws/aws-sdk-php": "^3.322.9",
-        "league/flysystem-aws-s3-v3": "^3.25.1"
+        "axiomasoft/vaulter-core": "1.0.0",
+        "axiomasoft/vaulter-documents": "1.0.0",
+        "axiomasoft/vaulter-drive": "1.0.0",
+        "axiomasoft/vaulter-media": "1.0.0",
+        "ext-sodium": "*",
+        "flexcms/kernel": "^3.0",
+        "flexcms/outbox": "^3.0",
+        "flexcms/runtime": "^3.0",
+        "flexcms/sdk": "^3.0",
+        "flexcms/wire": "^3.0",
+        "flexcrm/crm-sdk": "^1.0",
+        "league/flysystem-aws-s3-v3": "^3.25.1",
+        "php": "^8.6"
     },
     "autoload": {
         "psr-4": {

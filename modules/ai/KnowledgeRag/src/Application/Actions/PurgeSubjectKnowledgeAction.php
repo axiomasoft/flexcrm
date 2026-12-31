@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\KnowledgeRag\Application\Actions;
 
 use Closure;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
+use FlexCMS\Kernel\Json\StreamingJsonLexer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 use JsonException;
 
 final readonly class PurgeSubjectKnowledgeInput
@@ -137,7 +137,7 @@ final readonly class PurgeSubjectKnowledgeAction
             $reason = '152fz_subject_erasure_request';
         }
 
-        $companyId = $ctx->activeCompanyId?->value;
+        $companyId = $ctx->activeScopeId?->value;
         if ($companyId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
@@ -167,7 +167,7 @@ final readonly class PurgeSubjectKnowledgeAction
             $gate = ($this->confirmationGateCreator)(
                 $accountId,
                 $companyId,
-                $ctx->actorUserId->value,
+                $ctx->actorId->value,
                 self::MCP_TOOL_NAME,
                 $canonicalArgs,
                 $expectedAt1Hash,

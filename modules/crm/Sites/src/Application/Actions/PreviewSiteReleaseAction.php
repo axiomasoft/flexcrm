@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sites\Application\Actions;
 
 use FlexCrm\Modules\Sites\Application\Dtos\PublishSiteInput;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
-use FlexCrm\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.releases.preview', transactional: false, summary: 'Preview a site release candidate diff without mutating state.')]

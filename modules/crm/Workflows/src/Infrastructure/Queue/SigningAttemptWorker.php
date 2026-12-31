@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Queue;
 
 use App\Operations\CrmOperationIntentHandler;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Workflows\Application\Actions\AdvanceSigningPartyAction;
 use FlexCrm\Modules\Workflows\Application\Dtos\AdvanceSigningPartyInput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;

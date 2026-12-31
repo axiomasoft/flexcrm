@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Commerce\Application\Actions;
 
 use FlexCrm\Modules\Commerce\Application\Dtos\CheckoutTenantCartInput;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CheckoutTenantCartRepository;
-use FlexCrm\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 /**

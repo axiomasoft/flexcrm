@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\VerticalHost\Application\Services;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\BasisLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\BasisLink;
 

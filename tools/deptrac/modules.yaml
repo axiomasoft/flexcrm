@@ -43,7 +43,7 @@ deptrac:
         - { type: classLike, value: '^(?:Axiomasoft\\)?Commerz\\' }
     - name: Platform_And_Sdk
       collectors:
-        - { type: classLike, value: '^(?:FlexCrm\\Sdk\\|FlexChassis\\|Brick\\|Illuminate\\)' }
+        - { type: classLike, value: '^(?:FlexCrm\\Sdk\\|FlexCMS\\|Brick\\|Illuminate\\)' }
   ruleset:
     Organization_Contracts: [Platform_And_Sdk]
     Access_Contracts: [Platform_And_Sdk]

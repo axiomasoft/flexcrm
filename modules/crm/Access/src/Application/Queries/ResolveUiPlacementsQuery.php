@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Application\Services\PlacementResolver;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\Placements\PlacementSlot;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Placements\PlacementSlot;
 
 final readonly class ResolveUiPlacementsInput
 {
@@ -91,7 +91,7 @@ final readonly class ResolveUiPlacementsQuery
 
         $result = $this->resolver->resolve(
             accountId: $ctx->accountId->value,
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             activeRoleId: $ctx->activeRoleId?->value,
             slotFilter: $slotFilter,
             targetEntityType: $in->targetEntityType,

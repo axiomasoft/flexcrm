@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentVault;
 
-use FlexChassis\Kernel\Database\DirectStateMutationException;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Database\DirectStateMutationException;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Files\FilesDriveAdmission;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
@@ -581,7 +581,7 @@ final class CompanyDriveVisibilityTest extends WorkspaceDriveCase
             self::assertSame('vaulter.v1.nodes.trash', $route->getName());
             $request->setRouteResolver(static fn () => $route);
             $scope = $actor->scope;
-            $other = new \FlexChassis\Kernel\Scope\ScopeContext(
+            $other = new \FlexCMS\Kernel\Scope\ScopeContext(
                 gucPrefix: $scope->gucPrefix,
                 accountId: $scope->accountId,
                 incarnation: $scope->incarnation,

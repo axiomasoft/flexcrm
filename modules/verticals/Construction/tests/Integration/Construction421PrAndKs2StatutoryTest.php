@@ -4,23 +4,25 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Tests\Integration;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use Brick\Math\BigDecimal;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Database\ExternalIoGuard;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Services\FinanceDocumentOutboxBridge;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Verticals\Construction\Application\Actions\AcceptWorkOrderProgressAction;
 use FlexCrm\Verticals\Construction\Application\Actions\AcceptWorkOrderProgressInput;
 use FlexCrm\Verticals\Construction\Application\Actions\ApproveEstimateAction;
@@ -64,42 +66,8 @@ use ReflectionClass;
 use ReflectionMethod;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
+require_once $repoRoot.'/tools/testing/bootstrap.php';
 foreach ([
-    '/packages/kernel/src/Identifiers/UuidV7.php',
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Json/JcsDigest.php',
-    '/packages/kernel/src/Events/EventEnvelope.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/kernel/src/Database/TransactionState.php',
-    '/packages/kernel/src/Database/ExternalIoGuard.php',
-    '/packages/kernel/src/Database/RlsPolicyBuilder.php',
-    '/packages/kernel/src/Database/FlexTenantMigration.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Entity/EntityTypeKey.php',
-    '/packages/sdk/src/Entity/EntityRef.php',
-    '/packages/sdk/src/Events/Finance/FinanceDocumentKind.php',
-    '/packages/sdk/src/Events/Finance/VatRateCode.php',
-    '/packages/sdk/src/Events/Finance/FinanceDocumentLineV1.php',
-    '/packages/sdk/src/Events/Finance/FinanceDocumentReadyV1.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeRest.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/ExposeMcp.php',
-    '/packages/sdk/src/Attributes/FromRoute.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
-    '/packages/sdk/src/Verticals/PurgeBlocker.php',
-    '/packages/sdk/src/Verticals/VerticalLifecycleHook.php',
     '/modules/crm/VerticalHost/src/Application/Services/FinanceDocumentOutboxBridge.php',
 ] as $relFile) {
     if (is_file($repoRoot.$relFile)) {
@@ -923,19 +891,20 @@ final class Construction421PrAndKs2StatutoryTest extends TestCase
     private function makeContext(?string $idempotencyKey = null, string $channel = 'in_process'): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: SdkUuidV7::fromString(self::USER_ID),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: SdkUuidV7::fromString(self::USER_ID),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base', 'app:construction'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: $idempotencyKey ?? 'idem-'.UuidV7::generate(),
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 10_000_000_000,
+            deadline: hrtime(true) + 10_000_000_000,
             channel: $channel,
         );
     }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Tests\Unit;
 
-use FlexChassis\Runtime\Database\DatabaseConfigFactory;
+use FlexCMS\Runtime\Database\DatabaseConfigFactory;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\EventMutex;
 use Illuminate\Console\Scheduling\Schedule;
@@ -427,12 +427,12 @@ final class ProdRuntimeManifestTest extends TestCase
             $probe = sprintf(
                 'namespace Pdo { final class Pgsql { public const int ATTR_DISABLE_PREPARES = 1004; } } '
                 .'namespace { require %s; '
-                .'$c = \FlexChassis\Runtime\Database\DatabaseConfigFactory::make("crm", "org,access,sales,ext,pg_temp", ['
+                .'$c = \FlexCMS\Runtime\Database\DatabaseConfigFactory::make("crm", "org,access,sales,ext,pg_temp", ['
                 .'"DB_PGBOUNCER_HOST" => "pgbouncer", "DB_PGBOUNCER_PORT" => "6432", "DB_DIRECT_HOST" => "postgres", "DB_DIRECT_PORT" => "5432", '
                 .'"DB_DATABASE" => "acc_0123456789abcdef0123456789abcdef", "DB_USERNAME" => "crm_core_runtime", '
                 .'"DB_CONTROL_DATABASE" => "flexcrm_control", "DB_CONTROL_USERNAME" => "crm_core_runtime", "DB_MIGRATOR_USERNAME" => "crm_core_migrator", "DB_SSLMODE" => "verify-full"'
                 .']); echo json_encode($c, JSON_THROW_ON_ERROR); }',
-                var_export($this->repoRoot.'/packages/runtime/src/bootstrap.php', true),
+                var_export($this->repoRoot.'/tools/testing/autoload-platform.php', true),
             );
             $res = $this->runCmd([PHP_BINARY, '-r', $probe]);
             self::assertSame(0, $res['code'], $res['stderr']);

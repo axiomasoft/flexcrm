@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Application\Queries;
 
-use FlexCrm\Sdk\Attributes\FromQuery;
+use FlexCMS\Sdk\Attributes\FromQuery;
 
 final readonly class ListInstalledAppsInput
 {

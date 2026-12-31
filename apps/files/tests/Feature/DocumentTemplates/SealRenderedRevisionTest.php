@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentTemplates;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\SealRenderedRevisionAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\SealRenderedRevisionInput;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderJobs;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Repositories\SealRenderedRevisionRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
@@ -73,7 +73,7 @@ final class SealRenderedRevisionTest extends TestCase
         $db = $this->createStub(DatabaseManager::class);
         $tx = (new \ReflectionClass(OfficeFilesTransactionContext::class))->newInstanceWithoutConstructor();
         $access = (new \ReflectionClass(OperationGuard::class))->newInstanceWithoutConstructor();
-        $jobs = new PgRenderJobs($db, $tx, new \FlexChassis\Wire\Jcs\JcsCanonicalizer());
+        $jobs = new PgRenderJobs($db, $tx, new \FlexCMS\Kernel\Json\JcsCanonicalizer());
         $repo = new SealRenderedRevisionRepository($db, $tx, $jobs, new JcsCanonicalizer(), $access);
         $entitlements = $this->createMock(RenderEntitlements::class);
         $entitlements->expects(self::once())->method('storageLimit')->willReturn(null);
@@ -111,19 +111,20 @@ final class SealRenderedRevisionTest extends TestCase
             'contract',
         );
         $ctx = new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString('00000000-0000-7000-8000-000000000010'),
-            activeCompanyId: UuidV7::fromString('00000000-0000-7000-8000-000000000020'),
-            companyMode: 'company',
-            visibleCompanyIds: ['00000000-0000-7000-8000-000000000020'],
-            actorUserId: UuidV7::fromString('00000000-0000-7000-8000-000000000030'),
+            activeScopeId: UuidV7::fromString('00000000-0000-7000-8000-000000000020'),
+            scopeMode: 'company',
+            visibleScopeIds: ['00000000-0000-7000-8000-000000000020'],
+            actorId: UuidV7::fromString('00000000-0000-7000-8000-000000000030'),
             activeRoleId: UuidV7::fromString('00000000-0000-7000-8000-000000000040'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: [],
             policyEpoch: 1,
             operationId: UuidV7::fromString('00000000-0000-7000-8000-000000000001'),
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
 
@@ -141,7 +142,7 @@ final class SealRenderedRevisionTest extends TestCase
         $db = $this->createStub(DatabaseManager::class);
         $tx = (new \ReflectionClass(OfficeFilesTransactionContext::class))->newInstanceWithoutConstructor();
         $access = (new \ReflectionClass(OperationGuard::class))->newInstanceWithoutConstructor();
-        $jobs = new PgRenderJobs($db, $tx, new \FlexChassis\Wire\Jcs\JcsCanonicalizer());
+        $jobs = new PgRenderJobs($db, $tx, new \FlexCMS\Kernel\Json\JcsCanonicalizer());
         $repo = new SealRenderedRevisionRepository($db, $tx, $jobs, new JcsCanonicalizer(), $access);
         $entitlements = $this->createMock(RenderEntitlements::class);
         $entitlements->expects(self::never())->method('storageLimit');
@@ -179,19 +180,20 @@ final class SealRenderedRevisionTest extends TestCase
             'contract',
         );
         $ctx = new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString('00000000-0000-7000-8000-000000000010'),
-            activeCompanyId: UuidV7::fromString('00000000-0000-7000-8000-000000000020'),
-            companyMode: 'company',
-            visibleCompanyIds: ['00000000-0000-7000-8000-000000000020'],
-            actorUserId: UuidV7::fromString('00000000-0000-7000-8000-000000000030'),
+            activeScopeId: UuidV7::fromString('00000000-0000-7000-8000-000000000020'),
+            scopeMode: 'company',
+            visibleScopeIds: ['00000000-0000-7000-8000-000000000020'],
+            actorId: UuidV7::fromString('00000000-0000-7000-8000-000000000030'),
             activeRoleId: UuidV7::fromString('00000000-0000-7000-8000-000000000040'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: [],
             policyEpoch: 1,
             operationId: UuidV7::fromString('00000000-0000-7000-8000-000000000001'),
             idempotencyKey: 'idem-1',
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
 

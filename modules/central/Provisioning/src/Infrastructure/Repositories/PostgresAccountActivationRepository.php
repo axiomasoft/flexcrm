@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionedAccountReceipt;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;

@@ -7,16 +7,16 @@ namespace FlexCrm\Modules\Spreadsheets\Application\Queries;
 use Closure;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * MCP `sheets_read_sheet_range` — reads up to 500 cells with `workbook_rev` and a 900s AEAD `read_token`.
@@ -69,7 +69,7 @@ final readonly class ReadSheetRangeQuery
             throw SpreadsheetsProblems::fromCode('validation_failed', 422, detail: 'Valid nodeId, sheetId, and range (1..63 chars) are required.');
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw SpreadsheetsProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw SpreadsheetsProblems::fromCode('scope_required', 403);
         $data = ($this->rangeReader)(
             $ctx->accountId->value,
             $companyId,
@@ -101,7 +101,7 @@ final readonly class ReadSheetRangeQuery
             key: $this->aeadKey,
             accountId: $ctx->accountId->value,
             companyId: $companyId,
-            actorUserId: $ctx->actorUserId->value,
+            actorUserId: $ctx->actorId->value,
             nodeId: strtolower($input->nodeId),
             sheetId: $input->sheetId,
             workbookRev: $workbookRev,
@@ -166,7 +166,7 @@ final readonly class ReadSheetRangeQuery
         int $now,
     ): array {
         $resolvedKey = self::resolveKey($key);
-        $companyId = $ctx->activeCompanyId?->value ?? throw SpreadsheetsProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw SpreadsheetsProblems::fromCode('scope_required', 403);
         $raw = base64_decode(strtr($token, '-_', '+/'), true);
         $nonceLen = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
         if ($raw === false || strlen($raw) <= $nonceLen) {
@@ -190,7 +190,7 @@ final readonly class ReadSheetRangeQuery
         if (! is_array($claims)
             || ($claims['acc'] ?? null) !== strtolower($ctx->accountId->value)
             || ($claims['cmp'] ?? null) !== strtolower($companyId)
-            || ($claims['act'] ?? null) !== strtolower($ctx->actorUserId->value)
+            || ($claims['act'] ?? null) !== strtolower($ctx->actorId->value)
             || ($claims['nod'] ?? null) !== strtolower($nodeId)
             || ! is_int($claims['rev'] ?? null)
             || $claims['rev'] < 1

@@ -22,10 +22,10 @@ use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaOutboxDispatche
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaReconciliationConsumer;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\VerticalHostPermissionCatalog;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalHostServiceProvider;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCMS\Sdk\Events\ConsumerRegistration;
+use FlexCrm\Sdk\CellModuleManifest;
 
-final readonly class VerticalHostModule implements ModuleManifest
+final readonly class VerticalHostModule implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -151,4 +151,8 @@ final readonly class VerticalHostModule implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

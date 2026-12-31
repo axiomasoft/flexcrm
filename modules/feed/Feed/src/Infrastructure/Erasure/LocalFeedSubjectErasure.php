@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Erasure;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Feed\Domain\Contracts\FeedSubjectErasure;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;

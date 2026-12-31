@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use PDO;
 
 /**

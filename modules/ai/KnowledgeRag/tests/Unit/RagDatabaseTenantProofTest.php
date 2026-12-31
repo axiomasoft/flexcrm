@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Tests\Unit;
 
-use FlexChassis\Kernel\Database\TenantBindingMismatchException;
-use FlexChassis\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
+use FlexCMS\Kernel\Database\TenantBindingMismatchException;
+use FlexCMS\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\Database\RagDatabase;
 use FlexCrm\Modules\McpHub\Contracts\{McpCallContext, McpDeadline, McpIdentity, McpPrincipal};
 use Illuminate\Config\Repository;

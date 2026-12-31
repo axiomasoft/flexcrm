@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Crm\E2E;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\PostgresIdentity;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\PostgresIdentity;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ResolveInboundConversationAction;
 use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;

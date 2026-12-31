@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Actions;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Ports\AuditOutboxLoad;
 use FlexCrm\Modules\Audit\Application\Ports\AuditTransportState;
 use FlexCrm\Modules\Audit\Domain\AuditScope;

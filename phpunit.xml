@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="tools/vendor/phpunit/phpunit/phpunit.xsd"
-         bootstrap="packages/testing/tests/unit-bootstrap.php"
+         bootstrap="tools/testing/unit-bootstrap.php"
          colors="true"
          recordTestRunHistory="false"
          failOnEmptyTestSuite="true"
@@ -18,13 +18,7 @@
          displayDetailsOnTestsThatTriggerErrors="true">
     <testsuites>
         <testsuite name="unit-packages">
-            <directory>packages/kernel/tests/Unit</directory>
-            <file>packages/kernel/tests/ChassisProductLiteralTest.php</file>
-            <directory>packages/wire/tests/Unit</directory>
-            <directory>packages/outbox/tests/Unit</directory>
-            <directory>packages/runtime/tests/Unit</directory>
-            <directory>packages/testing/tests/Unit</directory>
-            <directory>packages/sdk/tests/Unit</directory>
+            <directory>modules/crm/Sdk/tests/Unit</directory>
         </testsuite>
 
         <testsuite name="unit-modules">
@@ -82,11 +76,7 @@
         </testsuite>
 
         <testsuite name="integration-packages">
-            <directory>packages/kernel/tests/Integration</directory>
-            <directory>packages/wire/tests/Integration</directory>
-            <directory>packages/outbox/tests/Integration</directory>
-            <directory>packages/runtime/tests/Integration</directory>
-            <directory>packages/testing/tests/Integration</directory>
+            <directory>modules/crm/Sdk/tests/Integration</directory>
         </testsuite>
 
         <testsuite name="integration-modules">

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Tests\Unit;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JsonObject;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JsonObject;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\AgentRunLoopService;
 use FlexCrm\Modules\AgentRuntime\Domain\TaintLevel;
 use FlexCrm\Modules\McpHub\Application\Queries\AifinaFederationGetDealSettlementStatusInput;
@@ -23,10 +25,10 @@ use FlexCrm\Modules\McpHub\Application\Services\WireOperationMcpExecutor;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Contracts\McpFailure;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use NoDiscard;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -39,24 +41,6 @@ if (is_file($repoRoot.'/apps/ai/vendor/autoload.php')) {
     require_once $repoRoot.'/apps/ai/vendor/autoload.php';
 }
 foreach ([
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Hierarchy/LtreePathCodec.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeMcp.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
     '/modules/ai/McpHub/src/Contracts/CanonicalJson.php',
     '/modules/ai/McpHub/src/Contracts/McpFailure.php',
     '/modules/ai/McpHub/src/Contracts/ToolRiskClass.php',
@@ -1458,90 +1442,95 @@ final class AifinaF01StrictVerificationTest extends TestCase
         $mismatchedContexts = [
             // Exact Stage 2 R2 B1 reproduction: active company ...0099, visibleCompanies ONLY [...0099], resolved scope ...0002
             'different_company_absent_from_visible' => new OperationContext(
+                appId: 'ai',
                 accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-                activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000099'),
-                companyMode: 'multi_company',
-                visibleCompanyIds: ['01950000-0000-7000-8000-000000000099'],
-                actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+                activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000099'),
+                scopeMode: 'multi_company',
+                visibleScopeIds: ['01950000-0000-7000-8000-000000000099'],
+                actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
                 activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: ['plan:base', 'app:accounting'],
                 policyEpoch: 1,
                 operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000020'),
                 idempotencyKey: null,
                 traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-                deadlineMonotonicNs: 5_000_000_000,
+                deadline: 5_000_000_000,
                 channel: 'mcp',
             ),
             // Different active company even when resolved company appears in visibleCompanyIds
             'different_active_company_in_visible_set' => new OperationContext(
+                appId: 'ai',
                 accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-                activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000099'),
-                companyMode: 'multi_company',
-                visibleCompanyIds: [
+                activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000099'),
+                scopeMode: 'multi_company',
+                visibleScopeIds: [
                     '01950000-0000-7000-8000-000000000002',
                     '01950000-0000-7000-8000-000000000099',
                 ],
-                actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+                actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
                 activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: ['plan:base', 'app:accounting'],
                 policyEpoch: 1,
                 operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000021'),
                 idempotencyKey: null,
                 traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-                deadlineMonotonicNs: 5_000_000_000,
+                deadline: 5_000_000_000,
                 channel: 'mcp',
             ),
             // Absent activeCompanyId
             'absent_active_company' => new OperationContext(
+                appId: 'ai',
                 accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-                activeCompanyId: null,
-                companyMode: 'multi_company',
-                visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-                actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+                activeScopeId: null,
+                scopeMode: 'multi_company',
+                visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+                actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
                 activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: ['plan:base', 'app:accounting'],
                 policyEpoch: 1,
                 operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000022'),
                 idempotencyKey: null,
                 traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-                deadlineMonotonicNs: 5_000_000_000,
+                deadline: 5_000_000_000,
                 channel: 'mcp',
             ),
             // Mismatched activeRoleId
             'mismatched_active_role' => new OperationContext(
+                appId: 'ai',
                 accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-                activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
-                companyMode: 'multi_company',
-                visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-                actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+                activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+                scopeMode: 'multi_company',
+                visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+                actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
                 activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000088'),
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: ['plan:base', 'app:accounting'],
                 policyEpoch: 1,
                 operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000023'),
                 idempotencyKey: null,
                 traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-                deadlineMonotonicNs: 5_000_000_000,
+                deadline: 5_000_000_000,
                 channel: 'mcp',
             ),
             // Absent activeRoleId
             'absent_active_role' => new OperationContext(
+                appId: 'ai',
                 accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-                activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
-                companyMode: 'multi_company',
-                visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-                actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+                activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+                scopeMode: 'multi_company',
+                visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+                actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
                 activeRoleId: null,
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: ['plan:base', 'app:accounting'],
                 policyEpoch: 1,
                 operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000024'),
                 idempotencyKey: null,
                 traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-                deadlineMonotonicNs: 5_000_000_000,
+                deadline: 5_000_000_000,
                 channel: 'mcp',
             ),
         ];
@@ -1581,19 +1570,20 @@ final class AifinaF01StrictVerificationTest extends TestCase
 
         // Positive control: matching OperationContext succeeds on both typed and delegated execution
         $matchingCtx = new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
-            companyMode: 'multi_company',
-            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            scopeMode: 'multi_company',
+            visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+            actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
             activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000025'),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: 5_000_000_000,
+            deadline: 5_000_000_000,
             channel: 'mcp',
         );
 
@@ -2203,19 +2193,20 @@ final class AifinaF01StrictVerificationTest extends TestCase
 
         // 1. Verified OperationContext only has plan:base (missing app:accounting) while stale resolved scope still claims app:accounting
         $missingAccountingCtx = new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
-            companyMode: 'multi_company',
-            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            scopeMode: 'multi_company',
+            visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+            actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
             activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000030'),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: 5_000_000_000,
+            deadline: 5_000_000_000,
             channel: 'mcp',
         );
 
@@ -2246,19 +2237,20 @@ final class AifinaF01StrictVerificationTest extends TestCase
 
         // 2. Verified OperationContext has policyEpoch 2 while stale resolved scope has policyEpoch 1
         $staleEpochCtx = new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
-            companyMode: 'multi_company',
-            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            scopeMode: 'multi_company',
+            visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+            actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
             activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 2,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000031'),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: 5_000_000_000,
+            deadline: 5_000_000_000,
             channel: 'mcp',
         );
 
@@ -2290,19 +2282,20 @@ final class AifinaF01StrictVerificationTest extends TestCase
         // 3. Resolved scope claiming an unverified extra tariff slot absent from OperationContext is rejected
         $inflatedScope = $this->makeF01Scope(slots: ['plan:base', 'app:accounting', 'app:construction']);
         $matchingCtx = new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
-            companyMode: 'multi_company',
-            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            scopeMode: 'multi_company',
+            visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+            actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
             activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000032'),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: 5_000_000_000,
+            deadline: 5_000_000_000,
             channel: 'mcp',
         );
 
@@ -2546,19 +2539,20 @@ final class AifinaF01StrictVerificationTest extends TestCase
         // 4. Pre-executor delay inside scopeResolver (600ms consumed before executor entry on 500ms budget) rejects on both typed & delegated queries
         $preDelayClockNs = 1_000_000_000;
         $preDelayCtx = new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
-            companyMode: 'multi_company',
-            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            scopeMode: 'multi_company',
+            visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+            actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
             activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000033'),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: 1_500_000_000,
+            deadline: 1_500_000_000,
             channel: 'mcp',
         );
 

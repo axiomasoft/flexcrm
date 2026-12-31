@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\AiGateway;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\McpHub\Application\Services\AuthorizedToolCatalog;
 use FlexCrm\Modules\McpHub\Infrastructure\FlexMcpScopeAuthenticator;
 use FlexCrm\Modules\McpHub\Infrastructure\McpScopeAuthenticator;

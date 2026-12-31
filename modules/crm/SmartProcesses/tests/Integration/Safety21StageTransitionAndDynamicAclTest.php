@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Tests\Integration;
 
-use FlexChassis\Kernel\Database\DirectStateMutationException;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Database\DirectStateMutationException;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\VerticalSmartProcessRegistry;
 use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistry as VerticalSmartProcessRegistryApi;
 use Illuminate\Database\PostgresConnection;

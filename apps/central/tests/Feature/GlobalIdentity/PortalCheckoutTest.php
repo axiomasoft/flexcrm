@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Billing\Application\Contracts\CheckoutPaymentProvider;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\CheckoutPaymentIntent;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\CatalogRepository;

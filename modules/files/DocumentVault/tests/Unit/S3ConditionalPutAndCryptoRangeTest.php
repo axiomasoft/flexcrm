@@ -21,12 +21,12 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\LaravelStreamGrantCodec;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\SegmentedSecretStreamCipher;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\EncryptedStreamResponse;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\DocumentVault\Application\Actions\IssueDownloadGrantAction;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\FilesExecutionScope;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\IssueDownloadGrantInput;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
@@ -187,19 +187,20 @@ final class S3ConditionalPutAndCryptoRangeTest extends TestCase
         );
         $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
         $ctx = new OperationContext(
+            appId: 'files',
             accountId: $zero,
-            activeCompanyId: $zero,
-            companyMode: 'company',
-            visibleCompanyIds: [$zero->toString()],
-            actorUserId: $zero,
+            activeScopeId: $zero,
+            scopeMode: 'company',
+            visibleScopeIds: [$zero->toString()],
+            actorId: $zero,
             activeRoleId: null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: [],
             policyEpoch: 1,
             operationId: $zero,
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
 

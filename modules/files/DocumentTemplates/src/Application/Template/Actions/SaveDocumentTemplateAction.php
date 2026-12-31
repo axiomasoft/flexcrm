@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Application\Template\Actions;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\DocumentRenderer;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateDefinition;

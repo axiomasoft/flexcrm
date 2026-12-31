@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Contract;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Gate\Tests\FeatureContractsBaseline;
 use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
 use Illuminate\Contracts\Console\Kernel;
@@ -21,7 +21,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\Process\Process;
 use Symfony\Component\Yaml\Yaml;
 
-require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 4).'/tools/testing/autoload-platform.php';
 require_once dirname(__DIR__, 4).'/tools/tests/Gate/FeatureContractsBaseline.php';
 foreach ([
     'Application/Consent/Ports/MarketingConsentStore',

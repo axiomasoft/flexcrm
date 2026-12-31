@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Workflows\Domain\Contracts;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\RobotStepResult;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Pure role contract implemented by every core & partner automation robot (`CF-04`).

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Security;
 
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Wire\Signing\WireContext;
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCMS\Wire\Signing\WireContext;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ArgumentsFingerprint;
 use FlexCrm\Modules\AgentRuntime\Contracts\{RuntimeFailure, RuntimePrincipal};
 use FlexCrm\Modules\AgentRuntime\Domain\{ApprovalProof, ConfirmationChannel};

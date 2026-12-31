@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepository;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class ListPersonalTokensInput
 {
@@ -76,7 +76,7 @@ final readonly class ListPersonalTokensQuery
         }
 
         $limit = max(1, min(100, $in->limit));
-        $rows = $this->tokens->listByIdentityAndAccount($ctx->actorUserId->value, $ctx->accountId->value, $limit);
+        $rows = $this->tokens->listByIdentityAndAccount($ctx->actorId->value, $ctx->accountId->value, $limit);
         $items = [];
         foreach ($rows as $row) {
             $tokenId = is_string($row['id'] ?? null) ? $row['id'] : (string) ($row['token_id'] ?? '');

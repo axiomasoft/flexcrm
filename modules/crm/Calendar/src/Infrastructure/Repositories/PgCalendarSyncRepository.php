@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Infrastructure\SodiumSyncSecretCipher;
 use Illuminate\Database\Connection;

@@ -8,8 +8,8 @@ use AzGuard\Contracts\Subjects\AzGuardSubject;
 use AzGuard\Contracts\Subjects\SubjectResolver;
 use AzGuard\Kernel\Identity\SubjectRef;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use Illuminate\Database\Eloquent\Model;
 
 /**

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Integration;
 
-use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexCMS\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Contracts\CompanyFeedStore;

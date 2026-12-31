@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Broadcasting;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;
 use FlexCrm\Modules\Notifications\Domain\{RealtimePrincipal, RealtimeUserKey};
 

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Application\Services\AutomationAntiLoopService;
 use FlexCrm\Modules\Workflows\Application\Services\RobotRegistryService;
 use FlexCrm\Modules\Workflows\Application\Services\TwoPhaseConditionEvaluator;
@@ -20,7 +20,7 @@ use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRuleKind;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRunStatus;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class DispatchAutomationEventInput
 {
@@ -109,7 +109,7 @@ final readonly class DispatchAutomationEventAction
     #[\NoDiscard]
     public function execute(DispatchAutomationEventInput $input, OperationContext $ctx): DispatchAutomationEventOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'workflows.active_company_required',
             detail: 'Active company context is required.',

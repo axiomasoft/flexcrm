@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure\Database;
 
-use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use Illuminate\Database\DatabaseManager;
 

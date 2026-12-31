@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Application\Task\Actions;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;

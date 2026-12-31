@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
-use FlexChassis\Outbox\Contracts\EventPublisherInterface;
-use FlexChassis\Outbox\Transport\NatsJetStreamTriggerSeam;
-use FlexChassis\Outbox\Transport\NatsPublishBridgeInterface;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Testing\ModuleTestCase;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Outbox\Contracts\ConsumedDelivery;
+use FlexCMS\Outbox\Contracts\DirtySetSignalInterface;
+use FlexCMS\Outbox\Contracts\EventPublisherInterface;
+use FlexCMS\Outbox\Transport\NatsJetStreamTriggerSeam;
+use FlexCMS\Outbox\Transport\NatsPublishBridgeInterface;
+use FlexCMS\Outbox\Writer\OutboxWriter;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Testing\ModuleTestCase;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
 use FlexCrm\Modules\Audit\Application\Actions\AppendEncryptedAuditRecordAction;
 use FlexCrm\Modules\Audit\Application\Actions\VerifyAuditHistoryAction;

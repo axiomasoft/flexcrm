@@ -7,7 +7,7 @@ namespace FlexCrm\Verticals\Construction\Infrastructure\Sdk;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCrm\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 use FlexCrm\Sdk\Verticals\VerticalLifecycleHook;
 use FlexCrm\Verticals\Construction\Domain\Contracts\Ks2ActRepository;

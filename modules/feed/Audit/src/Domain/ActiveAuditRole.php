@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Domain;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 
 /** Request attribute issued by the trusted authentication and active-role policy boundary. */
 final readonly class ActiveAuditRole

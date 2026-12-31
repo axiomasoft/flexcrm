@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\PreviewTaskScheduleRepository;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.schedule.read_window', mutation: false, idempotency: IdempotencyPolicy::NONE, summary: 'Read visible tasks and dependencies in a Gantt schedule window')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/tasks/schedule-window', successStatus: 200)]
@@ -33,7 +33,7 @@ final readonly class ReadTaskScheduleWindowAction
     #[\NoDiscard]
     public function execute(array $params, OperationContext $ctx, ?callable $canRead = null): TasksPayloadOutput
     {
-        $companyId = $ctx->activeCompanyId->toString();
+        $companyId = $ctx->activeScopeId->toString();
         $accessCheck = $canRead ?? static fn (array $task): bool => $task['company_id'] === $companyId;
 
         $page = $this->db->run(fn (): array => $this->repository->readWindow(

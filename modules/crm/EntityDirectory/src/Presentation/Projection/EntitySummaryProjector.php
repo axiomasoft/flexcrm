@@ -8,8 +8,8 @@ use FlexCrm\Modules\EntityDirectory\Application\Dto\EntitySummaryCardDto;
 use FlexCrm\Modules\EntityDirectory\Application\Dto\EntitySummaryResultDto;
 use FlexCrm\Modules\EntityDirectory\Application\Dto\RedactedEntityBadgeDto;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\GetSummaryBatchOutput;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Entity\EntitySummaryItem;
+use FlexCMS\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Entity\EntitySummaryItem;
 
 /**
  * Projects `entities.get_summary_batch` results into the signed Wire response body.

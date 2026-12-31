@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Tests\Integration;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Verticals\Construction\Application\Actions\AssignExternalContractorAction;
 use FlexCrm\Verticals\Construction\Application\Actions\AssignExternalContractorInput;
 use FlexCrm\Verticals\Construction\Application\Actions\CreateSiteAction;
@@ -55,37 +57,8 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
+require_once $repoRoot.'/tools/testing/bootstrap.php';
 foreach ([
-    '/packages/kernel/src/Identifiers/UuidV7.php',
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Json/JcsDigest.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/kernel/src/Database/RlsPolicyBuilder.php',
-    '/packages/kernel/src/Database/FlexTenantMigration.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Events/Finance/VatRateCode.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeRest.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/ExposeMcp.php',
-    '/packages/sdk/src/Attributes/FromRoute.php',
-    '/packages/sdk/src/Attributes/FromQuery.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Access/FieldAccessMode.php',
-    '/packages/sdk/src/Access/PermissionDefinition.php',
-    '/packages/sdk/src/Access/RolePresetGrant.php',
-    '/packages/sdk/src/Access/PermissionCatalogContributor.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
 ] as $relFile) {
     if (is_file($repoRoot.$relFile)) {
         require_once $repoRoot.$relFile;
@@ -724,19 +697,20 @@ final class ConstructionExternalSubcontractorIsolationTest extends TestCase
     private function makeContext(string $userId, array $slots): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString($this->accountId),
-            activeCompanyId: SdkUuidV7::fromString($this->companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$this->companyId],
-            actorUserId: SdkUuidV7::fromString($userId),
+            activeScopeId: SdkUuidV7::fromString($this->companyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$this->companyId],
+            actorId: SdkUuidV7::fromString($userId),
             activeRoleId: SdkUuidV7::fromString($this->roleId),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: $slots,
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 10_000_000_000,
+            deadline: hrtime(true) + 10_000_000_000,
             channel: 'in_process',
         );
     }

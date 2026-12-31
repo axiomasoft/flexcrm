@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class GetOrgTreeInput
 {
@@ -68,7 +68,7 @@ final readonly class GetOrgTreeQuery
     #[\NoDiscard]
     public function execute(GetOrgTreeInput $in, OperationContext $ctx): GetOrgTreeOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'org.active_company_required',
             detail: 'Reading the organization tree requires an active company context.',
@@ -82,7 +82,7 @@ final readonly class GetOrgTreeQuery
             );
         }
 
-        $rootPath = $in->rootPath !== null && $in->rootPath !== '' ? $in->rootPath : ($ctx->orgScopeLtree ?? 'root');
+        $rootPath = $in->rootPath !== null && $in->rootPath !== '' ? $in->rootPath : ($ctx->scopePath ?? 'root');
         $rows = $this->departments->findSubtree($companyId, $rootPath);
         $nodes = [];
         foreach ($rows as $row) {

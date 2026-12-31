@@ -7,22 +7,22 @@ namespace FlexCrm\Modules\VerticalHost\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\ThreeWaySeedSynchronizer;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\AppLifecycleEvent;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'vertical_host.apps.upgrade',
@@ -124,7 +124,7 @@ final readonly class UpgradeAppAction
             toState: $existing->lifecycleState,
             operationId: $ctx->operationId->value,
             idempotencyKey: $idempotencyKey,
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             reasonCode: 'upgraded_seed_synced',
             detailsJson: [
                 'from_version' => $previousVersion,

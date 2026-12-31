@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AiMetering\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AiMetering\Application\Services\ControLlmMeteringService;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class ReserveAiCreditsInput
 {
@@ -63,7 +63,7 @@ final readonly class ReserveAiCreditsAction
     #[\NoDiscard]
     public function execute(ReserveAiCreditsInput $in, OperationContext $ctx): ReserveAiCreditsOutput
     {
-        $remainingMs = intdiv($ctx->deadlineMonotonicNs - hrtime(true), 1_000_000);
+        $remainingMs = intdiv($ctx->deadline - hrtime(true), 1_000_000);
         if ($remainingMs < self::MIN_RECEIVER_BUDGET_MS) {
             throw new DomainProblem(
                 category: ProblemCategory::Timeout,

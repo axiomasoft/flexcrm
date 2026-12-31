@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg;
 
 use Closure;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\StateMachine\StateMachine;
-use FlexChassis\Kernel\StateMachine\TransitionGraph;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\StateMachine\StateMachine;
+use FlexCMS\Kernel\StateMachine\TransitionGraph;
 use FlexCrm\Modules\Workflows\Domain\Contracts\AutomationRunRepository;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationStepLog;

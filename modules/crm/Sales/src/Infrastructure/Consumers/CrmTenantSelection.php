@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Consumers;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
+use FlexCMS\Runtime\Tenancy\TenantRefBridge;
 use Illuminate\Contracts\Cache\Factory;
 use Tenant\Data\Context\ExtensionRef;
 use Tenant\Data\Context\IsolationIdentity;

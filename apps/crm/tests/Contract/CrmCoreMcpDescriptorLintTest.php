@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Contract;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Runtime\Operations\RecursiveBoundarySchemaValidator;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Runtime\Operations\RecursiveBoundarySchemaValidator;
 use FlexCrm\Modules\Sales\Presentation\Mcp\CrmToolPermissions;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use InvalidArgumentException;
@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 
 $repoRoot = dirname(__DIR__, 4);
-require_once $repoRoot.'/packages/runtime/src/bootstrap.php';
+require_once $repoRoot.'/tools/testing/autoload-platform.php';
 require_once $repoRoot.'/modules/crm/Sales/src/Presentation/Mcp/CrmToolPermissions.php';
 if (! class_exists(SdkManifestBridge::class)) {
     require_once $repoRoot.'/tools/src/Manifest/SdkManifestBridge.php';

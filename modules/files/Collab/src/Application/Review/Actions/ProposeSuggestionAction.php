@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Review\Actions;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewSuggestions;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Vaulter\EditorPro\Review\Data\StructuralSuggestionInput;

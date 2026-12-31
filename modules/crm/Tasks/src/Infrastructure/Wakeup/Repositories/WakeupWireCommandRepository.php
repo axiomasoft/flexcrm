@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Wakeup\Repositories;
 
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Server\WireCommandStore;
-use FlexChassis\Wire\Server\WireReplayRace;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\Server\WireCommandStore;
+use FlexCMS\Wire\Server\WireReplayRace;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireResult;
 use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ScheduleWakeupAction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupWireCommand;
 

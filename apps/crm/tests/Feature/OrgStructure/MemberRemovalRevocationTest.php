@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireResponse;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireResponse;
 use FlexCrm\Modules\Organization\Application\MemberRemovalService;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
@@ -40,7 +40,7 @@ final class MemberRemovalRevocationTest extends OrgHttpPostgresTestCase
         $outbox = $this->admin->table('integration.events')->where('event_type', 'org.user.deactivated')->first();
         self::assertNotNull($outbox);
         self::assertSame($this->member, json_decode($outbox->payload_jcs, true, flags: JSON_THROW_ON_ERROR)['user_id']);
-        self::assertSame('pending', $this->admin->table('integration.carrier_intents')
+        self::assertSame('pending', $this->admin->table('integration.integration_intents')
             ->where('intent_kind', 'cp.identity.revoke_membership')->value('state'));
         $this->tenant(fn () => self::assertNull($this->app['cache']->store('tenant')->get($key)), $this->member);
         self::assertSame('org.membership_revoked', self::json($this->request('GET', '/api/v1/org/users', actor: $this->member), 403)['error_code']);

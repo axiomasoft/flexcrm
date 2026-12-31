@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Runtime\QueueRegistry;
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
+use FlexCMS\Runtime\QueueRegistry;
+use FlexCMS\Runtime\Tenancy\CellProcessScope;
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\ErasureWorker;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories\PgWebhookDeliveryStore;

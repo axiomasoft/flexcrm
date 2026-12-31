@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Feature\Workflows;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireTransportInterface;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\NonceReplayStoreInterface;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Client\WireTransportInterface;
+use FlexCMS\Wire\Signing\KeyRingInterface;
+use FlexCMS\Wire\Signing\NonceReplayStoreInterface;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireRequest;
+use FlexCMS\Wire\WireResponse;
 use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\FilesSigningEvidenceClient;
 use Illuminate\Database\ConnectionInterface;
@@ -112,12 +112,12 @@ final class SigningEvidenceConsumerTest extends TestCase
         $db->method('getConnections')->willReturn(['pgsql' => $conn]);
 
         $keyRing = new class implements KeyRingInterface {
-            public function signingKey(string $issuerCell): \FlexChassis\Wire\Signing\WireKey
+            public function signingKey(string $issuerCell): \FlexCMS\Wire\Signing\WireKey
             {
                 throw new RuntimeException('Should not be called.');
             }
 
-            public function verificationKey(string $issuerCell, string $kid): ?\FlexChassis\Wire\Signing\WireKey
+            public function verificationKey(string $issuerCell, string $kid): ?\FlexCMS\Wire\Signing\WireKey
             {
                 return null;
             }

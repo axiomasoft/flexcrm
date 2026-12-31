@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Consumers;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ClaimConversationAction as LegacyClaimConversationAction;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ResolveInboundConversationAction as LegacyResolveInboundAction;
 use FlexCrm\Modules\Sales\Application\Dtos\CheckEntitiesExistBatchInput;
@@ -21,7 +21,7 @@ use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class PgInboundConversationResolution implements InboundConversationResolution
 {
@@ -34,7 +34,7 @@ final readonly class PgInboundConversationResolution implements InboundConversat
 
     public function resolveInbound(ResolveInboundConversationInput $input, OperationContext $ctx): ResolveInboundConversationOutput
     {
-        $company = $ctx->activeCompanyId?->value;
+        $company = $ctx->activeScopeId?->value;
         if ($company === null) {
             throw SalesProblems::fromCode('issuer_forbidden', 403, 'Company scope is required.');
         }
@@ -66,7 +66,7 @@ final readonly class PgInboundConversationResolution implements InboundConversat
 
     public function existsBatch(CheckEntitiesExistBatchInput $input, OperationContext $ctx): CheckEntitiesExistBatchOutput
     {
-        $company = $ctx->activeCompanyId?->value;
+        $company = $ctx->activeScopeId?->value;
         if ($company === null || count($input->refs) > 500) {
             throw SalesProblems::invalidInput();
         }

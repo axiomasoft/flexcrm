@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Operations\OperationChannel;
-use FlexChassis\Runtime\Operations\OperationPipeline;
-use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
-use FlexChassis\Wire\WireError;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Runtime\Http\ProblemProjector;
+use FlexCMS\Runtime\Operations\OperationChannel;
+use FlexCMS\Runtime\Operations\OperationPipeline;
+use FlexCMS\Runtime\Operations\OperationRequestEnvelope;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;

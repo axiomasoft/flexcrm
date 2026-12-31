@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use JsonException;
 
 /**
@@ -306,7 +306,7 @@ final readonly class SiblingF1ReadRouteRegistry
     }
 
     /**
-     * Server-side target construction from a canonical operation and validated typed parameters.
+     * Server-side target assembly from a canonical operation and validated typed parameters.
      * Arbitrary client URLs or undeclared query parameters are rejected fail closed.
      *
      * @param array<string, string> $pathParams

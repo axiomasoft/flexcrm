@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Outbox;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Outbox\Writer\OutboxWriter;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 

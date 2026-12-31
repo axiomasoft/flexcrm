@@ -11,16 +11,16 @@ use FlexCrm\Modules\Collab\Application\Dtos\ListDocumentCommentsInput;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewGateway;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\FromQuery;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\FromQuery;
+use FlexCMS\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * `collab.comments.list` / MCP `office_list_comments` — lists up to 50 comment threads
@@ -65,7 +65,7 @@ final readonly class ListDocumentCommentsQuery
             if (! PermissionScope::isUuid($in->id)) {
                 throw CollabProblems::validation('Valid document node UUID is required.');
             }
-            $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
+            $companyId = $ctx->activeScopeId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
             $result = ($this->commentsProvider)($ctx->accountId->value, $companyId, strtolower($in->id), min(self::MAX_MCP_THREADS, $in->limit), $in->cursor);
             $threads = [];
             foreach (array_slice($result['data'], 0, self::MAX_MCP_THREADS) as $thread) {

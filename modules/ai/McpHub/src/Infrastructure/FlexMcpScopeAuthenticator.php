@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\McpHub\Infrastructure;
 
 use Closure;
 use DomainException;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
 use SensitiveParameter;
 use SodiumException;

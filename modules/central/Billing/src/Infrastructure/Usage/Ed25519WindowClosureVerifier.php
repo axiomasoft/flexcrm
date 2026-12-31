@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Usage;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Domain\WindowClosureAttestation;
 use Illuminate\Database\DatabaseManager;
 use InvalidArgumentException;

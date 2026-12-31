@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Presentation\Http\Requests;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;

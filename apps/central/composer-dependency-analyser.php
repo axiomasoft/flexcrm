@@ -14,12 +14,11 @@ return (new Configuration())
         __DIR__.'/routes',
     ], false)
     ->ignoreUnknownClasses([
-        'FlexChassis\Testing\TestGuardConfig',
         'Laravel\Fortify\Features',
     ])
+    ->ignoreErrorsOnPackage('flexcms/testing', [ErrorType::DEV_DEPENDENCY_IN_PROD])
     ->ignoreErrorsOnPackages([
-        'axiomasoft/flex-outbox',
-        'axiomasoft/flex-runtime',
+        'flexcms/outbox',
     ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtensions([
         'ext-pdo',
@@ -37,11 +36,11 @@ return (new Configuration())
         'axiomasoft/controllm-contracts',
         'axiomasoft/controllm-laravel',
         'axiomasoft/controllm-tariffler',
-        'axiomasoft/flex-sdk',
+        'flexcms/sdk',
+        'flexcrm/crm-sdk',
         'axiomasoft/packman',
         'axiomasoft/packman-plugins',
         'axiomasoft/packman-schema',
-        'axiomasoft/tariffler-quotas',
         'axiomasoft/tariffler-sponsorship',
         'axiomasoft/tenant-postgres',
         'brick/math',

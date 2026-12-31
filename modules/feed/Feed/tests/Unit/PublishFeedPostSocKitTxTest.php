@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Server\{AuthzSnapshot, WireCall};
-use FlexChassis\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexChassis\Wire\Testing\{ContractDouble, DoubleServer};
-use FlexChassis\Wire\Tests\Support\WireFixture as F;
-use FlexChassis\Wire\{WireOperation, WireProtocol, WireResult};
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCMS\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Server\{AuthzSnapshot, WireCall};
+use FlexCMS\Wire\Signing\{WireContext, WireHeaderConfig};
+use FlexCMS\Wire\Testing\{ContractDouble, DoubleServer};
+use FlexCrm\Tools\Testing\WireFixture as F;
+use FlexCMS\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Feed\Application\Actions\PublishFeedPostAction;
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedEvents, FeedPublication, FeedTransaction};
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
@@ -35,7 +35,7 @@ use Ramsey\Uuid\Uuid;
 use SocKit\Operations\{OperationHandles, Operations};
 use SocKit\Posts\Posts;
 
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 
 final class PublishFeedPostSocKitTxTest extends TestCase
 {
@@ -449,7 +449,7 @@ final class PublishFeedPostSocKitTxTest extends TestCase
         self::assertSame(120, $total);
         self::assertSame([50, 50, 20], $chunkSizes);
 
-        $event = (new \FlexChassis\Outbox\Writer\OutboxWriter())->buildEnvelope(
+        $event = (new \FlexCMS\Outbox\Writer\OutboxWriter())->buildEnvelope(
             eventId: $sourceEventId,
             eventType: 'soc.post.published',
             producerCell: 'feed',
@@ -493,7 +493,7 @@ final class PublishFeedPostSocKitTxTest extends TestCase
             putenv($k.'='.$v);
         }
         try {
-            $consumer->handle(new \FlexChassis\Outbox\Contracts\ConsumedDelivery(
+            $consumer->handle(new \FlexCMS\Outbox\Contracts\ConsumedDelivery(
                 Uuid::uuid7()->toString(), '', $sourceEventId, '', 'test', null, 1, 0, $event,
             ));
         } finally {

@@ -3,14 +3,14 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\LaravelDestructiveGuard;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
-use FlexChassis\Testing\UnsafeDatabaseTargetException;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\LaravelDestructiveGuard;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestRunJournal;
+use FlexCMS\Testing\UnsafeDatabaseTargetException;
 
-require_once dirname(__DIR__, 2).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 2).'/tools/testing/autoload-platform.php';
 
 try {
     $olderThan = 7200;

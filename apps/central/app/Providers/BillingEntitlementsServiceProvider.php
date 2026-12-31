@@ -6,7 +6,7 @@ namespace FlexCrm\Central\Providers;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Billing\Application\Actions\CreateAmendmentDraftAction;
 use FlexCrm\Modules\Billing\Application\Contracts\CheckoutOrderRepository;
 use FlexCrm\Modules\Billing\Application\Contracts\CheckoutPaymentProvider;

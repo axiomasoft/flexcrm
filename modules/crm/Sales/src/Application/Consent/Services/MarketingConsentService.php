@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Consent\Services;
 
 use Closure;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\MarketingConsentStore;
 use FlexCrm\Modules\Sales\Application\Consent\SuppressionReason;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Database\Connection;
 

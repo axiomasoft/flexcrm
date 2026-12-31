@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\SiblingSsoDelegationService;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\BasisLink;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\ParitoneSiblingConfirmationV1;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use JsonException;
 
 /**
@@ -251,13 +251,13 @@ final readonly class SiblingF3WriteAdmissionGuard
         $dealUuid = $matched['deal_uuid'];
 
         // Explicit company + role context proof (zero fallback to accountId or actorUserId).
-        if ($ctx->activeCompanyId === null || ! in_array($ctx->activeCompanyId->value, $ctx->visibleCompanyIds, true)) {
+        if ($ctx->activeScopeId === null || ! in_array($ctx->activeScopeId->value, $ctx->visibleScopeIds, true)) {
             throw self::forbidden(
                 'vertical_host.active_company_required',
                 'F3 write requires an explicit active company inside visibleCompanyIds.',
             );
         }
-        if ($ctx->activeRoleId === null || hash_equals($ctx->actorUserId->value, $ctx->activeRoleId->value)) {
+        if ($ctx->activeRoleId === null || hash_equals($ctx->actorId->value, $ctx->activeRoleId->value)) {
             throw self::forbidden(
                 'vertical_host.active_role_required',
                 'F3 write requires an explicit active role distinct from actorUserId.',
@@ -333,8 +333,8 @@ final readonly class SiblingF3WriteAdmissionGuard
         $claims = $verified['claims'];
         if (
             ! hash_equals($ctx->accountId->value, (string) ($claims['account_id'] ?? ''))
-            || ! hash_equals($ctx->activeCompanyId->value, (string) ($claims['company_id'] ?? ''))
-            || ! hash_equals($ctx->actorUserId->value, (string) ($claims['subject_id'] ?? ''))
+            || ! hash_equals($ctx->activeScopeId->value, (string) ($claims['company_id'] ?? ''))
+            || ! hash_equals($ctx->actorId->value, (string) ($claims['subject_id'] ?? ''))
             || ! hash_equals($ctx->activeRoleId->value, (string) ($claims['active_role_id'] ?? ''))
         ) {
             throw self::forbidden(
@@ -610,7 +610,7 @@ final readonly class SiblingF3WriteAdmissionGuard
             throw self::unprocessable('sibling.f3_unapproved_target_kind', 'Only targetKind "commercial_invoice_draft" is permitted (UPD_503 forbidden).');
         }
 
-        $activeCompanyId = $ctx->activeCompanyId === null ? '' : $ctx->activeCompanyId->value;
+        $activeCompanyId = $ctx->activeScopeId === null ? '' : $ctx->activeScopeId->value;
         if (
             ! hash_equals($ctx->accountId->value, (string) ($basis['accountId'] ?? ''))
             || ! hash_equals($activeCompanyId, (string) ($basis['companyId'] ?? ''))

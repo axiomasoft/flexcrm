@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure\Ingestion;
 
-use FlexChassis\Outbox\Contracts\{ConsumedDelivery, ConsumerHandlerInterface};
+use FlexCMS\Outbox\Contracts\{ConsumedDelivery, ConsumerHandlerInterface};
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\Database\RagDatabase;
 use FlexCrm\Modules\McpHub\Contracts\{McpCallContext, McpDeadline, McpIdentity, McpPrincipal};
 use Illuminate\Database\ConnectionInterface;

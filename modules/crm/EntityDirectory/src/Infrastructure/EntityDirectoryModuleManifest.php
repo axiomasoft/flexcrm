@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\LinkEntitiesAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\UnlinkEntitiesAction;
@@ -35,10 +35,10 @@ use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityTypeCatal
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgIdempotencyKeyStore;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgSearchReadProjector;
 use FlexCrm\Modules\EntityDirectory\Presentation\Projection\EntitySummaryProjector;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Entity\EntityTypeContributor;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
+use FlexCMS\Sdk\Entity\EntityTypeContributor;
+use FlexCrm\Sdk\CellModuleManifest;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
@@ -52,7 +52,7 @@ use Illuminate\Support\ServiceProvider;
  * {@see self::ENTITY_TYPE_CONTRIBUTOR_TAG} and their EntityAccessAdapter with {@see self::ACCESS_ADAPTER_TAG};
  * EntityDirectory never reads foreign module tables (CF-10).
  */
-final class EntityDirectoryModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor
+final class EntityDirectoryModuleManifest extends ServiceProvider implements CellModuleManifest, PermissionCatalogContributor
 {
     public const string ENTITY_TYPE_CONTRIBUTOR_TAG = 'flexcrm.entities.type_contributors';
 
@@ -291,4 +291,8 @@ final class EntityDirectoryModuleManifest extends ServiceProvider implements Mod
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

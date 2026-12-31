@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AiMetering\Tests\Integration;
 
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\PostgresAdmin;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestRunJournal;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Migrations\Migrator;
@@ -41,8 +41,8 @@ final class AiMeteringPostgresFixture
 
         $pdo = (new PostgresAdmin($host, $port, $name, $user, $password))->catalog()->pdo();
         $pdo->exec('ALTER DATABASE "'.$name.'" OWNER TO cp_owner');
-        $pdo->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
-        $pdo->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+        $pdo->exec('CREATE SCHEMA cp_integration AUTHORIZATION cp_owner');
+        $pdo->exec('GRANT USAGE, CREATE ON SCHEMA cp_integration TO cp_migrator');
 
         $app = require dirname(__DIR__, 5).'/apps/central/bootstrap/app.php';
         $app->make(Kernel::class)->bootstrap();
@@ -55,7 +55,7 @@ final class AiMeteringPostgresFixture
             ]));
         }
         // The first host migration creates provisioning. The fixture already owns integration.
-        $config->set('database.migrations', 'integration.schema_migrations');
+        $config->set('database.migrations', 'cp_integration.schema_migrations');
         $this->connections = $app->make(DatabaseManager::class);
         $migrator = $app->make(Migrator::class);
         $migrator->setConnection('control_plane');

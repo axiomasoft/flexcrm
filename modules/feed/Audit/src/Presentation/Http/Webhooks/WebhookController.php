@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Http\Webhooks;
 
 use Closure;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\WebhookControlStore;
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
 use Illuminate\Http\{JsonResponse, Request};

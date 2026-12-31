@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Presentation\Wire;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireResult;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgAccessAuthorityRepository;
 use FlexCrm\Modules\Access\Infrastructure\Wire\CrmWireRoleProof;

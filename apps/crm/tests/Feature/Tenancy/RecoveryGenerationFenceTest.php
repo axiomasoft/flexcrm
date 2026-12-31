@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Tenancy;
 
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\QueueContextBoundary;
-use FlexChassis\Runtime\QueueRegistry;
-use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
-use FlexChassis\Runtime\Tenancy\RecoveryGenerationFence;
+use FlexCMS\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\QueueContextBoundary;
+use FlexCMS\Runtime\QueueRegistry;
+use FlexCMS\Runtime\Tenancy\QueueBoundaryFactory;
+use FlexCMS\Runtime\Tenancy\RecoveryGenerationFence;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;

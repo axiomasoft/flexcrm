@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{EnsureProjectSpaceInput, EnsureProjectSpaceOutput};
 use FlexCrm\Modules\Messenger\Application\Ports\{ChannelRepository, ChatGateway};
-use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: self::OPERATION,
@@ -31,9 +31,9 @@ final readonly class EnsureProjectSpaceAction
     #[\NoDiscard]
     public function execute(EnsureProjectSpaceInput $input, OperationContext $ctx): EnsureProjectSpaceOutput
     {
-        $company = $ctx->activeCompanyId?->value;
-        $actor = $ctx->actorUserId->value;
-        if ($company === null || $ctx->callerCell !== 'crm' || $ctx->channel !== 'wire' || $ctx->companyMode !== 'scoped'
+        $company = $ctx->activeScopeId?->value;
+        $actor = $ctx->actorId->value;
+        if ($company === null || $ctx->callerApp !== 'crm' || $ctx->channel !== 'wire' || $ctx->scopeMode !== 'scoped'
             || $ctx->activeRoleId === null || !UuidV7::isValid($input->projectId)
             || trim($input->title) === '' || mb_strlen($input->title) > 255 || str_contains($input->title, "\0")
             || !array_is_list($input->memberUserIds)

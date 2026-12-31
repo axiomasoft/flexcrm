@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Contracts;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 
 final readonly class PollDefinition
 {

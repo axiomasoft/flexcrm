@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Services;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Domain\ValueObjects\FlsMaskingEngine;
-use FlexCrm\Sdk\Access\FieldAccessMode;
-use FlexCrm\Sdk\Entity\EntitySummaryItem;
+use FlexCMS\Sdk\Access\FieldAccessMode;
+use FlexCMS\Sdk\Entity\EntitySummaryItem;
 use InvalidArgumentException;
 
 /**

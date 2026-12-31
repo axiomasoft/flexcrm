@@ -202,8 +202,8 @@ final class ManifestPathResolver
         if (preg_match('~\Aapps/([a-z0-9_-]+)/~', $rel, $m) === 1) {
             return 'app:'.$m[1];
         }
-        if (preg_match('~\Apackages/([a-z0-9_-]+)/~', $rel, $m) === 1) {
-            return 'package:'.$m[1];
+        if (preg_match('~\Amodules/crm/Sdk/~', $rel) === 1) {
+            return 'package:crm-sdk';
         }
         if ($rel === 'tools' || str_starts_with($rel, 'tools/')) {
             return 'tools';

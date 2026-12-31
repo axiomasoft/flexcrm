@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering;
 
 use ControLLM\Receipts\ReceiptStore as ControLlmReceiptStore;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
 

@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use JsonException;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Client\WireDeadlineClass;
-use FlexChassis\Wire\Client\WireReceipt;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Wire\Client\WireDeadlineClass;
+use FlexCMS\Wire\Client\WireReceipt;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireOperation;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
 
 /**

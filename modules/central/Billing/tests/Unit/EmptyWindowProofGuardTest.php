@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Entitlements\Application\CloseBillableWindowHandler;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Ed25519WindowClosureSigner;

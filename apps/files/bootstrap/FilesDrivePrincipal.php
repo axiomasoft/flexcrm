@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Files;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\TenantSqlGuard;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;

@@ -8,7 +8,7 @@ use FlexCrm\Modules\SmartProcesses\Domain\Projection\ProjectionField;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldDefinition;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldType;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests\SmartProcessRequest;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;

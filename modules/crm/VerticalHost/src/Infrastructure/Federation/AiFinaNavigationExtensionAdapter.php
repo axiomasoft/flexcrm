@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
-use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtensionPort;
+use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtension;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 
@@ -14,7 +14,7 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
  * Organization's `ShellBootstrapController` without duplicating it into `top_menu`,
  * exposing closed F1 placements, or emitting accounting commands.
  */
-final readonly class AiFinaNavigationExtensionAdapter implements ShellNavigationExtensionPort
+final readonly class AiFinaNavigationExtensionAdapter implements ShellNavigationExtension
 {
     public const string MAIN_NAV_PLACEMENT_CODE = 'aifina_main_nav';
     public const string MAIN_NAV_ROUTE = '/vertical/aifina';

@@ -7,12 +7,12 @@ namespace FlexCrm\Modules\Attendance\Application\Services;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Attendance\Domain\Entities\AbsenceRequest;
 use FlexCrm\Modules\Attendance\Domain\ValueObjects\WorkMinutes;
 use FlexCrm\Modules\Calendar\Domain\ValueObjects\ProductionDayClassification;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Enforces mandatory Labor Code of the Russian Federation (ТК РФ) rules:

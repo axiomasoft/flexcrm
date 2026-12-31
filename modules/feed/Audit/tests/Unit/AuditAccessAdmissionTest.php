@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Wire\Tests\Support\WireFixture as F;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCrm\Tools\Testing\WireFixture as F;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureJobs;
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
 use FlexCrm\Modules\Audit\Domain\{ActiveAuditRole, AuditAccess};
@@ -20,7 +20,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Http\{JsonResponse, Request};
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 
 final class AuditAccessAdmissionTest extends TestCase
 {

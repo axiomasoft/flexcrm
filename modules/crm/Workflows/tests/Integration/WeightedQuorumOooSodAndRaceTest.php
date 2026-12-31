@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Application\Approval\AbsenceLookup;
 use FlexCrm\Modules\Workflows\Application\Approval\ApproverDirectory;
 use FlexCrm\Modules\Workflows\Application\Draft\Actions\SaveWorkflowDraftAction;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\Workflows\Application\Wakeups\Services\WorkflowWakeupHandler
 use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
 use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
 use FlexCrm\Modules\Workflows\Contracts\WorkflowSignal;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;

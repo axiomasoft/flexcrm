@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Presentation\Http;
 
 use BackedEnum;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7 as OperationId;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Runtime\Http\OperationRouteRegistrar;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Identifiers\UuidV7 as OperationId;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Runtime\Http\OperationRouteRegistrar;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\SavedViews\Application\Actions\CreateSavedViewAction;
@@ -24,8 +24,8 @@ use FlexCrm\Modules\SavedViews\Application\Queries\ListSavedViewsOutput;
 use FlexCrm\Modules\SavedViews\Application\Queries\ListSavedViewsQuery;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
@@ -206,19 +206,20 @@ final class SavedViewsEndpointCatalog
         $request->attributes->set(PreparedAuthorization::class, $auth);
 
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString($auth->accountId),
-            activeCompanyId: UuidV7::fromString($auth->companyId),
-            companyMode: $companyMode,
-            visibleCompanyIds: $visibleCompanyIds,
-            actorUserId: UuidV7::fromString($auth->actorId),
+            activeScopeId: UuidV7::fromString($auth->companyId),
+            scopeMode: $companyMode,
+            visibleScopeIds: $visibleCompanyIds,
+            actorId: UuidV7::fromString($auth->actorId),
             activeRoleId: UuidV7::fromString($auth->activeRoleId),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: [],
             policyEpoch: $auth->policyEpoch,
             operationId: UuidV7::fromString(OperationId::generate()),
             idempotencyKey: $idempotencyKey,
             traceparent: self::traceparent($request),
-            deadlineMonotonicNs: $started + 5_000_000_000,
+            deadline: $started + 5_000_000_000,
             channel: 'rest',
         );
     }

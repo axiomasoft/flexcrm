@@ -10,9 +10,9 @@ use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAutho
 use FlexCrm\Modules\Notifications\Application\Services\NotificationDeliveryPolicy;
 use FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\SafeTenantRuntime;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeIntents;
 use FlexCrm\Modules\Notifications\Domain\RealtimeIntent;

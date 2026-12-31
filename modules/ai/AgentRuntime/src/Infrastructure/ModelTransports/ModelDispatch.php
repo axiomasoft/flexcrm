@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\ModelTransports;
 
-use FlexChassis\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireContext;
 
 final readonly class ModelDispatch
 {

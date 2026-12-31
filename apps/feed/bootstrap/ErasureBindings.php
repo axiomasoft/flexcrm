@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Feed;
 
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
-use FlexChassis\Runtime\{ConnectionHygiene, FileSecrets};
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Server\{AuthzSnapshot, PgAccessEpochFence, WireActiveSession, WireCall};
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Outbox\Consumer\FencedConsumer;
+use FlexCMS\Runtime\Bootstrap\CellRuntimeBindings;
+use FlexCMS\Runtime\Tenancy\CellProcessScope;
+use FlexCMS\Runtime\{ConnectionHygiene, FileSecrets};
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Wire\Server\{AuthzSnapshot, PgAccessEpochFence, WireActiveSession, WireCall};
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureParticipants;
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\QueueRegistry;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\QueueRegistry;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Foundation\Application;

@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\OperationChannel;
-use FlexChassis\Runtime\Operations\OperationPipeline;
-use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
-use FlexChassis\Runtime\Operations\PipelineHooks;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Runtime\Operations\CompiledOperationSpec;
+use FlexCMS\Runtime\Operations\OperationChannel;
+use FlexCMS\Runtime\Operations\OperationPipeline;
+use FlexCMS\Runtime\Operations\OperationRequestEnvelope;
+use FlexCMS\Runtime\Operations\OperationResultEnvelope;
+use FlexCMS\Runtime\Operations\PipelineHooks;
 use FlexCrm\Modules\Sales\Application\Queries\GetSalesEntityCardInput;
 use FlexCrm\Modules\Sales\Application\Queries\GetSalesEntityCardQuery;
 use FlexCrm\Modules\Sales\Domain\Contracts\CompanyRepository;
@@ -23,8 +23,8 @@ use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\LeadRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\LeadRequestRepository;
 use FlexCrm\Modules\Sales\Presentation\Manifest\SalesModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
 use PDO;
@@ -87,19 +87,20 @@ final class SalesMcpAndRlsIsolationTest extends TestCase
         $companyId = UuidV7::generate();
         $dealId = UuidV7::generate();
         $ctx = new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(UuidV7::generate()),
-            activeCompanyId: SdkUuidV7::fromString($companyId),
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: SdkUuidV7::fromString($companyId),
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'mcp',
         );
 
@@ -149,7 +150,7 @@ final class SalesMcpAndRlsIsolationTest extends TestCase
                 scopeId: $companyId,
                 scopeMode: ScopeMode::Scoped,
                 visibleScopeIds: [$companyId],
-                actorId: $ctx->actorUserId->value,
+                actorId: $ctx->actorId->value,
                 activeRoleId: $ctx->activeRoleId?->value,
                 searchPath: SchemaSearchPath::from('sales,ext,pg_temp'),
             ),
@@ -387,7 +388,7 @@ final class SingleDealRepo implements DealRepository
     public function saveWithVersion(string $companyId, string $dealId, int $expectedVersion, array $changes): array { return []; }
     public function saveStageTransition(string $companyId, string $dealId, int $expectedVersion, array $changes): array { return []; }
     public function saveQuoteSnapshot(array $snapshot): array { return []; }
-    public function publishEvent(\FlexChassis\Kernel\Events\DomainEvent $event, OperationContext $ctx): void {}
+    public function publishEvent(\FlexCMS\Kernel\Events\DomainEvent $event, OperationContext $ctx): void {}
     public function search(string $companyId, ?string $query = null, ?string $pipelineId = null, ?string $stageId = null, int $limit = 25, ?string $after = null): array { return []; }
     public function pipelineAnalytics(string $companyId, ?string $pipelineId = null): array { return []; }
 }

@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Actions;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\IdempotencyKeyStore;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\EntityRelation;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use InvalidArgumentException;
 
 /**
@@ -54,7 +54,7 @@ final readonly class UnlinkEntitiesAction
     #[\NoDiscard]
     public function execute(UnlinkEntitiesInput $input, OperationContext $ctx): UnlinkEntitiesOutput
     {
-        $company = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $company = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'entities.active_company_required',
             detail: 'Unlinking entities requires an active company.',
@@ -91,7 +91,7 @@ final readonly class UnlinkEntitiesAction
         $archived = $this->relations->unlink($company, $relationId, [
             'account_id' => $ctx->accountId->value,
             'company_id' => $company,
-            'actor_id' => $ctx->actorUserId->value,
+            'actor_id' => $ctx->actorId->value,
             'active_role_id' => $ctx->activeRoleId?->value,
             'traceparent' => $ctx->traceparent,
             'operation_id' => $ctx->operationId->value,

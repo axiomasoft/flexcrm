@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Hospitality\Infrastructure\Sdk;
 
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
+use FlexCMS\Sdk\Settings\SettingDefinition;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 
 /**
  * Declares Hospitality PMS configuration settings (`ADR-N13`).
@@ -56,7 +56,7 @@ final readonly class HospitalitySettingsContributor implements ModuleSettingsCon
                     'minimum' => 1825,
                 ],
                 defaultValue: 1825,
-                minEditableLevel: SettingsScopeLevel::SYSTEM,
+                minEditableLevel: SettingsScopeLevel::GLOBAL,
                 maxOverrideLevel: SettingsScopeLevel::ACCOUNT,
             ),
         ];

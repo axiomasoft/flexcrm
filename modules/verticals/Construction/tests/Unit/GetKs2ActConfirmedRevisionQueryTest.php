@@ -6,20 +6,20 @@ namespace FlexCrm\Verticals\Construction\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppCode;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\Placements\PlacementSlot;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Placements\PlacementSlot;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Verticals\Construction\Application\Queries\GetKs2ActConfirmedRevisionInput;
 use FlexCrm\Verticals\Construction\Application\Queries\GetKs2ActConfirmedRevisionQuery;
 use FlexCrm\Verticals\Construction\ConstructionModuleManifest;
@@ -208,10 +208,10 @@ final class GetKs2ActConfirmedRevisionQueryTest extends TestCase
             updatedAt: $now,
         );
         $f1Guard = static function (OperationContext $ctx, string $actId, string $placementCode) use ($federated, $installedApp): array {
-            $activeCompanyId = $ctx->activeCompanyId !== null ? $ctx->activeCompanyId->value : '';
+            $activeCompanyId = $ctx->activeScopeId !== null ? $ctx->activeScopeId->value : '';
             $matchCtx = new PlacementMatchContext(
                 accountId: $ctx->accountId->value,
-                actorUserId: $ctx->actorUserId->value,
+                actorUserId: $ctx->actorId->value,
                 activeCompanyId: $activeCompanyId,
                 slot: PlacementSlot::ENTITY_CARD_TAB->value,
                 entityRef: 'construction.ks2_act:'.$actId,
@@ -424,19 +424,20 @@ final class GetKs2ActConfirmedRevisionQueryTest extends TestCase
     private function makeCtx(string $companyId, array $slots = ['app:construction']): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'single',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'single',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: $slots,
             policyEpoch: 4,
             operationId: UuidV7::fromString('0195a000-0000-7000-8000-000000000399'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 1_000_000_000_000,
+            deadline: 1_000_000_000_000,
             channel: 'rest',
         );
     }

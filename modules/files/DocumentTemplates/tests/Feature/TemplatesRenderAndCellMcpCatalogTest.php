@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Tests\Feature;
 
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\CommitRenderedRevisionAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\CommitRenderedRevisionInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\RenderTemplateFromEntityAction;
@@ -20,9 +20,9 @@ use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Services\FieldRedactor;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Sandbox\RendererSandbox;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Lint\NamingLintRunner;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
@@ -459,7 +459,7 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
         }
         $compiler = new ManifestCompiler();
         $compiled = $compiler->compile(
-            [new \FlexChassis\Runtime\Operations\CompiledModuleSpec(
+            [new \FlexCMS\Runtime\Operations\CompiledModuleSpec(
                 moduleSlug: 'document-templates',
                 cellId: 'files',
                 composerPackage: 'flexcrm/mod-document-templates',
@@ -581,21 +581,22 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
     private function makeContext(string $channel, ?string $idempotencyKey = null): OperationContext
     {
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::USER_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::USER_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(self::JOB_ID),
             idempotencyKey: $idempotencyKey ?? 'jcs-sha256-v1:'.hash('sha256', self::JOB_ID),
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: $channel,
-            callerCell: $channel === 'wire' ? 'crm' : null,
+            callerApp: $channel === 'wire' ? 'crm' : null,
         );
     }
 }

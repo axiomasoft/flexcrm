@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
+use FlexCMS\Runtime\Tenancy\ActiveScopeFrame;
 use AzGuard\Contracts\Scopes\AssignmentScopeResolver;
 use AzGuard\Kernel\Identity\AssignmentScopeRef;
 use Illuminate\Contracts\Container\Container;

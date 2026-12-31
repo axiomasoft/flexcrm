@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AiMetering\Tests\Integration;
 
-use FlexChassis\Kernel\Database\DirectStateMutationException;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Kernel\Database\DirectStateMutationException;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;

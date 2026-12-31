@@ -330,6 +330,7 @@ if ($modulesManifest !== null) {
             $errors[] = "Duplicate module ID or path in modules.json: '{$mid}' ({$path}).";
         }
         $registeredPaths[$path] = true;
+        $isLibrary = ($mod['kind'] ?? '') === 'library';
         if (($disjointSets['module_dirs'][dirname($path)] ?? null) !== $mcell || !isset($packageFiles[$path])) {
             $errors[] = "Module '{$mid}' must point to a local package owned by '{$mcell}': '{$path}'.";
         } else {
@@ -338,12 +339,17 @@ if ($modulesManifest !== null) {
             $namespace = ($mod['namespace'] ?? '').'\\';
             if (!is_string($packageName) || !isset($package['autoload']['psr-4'][$namespace])) {
                 $errors[] = "Module '{$mid}' does not match the Composer namespace or package name in '{$path}'.";
-            } else {
+            } elseif (!$isLibrary) {
                 $modulePackages[$mcell][] = $packageName;
             }
         }
-        $list = ($mod['kind'] ?? '') === 'vertical' ? 'vertical_modules' : 'modules';
-        $moduleIds[$mcell][$list][] = $mid;
+        if (!$isLibrary) {
+            $list = ($mod['kind'] ?? '') === 'vertical' ? 'vertical_modules' : 'modules';
+            $moduleIds[$mcell][$list][] = $mid;
+            if (($mod['owns_schemas'] ?? []) === []) {
+                $errors[] = "modules.json non-library module '{$mid}' must declare at least one owned schema.";
+            }
+        }
         foreach ($mod['owns_schemas'] ?? [] as $s) {
             if (!in_array($s, $byCellId[$mcell]['owned_schemas'], true)) {
                 $errors[] = "modules.json module '{$mid}' owns schema '{$s}' not owned by cell '{$mcell}'.";

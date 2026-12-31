@@ -9,7 +9,7 @@ use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use Illuminate\Database\ConnectionInterface;

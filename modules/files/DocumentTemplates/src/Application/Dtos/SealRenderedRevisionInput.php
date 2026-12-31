@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Application\Dtos;
 
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
-use FlexCrm\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\FromRoute;
 
 final readonly class SealRenderedRevisionInput
 {

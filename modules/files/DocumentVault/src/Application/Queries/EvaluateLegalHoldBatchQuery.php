@@ -6,13 +6,13 @@ namespace FlexCrm\Modules\DocumentVault\Application\Queries;
 
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Evaluates active LegalHolds for up to 500 targets in 1 Read CTE (`<= 8 ms`,
@@ -49,7 +49,7 @@ final readonly class EvaluateLegalHoldBatchQuery
             throw DocumentVaultProblems::fromCode('tenant_mismatch', 403, detail: 'Tenant account binding mismatch.');
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         if ($input->companyId !== null && strcasecmp($input->companyId, $companyId) !== 0) {
             throw DocumentVaultProblems::fromCode('tenant_mismatch', 403, detail: 'Tenant company binding mismatch.');
         }

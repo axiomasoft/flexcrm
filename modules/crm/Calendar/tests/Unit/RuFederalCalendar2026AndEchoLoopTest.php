@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Calendar\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexCrm\Modules\Calendar\Application\Queries\ResolveProductionCalendarRangeInput;
 use FlexCrm\Modules\Calendar\Application\Queries\ResolveProductionCalendarRangeQuery;
 use FlexCrm\Modules\Calendar\Application\Services\EchoLoopSuppressionService;
@@ -14,8 +14,8 @@ use FlexCrm\Modules\Calendar\Domain\ValueObjects\TimeSlotRange;
 use FlexCrm\Modules\Calendar\Infrastructure\CalDav\SabreDavCalendarGateway;
 use FlexCrm\Modules\Calendar\Infrastructure\Persistence\Pg\PgWorkCalendarRepository;
 use FlexCrm\Modules\Calendar\Infrastructure\Recurrence\RlanvinCalendarRruleExpander;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -141,19 +141,20 @@ final class RuFederalCalendar2026AndEchoLoopTest extends TestCase
     private function makeContext(): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000002'),
-            companyMode: 'company',
-            visibleCompanyIds: ['0194f3a0-1000-7000-8000-000000000002'],
-            actorUserId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000002'),
+            scopeMode: 'company',
+            visibleScopeIds: ['0194f3a0-1000-7000-8000-000000000002'],
+            actorId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000003'),
             activeRoleId: null,
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

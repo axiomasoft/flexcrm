@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Calendar\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Calendar\Application\Services\BookResourceHandler;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarDirectoryService;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Presentation\Http\Requests\CalendarRequest as Input;
 use FlexCrm\Modules\Calendar\Presentation\Http\Resources\CalendarResource as View;

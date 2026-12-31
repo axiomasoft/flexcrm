@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
 
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
-use FlexChassis\Runtime\QueueRegistry;
-use FlexChassis\Runtime\{ConnectionHygiene, FileSecrets};
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Outbox\Writer\OutboxWriter;
+use FlexCMS\Runtime\Bootstrap\CellRuntimeBindings;
+use FlexCMS\Runtime\QueueRegistry;
+use FlexCMS\Runtime\{ConnectionHygiene, FileSecrets};
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
 use FlexCrm\Modules\Audit\Domain\AuditAccess;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Access;
 
-use FlexChassis\Wire\Client\WireTransportException;
-use FlexChassis\Wire\Client\WireTransportInterface;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
+use FlexCMS\Wire\Client\WireTransportException;
+use FlexCMS\Wire\Client\WireTransportInterface;
+use FlexCMS\Wire\WireRequest;
+use FlexCMS\Wire\WireResponse;
 
 final readonly class BoundedAclWireTransport implements WireTransportInterface
 {

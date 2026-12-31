@@ -8,9 +8,9 @@ use ArrayObject;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Entitlements\EntitlementDecision;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Services\SiblingSsoDelegationService;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
@@ -25,8 +25,8 @@ use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\SiblingF1ReadOnlyGate
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\SiblingServerLaunchAdapter;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\Ed25519SiblingTokenIssuer;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\ParitoneSiblingConfirmationV1;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -945,7 +945,7 @@ final class SiblingGrantRevocationC36aTest extends TestCase
                     'capabilities' => ['aifina.ledger.read'],
                     'seat_allocation_id' => $live['app_seat_allocation_id'],
                     'seat_account_id' => $ctx->accountId->value,
-                    'seat_holder_user_id' => $ctx->actorUserId->value,
+                    'seat_holder_user_id' => $ctx->actorId->value,
                     'seat_active_company_id' => $live['active_company_id'],
                     'seat_active_role_id' => $live['active_role_id'],
                     'seat_expires_at' => $live['seat_expires_at'],
@@ -1069,21 +1069,22 @@ final class SiblingGrantRevocationC36aTest extends TestCase
         int $policyEpoch = 4,
     ): OperationContext {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString($accountId),
-            activeCompanyId: SdkUuidV7::fromString($companyId),
-            companyMode: 'single',
-            visibleCompanyIds: [$companyId],
-            actorUserId: SdkUuidV7::fromString($userId),
+            activeScopeId: SdkUuidV7::fromString($companyId),
+            scopeMode: 'single',
+            visibleScopeIds: [$companyId],
+            actorId: SdkUuidV7::fromString($userId),
             activeRoleId: SdkUuidV7::fromString($roleId),
-            orgScopeLtree: 'root.sales',
+            scopePath: 'root.sales',
             licensedAppSlots: ['app:accounting'],
             policyEpoch: $policyEpoch,
             operationId: SdkUuidV7::fromString('01963a80-7c10-7000-8000-00000000aa01'),
             idempotencyKey: 'idem-c36a-1',
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: 'rest',
-            callerCell: 'crm',
+            callerApp: 'crm',
         );
     }
 

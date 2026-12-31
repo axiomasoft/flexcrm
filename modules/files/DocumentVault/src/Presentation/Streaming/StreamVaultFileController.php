@@ -21,7 +21,7 @@ use Throwable;
 final readonly class StreamVaultFileController
 {
     /**
-     * @param (Closure(\FlexChassis\Kernel\Scope\ScopeContext, array{purpose: 'signing', node: string, revision: string, revisionKind?: 'file'|'document', sourceDigest?: string, envelopeRef?: ?string}): bool)|null $signingAccessVerifier
+     * @param (Closure(\FlexCMS\Kernel\Scope\ScopeContext, array{purpose: 'signing', node: string, revision: string, revisionKind?: 'file'|'document', sourceDigest?: string, envelopeRef?: ?string}): bool)|null $signingAccessVerifier
      */
     public function __construct(
         private StreamGrant $grants,

@@ -12,7 +12,7 @@ use Billium\Documents\Contracts\{DocumentRenderer, DocumentStorage, DocumentTaxS
 use Billium\Execution\Contracts\{CallbackPayloadArchive, MerchantCredentials, PaymentDrivers, ProviderAbsenceVerifier};
 use Billium\Execution\Contracts\Fiscal\FiscalDrivers;
 use Billium\Rating\Contracts\TaxSnapshotPort;
-use FlexChassis\Runtime\QueueRegistry;
+use FlexCMS\Runtime\QueueRegistry;
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
 use FlexCrm\Modules\Billing\Contracts\{BillingOperations, FinancialAdmission, RlsContextScope, SubscriptionSchedule, UsageRelay};
 use FlexCrm\Modules\Billing\Domain\FinancialAdmissionGuard;

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Messenger\Application\Ports;
 
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 
 interface VaulterMediaAuthority
 {

@@ -6,10 +6,10 @@ namespace FlexCrm\Tools\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
 use FlexCrm\Modules\McpHub\Application\Queries\AifinaFederationGetDealSettlementStatusInput;
@@ -250,7 +250,9 @@ final class ProvisionSimPresetValidationTest extends TestCase
         self::assertIsArray($appManifestV2);
         $compiler = new ManifestCompiler();
         $manifestJson = json_encode($appManifestV2, JSON_THROW_ON_ERROR);
-        $validated = $compiler->validateAppManifestV2($manifestJson);
+        $schemaPath = dirname(__DIR__, 3).'/contracts/_shared/app-manifest.v2.schema.json';
+        $schemaJson = (string) file_get_contents($schemaPath);
+        $validated = $compiler->validateAppManifestV2($manifestJson, $schemaJson);
         self::assertSame('aifina', $validated['slug']);
         self::assertSame('first_party_sibling', $validated['trust_tier']);
         self::assertSame('app:accounting', $validated['tariff_slot']);
@@ -266,7 +268,7 @@ final class ProvisionSimPresetValidationTest extends TestCase
             'zero_runtime_ddl' => true,
         ];
         try {
-            $_invalid = $compiler->validateAppManifestV2(json_encode($tamperedManifest, JSON_THROW_ON_ERROR));
+            $_invalid = $compiler->validateAppManifestV2(json_encode($tamperedManifest, JSON_THROW_ON_ERROR), $schemaJson);
             self::fail('Expected external_app manifest with direct database block to fail validation.');
         } catch (InvalidArgumentException|DomainProblem|RuntimeException) {
             $this->addToAssertionCount(1);

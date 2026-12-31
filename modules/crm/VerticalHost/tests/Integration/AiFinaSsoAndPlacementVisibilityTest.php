@@ -7,10 +7,10 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Integration;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Entitlements\EntitlementDecision;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
@@ -34,10 +34,10 @@ use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\ProxymaSiblingGateway;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\Ed25519SiblingTokenIssuer;
 use FlexCrm\Modules\VerticalHost\Presentation\SduiPayloadSanitizer;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
+use FlexCMS\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -284,19 +284,20 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
         };
         $query = new ResolveExternalEntityLinksQuery($links);
         $ctx = new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: null,
-            companyMode: 'single',
-            visibleCompanyIds: [],
-            actorUserId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000777'),
+            activeScopeId: null,
+            scopeMode: 'single',
+            visibleScopeIds: [],
+            actorId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000777'),
             activeRoleId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000901'),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: ['app:accounting'],
             policyEpoch: 5,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-missing-company',
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 50_000_000_000,
+            deadline: 50_000_000_000,
             channel: 'rest',
         );
 
@@ -313,19 +314,20 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
         self::assertSame([], $probe->companies, 'The lookup must not run with the account id as a company.');
 
         $proven = new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: null,
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000777'),
+            activeScopeId: null,
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000777'),
             activeRoleId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000901'),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: ['app:accounting'],
             policyEpoch: 5,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-visible-company',
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 50_000_000_000,
+            deadline: 50_000_000_000,
             channel: 'rest',
         );
         $resolved = $query->execute(
@@ -417,8 +419,8 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
             static function (ExternalSessionRevokedV1 $ev, OperationContext $c) use ($gateway, $now): array {
                 $res = $gateway->deliverSessionRevokedWebhook(
                     event: $ev,
-                    deadlineMonotonicNs: $c->deadlineMonotonicNs,
-                    nowMonotonicNs: $c->deadlineMonotonicNs - 2_000_000_000,
+                    deadlineMonotonicNs: $c->deadline,
+                    nowMonotonicNs: $c->deadline - 2_000_000_000,
                     unixTimestamp: $now->getTimestamp(),
                 );
 
@@ -777,19 +779,20 @@ final class AiFinaSsoAndPlacementVisibilityTest extends TestCase
     private function makeContext(string $actorUserId, array $slots): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: SdkUuidV7::fromString($actorUserId),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: SdkUuidV7::fromString($actorUserId),
             activeRoleId: SdkUuidV7::fromString('01960000-0000-7000-8000-000000000901'),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: $slots,
             policyEpoch: 5,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 50_000_000_000,
+            deadline: 50_000_000_000,
             channel: 'rest',
         );
     }

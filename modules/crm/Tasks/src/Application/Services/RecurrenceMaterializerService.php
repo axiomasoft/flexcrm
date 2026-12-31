@@ -9,7 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Entities\RecurrenceRule;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Evaluates RRULE occurrences in `creator_timezone` and schedules delayed

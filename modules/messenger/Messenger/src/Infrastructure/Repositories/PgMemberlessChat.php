@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories;
 
 use Chatom\Documents\Data\MessageDocument;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\SpaceChatGateway;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
 use FlexCrm\Modules\Messenger\Infrastructure\Workspace\Discussions;

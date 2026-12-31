@@ -23,7 +23,7 @@ use Billium\Execution\Enums\EffectKind;
 use Billium\Execution\Enums\ProviderLookupState;
 use Billium\Execution\Internal\Authority\AuthorityClaims;
 use DateTimeImmutable;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Infrastructure\Fiscal\Ffd12CloudKktFiscalDriver;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Client\ConnectionException;

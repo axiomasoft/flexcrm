@@ -54,18 +54,18 @@ final class NamingLintRunnerTest extends TestCase
     public function test_positive_canonical_names_pass_with_zero_errors(): void
     {
         $this->writeFixture('packages/kernel/composer.json', json_encode([
-            'name' => 'axiomasoft/flex-kernel',
+            'name' => 'flexcms/kernel',
         ], JSON_THROW_ON_ERROR));
 
         $this->writeFixture('packages/kernel/src/Ports/AuditPort.php', <<<'PHP'
             <?php
             declare(strict_types=1);
-            namespace FlexChassis\Kernel\Ports;
+            namespace FlexCMS\Kernel\Ports;
             interface AuditPort {}
             PHP);
 
         $this->writeFixture('packages/sdk/composer.json', json_encode([
-            'name' => 'axiomasoft/flex-sdk',
+            'name' => 'flexcms/sdk',
         ], JSON_THROW_ON_ERROR));
 
         $this->writeFixture('apps/crm/composer.json', json_encode([
@@ -92,7 +92,7 @@ final class NamingLintRunnerTest extends TestCase
             declare(strict_types=1);
             namespace FlexCrm\Modules\Sales\Application\Actions;
 
-            use FlexCrm\Sdk\Attributes\ExposeMcp;
+            use FlexCMS\Sdk\Attributes\ExposeMcp;
 
             #[ExposeMcp(name: 'sales_move_deal_stage', description: 'Move deal stage')]
             final readonly class MoveDealStageAction
@@ -143,7 +143,7 @@ final class NamingLintRunnerTest extends TestCase
             declare(strict_types=1);
             namespace FlexCrm\Modules\Sales\Infrastructure;
 
-            use FlexCrm\Sdk\Attributes\ExposeMcp;
+            use FlexCMS\Sdk\Attributes\ExposeMcp;
 
             #[ExposeMcp(name: 'sales.move_stage', description: 'Bad dotted MCP tool')]
             final class WireClient
@@ -203,7 +203,7 @@ final class NamingLintRunnerTest extends TestCase
     public function test_ratchet_mode_blocks_new_violations_while_tracking_registered_phase_debt(): void
     {
         $this->writeFixture('modules/messenger/src/Dummy.php', "<?php\nnamespace FlexCrm\\Modules\\Messenger;\nfinal class Dummy {}\n");
-        $this->writeFixture('packages/sdk/src/BadServiceInterface.php', "<?php\nnamespace FlexCrm\\Sdk;\ninterface BadServiceInterface {}\n");
+        $this->writeFixture('modules/crm/Sdk/src/BadServiceInterface.php', "<?php\nnamespace FlexCrm\\Sdk;\ninterface BadServiceInterface {}\n");
         $this->writeFixture('modules/crm/Sales/src/Application/NewBadCommandHandler.php', "<?php\nnamespace FlexCrm\\Modules\\Sales\\Application;\nfinal class NewBadCommandHandler {}\n");
 
         $ratchet = $this->runner->run($this->tempDir, strict: false);
@@ -212,10 +212,10 @@ final class NamingLintRunnerTest extends TestCase
         // Flat modules/messenger layout is ratcheted to E3.1
         self::assertNotEmpty($ratchet['ratcheted']);
         self::assertSame('E3.1', $ratchet['ratcheted'][0]['target_card']);
-        // Both new violations (in packages/sdk AND a new file in modules/) MUST fail immediately even in ratchet mode
+        // Both new violations (in modules/crm/Sdk AND a new file in modules/) MUST fail immediately even in ratchet mode
         self::assertCount(2, $ratchet['violations']);
         $paths = array_column($ratchet['violations'], 'path');
-        self::assertContains('packages/sdk/src/BadServiceInterface.php', $paths);
+        self::assertContains('modules/crm/Sdk/src/BadServiceInterface.php', $paths);
         self::assertContains('modules/crm/Sales/src/Application/NewBadCommandHandler.php', $paths);
     }
 
@@ -224,7 +224,7 @@ final class NamingLintRunnerTest extends TestCase
         $this->writeFixture('packages/kernel/src/TenantHelper.php', <<<'PHP'
             <?php
             declare(strict_types=1);
-            namespace FlexChassis\Kernel;
+            namespace FlexCMS\Kernel;
             final class TenantHelper {
                 public const string BANNED = 'app.tenant_id';
             }

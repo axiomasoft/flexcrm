@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure\Persistence;
 
 use Closure;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingOverrideRepository;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 
@@ -155,7 +155,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         $conn = $this->resolveConnection();
         $scopeCtx = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
         $levelStr = strtolower($scopeLevel->name);
-        $resolvedAccountId = $accountId ?? ($scopeLevel !== SettingsScopeLevel::SYSTEM ? $scopeCtx?->accountId : null);
+        $resolvedAccountId = $accountId ?? ($scopeLevel !== SettingsScopeLevel::GLOBAL ? $scopeCtx?->accountId : null);
         $resolvedCompanyId = $companyId ?? (self::isCompanyBoundScope($scopeLevel) ? $scopeCtx?->scopeId : null);
 
         $sql = <<<'SQL'
@@ -239,7 +239,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
         $this->assertWireDeadlineBudget();
         $conn = $this->resolveConnection();
         $scopeCtx = $this->scopeResolver !== null ? ($this->scopeResolver)() : null;
-        $resolvedAccountId = $accountId ?? ($scopeLevel !== SettingsScopeLevel::SYSTEM ? $scopeCtx?->accountId : null);
+        $resolvedAccountId = $accountId ?? ($scopeLevel !== SettingsScopeLevel::GLOBAL ? $scopeCtx?->accountId : null);
         $resolvedCompanyId = $companyId ?? (self::isCompanyBoundScope($scopeLevel) ? $scopeCtx?->scopeId : null);
 
         try {
@@ -545,7 +545,7 @@ final readonly class PgSettingOverrideRepository implements SettingOverrideRepos
 
         $levelName = (string) ($data['scope_level'] ?? '');
         $scopeLevel = match (strtolower($levelName)) {
-            'system' => SettingsScopeLevel::SYSTEM,
+            'system' => SettingsScopeLevel::GLOBAL,
             'plan_app' => SettingsScopeLevel::PLAN_APP,
             'account' => SettingsScopeLevel::ACCOUNT,
             'company' => SettingsScopeLevel::COMPANY,

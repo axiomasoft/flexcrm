@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
 use DateTimeImmutable;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
 
 /**
  * Persistence contract for `views.saved_views` with OCC and InitPlan RLS.

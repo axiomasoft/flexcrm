@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Dependency\Actions\LinkTaskDependencyAction;
 use FlexCrm\Modules\Tasks\Application\Dependency\Services\TaskDependencyService;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskQuota;

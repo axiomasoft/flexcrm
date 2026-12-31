@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Application\Support;
 
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
@@ -25,11 +25,11 @@ final class OperationScopeResolver
             gucPrefix: 'flexcrm',
             accountId: (string) $ctx->accountId,
             incarnation: 'active',
-            scopeId: (string) $ctx->activeCompanyId,
+            scopeId: (string) $ctx->activeScopeId,
             scopeMode: ScopeMode::Scoped,
-            visibleScopeIds: [(string) $ctx->activeCompanyId],
-            actorId: (string) $ctx->actorUserId,
-            activeRoleId: (string) ($ctx->activeRoleId ?? $ctx->actorUserId),
+            visibleScopeIds: [(string) $ctx->activeScopeId],
+            actorId: (string) $ctx->actorId,
+            activeRoleId: (string) ($ctx->activeRoleId ?? $ctx->actorId),
             searchPath: SchemaSearchPath::from(['files', 'ext']),
             scopeGucNoun: 'company',
         );

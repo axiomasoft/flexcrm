@@ -106,7 +106,7 @@ trait BootAssertions
         }
         $cellPsr4 = require $base.'/vendor/composer/autoload_psr4.php';
         foreach ($cellPsr4 as $namespace => $prefixPaths) {
-            if (!str_starts_with($namespace, 'FlexCrm\\')) {
+            if (!str_starts_with($namespace, 'FlexCrm\\') || $namespace === 'FlexCrm\\Sdk\\') {
                 continue;
             }
             foreach ((array) $prefixPaths as $path) {

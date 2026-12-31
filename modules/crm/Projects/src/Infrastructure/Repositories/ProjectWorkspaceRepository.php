@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Projects\Application\Dtos\CreatedProjectOutput;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectMemberRepository;
@@ -19,7 +19,7 @@ use FlexCrm\Modules\Projects\Domain\ValueObjects\ProjectPrincipalUrn;
 use FlexCrm\Modules\Projects\Infrastructure\Persistence\PgProjectRepository;
 use FlexCrm\Modules\Tasks\Application\Actions\ProjectProjectionAction;
 use FlexCrm\Modules\Tasks\Application\Dtos\ProjectProjectionInput;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 

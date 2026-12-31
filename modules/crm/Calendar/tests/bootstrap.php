@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 $root = dirname(__DIR__, 4);
-require_once $root.'/packages/testing/tests/bootstrap.php';
+require_once $root.'/tools/testing/bootstrap.php';
 spl_autoload_register(static function (string $class) use ($root): void {
     foreach (['Access', 'Calendar', 'Sales', 'Tasks'] as $module) {
         $prefix = 'FlexCrm\\Modules\\'.$module.'\\';

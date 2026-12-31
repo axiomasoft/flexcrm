@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Domain\Review;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Vaulter\Drive\Data\ListOptions;
 use Vaulter\Data\Page;

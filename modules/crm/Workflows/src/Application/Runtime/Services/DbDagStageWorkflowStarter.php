@@ -13,7 +13,7 @@ use FlexCrm\Modules\Workflows\Contracts\StageWorkflowFailure;
 use FlexCrm\Modules\Workflows\Contracts\StageWorkflowStarter;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;

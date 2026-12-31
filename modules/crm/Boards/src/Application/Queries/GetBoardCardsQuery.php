@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardAggregatePolicyResolver;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardPositionRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardVisibility;
@@ -15,14 +15,14 @@ use FlexCrm\Modules\Boards\Domain\Contracts\ColumnAggregateCalculator;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardColumn;
 use FlexCrm\Modules\Boards\Domain\Services\BoardColumnResolver;
 use FlexCrm\Modules\Boards\Presentation\Projection\BoardColumnSummaryProjector;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'boards.cards.get',
@@ -82,11 +82,11 @@ final readonly class GetBoardCardsQuery
             throw new DomainProblem(ProblemCategory::NotFound, 'boards.board_not_found', 'Board not found.');
         }
 
-        if (! in_array($board->companyId, $ctx->visibleCompanyIds, true)) {
+        if (! in_array($board->companyId, $ctx->visibleScopeIds, true)) {
             throw new DomainProblem(ProblemCategory::NotFound, 'boards.board_not_found', 'Board not found.');
         }
 
-        if ($board->isPersonalPlan() && $board->ownerUserId !== $ctx->actorUserId->value) {
+        if ($board->isPersonalPlan() && $board->ownerUserId !== $ctx->actorId->value) {
             throw new DomainProblem(ProblemCategory::NotFound, 'boards.board_not_found', 'Board not found.');
         }
 

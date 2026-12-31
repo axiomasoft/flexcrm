@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Repositories;
 
-use FlexChassis\Wire\WireError;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\Quotas\QuotaCommandResult;
 use Tariffler\Core\Data\CommandReceipt;
 use Tariffler\Core\Enums\CommandResultCode;

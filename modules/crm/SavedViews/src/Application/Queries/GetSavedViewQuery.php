@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'views.saved_views.get',
@@ -81,11 +81,11 @@ final readonly class GetSavedViewQuery
      */
     private function isReadable(SavedView $view, array $shares, OperationContext $ctx): bool
     {
-        if (! in_array($view->companyId, $ctx->visibleCompanyIds, true)) {
+        if (! in_array($view->companyId, $ctx->visibleScopeIds, true)) {
             return false;
         }
 
-        if ($view->isOwnedBy($ctx->actorUserId->value)) {
+        if ($view->isOwnedBy($ctx->actorId->value)) {
             return true;
         }
 
@@ -95,12 +95,12 @@ final readonly class GetSavedViewQuery
 
         foreach ($shares as $share) {
             $matched = match ($share->targetKind) {
-                ShareTargetKind::User => strtolower($share->targetRef) === strtolower($ctx->actorUserId->value),
+                ShareTargetKind::User => strtolower($share->targetRef) === strtolower($ctx->actorId->value),
                 ShareTargetKind::Role => $ctx->activeRoleId !== null
                     && strtolower($share->targetRef) === strtolower($ctx->activeRoleId->value),
                 ShareTargetKind::Company => strtolower($share->targetRef) === strtolower($view->companyId),
-                ShareTargetKind::Department => $ctx->orgScopeLtree !== null
-                    && ($ctx->orgScopeLtree === $share->targetRef || str_starts_with($ctx->orgScopeLtree, $share->targetRef.'.')),
+                ShareTargetKind::Department => $ctx->scopePath !== null
+                    && ($ctx->scopePath === $share->targetRef || str_starts_with($ctx->scopePath, $share->targetRef.'.')),
             };
 
             if ($matched) {

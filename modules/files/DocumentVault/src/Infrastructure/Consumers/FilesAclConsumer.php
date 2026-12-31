@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Consumers;
 
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexCMS\Outbox\Contracts\ConsumedDelivery;
+use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
 
 final readonly class FilesAclConsumer implements ConsumerHandlerInterface
 {

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Analysis;
 
-use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Entitlements\RequiresEntitlement;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;

@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\AiGateway;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Http\CellBootstrap;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireResponse;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Bootstrap\AppBootstrap;
+use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireOutcome;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireResponse;
 use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgress;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaWireEndpoint;
 use Illuminate\Container\Container;
@@ -95,7 +95,7 @@ final class AiHttpKernelTenantBoundaryTest extends TestCase
 
         self::assertTrue($app->bound(ContextRequestBoundary::class));
         self::assertTrue($app->bound(TenantRuntime::class));
-        self::assertTrue($kernel->hasMiddleware(CellBootstrap::class));
+        self::assertTrue($kernel->hasMiddleware(AppBootstrap::class));
         self::assertTrue($kernel->hasMiddleware(CellHttpTenantAdmission::class));
         self::assertTrue($kernel->hasMiddleware(ContextRequestBoundaryMiddleware::class));
 
@@ -226,7 +226,7 @@ final class AiHttpKernelTenantBoundaryTest extends TestCase
     }
 
     /**
-     * @return array{wire: \FlexChassis\Wire\WireRequest, http: Request}
+     * @return array{wire: \FlexCMS\Wire\WireRequest, http: Request}
      */
     private function signedWebhookRequest(WireProtocol $sender, string $accountId, string $incarnation): array
     {

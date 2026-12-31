@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Application\Actions;
 
-use FlexCrm\Sdk\Attributes\FromRoute;
+use FlexCMS\Sdk\Attributes\FromRoute;
 
 final readonly class LinkEntityToProjectInput
 {

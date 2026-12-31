@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Application\Consumers;
 
 use Closure;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexCMS\Outbox\Contracts\ConsumedDelivery;
+use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\DocumentVault\Application\Services\FourVectorPermissionVersionService;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 

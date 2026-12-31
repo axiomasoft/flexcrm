@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Integration;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Testing\{PostgresAdmin, ServiceComponentTestCase, TestGuardConfig, TestResourceGuard};
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Testing\{PostgresAdmin, ServiceComponentTestCase, TestGuardConfig, TestResourceGuard};
 use FlexCrm\Feed\FeedPublicationScopeFacility;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;

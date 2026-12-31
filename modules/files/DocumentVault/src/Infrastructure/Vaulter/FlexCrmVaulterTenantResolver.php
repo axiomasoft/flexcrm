@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgCompanyReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgDepartmentReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgUserReference;

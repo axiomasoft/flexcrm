@@ -7,11 +7,11 @@ namespace FlexCrm\Modules\Commerce\Tests\Unit;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Application\Actions\GenerateInvoicePdfAction;
 use FlexCrm\Modules\Commerce\Application\Actions\GenerateInvoicePdfInput;
 use FlexCrm\Modules\Commerce\Domain\Contracts\InvoiceDocumentExporter;
@@ -26,13 +26,13 @@ use FlexCrm\Modules\Commerce\Infrastructure\AiFina\AuthoritativeInvoiceSnapshotS
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceDraftBasisResolver;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\FinanceDocumentEventAdapter;
 use FlexCrm\Modules\Commerce\Infrastructure\Outbox\CommerceOutboxPublisher;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
+require_once $repoRoot.'/tools/testing/bootstrap.php';
 require_once $repoRoot.'/apps/crm/vendor/autoload.php';
 foreach ([
     '/modules/crm/Commerce/src/Domain/Problems/CommerceProblems.php',
@@ -298,19 +298,20 @@ final class SubsequentOperationsSeparationTest extends TestCase
     private function makeContext(?string $companyId): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: $companyId !== null ? SdkUuidV7::fromString($companyId) : null,
-            companyMode: $companyId !== null ? 'scoped' : 'none',
-            visibleCompanyIds: $companyId !== null ? [$companyId] : [],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: $companyId !== null ? SdkUuidV7::fromString($companyId) : null,
+            scopeMode: $companyId !== null ? 'scoped' : 'none',
+            visibleScopeIds: $companyId !== null ? [$companyId] : [],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['app:commerce'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'at1:'.UuidV7::generate(),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

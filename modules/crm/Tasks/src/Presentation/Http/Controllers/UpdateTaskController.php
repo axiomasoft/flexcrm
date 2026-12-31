@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Presentation\Http\Controllers;
 use FlexCrm\Modules\Tasks\Application\Dtos\UpdateTaskInput;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\UpdateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskInputMapper;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class UpdateTaskController
 {

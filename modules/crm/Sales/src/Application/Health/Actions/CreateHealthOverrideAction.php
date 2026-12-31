@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Health\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Health\Ports\AccountHealthRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;

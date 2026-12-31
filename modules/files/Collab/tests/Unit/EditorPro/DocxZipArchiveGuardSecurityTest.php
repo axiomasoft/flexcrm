@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Tests\EditorPro;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\Collab\Application\Exchange\Actions\QueueDocxExchangeAction;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;

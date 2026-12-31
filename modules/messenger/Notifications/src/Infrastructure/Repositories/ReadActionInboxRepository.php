@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Notifications\Application\Dtos\ReadActionInboxInput;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;

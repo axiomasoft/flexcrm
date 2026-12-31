@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering;
 
 use Closure;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\SafeTenantRuntime;
-use FlexChassis\Wire\Signing\WireContext;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Runtime\SafeTenantRuntime;
+use FlexCMS\Wire\Signing\WireContext;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
 use RuntimeException;

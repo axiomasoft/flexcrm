@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\StateMachine;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\StateMachine\InvalidTransitionException;
-use FlexChassis\Kernel\StateMachine\StateMachine;
-use FlexChassis\Kernel\StateMachine\TransitionGraph;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\StateMachine\InvalidTransitionException;
+use FlexCMS\Kernel\StateMachine\StateMachine;
+use FlexCMS\Kernel\StateMachine\TransitionGraph;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine as TaskStateMachineApi;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;

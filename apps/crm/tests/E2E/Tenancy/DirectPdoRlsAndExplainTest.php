@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\E2E\Tenancy;
 
-use FlexChassis\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestGuardConfig;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use FlexCrm\Tools\ProvisionSim\DirectPdoRlsProbe;
 use FlexCrm\Tools\ProvisionSim\PresetRegistry;
@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
-require_once dirname(__DIR__, 5).'/packages/testing/tests/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/bootstrap.php';
 
 spl_autoload_register(static function (string $class): void {
     $root = dirname(__DIR__, 5);

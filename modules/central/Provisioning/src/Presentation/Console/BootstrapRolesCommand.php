@@ -61,7 +61,7 @@ final class BootstrapRolesCommand extends Command
             $schemas = $plane === 'control'
                 ? ClusterRoleBootstrapper::CONTROL_SCHEMA_OWNERS
                 : ClusterRoleBootstrapper::TENANT_SCHEMA_OWNERS;
-            $partitioned = $plane === 'control' ? ['integration'] : ClusterRoleBootstrapper::PARTITIONED_TENANT_SCHEMAS;
+            $partitioned = $plane === 'control' ? ['cp_integration'] : ClusterRoleBootstrapper::PARTITIONED_TENANT_SCHEMAS;
             $bootstrapper->bootstrapDatabaseSchemaPrivileges($dbaPdo, $schemas, $partitioned);
             $bootstrapper->bootstrapDefinerFunctions($dbaPdo);
             $report['database_bootstrapped'] = $targetDb;

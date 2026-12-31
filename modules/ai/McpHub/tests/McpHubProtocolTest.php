@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Tests;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Signing\WireKey;
-use FlexChassis\Wire\Testing\ContractDouble;
-use FlexChassis\Wire\Testing\DoubleServer;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
+use FlexCMS\Wire\Signing\KeyRingInterface;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\Signing\WireKey;
+use FlexCMS\Wire\Testing\ContractDouble;
+use FlexCMS\Wire\Testing\DoubleServer;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use FlexCrm\Modules\McpHub\Contracts\McpPrincipal;
 use FlexCrm\Modules\McpHub\Contracts\McpQuotaRepository;

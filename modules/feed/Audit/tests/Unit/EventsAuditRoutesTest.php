@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Testing\ModuleTestCase;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Testing\ModuleTestCase;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\Audit\Application\Ports\AuditEncryptionIntents;
 use FlexCrm\Modules\Audit\Application\Ports\AuditLogRepository;
 use FlexCrm\Modules\Audit\Application\Ports\AuditSeals;
@@ -291,7 +291,7 @@ final class EventsAuditRoutesTest extends ModuleTestCase
             str_contains($sql, 'SELECT uuidv7()') => (object) [
                 'id' => Fixture::ANOTHER_ROLE, 'tx_id' => '42', 'seq' => '1', 'created_at' => '2026-06-02T00:00:00.000000Z',
             ],
-            str_contains($sql, 'RETURNING WITH') => (object) ['inserted' => true],
+            str_contains($sql, 'RETURNING input_hash') => (object) ['inserted' => true],
             default => null,
         });
         $db->method('select')->willReturn([]);
@@ -303,7 +303,7 @@ final class EventsAuditRoutesTest extends ModuleTestCase
             return true;
         });
         $app->instance('config', new \Illuminate\Config\Repository([]));
-        $app->instance(\FlexChassis\Outbox\Contracts\DirtySetSignalInterface::class, $this->createStub(\FlexChassis\Outbox\Contracts\DirtySetSignalInterface::class));
+        $app->instance(\FlexCMS\Outbox\Contracts\DirtySetSignalInterface::class, $this->createStub(\FlexCMS\Outbox\Contracts\DirtySetSignalInterface::class));
         $app->instance('db.connection', $db);
         $app->instance('db', new class($db) {
             public function __construct(private ConnectionInterface $db) {}

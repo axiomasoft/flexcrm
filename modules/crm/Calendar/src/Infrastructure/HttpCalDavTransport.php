@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Calendar\Infrastructure;
 
 use DOMDocument;
 use DOMXPath;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Calendar\Contracts\CalDavTransport;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\CurlHandler;

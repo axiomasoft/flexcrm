@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Presentation\Http\Controllers;
 use FlexCrm\Modules\Sales\Application\Consent\Services\MarketingConsentService;
 use FlexCrm\Modules\Sales\Application\Consent\SuppressionReason;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\UnsubscribeTokenResolver;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Symfony\Component\HttpFoundation\Response;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzCatalogGateway;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzOrderBillingGateway;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzPricingGateway;
@@ -23,7 +23,7 @@ use RuntimeException;
 use SplFileInfo;
 
 $root = dirname(__DIR__, 5);
-require_once $root.'/packages/testing/tests/bootstrap.php';
+require_once $root.'/tools/testing/bootstrap.php';
 foreach ([
     '/modules/crm/Commerce/src/Domain/Problems/CommerceProblems.php',
     '/modules/crm/Commerce/src/Domain/Contracts/CommerzCatalogGateway.php',

@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\RobotStepResult;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Core robot `core.send_chat_message` dispatching notifications/discussion posts via Outbox/Messenger.

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
 use Closure;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Client\{WireDeadlineBudget, WireDeadlineClass};
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Wire\Client\{WireDeadlineBudget, WireDeadlineClass};
 use FlexCrm\Modules\Feed\Contracts\FeedUuid;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\{FeedDatabase, PgProjectGroupScopeRepository};
 use FlexCrm\Modules\Feed\Infrastructure\Wire\ReadProjectWriteScopeClient;

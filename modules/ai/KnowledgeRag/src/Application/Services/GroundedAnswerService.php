@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\KnowledgeRag\Application\Services;
 
 use AgenToolsPlatform\Laravel\Plugins\Phase;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitizer;
 
 /**

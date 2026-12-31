@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Presentation\Wire;
 
 use Closure;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, PgAccessEpochFence, WireActiveSession, WireCall, WireCommandStore, WireKernel};
-use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
+use FlexCMS\Runtime\Tenancy\CellProcessScope;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, PgAccessEpochFence, WireActiveSession, WireCall, WireCommandStore, WireKernel};
+use FlexCMS\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
 use FlexCrm\Modules\Messenger\Application\Actions\AppendStructuredBlocksAction;
 use FlexCrm\Modules\Messenger\Application\Dto\AppendStructuredBlocksInput;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Modules\Messenger\Infrastructure\Wire\MessengerWire;
 use Illuminate\Database\{ConnectionInterface, DatabaseManager};
 use Illuminate\Http\Request;
@@ -133,21 +133,22 @@ final readonly class AppendStructuredBlocksWireController
         }
 
         return new OperationContext(
+            appId: 'messenger',
             accountId: SdkUuidV7::fromString($claims->accountId),
-            activeCompanyId: SdkUuidV7::fromString($claims->scopeId),
-            companyMode: $claims->scopeMode->value,
-            visibleCompanyIds: [$claims->scopeId],
-            actorUserId: SdkUuidV7::fromString($claims->actorId),
+            activeScopeId: SdkUuidV7::fromString($claims->scopeId),
+            scopeMode: $claims->scopeMode->value,
+            visibleScopeIds: [$claims->scopeId],
+            actorId: SdkUuidV7::fromString($claims->actorId),
             activeRoleId: $claims->activeRoleId !== null ? SdkUuidV7::fromString($claims->activeRoleId) : null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: $claims->policyEpoch,
             operationId: SdkUuidV7::fromString($call->operationId),
             idempotencyKey: $call->idempotencyKey,
             traceparent: $call->traceparent,
-            deadlineMonotonicNs: (int) hrtime(true) + ($call->deadline->statementTimeoutMs() * 1_000_000),
+            deadline: (int) hrtime(true) + ($call->deadline->statementTimeoutMs() * 1_000_000),
             channel: 'wire',
-            callerCell: $claims->issuerCell,
+            callerApp: $claims->issuerCell,
         );
     }
 

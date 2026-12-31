@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Application\Queries;
 
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class ListSitePagesInput
@@ -36,7 +36,7 @@ final readonly class ListSitePagesQuery
 
     public function execute(ListSitePagesInput $input, OperationContext $ctx): ListSitePagesOutput
     {
-        $company = $ctx->activeCompanyId?->value ?? throw new \RuntimeException('Active company required');
+        $company = $ctx->activeScopeId?->value ?? throw new \RuntimeException('Active company required');
         $rows = $this->db->select(
             'SELECT id, site_id AS "siteId", editor_id AS "editorId", draft_no AS "draftNo", version, updated_at AS "updatedAt"'
             .' FROM sites.pages'

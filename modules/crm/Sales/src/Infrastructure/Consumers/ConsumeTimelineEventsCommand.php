@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Consumers;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Outbox\Consumer\FencedConsumer;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use FlexCrm\Modules\Sales\Contracts\TimelineWriter;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;

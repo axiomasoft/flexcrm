@@ -59,8 +59,8 @@ final readonly class NamingLintRunner
      * @var array<string, true>
      */
     private const array ALLOWED_SDK_CONTRACT_INTERFACES = [
-        'packages/sdk/src/VerticalModuleContract.php' => true,
-        'packages/sdk/src/FederatedModuleContract.php' => true,
+        'modules/crm/Sdk/src/VerticalModuleContract.php' => true,
+        'modules/crm/Sdk/src/FederatedModuleContract.php' => true,
     ];
 
         /**
@@ -290,11 +290,9 @@ final readonly class NamingLintRunner
 
         $lines = preg_split('/\R/', $content) ?: [];
 
-        // 1. CF-04: Interface suffixes (*Port / *Interface / *Contract) in packages/sdk/src/, modules/**, modules/verticals/**
-        $checkInterfaceSuffix = (
-            str_starts_with($path, 'packages/sdk/src/')
-            || str_starts_with($path, 'modules/')
-        ) && ! isset(self::ALLOWED_SDK_CONTRACT_INTERFACES[$path]);
+        // 1. CF-04: Interface suffixes (*Port / *Interface / *Contract) in modules/** (including modules/crm/Sdk/src/)
+        $checkInterfaceSuffix = str_starts_with($path, 'modules/')
+            && ! isset(self::ALLOWED_SDK_CONTRACT_INTERFACES[$path]);
 
         if ($checkInterfaceSuffix) {
             foreach ($lines as $idx => $lineText) {
@@ -309,7 +307,7 @@ final readonly class NamingLintRunner
                             'message' => sprintf(
                                 'Interface "%s" uses forbidden suffix (*Port/*Interface/*Contract) under %s (CF-04); use a pure role name.',
                                 $iface,
-                                str_starts_with($path, 'packages/sdk/') ? 'packages/sdk/src' : 'modules/**',
+                                str_starts_with($path, 'modules/crm/Sdk/') ? 'modules/crm/Sdk/src' : 'modules/**',
                             ),
                         ];
                     }
@@ -467,7 +465,11 @@ final readonly class NamingLintRunner
         $valid = true;
 
         if (preg_match('~\Apackages/([a-z0-9-]+)/composer\.json\z~', $path, $m) === 1) {
-            $expected = 'axiomasoft/flex-'.$m[1];
+            $expected = 'flexcms/'.$m[1];
+            $valid = $name === $expected;
+            $expectedDescription = $expected;
+        } elseif ($path === 'modules/crm/Sdk/composer.json') {
+            $expected = 'flexcrm/crm-sdk';
             $valid = $name === $expected;
             $expectedDescription = $expected;
         } elseif (preg_match('~\Aapps/([a-z0-9-]+)/composer\.json\z~', $path, $m) === 1) {

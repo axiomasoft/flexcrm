@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Collab\Application\Actions;
 
 use FlexCrm\Modules\Collab\Application\Dtos\ReadSceneSourceInput;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\CanvasDocumentType;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(

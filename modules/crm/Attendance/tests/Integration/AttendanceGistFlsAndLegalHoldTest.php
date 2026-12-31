@@ -7,9 +7,9 @@ namespace FlexCrm\Modules\Attendance\Tests\Integration;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Database\TransactionState;
+use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Attendance\Application\Actions\ApproveTimeCorrectionAction;
 use FlexCrm\Modules\Attendance\Application\Actions\ApproveTimeCorrectionInput;
 use FlexCrm\Modules\Attendance\Application\Actions\AssignWorkScheduleAction;
@@ -47,15 +47,15 @@ use FlexCrm\Modules\Attendance\Infrastructure\Calendar\CalendarModuleAdapter;
 use FlexCrm\Modules\Attendance\Infrastructure\Files\WireT13VaulterExporter;
 use FlexCrm\Modules\Attendance\Infrastructure\Persistence\Pg\PgScheduleAssignmentRepository;
 use FlexCrm\Modules\Attendance\Presentation\Manifest\AttendanceModuleManifest;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PDOException;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
-require_once dirname(__DIR__, 5).'/packages/testing/tests/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/bootstrap.php';
 
 final class AttendanceGistFlsAndLegalHoldTest extends TestCase
 {
@@ -522,19 +522,20 @@ final class AttendanceGistFlsAndLegalHoldTest extends TestCase
         ?string $idempotencyKey = null,
     ): OperationContext {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: null,
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: $slots,
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: $channel,
         );
     }

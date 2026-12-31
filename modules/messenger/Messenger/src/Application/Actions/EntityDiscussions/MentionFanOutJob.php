@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions;
 
-use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntitySubscriptions;

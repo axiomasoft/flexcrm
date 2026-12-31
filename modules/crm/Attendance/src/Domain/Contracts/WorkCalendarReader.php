@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Attendance\Domain\Contracts;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Domain\ValueObjects\ProductionDayClassification;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Pure role contract for reading RF production calendar data from `Calendar`

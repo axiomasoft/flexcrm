@@ -9,7 +9,7 @@ use ControLLM\Contracts\Data\RateCardEntry;
 use ControLLM\Contracts\Data\RateCardSnapshot;
 use ControLLM\Contracts\Exceptions\InvalidRateCardSignatureException;
 use DateTimeImmutable;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 
 final readonly class SignedRateCard
 {

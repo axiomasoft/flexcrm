@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\CrmCore\Tests\Feature\Quotas;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Entitlements\LocalEntityCapPort;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\TenantSqlGuard;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapGuard;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\LocalEntityCapLimiter;
 use FlexCrm\Modules\Access\Infrastructure\Quotas\QuotaCounterReconciler;

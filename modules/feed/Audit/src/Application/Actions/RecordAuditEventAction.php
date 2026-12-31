@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Audit\Application\Dto\{RecordAuditEventInput, RecordAuditEventOutput};
 use FlexCrm\Modules\Audit\Application\Ports\AuditLogRepository;
 use FlexCrm\Modules\Audit\Application\Support\AuditOperationScope;
-use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use FlexCMS\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
 use JsonException;
 use Ramsey\Uuid\Uuid;
@@ -53,7 +53,7 @@ final readonly class RecordAuditEventAction
         $scope = AuditOperationScope::fromContext($ctx);
         $actor = [
             'type' => $ctx->activeRoleId !== null ? 'human' : 'service',
-            'id' => $ctx->actorUserId->value,
+            'id' => $ctx->actorId->value,
         ];
         if ($ctx->activeRoleId !== null) {
             $actor['active_role_id'] = $ctx->activeRoleId->value;
@@ -67,8 +67,8 @@ final readonly class RecordAuditEventAction
             'after_diff' => $payload['after_diff'] ?? null,
         ];
         $inputHash = hash('sha256', json_encode([
-            $ctx->callerCell ?? $input->cell,
-            $ctx->actorUserId->value,
+            $ctx->callerApp ?? $input->cell,
+            $ctx->actorId->value,
             $ctx->activeRoleId?->value,
             $input->eventName,
             $input->entityType,

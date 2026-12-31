@@ -6,22 +6,22 @@ namespace FlexCrm\Modules\OfficeAiBridge\Application\Queries;
 
 use AgenToolsPlatform\Laravel\Plugins\Phase;
 use Closure;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
+use FlexCMS\Kernel\Json\StreamingJsonLexer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitizer;
 use FlexCrm\Modules\OfficeAiBridge\Application\Services\ProjectOfficeStream;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\VaulterAiWireClient;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 use JsonException;
 
 final readonly class ExecuteOfficeProtocolMcpInput
@@ -179,7 +179,7 @@ final readonly class ExecuteOfficeProtocolQuery
             }
         }
 
-        $companyId = $ctx->activeCompanyId?->value;
+        $companyId = $ctx->activeScopeId?->value;
         if ($companyId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
@@ -190,7 +190,7 @@ final readonly class ExecuteOfficeProtocolQuery
         }
 
         $accountId = $ctx->accountId->value;
-        $actorId = $ctx->actorUserId->value;
+        $actorId = $ctx->actorId->value;
 
         // =========================================================================
         // Barrier 1: Entitlement & Personal AppSeat + Redis Kill-Switch

@@ -8,57 +8,57 @@ use BadMethodCallException;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Outbox\Consumer\WorkerLeaseManager;
-use FlexChassis\Outbox\Contracts\RemoteCustodyRequest;
-use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
-use FlexChassis\Outbox\DirtySet\DirtySetClaim;
-use FlexChassis\Outbox\DirtySet\DirtySetKeySchema;
-use FlexChassis\Outbox\DirtySet\DirtySetRedisInterface;
-use FlexChassis\Outbox\DirtySet\FaultIsolatedWorkerLoop;
-use FlexChassis\Outbox\DirtySet\PhpRedisDirtySetClient;
-use FlexChassis\Outbox\DirtySet\RedisDirtySetCoordinator;
-use FlexChassis\Outbox\DirtySet\TenantQuarantinePolicy;
-use FlexChassis\Outbox\DirtySet\TenantSliceResult;
-use FlexChassis\Outbox\Intent\CustodyCasConflictException;
-use FlexChassis\Outbox\Intent\IntentRepository;
-use FlexChassis\Outbox\Intent\IntentState;
-use FlexChassis\Outbox\Intent\IntentWorker;
-use FlexChassis\Outbox\Schema\OutboxSchemaConfig;
-use FlexChassis\Outbox\Schema\PartitionMaintainer;
-use FlexChassis\Outbox\Tests\Integration\OutboxPgAndRedisTestSupport;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Runtime\Database\DatabaseConfigFactory;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
-use FlexChassis\Wire\Client\WireReceipt;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexChassis\Wire\Server\AuthorizerInterface;
-use FlexChassis\Wire\Server\AuthzSnapshot;
-use FlexChassis\Wire\Server\EpochFenceReaderInterface;
-use FlexChassis\Wire\Server\WireCommandStore;
-use FlexChassis\Wire\Server\WireKernel;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Signing\WireKey;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Outbox\Consumer\WorkerLeaseManager;
+use FlexCMS\Outbox\Contracts\RemoteCustodyRequest;
+use FlexCMS\Outbox\Contracts\RemoteCustodyTransportInterface;
+use FlexCMS\Outbox\DirtySet\DirtySetClaim;
+use FlexCMS\Outbox\DirtySet\DirtySetKeySchema;
+use FlexCMS\Outbox\DirtySet\DirtySetRedisInterface;
+use FlexCMS\Outbox\DirtySet\FaultIsolatedWorkerLoop;
+use FlexCMS\Outbox\DirtySet\PhpRedisDirtySetClient;
+use FlexCMS\Outbox\DirtySet\RedisDirtySetCoordinator;
+use FlexCMS\Outbox\DirtySet\TenantQuarantinePolicy;
+use FlexCMS\Outbox\DirtySet\TenantSliceResult;
+use FlexCMS\Outbox\Intent\CustodyCasConflictException;
+use FlexCMS\Outbox\Intent\IntentRepository;
+use FlexCMS\Outbox\Intent\IntentState;
+use FlexCMS\Outbox\Intent\IntentWorker;
+use FlexCMS\Outbox\Schema\OutboxSchemaConfig;
+use FlexCMS\Outbox\Schema\PartitionMaintainer;
+use FlexCMS\Outbox\Tests\Integration\OutboxPgAndRedisTestSupport;
+use FlexCMS\Outbox\Writer\OutboxWriter;
+use FlexCMS\Runtime\Database\DatabaseConfigFactory;
+use FlexCMS\Runtime\Http\ProblemProjector;
+use FlexCMS\Runtime\Http\ProblemProjectorConfig;
+use FlexCMS\Wire\Client\WireReceipt;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Wire\Server\AuthorizerInterface;
+use FlexCMS\Wire\Server\AuthzSnapshot;
+use FlexCMS\Wire\Server\EpochFenceReaderInterface;
+use FlexCMS\Wire\Server\WireCommandStore;
+use FlexCMS\Wire\Server\WireKernel;
+use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
+use FlexCMS\Wire\Signing\KeyRingInterface;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\Signing\WireKey;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireOutcome;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireRequest;
+use FlexCMS\Wire\WireResponse;
+use FlexCMS\Wire\WireResult;
 use FlexCrm\Modules\OfficeAiBridge\Application\Services\ProjectOfficeStream;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreaker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisStreamsReverbBroker;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseTransactionsManager;
@@ -631,7 +631,7 @@ final class ProductionFaultInjectionTest extends TestCase
             $lockHolderCode = sprintf(
                 '$p = new PDO(%s, %s, %s, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); '
                 .'$p->beginTransaction(); '
-                .'$s = $p->prepare("SELECT 1 FROM integration.carrier_intents WHERE id = CAST(? AS uuid) FOR UPDATE"); '
+                .'$s = $p->prepare("SELECT 1 FROM integration.integration_intents WHERE id = CAST(? AS uuid) FOR UPDATE"); '
                 .'$s->execute([%s]); '
                 .'$s->fetchColumn(); '
                 .'fwrite(STDOUT, "LOCKED\n"); fflush(STDOUT); '
@@ -664,7 +664,7 @@ final class ProductionFaultInjectionTest extends TestCase
             // 3. expire_submitting_intents_v1() -> uncertain (preserving operation_id/input_digest) -> idempotent reconciliation
             self::assertSame(1, $worker->expireStaleSubmitting($db, 100));
             $uncertainRow = $db->selectOne(
-                'SELECT state, operation_id, input_digest FROM integration.carrier_intents WHERE id = CAST(? AS uuid)',
+                'SELECT state, operation_id, input_digest FROM integration.integration_intents WHERE id = CAST(? AS uuid)',
                 [$intent->id],
             );
             self::assertInstanceOf(stdClass::class, $uncertainRow);
@@ -673,7 +673,7 @@ final class ProductionFaultInjectionTest extends TestCase
             self::assertSame($intent->inputDigest, $uncertainRow->input_digest);
 
             self::assertSame(1, $worker->reconcileUncertain($db, 1)->completedCount);
-            $finalRow = $db->selectOne('SELECT state FROM integration.carrier_intents WHERE id = CAST(? AS uuid)', [$intent->id]);
+            $finalRow = $db->selectOne('SELECT state FROM integration.integration_intents WHERE id = CAST(? AS uuid)', [$intent->id]);
             self::assertInstanceOf(stdClass::class, $finalRow);
             self::assertSame('completed', $finalRow->state);
         } finally {
@@ -898,7 +898,7 @@ final class ProductionFaultInjectionTest extends TestCase
             new WireCommandStore('integration', 'test_wire_commands', false),
             $authz,
             $fence,
-            static fn (\FlexChassis\Wire\Server\WireCall $call): ScopeContext => new ScopeContext(
+            static fn (\FlexCMS\Wire\Server\WireCall $call): ScopeContext => new ScopeContext(
                 gucPrefix: 'flexcrm',
                 accountId: $call->context->accountId,
                 incarnation: $call->context->incarnation,
@@ -968,7 +968,7 @@ final class ProductionFaultInjectionTest extends TestCase
         $otherReq = $sender->request($op, $ctx, UuidV7::generate(), null, '{"id":"d2"}', 500, self::TRACE);
         $signedForOther = $projector->toSignedWireRejection(
             new DomainProblem(
-                \FlexChassis\Kernel\Problem\ProblemCategory::Validation,
+                \FlexCMS\Kernel\Problem\ProblemCategory::Validation,
                 'sales.invalid_id',
                 'Invalid ID.',
             ),
@@ -1114,19 +1114,20 @@ final class ProductionFaultInjectionTest extends TestCase
             );
 
             $ctx = new OperationContext(
+                appId: 'crm',
                 accountId: SdkUuidV7::fromString(self::ACCOUNT_A),
-                activeCompanyId: SdkUuidV7::fromString(self::COMPANY_A),
-                companyMode: 'scoped',
-                visibleCompanyIds: [self::COMPANY_A],
-                actorUserId: SdkUuidV7::fromString(self::ACTOR_A),
+                activeScopeId: SdkUuidV7::fromString(self::COMPANY_A),
+                scopeMode: 'scoped',
+                visibleScopeIds: [self::COMPANY_A],
+                actorId: SdkUuidV7::fromString(self::ACTOR_A),
                 activeRoleId: SdkUuidV7::fromString(self::ROLE_A),
-                orgScopeLtree: 'root.office',
+                scopePath: 'root.office',
                 licensedAppSlots: ['plan:base'],
                 policyEpoch: 1,
                 operationId: SdkUuidV7::fromString(UuidV7::generate()),
                 idempotencyKey: null,
                 traceparent: self::TRACE,
-                deadlineMonotonicNs: $nowNs + 5_000_000_000,
+                deadline: $nowNs + 5_000_000_000,
                 channel: 'mcp',
             );
 

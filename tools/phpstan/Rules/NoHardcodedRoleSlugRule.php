@@ -62,7 +62,7 @@ final class NoHardcodedRoleSlugRule implements Rule
             // Security denylist definitions that explicitly reject legacy role slugs
             if (in_array($classRef->getName(), [
                 self::class,
-                'FlexCrm\\Sdk\\Access\\RolePresetGrant',
+                'FlexCMS\\Sdk\\Access\\RolePresetGrant',
             ], true)) {
                 return true;
             }

@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Consumers;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Runtime\Tenancy\CellTenantBinding;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Outbox\Consumer\FencedConsumer;
+use FlexCMS\Outbox\Contracts\ConsumedDelivery;
+use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexCMS\Outbox\Writer\OutboxWriter;
+use FlexCMS\Runtime\PostgresIdentity;
+use FlexCMS\Runtime\Tenancy\CellTenantBinding;
 use FlexCrm\Files\FilesHttpTenantResolver;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\OrgProjectionRepository;
 use Illuminate\Contracts\Foundation\Application;

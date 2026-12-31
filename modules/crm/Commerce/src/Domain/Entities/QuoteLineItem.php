@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Domain\Entities;
 
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Domain\ValueObjects\MoneyLineTotals;
 use FlexCrm\Modules\Commerce\Domain\ValueObjects\RationalVatRate;
 use InvalidArgumentException;

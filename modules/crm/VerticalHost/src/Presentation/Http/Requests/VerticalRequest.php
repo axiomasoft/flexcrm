@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Presentation\Http\Requests;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Http\Request;
 

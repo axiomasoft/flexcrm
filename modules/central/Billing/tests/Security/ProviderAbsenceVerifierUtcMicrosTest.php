@@ -15,13 +15,13 @@ use Billium\Execution\Data\Fiscal\{FiscalCallbackEnvelope, FiscalIntentRecord, F
 use Billium\Execution\Enums\{CaptureMode, EffectKind, ProviderEvidenceMode, ProviderLookupState, QualificationMode};
 use Billium\Execution\Enums\Fiscal\{FiscalCallbackTrustStrategy, FiscalIntentState, FiscalReceiptKind, FiscalRoute};
 use DateTimeImmutable;
-use FlexChassis\Wire\Client\{WireClient, WireTransportInterface};
-use FlexChassis\Wire\Signing\{KeyRingInterface, WireHeaderConfig};
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Wire\Client\{WireClient, WireTransportInterface};
+use FlexCMS\Wire\Signing\{KeyRingInterface, WireHeaderConfig};
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
 use FlexCrm\Modules\Billing\Contracts\{FinancialAdmission, RlsContextScope};
 use FlexCrm\Modules\Billing\Domain\{FinancialAdmissionGuard};
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\Tax\{Ffd12VatTagMapper, RuVatCalculator};
 use FlexCrm\Modules\Billing\Infrastructure\Documents\VaulterBillingDocumentStoreAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\Fiscal\{Ffd12CloudKktFiscalDriver, Ffd12ReceiptPayloadBuilder};

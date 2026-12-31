@@ -7,21 +7,21 @@ namespace FlexCrm\Modules\Attendance\Application\Queries;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Attendance\Application\Services\TkRfHolidayRuleService;
 use FlexCrm\Modules\Attendance\Domain\Contracts\DayOverrideRepository;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\FromQuery;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\FromQuery;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class ListPendingDayConfirmationsInput
 {
@@ -91,7 +91,7 @@ final readonly class ListPendingDayConfirmationsQuery
     ): ListPendingDayConfirmationsOutput {
         TkRfHolidayRuleService::assertAttendanceSeat($ctx, $this->seatVerifier);
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'attendance.active_company_required',
             detail: 'Listing pending confirmations requires an active company.',
@@ -100,7 +100,7 @@ final readonly class ListPendingDayConfirmationsQuery
         $utc = new DateTimeZone('UTC');
         $from = $in->fromDate !== null ? new DateTimeImmutable($in->fromDate, $utc) : new DateTimeImmutable('first day of this month', $utc);
         $to = $in->toDate !== null ? new DateTimeImmutable($in->toDate, $utc) : new DateTimeImmutable('last day of this month', $utc);
-        $employeeId = $in->employeeId ?? $ctx->actorUserId->value;
+        $employeeId = $in->employeeId ?? $ctx->actorId->value;
 
         $rows = $this->overrides->listForEmployeeInRange($companyId, $employeeId, $from, $to);
         $items = [];

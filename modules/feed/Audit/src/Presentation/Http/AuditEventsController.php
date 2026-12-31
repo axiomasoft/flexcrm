@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Http;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Services\AuditMerkleVerifier;
 use FlexCrm\Modules\Audit\Domain\ActiveAuditRole;
 use FlexCrm\Modules\Audit\Application\Ports\AuditLogRepository;

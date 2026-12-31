@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Runtime;
 
 use Closure;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\FieldProjectionHook;
+use FlexCMS\Runtime\Operations\CompiledOperationSpec;
+use FlexCMS\Runtime\Operations\FieldProjectionHook;
 use FlexCrm\Modules\Access\Application\Services\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 

@@ -7,15 +7,15 @@ namespace FlexCrm\Modules\Identity;
 use FlexCrm\Modules\Identity\Application\Queries\GetCurrentActorQuery;
 use FlexCrm\Modules\Identity\Application\Queries\ListPersonalTokensQuery;
 use FlexCrm\Modules\Identity\Infrastructure\GlobalIdentityServiceProvider;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
+use FlexCMS\Sdk\Access\RolePresetGrant;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `Identity` module manifest for the `central` Control Plane cell (2 MCP Read tools).
  */
-final readonly class IdentityModuleManifest implements ModuleManifest, PermissionCatalogContributor
+final readonly class IdentityModuleManifest implements CellModuleManifest, PermissionCatalogContributor
 {
     public function moduleSlug(): string
     {
@@ -111,4 +111,8 @@ final readonly class IdentityModuleManifest implements ModuleManifest, Permissio
             new RolePresetGrant('system_employee', ['identity.profile.view', 'identity.token.view']),
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

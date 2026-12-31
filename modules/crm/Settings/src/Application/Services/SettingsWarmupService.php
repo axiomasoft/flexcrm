@@ -8,7 +8,7 @@ use Closure;
 use FlexCrm\Modules\Settings\Application\Queries\ResolveEffectiveSettingInput;
 use FlexCrm\Modules\Settings\Application\Queries\ResolveEffectiveSettingQuery;
 use FlexCrm\Modules\Settings\Domain\Contracts\EffectiveSettingsCache;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Manages atomic Redis epoch invalidation (`{cfg:<accountId>}:epoch` via `INCR`)

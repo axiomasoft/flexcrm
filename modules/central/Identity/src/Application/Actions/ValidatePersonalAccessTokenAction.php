@@ -8,7 +8,7 @@ use FlexCrm\Modules\Identity\Application\Ports\Clock;
 use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
 use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
 use FlexCrm\Modules\Identity\Contracts\RevocationProof;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 
 final readonly class ValidatePersonalAccessTokenAction

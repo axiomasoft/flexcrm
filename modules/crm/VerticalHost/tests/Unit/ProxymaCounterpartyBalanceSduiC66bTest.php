@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;
@@ -18,13 +20,6 @@ use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
 foreach ([
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
     '/modules/crm/Access/src/Contracts/FieldPolicyMode.php',
     '/modules/crm/Access/src/Contracts/SearchFieldGuard.php',
     '/modules/crm/Access/src/Contracts/ResolvedFieldPolicy.php',

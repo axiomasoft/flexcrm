@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Commerce\Infrastructure;
 use Commerz\Identity\CustomerRef;
 use Commerz\Ports\Customers\Contracts\CustomerDirectory;
 use Commerz\Ports\Customers\Data\CustomerProfile;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use Illuminate\Support\Str;

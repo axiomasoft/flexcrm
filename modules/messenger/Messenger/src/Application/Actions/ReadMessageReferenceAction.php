@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Wire\Server\WireCall;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Wire\Server\WireCall;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\EnsureEntityChannelHandler;
 use FlexCrm\Modules\Messenger\Application\Dtos\ReadMessageReferenceInput;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;

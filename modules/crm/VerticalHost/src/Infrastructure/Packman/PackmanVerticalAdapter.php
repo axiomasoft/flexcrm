@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure\Packman;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\PlacementResolver;
 use FlexCrm\Modules\VerticalHost\Application\Services\ThreeWaySeedSynchronizer;
 use FlexCrm\Modules\VerticalHost\Application\Services\VerticalCoreWiringOrchestrator;
@@ -507,10 +507,12 @@ final readonly class PackmanVerticalAdapter
 
         foreach ($contributor->entityTypes() as $descriptor) {
             $capabilities = [Capability::Auditable];
-            if ($descriptor->driveProfile->enabled) {
+            $driveProfile = $descriptor->extensions['driveProfile'] ?? null;
+            if (is_object($driveProfile) && property_exists($driveProfile, 'enabled') && $driveProfile->enabled) {
                 $capabilities[] = Capability::Documentable;
             }
-            if ($descriptor->discussionProfile->enabled) {
+            $discussionProfile = $descriptor->extensions['discussionProfile'] ?? null;
+            if (is_object($discussionProfile) && property_exists($discussionProfile, 'enabled') && $discussionProfile->enabled) {
                 $capabilities[] = Capability::Commentable;
             }
             if ($descriptor->supportsBoards) {

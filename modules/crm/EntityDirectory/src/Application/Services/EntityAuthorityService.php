@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityAccessAdapter;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityAccessAdapterRegistry;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\RegisteredEntityType;
 use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Entity\EntityAccessDecision;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Entity\EntitySummaryItem;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Entity\EntityAccessDecision;
+use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
+use FlexCMS\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Entity\EntitySummaryItem;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use InvalidArgumentException;
 
 /**
@@ -180,7 +180,7 @@ final readonly class EntityAuthorityService
 
         $visibleTypes = $this->types->findVisible(
             array_map(static fn (EntityAccessRequestItem $item): string => $item->type->value, $items),
-            $ctx->activeCompanyId?->value,
+            $ctx->activeScopeId?->value,
         );
 
         $decisions = [];
@@ -215,7 +215,7 @@ final readonly class EntityAuthorityService
     {
         self::assertBatchSize(count($refs));
         $this->admitInbound($ctx);
-        if ($ctx->companyMode !== 'system') {
+        if ($ctx->scopeMode !== 'system') {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'entities.exists_batch_forbidden',
@@ -273,7 +273,7 @@ final readonly class EntityAuthorityService
         $visibleTypes = $needsTypes
             ? $this->types->findVisible(
                 array_map(static fn (EntityRef $ref): string => $ref->type->value, $refs),
-                $ctx->activeCompanyId?->value,
+                $ctx->activeScopeId?->value,
             )
             : [];
 
@@ -402,7 +402,7 @@ final readonly class EntityAuthorityService
     #[\NoDiscard]
     public function isBadgeOnly(EntityTypeKey $type, OperationContext $ctx): bool
     {
-        $registered = $this->types->find($type->value, $ctx->activeCompanyId?->value);
+        $registered = $this->types->find($type->value, $ctx->activeScopeId?->value);
 
         return $registered instanceof RegisteredEntityType && $registered->lacksLicensedSlot($ctx->licensedAppSlots);
     }

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
-use FlexChassis\Runtime\Operations\{ManifestCompiler, ManifestCompilerConfig};
+use FlexCMS\Runtime\Operations\{ManifestCompiler, ManifestCompilerConfig};
 use FlexCrm\Modules\Audit\AuditModuleManifest;
 use FlexCrm\Modules\Feed\FeedModuleManifest;
 use FlexCrm\Modules\Messenger\MessengerModuleManifest;
 use FlexCrm\Modules\Notifications\NotificationsModuleManifest;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, Operation};
+use FlexCMS\Sdk\Attributes\{ExposeMcp, Operation};
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;

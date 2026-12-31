@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Calendar\Tests\Unit;
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Application\Actions\MaterializeOccurrencesAction;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\FreeBusySweepLine;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use FlexCrm\Modules\Calendar\Domain\RruleFirewall;

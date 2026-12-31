@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Wire\WireError;
 use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Files\FilesDrivePrincipal;

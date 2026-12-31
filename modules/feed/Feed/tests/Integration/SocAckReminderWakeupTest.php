@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\SafeTenantRuntime;
-use FlexChassis\Testing\ServiceComponentTestCase;
-use FlexChassis\Wire\Client\{WireClient, WireTransportInterface};
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Tests\Support\WireFixture;
-use FlexChassis\Wire\{WireProtocol, WireRequest, WireResponse};
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\SafeTenantRuntime;
+use FlexCMS\Testing\ServiceComponentTestCase;
+use FlexCMS\Wire\Client\{WireClient, WireTransportInterface};
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCrm\Tools\Testing\WireFixture;
+use FlexCMS\Wire\{WireProtocol, WireRequest, WireResponse};
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedTransaction, ReminderWakeup};
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
@@ -31,7 +31,7 @@ use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\Group;
 
 require_once __DIR__.'/../Support/FeedPostgresFixture.php';
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 
 #[Group('postgres')]
 final class SocAckReminderWakeupTest extends ServiceComponentTestCase

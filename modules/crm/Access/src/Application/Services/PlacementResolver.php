@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Domain\Contracts\AppSeatProjectionRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\Contracts\RoleRepository;
-use FlexCrm\Sdk\Placements\AppPlacementDescriptor;
-use FlexCrm\Sdk\Placements\PlacementSlot;
+use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
+use FlexCMS\Sdk\Placements\PlacementSlot;
 
 /**
  * 5-factor UI placement resolver (`ADR-N24`, `S05` §2.2) computing:

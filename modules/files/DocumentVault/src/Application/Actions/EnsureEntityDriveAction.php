@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Ensures an entity drive exists (`Wire #5`, `files.drives.ensure_entity_drive`, MCP `files_ensure_entity_drive`).
@@ -76,8 +76,8 @@ final readonly class EnsureEntityDriveAction
         $profile = $this->guard->resolveProfile($input->profile);
 
         if ($profile->profileCode === FlexCrmDrivePermissionGuard::PROFILE_PERSONAL) {
-            if (! hash_equals(strtolower($input->entityId), strtolower($ctx->actorUserId->value))
-                && $ctx->companyMode !== 'system') {
+            if (! hash_equals(strtolower($input->entityId), strtolower($ctx->actorId->value))
+                && $ctx->scopeMode !== 'system') {
                 throw DocumentVaultProblems::fromCode(
                     'access_denied',
                     403,
@@ -86,7 +86,7 @@ final readonly class EnsureEntityDriveAction
             }
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $seedInput = $ctx->accountId->value.':'.$companyId.':'.$profile->profileCode.':'.$input->entityType.':'.strtolower($input->entityId);
         $deterministicDriveId = self::uuidV5(self::DRIVE_NS, $seedInput);
         $deterministicRootId = self::uuidV5(self::ROOT_NS, $seedInput);
@@ -96,8 +96,8 @@ final readonly class EnsureEntityDriveAction
             : $profile->defaultSubfolders;
 
         $principalUrns = $input->principalUrns;
-        if ($profile->profileCode === FlexCrmDrivePermissionGuard::PROFILE_COMPANY && $ctx->orgScopeLtree !== null) {
-            $deptUrn = 'urn:flex:org:dept:'.$ctx->orgScopeLtree;
+        if ($profile->profileCode === FlexCrmDrivePermissionGuard::PROFILE_COMPANY && $ctx->scopePath !== null) {
+            $deptUrn = 'urn:flex:org:dept:'.$ctx->scopePath;
             if (! in_array($deptUrn, $principalUrns, true)) {
                 $principalUrns[] = $deptUrn;
             }

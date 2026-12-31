@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireTransportInterface;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireResponse;
-use FlexChassis\Wire\Tests\Support\WireFixture;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Client\WireTransportInterface;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireOperation;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireResponse;
+use FlexCrm\Tools\Testing\WireFixture;
 use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryRepository;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ScheduleWakeupAction;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\StaleWakeupLease;
@@ -31,7 +31,7 @@ use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\Group;
 
 require_once __DIR__.'/WakeupAndSavedViewsPostgresTestCase.php';
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 
 #[Group('WakeupAndSavedViews')]
 final class WakeupCheckConstraintAll36TypesTest extends WakeupAndSavedViewsPostgresTestCase

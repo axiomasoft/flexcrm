@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\AgentRuntime\Application\Ports\RunStateStore;
 use FlexCrm\Modules\AgentRuntime\Contracts\{RunContext, RuntimeFailure, RuntimePrincipal};
 use FlexCrm\Modules\AgentRuntime\Domain\{Integrity, RunState};

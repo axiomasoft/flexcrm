@@ -7,8 +7,8 @@ namespace FlexCrm\Verticals\Hospitality\Domain\ValueObjects;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 
 /**
  * Semi-open date interval `[check_in, check_out)` in UTC calendar dates (`Y-m-d`).

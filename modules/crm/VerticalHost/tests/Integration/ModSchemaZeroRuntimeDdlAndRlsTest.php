@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Integration;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use App\Tenancy\FlexCrmTenantSqlTransaction;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Entitlements\EntitlementDecision;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Actions\DisableAppAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\DisableAppInput;
 use FlexCrm\Modules\VerticalHost\Application\Actions\InstallAppAction;
@@ -26,9 +28,9 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgInstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgSeededArtifactRepository;
-use FlexChassis\Testing\Verticals\VerticalComplianceSuite;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCrm\Sdk\Verticals\VerticalComplianceSuite;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\PostgresConnection;
 use PDO;
@@ -40,34 +42,8 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
+require_once $repoRoot.'/tools/testing/bootstrap.php';
 foreach ([
-    '/packages/kernel/src/Identifiers/UuidV7.php',
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Json/JcsDigest.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/kernel/src/Entitlements/EntitlementDecision.php',
-    '/packages/kernel/src/Entitlements/TariffGatePort.php',
-    '/packages/kernel/src/Database/RlsPolicyBuilder.php',
-    '/packages/kernel/src/Database/FlexTenantMigration.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeRest.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/ExposeMcp.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Attributes/FromRoute.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
-    '/packages/sdk/src/Verticals/VerticalModule.php',
     '/apps/crm/app/Tenancy/FlexCrmTenantSqlTransaction.php',
     '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppCode.php',
     '/modules/crm/VerticalHost/src/Domain/ValueObjects/AppLifecycleState.php',
@@ -671,19 +647,20 @@ final class ModSchemaZeroRuntimeDdlAndRlsTest extends TestCase
     private function makeContext(string $accountId, string $companyId, string $actorId): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString($accountId),
-            activeCompanyId: SdkUuidV7::fromString($companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$companyId],
-            actorUserId: SdkUuidV7::fromString($actorId),
+            activeScopeId: SdkUuidV7::fromString($companyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$companyId],
+            actorId: SdkUuidV7::fromString($actorId),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base', 'app:hospitality'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

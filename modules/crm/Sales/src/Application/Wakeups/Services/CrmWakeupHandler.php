@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sales\Application\Wakeups\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Sales\Application\Analytics\Ports\AnalyticsRepository;
 use FlexCrm\Modules\Sales\Application\Health\Ports\AccountHealthRepository;
 use FlexCrm\Modules\Sales\Application\Wakeups\Actions\SweepRelationsAction;

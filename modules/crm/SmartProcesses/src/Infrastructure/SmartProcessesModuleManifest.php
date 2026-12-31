@@ -39,10 +39,10 @@ use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgCustomFieldFlsPo
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgCustomFieldIndexRepository;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgSmartProcessRecordRepository;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgSmartProcessTypeRepository;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\CellModuleManifest;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -52,7 +52,7 @@ use Illuminate\Support\ServiceProvider;
  * SmartProcesses & ConstructorSDK module manifest + composition root
  * (`flexcrm/mod-smart-processes`, schema `smart_process`, 14 MCP tools: 9 `sp_*` + 5 `constructors_*`).
  */
-final class SmartProcessesModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor
+final class SmartProcessesModuleManifest extends ServiceProvider implements CellModuleManifest, PermissionCatalogContributor
 {
     public const string WORK_CALENDAR_READER_BINDING = 'flexcrm.calendar.work_calendar_reader';
 
@@ -272,4 +272,8 @@ final class SmartProcessesModuleManifest extends ServiceProvider implements Modu
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

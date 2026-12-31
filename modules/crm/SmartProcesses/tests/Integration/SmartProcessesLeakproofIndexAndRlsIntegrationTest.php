@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\SmartProcesses\Tests\Integration;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateBlueprintAction;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateBlueprintInput;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateSmartRecordAction;
@@ -29,8 +29,8 @@ use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessRecordRepository
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessTypeRepository;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgCustomFieldIndexRepository;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\SmartProcessesModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
@@ -412,19 +412,20 @@ final class SmartProcessesLeakproofIndexAndRlsIntegrationTest extends TestCase
     private function context(): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT),
-            activeCompanyId: UuidV7::fromString(self::COMPANY),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY],
-            actorUserId: UuidV7::fromString(self::ACTOR),
+            activeScopeId: UuidV7::fromString(self::COMPANY),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY],
+            actorId: UuidV7::fromString(self::ACTOR),
             activeRoleId: UuidV7::fromString(self::ROLE),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-0999-7000-8000-000000000001'),
             idempotencyKey: 'sp-test-key-1',
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 9_000_000_000,
+            deadline: 9_000_000_000,
             channel: 'mcp',
         );
     }

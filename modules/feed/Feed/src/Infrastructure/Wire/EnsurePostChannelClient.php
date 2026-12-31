@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Wire;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Wire\{WireOperation, WireOutcome};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;

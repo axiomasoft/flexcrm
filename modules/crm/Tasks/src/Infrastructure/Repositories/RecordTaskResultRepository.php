@@ -6,17 +6,17 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Repositories;
 
 use App\Operations\OperationReceiptStore;
 use Closure;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Json\{JcsCanonicalizer, JcsDigest};
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Json\{JcsCanonicalizer, JcsDigest};
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Runtime\Operations\OperationResultEnvelope;
+use FlexCMS\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
 use FlexCrm\Modules\Tasks\Domain\Task\{TaskRuleViolation, TaskSnapshot, TaskTransition};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\Query\Builder;
 
 final readonly class RecordTaskResultRepository
@@ -30,13 +30,13 @@ final readonly class RecordTaskResultRepository
     public function assertScope(PreparedAuthorization $grant, OperationContext $ctx): void
     {
         $scope = $this->db->scope();
-        if ($scope->scopeMode !== ScopeMode::Scoped || $ctx->companyMode !== $scope->scopeMode->value || !$scope->verifyBinding || !$scope->binding
+        if ($scope->scopeMode !== ScopeMode::Scoped || $ctx->scopeMode !== $scope->scopeMode->value || !$scope->verifyBinding || !$scope->binding
             || $scope->actorId !== $grant->actorId || $scope->accountId !== $grant->accountId
             || $scope->scopeId !== $grant->companyId || $scope->activeRoleId !== $grant->activeRoleId
             || $grant->staleEntitlements || $ctx->accountId->value !== $grant->accountId
-            || $ctx->activeCompanyId?->value !== $grant->companyId || $ctx->actorUserId->value !== $grant->actorId
+            || $ctx->activeScopeId?->value !== $grant->companyId || $ctx->actorId->value !== $grant->actorId
             || $ctx->activeRoleId?->value !== $grant->activeRoleId || $ctx->policyEpoch !== $grant->policyEpoch
-            || !in_array($grant->companyId, $ctx->visibleCompanyIds, true)
+            || !in_array($grant->companyId, $ctx->visibleScopeIds, true)
             || $ctx->operationId->value === '00000000-0000-7000-8000-000000000000') {
             throw TaskRuleViolation::denied('authorization_denied', 'Task authorization changed.');
         }

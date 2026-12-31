@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore;
 
-use FlexChassis\Testing\ServiceComponentTestCase;
+use FlexCMS\Testing\ServiceComponentTestCase;
 use FlexCrm\Gate\Tests\ComponentAssertions;
 
 require_once dirname(__DIR__, 4).'/tools/tests/Gate/CellAssertions.php';

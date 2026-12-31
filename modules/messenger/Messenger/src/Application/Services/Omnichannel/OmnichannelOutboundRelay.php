@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Services\Omnichannel;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Runtime\ConnectionHygiene;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\Omnichannel\ProxymaEgress;
 use FlexCrm\Modules\Messenger\Application\Ports\Omnichannel\TelegramRateLimiter;
 

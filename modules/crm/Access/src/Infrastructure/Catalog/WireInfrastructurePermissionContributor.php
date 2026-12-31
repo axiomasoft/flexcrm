@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Catalog;
 
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
+use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use FlexCMS\Sdk\Access\PermissionDefinition;
 
 /**
  * Infrastructure Wire & Webhook permissions (`grantableToCustomRoles = false`).

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sites\Application\Actions;
 use Closure;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
 use FlexCrm\Modules\Sites\Infrastructure\Vaulter\PublicReleaseMediaClient;
-use FlexCrm\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.releases.activate', transactional: false, summary: 'Activate or roll back to a previously published READY site release.')]

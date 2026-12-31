@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Domain\Contracts;
 
 use FlexCrm\Modules\Calendar\Domain\Entities\CalendarEvent;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * S04 outbox-backed replacement for legacy `InTransactionPort` `MeetingPairService`:

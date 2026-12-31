@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Sales\Domain\Events;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 
 /**
  * Outbox domain event emitted when two Sales counterparties are merged (`core.entity.merged.v1` + `sales.entity.merged.v1`).

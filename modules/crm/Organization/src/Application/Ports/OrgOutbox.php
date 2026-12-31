@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Ports;
 
-use FlexChassis\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Events\DomainEvent;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 
 interface OrgOutbox

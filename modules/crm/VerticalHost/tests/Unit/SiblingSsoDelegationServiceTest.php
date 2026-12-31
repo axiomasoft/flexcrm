@@ -7,10 +7,10 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Entitlements\EntitlementDecision;
+use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenInput;
 use FlexCrm\Modules\VerticalHost\Application\Actions\RedeemSiblingLaunchTokenAction;
@@ -27,8 +27,8 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\ProxymaSiblingGateway;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\Ed25519SiblingTokenIssuer;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -228,19 +228,20 @@ final class SiblingSsoDelegationServiceTest extends TestCase
 
         $companyB = '01960000-0000-7000-8000-000000000202';
         $missingActiveCtx = new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: null,
-            companyMode: 'multi',
-            visibleCompanyIds: [$companyB],
-            actorUserId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
+            activeScopeId: null,
+            scopeMode: 'multi',
+            visibleScopeIds: [$companyB],
+            actorId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 17,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: 'rest',
         );
 
@@ -260,19 +261,20 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         self::assertSame([], $jtiStore, 'Refused launch must not store a jti when falling back to visibleCompanyIds[0] is blocked.');
 
         $explicitCtx = new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'multi',
-            visibleCompanyIds: [$companyB, self::COMPANY_ID],
-            actorUserId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'multi',
+            visibleScopeIds: [$companyB, self::COMPANY_ID],
+            actorId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 17,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: 'rest',
         );
 
@@ -306,19 +308,20 @@ final class SiblingSsoDelegationServiceTest extends TestCase
 
         foreach ([null, SdkUuidV7::fromString(self::ACCOUNTANT_ID)] as $invalidRoleId) {
             $ctx = new OperationContext(
+                appId: 'crm',
                 accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-                activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
-                companyMode: 'single',
-                visibleCompanyIds: [self::COMPANY_ID],
-                actorUserId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
+                activeScopeId: SdkUuidV7::fromString(self::COMPANY_ID),
+                scopeMode: 'single',
+                visibleScopeIds: [self::COMPANY_ID],
+                actorId: SdkUuidV7::fromString(self::ACCOUNTANT_ID),
                 activeRoleId: $invalidRoleId,
-                orgScopeLtree: 'root.hq',
+                scopePath: 'root.hq',
                 licensedAppSlots: ['plan:base', 'app:accounting'],
                 policyEpoch: 17,
                 operationId: SdkUuidV7::fromString(UuidV7::generate()),
                 idempotencyKey: 'idem-'.UuidV7::generate(),
                 traceparent: self::TRACEPARENT,
-                deadlineMonotonicNs: 90_000_000_000,
+                deadline: 90_000_000_000,
                 channel: 'rest',
             );
 
@@ -792,8 +795,8 @@ final class SiblingSsoDelegationServiceTest extends TestCase
             static function (ExternalSessionRevokedV1 $ev, OperationContext $c) use ($gateway, $now): array {
                 $res = $gateway->deliverSessionRevokedWebhook(
                     event: $ev,
-                    deadlineMonotonicNs: $c->deadlineMonotonicNs,
-                    nowMonotonicNs: $c->deadlineMonotonicNs - 3_000_000_000,
+                    deadlineMonotonicNs: $c->deadline,
+                    nowMonotonicNs: $c->deadline - 3_000_000_000,
                     unixTimestamp: $now->getTimestamp(),
                 );
 
@@ -1391,21 +1394,22 @@ final class SiblingSsoDelegationServiceTest extends TestCase
         ?string $companyId = self::COMPANY_ID,
     ): OperationContext {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString($accountId),
-            activeCompanyId: $companyId !== null ? SdkUuidV7::fromString($companyId) : null,
-            companyMode: 'single',
-            visibleCompanyIds: $companyId !== null ? [$companyId] : [],
-            actorUserId: SdkUuidV7::fromString($actorId),
+            activeScopeId: $companyId !== null ? SdkUuidV7::fromString($companyId) : null,
+            scopeMode: 'single',
+            visibleScopeIds: $companyId !== null ? [$companyId] : [],
+            actorId: SdkUuidV7::fromString($actorId),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: $licensedSlots,
             policyEpoch: 17,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: $channel,
-            callerCell: $callerCell,
+            callerApp: $callerCell,
         );
     }
 }

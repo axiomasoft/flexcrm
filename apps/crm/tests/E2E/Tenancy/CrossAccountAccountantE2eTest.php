@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\E2E\Tenancy;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Testing\TestGuardConfig;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Testing\TestGuardConfig;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Infrastructure\GlobalIdentityServiceProvider;
@@ -26,7 +26,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
 
-require_once dirname(__DIR__, 5).'/packages/testing/tests/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/bootstrap.php';
 
 spl_autoload_register(static function (string $class): void {
     $root = dirname(__DIR__, 5);

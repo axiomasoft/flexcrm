@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
 use FlexCrm\Modules\Commerce\Domain\Events\CommercialDocumentPostedEvent;
@@ -22,12 +22,12 @@ use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceDraftBasisResolver;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\EventResolutionResult;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\FinanceDocumentEventAdapter;
-use FlexCrm\Sdk\Entity\EntityRef;
+use FlexCMS\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
+require_once $repoRoot.'/tools/testing/bootstrap.php';
 require_once $repoRoot.'/apps/crm/vendor/autoload.php';
 foreach ([
     '/modules/crm/Commerce/src/Domain/ValueObjects/MoneyLineTotals.php',

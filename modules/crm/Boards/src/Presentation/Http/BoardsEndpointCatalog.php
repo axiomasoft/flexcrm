@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Presentation\Http;
 
-use FlexChassis\Kernel\Identifiers\UuidV7 as OperationId;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Runtime\Http\OperationRouteRegistrar;
+use FlexCMS\Kernel\Identifiers\UuidV7 as OperationId;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\Boards\Application\Actions\MoveBoardCardAction;
 use FlexCrm\Modules\Boards\Application\Actions\MoveBoardCardInput;
 use FlexCrm\Modules\Boards\Application\Actions\PlanSprintAction;
@@ -19,8 +19,8 @@ use FlexCrm\Modules\Boards\Application\Queries\GetBoardCardsQuery;
 use FlexCrm\Modules\Boards\Application\Queries\ListBoardsInput;
 use FlexCrm\Modules\Boards\Application\Queries\ListBoardsQuery;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
@@ -112,19 +112,20 @@ final class BoardsEndpointCatalog
             $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
             if ($proof instanceof AccessProof) {
                 return new OperationContext(
+                    appId: 'crm',
                     accountId: UuidV7::fromString($proof->accountId()),
-                    activeCompanyId: UuidV7::fromString($proof->companyId()),
-                    companyMode: 'scoped',
-                    visibleCompanyIds: [$proof->companyId()],
-                    actorUserId: UuidV7::fromString($proof->actorId()),
+                    activeScopeId: UuidV7::fromString($proof->companyId()),
+                    scopeMode: 'scoped',
+                    visibleScopeIds: [$proof->companyId()],
+                    actorId: UuidV7::fromString($proof->actorId()),
                     activeRoleId: UuidV7::fromString($proof->roleId()),
-                    orgScopeLtree: null,
+                    scopePath: null,
                     licensedAppSlots: [],
                     policyEpoch: $proof->policyEpoch(),
                     operationId: UuidV7::fromString(OperationId::generate()),
                     idempotencyKey: is_string($key) && $key !== '' ? $key : null,
                     traceparent: (string) $request->header('traceparent', '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01'),
-                    deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                    deadline: (int) hrtime(true) + 5_000_000_000,
                     channel: 'rest',
                 );
             }

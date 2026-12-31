@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
 use FlexCrm\Modules\Sales\Domain\Entities\DealQuoteSnapshot;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class SyncDealQuoteSnapshotInput
 {
@@ -49,7 +49,7 @@ final readonly class SyncDealQuoteSnapshotAction
     #[\NoDiscard]
     public function execute(SyncDealQuoteSnapshotInput $input, OperationContext $ctx): SyncDealQuoteSnapshotOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'sales.active_company_required',
             detail: 'Syncing deal quote snapshot requires an active company scope.',

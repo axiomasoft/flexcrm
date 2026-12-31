@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Tests\Integration;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\SafeTenantRuntime;
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Runtime\ConnectionHygiene;
+use FlexCMS\Runtime\SafeTenantRuntime;
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchHandler;
@@ -192,7 +192,7 @@ final class NotificationHttpTest extends NotificationDatabaseTestCase
         // The socket's legacy admitted fixture has no current recipient inbox proof.
         self::assertFalse($socket->readableWithin(300));
 
-        (new PgNotificationEvents($database, $runtime, $this->createStub(\FlexChassis\Kernel\Entitlements\TariffGatePort::class)))->clear($system, Uuid::uuid7()->toString(), $scope->actorId, $scope->scopeId);
+        (new PgNotificationEvents($database, $runtime, $this->createStub(\FlexCMS\Kernel\Entitlements\TariffGatePort::class)))->clear($system, Uuid::uuid7()->toString(), $scope->actorId, $scope->scopeId);
         $started = hrtime(true);
         self::assertTrue($worker->process($system));
         self::assertNull($socket->receive());

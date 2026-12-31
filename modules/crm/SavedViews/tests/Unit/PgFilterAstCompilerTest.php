@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\SavedViews\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SanitizedViewQuery;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Infrastructure\Sql\PgFilterAstCompiler;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use FlexCMS\Sdk\Entity\EntityTypeKey;
 use PHPUnit\Framework\TestCase;
 
 final class PgFilterAstCompilerTest extends TestCase

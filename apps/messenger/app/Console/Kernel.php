@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
-use FlexChassis\Outbox\DirtySet\ReconciliationSweeper;
+use FlexCMS\Outbox\DirtySet\ReconciliationSweeper;
 use FlexCrm\Modules\Notifications\Application\Services\RealtimeIntentWorker;
 use FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope;
 use Illuminate\Console\Scheduling\Schedule;

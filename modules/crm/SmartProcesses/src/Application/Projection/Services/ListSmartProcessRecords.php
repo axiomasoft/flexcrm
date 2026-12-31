@@ -11,7 +11,7 @@ use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRe
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessAccess;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessRecords;
 use FlexCrm\Modules\SmartProcesses\Domain\Projection\ProjectionField;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\Tasks\Contracts\SavedViewCompiler;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewCursor;

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Application\Dtos\ListProjectsInput as LegacyListProjectsInput;
 use FlexCrm\Modules\Projects\Application\Dtos\ProjectsPayloadOutput;
 use FlexCrm\Modules\Projects\Application\Actions\ProjectWorkspaceAction;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class ListTaskProjectsQuery
 {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\Repositories;
 
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\VerticalBlueprintRepository;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 

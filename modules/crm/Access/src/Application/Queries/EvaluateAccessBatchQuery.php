@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 final readonly class EvaluateAccessCheckItem
 {
@@ -92,7 +92,7 @@ final readonly class EvaluateAccessBatchQuery
     public function execute(EvaluateAccessBatchInput $in, OperationContext $ctx): EvaluateAccessBatchOutput
     {
         $nowNs = hrtime(true);
-        $remainingMs = intdiv($ctx->deadlineMonotonicNs - $nowNs, 1_000_000);
+        $remainingMs = intdiv($ctx->deadline - $nowNs, 1_000_000);
         if ($remainingMs < self::MIN_RECEIVER_BUDGET_MS) {
             throw new DomainProblem(
                 category: ProblemCategory::Timeout,

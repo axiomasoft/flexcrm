@@ -6,20 +6,20 @@ namespace FlexCrm\Verticals\Hospitality\Tests\Integration;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\OperationChannel;
-use FlexChassis\Runtime\Operations\OperationPipeline;
-use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
-use FlexChassis\Runtime\Operations\PipelineHooks;
-use FlexChassis\Testing\Verticals\VerticalComplianceSuite;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Runtime\Operations\CompiledOperationSpec;
+use FlexCMS\Runtime\Operations\OperationChannel;
+use FlexCMS\Runtime\Operations\OperationPipeline;
+use FlexCMS\Runtime\Operations\OperationRequestEnvelope;
+use FlexCMS\Runtime\Operations\PipelineHooks;
+use FlexCrm\Sdk\Verticals\VerticalComplianceSuite;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use FlexCrm\Verticals\Hospitality\Application\Queries\CheckAvailabilityInput;
 use FlexCrm\Verticals\Hospitality\Application\Queries\CheckAvailabilityQuery;
@@ -186,19 +186,20 @@ final class HospitalityComplianceTest extends VerticalComplianceSuite
             flsReadProjectorFn: static fn (ScopeContext $scope, CompiledOperationSpec $s, array $out): array => $out,
             dirtySetSignalerFn: static function (): void {},
             contextFactoryFn: static fn (ScopeContext $scope, OperationRequestEnvelope $env, CompiledOperationSpec $s): OperationContext => new OperationContext(
+                appId: 'crm',
                 accountId: UuidV7::fromString($scope->accountId),
-                activeCompanyId: $scope->scopeId !== null ? UuidV7::fromString($scope->scopeId) : null,
-                companyMode: 'single',
-                visibleCompanyIds: $scope->visibleScopeIds,
-                actorUserId: UuidV7::fromString($scope->actorId ?? self::ACTOR_ID),
+                activeScopeId: $scope->scopeId !== null ? UuidV7::fromString($scope->scopeId) : null,
+                scopeMode: 'single',
+                visibleScopeIds: $scope->visibleScopeIds,
+                actorId: UuidV7::fromString($scope->actorId ?? self::ACTOR_ID),
                 activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString($scope->activeRoleId) : null,
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: $ownerPersonalSeats,
                 policyEpoch: 1,
                 operationId: UuidV7::fromString('0194f3a0-9301-7000-8000-000000000010'),
                 idempotencyKey: $env->idempotencyKey,
                 traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-                deadlineMonotonicNs: $env->deadlineMonotonicNs,
+                deadline: $env->deadlineMonotonicNs,
                 channel: $env->channel->value,
             ),
         );

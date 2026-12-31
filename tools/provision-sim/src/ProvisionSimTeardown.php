@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresCatalog;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestResourceGuard;
-use FlexChassis\Testing\TestRunJournal;
-use FlexChassis\Testing\UnsafeDatabaseTargetException;
+use FlexCMS\Testing\GuardedPostgresProvisioner;
+use FlexCMS\Testing\PostgresCatalog;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestResourceGuard;
+use FlexCMS\Testing\TestRunJournal;
+use FlexCMS\Testing\UnsafeDatabaseTargetException;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Database\Connection;

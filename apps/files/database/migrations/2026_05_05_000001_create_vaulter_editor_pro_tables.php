@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 
-use FlexChassis\Kernel\Database\FlexTenantMigration;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Database\FlexTenantMigration;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\EditorProTables;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;

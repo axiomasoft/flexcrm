@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Tests\Feature;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\PostgresCatalog;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestResourceGuard;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\PostgresIdentity;
+use FlexCMS\Testing\PostgresCatalog;
+use FlexCMS\Testing\TestGuardConfig;
+use FlexCMS\Testing\TestResourceGuard;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;

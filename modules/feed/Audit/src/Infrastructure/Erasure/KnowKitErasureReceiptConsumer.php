@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
 use Closure;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Contracts\{ConsumedDelivery, ConsumerHandlerInterface};
+use FlexCMS\Kernel\Events\EventEnvelope;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Outbox\Contracts\{ConsumedDelivery, ConsumerHandlerInterface};
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories\PgErasureJobs;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;

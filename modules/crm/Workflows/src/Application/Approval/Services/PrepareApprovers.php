@@ -9,7 +9,7 @@ use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Workflows\Application\Approval\AbsenceLookup;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\WorkflowAccess;
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class PrepareApprovers

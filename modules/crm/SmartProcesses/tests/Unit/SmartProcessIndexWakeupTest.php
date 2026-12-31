@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\ProjectionRepository;
 use FlexCrm\Modules\SmartProcesses\Application\Wakeups\Services\IndexBackfillHandler;
 use FlexCrm\Modules\SmartProcesses\Application\Wakeups\Services\IndexBackfillSchedule;
@@ -59,8 +59,8 @@ final class SmartProcessIndexWakeupTest extends TestCase
 
     private function scope(): ScopeContext
     {
-        return new ScopeContext('flexcrm', self::ID, self::ID, self::ID, \FlexChassis\Kernel\Scope\ScopeMode::Scoped,
-            [self::ID], self::ID, self::ID, \FlexChassis\Kernel\Scope\SchemaSearchPath::from(['tasks']));
+        return new ScopeContext('flexcrm', self::ID, self::ID, self::ID, \FlexCMS\Kernel\Scope\ScopeMode::Scoped,
+            [self::ID], self::ID, self::ID, \FlexCMS\Kernel\Scope\SchemaSearchPath::from(['tasks']));
     }
 
     private function lease(string $generation, ?string $after = null): WakeupContext

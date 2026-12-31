@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use Brick\Math\BigInteger;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
+use FlexCMS\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Entitlements\Domain\Entities\AccountSeatPool;
 use FlexCrm\Modules\Entitlements\Domain\Entities\CatalogComponent;
 use InvalidArgumentException;

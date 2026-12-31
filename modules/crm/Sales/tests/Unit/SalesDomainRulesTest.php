@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Application\Actions\ConvertLeadAction;
 use FlexCrm\Modules\Sales\Application\Actions\ConvertLeadInput;
 use FlexCrm\Modules\Sales\Application\Actions\CreateDealAction;
@@ -37,8 +37,8 @@ use FlexCrm\Modules\Sales\Domain\Entities\Lead;
 use FlexCrm\Modules\Sales\Domain\Entities\LeadRequest;
 use FlexCrm\Modules\Sales\Domain\Enums\DealClosingStatus;
 use FlexCrm\Modules\Sales\Domain\Events\DealWonFinalized;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
@@ -57,22 +57,22 @@ final class SalesDomainRulesTest extends TestCase
 
         $pipelines = new InMemoryPipelineRepo(
             pipelines: [
-                $pipelineDisabledId => ['id' => $pipelineDisabledId, 'company_id' => $ctx->activeCompanyId?->value, 'code' => 'fast', 'title' => 'Fast', 'lead_mode' => 'disabled'],
-                $pipelineMandatoryId => ['id' => $pipelineMandatoryId, 'company_id' => $ctx->activeCompanyId?->value, 'code' => 'ent', 'title' => 'Enterprise', 'lead_mode' => 'mandatory'],
+                $pipelineDisabledId => ['id' => $pipelineDisabledId, 'company_id' => $ctx->activeScopeId?->value, 'code' => 'fast', 'title' => 'Fast', 'lead_mode' => 'disabled'],
+                $pipelineMandatoryId => ['id' => $pipelineMandatoryId, 'company_id' => $ctx->activeScopeId?->value, 'code' => 'ent', 'title' => 'Enterprise', 'lead_mode' => 'mandatory'],
             ],
             stages: [
-                $openStageDisabled => ['id' => $openStageDisabled, 'company_id' => $ctx->activeCompanyId?->value, 'pipeline_id' => $pipelineDisabledId, 'code' => 'open', 'title' => 'Open', 'semantics' => 'open'],
-                $openStageMandatory => ['id' => $openStageMandatory, 'company_id' => $ctx->activeCompanyId?->value, 'pipeline_id' => $pipelineMandatoryId, 'code' => 'open', 'title' => 'Open', 'semantics' => 'open'],
+                $openStageDisabled => ['id' => $openStageDisabled, 'company_id' => $ctx->activeScopeId?->value, 'pipeline_id' => $pipelineDisabledId, 'code' => 'open', 'title' => 'Open', 'semantics' => 'open'],
+                $openStageMandatory => ['id' => $openStageMandatory, 'company_id' => $ctx->activeScopeId?->value, 'pipeline_id' => $pipelineMandatoryId, 'code' => 'open', 'title' => 'Open', 'semantics' => 'open'],
             ],
         );
 
         $requests = new InMemoryLeadRequestRepo([
             $reqId => [
                 'id' => $reqId,
-                'company_id' => $ctx->activeCompanyId?->value,
+                'company_id' => $ctx->activeScopeId?->value,
                 'pipeline_id' => $pipelineDisabledId,
                 'stage_id' => $openStageDisabled,
-                'owner_user_id' => $ctx->actorUserId->value,
+                'owner_user_id' => $ctx->actorId->value,
                 'title' => 'Inbound enterprise inquiry',
                 'status' => 'new',
                 'version' => 1,
@@ -87,7 +87,7 @@ final class SalesDomainRulesTest extends TestCase
         $out = $qualify->execute(new QualifyRequestInput(requestId: $reqId, expectedVersion: 1, amountMinor: 250_000), $ctx);
 
         self::assertSame('deal', $out->qualifiedKind);
-        self::assertNotNull($deals->findById((string) $ctx->activeCompanyId?->value, $out->qualifiedEntityId));
+        self::assertNotNull($deals->findById((string) $ctx->activeScopeId?->value, $out->qualifiedEntityId));
 
         // Negative: lead_mode=mandatory blocks direct CreateDealAction without sourceLeadId
         $createDeal = new CreateDealAction($deals, $pipelines);
@@ -103,10 +103,10 @@ final class SalesDomainRulesTest extends TestCase
         $leadId = UuidV7::generate();
         $leads->seed([
             'id' => $leadId,
-            'company_id' => $ctx->activeCompanyId?->value,
+            'company_id' => $ctx->activeScopeId?->value,
             'pipeline_id' => $pipelineMandatoryId,
             'stage_id' => $openStageMandatory,
-            'owner_user_id' => $ctx->actorUserId->value,
+            'owner_user_id' => $ctx->actorId->value,
             'dept_path' => 'root',
             'title' => 'Qualified Lead',
             'status' => 'open',
@@ -124,7 +124,7 @@ final class SalesDomainRulesTest extends TestCase
     public function testMoveDealToWonEntersClosingApprovalPendingThenFinalizesWonAndEmitsEvent(): void
     {
         $ctx = $this->makeContext();
-        $companyId = (string) $ctx->activeCompanyId?->value;
+        $companyId = (string) $ctx->activeScopeId?->value;
         $pipelineId = UuidV7::generate();
         $openStageId = UuidV7::generate();
         $wonStageId = UuidV7::generate();
@@ -143,7 +143,7 @@ final class SalesDomainRulesTest extends TestCase
                 'company_id' => $companyId,
                 'pipeline_id' => $pipelineId,
                 'stage_id' => $openStageId,
-                'owner_user_id' => $ctx->actorUserId->value,
+                'owner_user_id' => $ctx->actorId->value,
                 'dept_path' => 'root',
                 'title' => 'Enterprise Contract',
                 'status' => 'open',
@@ -181,7 +181,7 @@ final class SalesDomainRulesTest extends TestCase
     public function testContactCompanyTransferPreservesClosedDealsAndCreatesFormerEmployeeRelation(): void
     {
         $ctx = $this->makeContext();
-        $companyId = (string) $ctx->activeCompanyId?->value;
+        $companyId = (string) $ctx->activeScopeId?->value;
         $oldClientCompanyId = UuidV7::generate();
         $newClientCompanyId = UuidV7::generate();
         $contactId = UuidV7::generate();
@@ -191,7 +191,7 @@ final class SalesDomainRulesTest extends TestCase
             $contactId => [
                 'id' => $contactId,
                 'company_id' => $companyId,
-                'owner_user_id' => $ctx->actorUserId->value,
+                'owner_user_id' => $ctx->actorId->value,
                 'dept_path' => 'root',
                 'full_name' => 'Ivan Petrov',
                 'email_norm' => 'ivan@old.example',
@@ -206,7 +206,7 @@ final class SalesDomainRulesTest extends TestCase
                 'pipeline_id' => UuidV7::generate(),
                 'stage_id' => UuidV7::generate(),
                 'client_company_id' => $oldClientCompanyId,
-                'owner_user_id' => $ctx->actorUserId->value,
+                'owner_user_id' => $ctx->actorId->value,
                 'dept_path' => 'root',
                 'title' => 'Historical Closed Deal',
                 'status' => 'won',
@@ -289,19 +289,20 @@ final class SalesDomainRulesTest extends TestCase
         $companyId = SdkUuidV7::fromString(UuidV7::generate());
 
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(UuidV7::generate()),
-            activeCompanyId: $companyId,
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId->value],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: $companyId,
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId->value],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'unit-'.UuidV7::generate(),
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }
@@ -451,7 +452,7 @@ final class InMemoryDealRepo implements DealRepository
     {
         $row = $this->rows[$dealId] ?? null;
         if ($row === null || (int) $row['version'] !== $expectedVersion) {
-            throw new DomainProblem(\FlexChassis\Kernel\Problem\ProblemCategory::Conflict, 'sales.version_conflict', 'Version conflict.');
+            throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'sales.version_conflict', 'Version conflict.');
         }
         $row = array_merge($row, $changes, ['version' => $expectedVersion + 1]);
         $this->rows[$dealId] = $row;

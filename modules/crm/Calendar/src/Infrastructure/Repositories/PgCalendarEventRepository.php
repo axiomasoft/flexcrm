@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\MeetingPairSync;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;

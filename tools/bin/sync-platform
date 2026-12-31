@@ -17,6 +17,9 @@ if (!is_file($autoload)) {
     exit(1);
 }
 require_once $autoload;
+if (is_file($repoRoot . '/tools/testing/autoload-platform.php')) {
+    require_once $repoRoot . '/tools/testing/autoload-platform.php';
+}
 
 $fromDir = null;
 $profile = 'prod';

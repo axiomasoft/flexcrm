@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Http;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;

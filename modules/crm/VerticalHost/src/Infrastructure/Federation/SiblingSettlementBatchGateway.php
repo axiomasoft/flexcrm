@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use Closure;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use JsonException;
 
@@ -257,7 +257,7 @@ final readonly class SiblingSettlementBatchGateway
                     break;
                 }
 
-                $timeoutMs = $this->computeBoundedTimeoutMs($ctx->deadlineMonotonicNs);
+                $timeoutMs = $this->computeBoundedTimeoutMs($ctx->deadline);
                 $reqPayload = [
                     'dealUuids' => $chunkDeals,
                     'limit' => $limitPerRequest,
@@ -683,7 +683,7 @@ final readonly class SiblingSettlementBatchGateway
                 'path' => '/api/v1/seams/sibling/deals/'.$dealUuid.'/settlement-snapshot',
                 'query' => ['limit' => self::MAX_BATCH_DEAL_LIMIT],
                 'body' => '',
-                'timeout_ms' => $this->computeBoundedTimeoutMs($ctx->deadlineMonotonicNs),
+                'timeout_ms' => $this->computeBoundedTimeoutMs($ctx->deadline),
                 'headers' => ['Accept' => 'application/json'],
             ]);
             $postScope = $this->resolveAndValidateScope($ctx);
@@ -805,7 +805,7 @@ final readonly class SiblingSettlementBatchGateway
                 'path' => '/api/v1/seams/sibling/deals/'.$dealUuid.'/settlement-snapshot',
                 'query' => $query,
                 'body' => '',
-                'timeout_ms' => $this->computeBoundedTimeoutMs($ctx->deadlineMonotonicNs),
+                'timeout_ms' => $this->computeBoundedTimeoutMs($ctx->deadline),
                 'headers' => ['Accept' => 'application/json'],
             ]);
             $latenciesMs[] = $this->resolveLatencyMs($res, $startNs);
@@ -880,7 +880,7 @@ final readonly class SiblingSettlementBatchGateway
                 'path' => '/api/v1/seams/sibling/deals/'.$dealUuid.'/invoices',
                 'query' => ['limit' => self::MAX_BATCH_DEAL_LIMIT],
                 'body' => '',
-                'timeout_ms' => $this->computeBoundedTimeoutMs($ctx->deadlineMonotonicNs),
+                'timeout_ms' => $this->computeBoundedTimeoutMs($ctx->deadline),
                 'headers' => ['Accept' => 'application/json'],
             ]);
             $latenciesMs[] = $this->resolveLatencyMs($v1Res, $v1StartNs);
@@ -1343,7 +1343,7 @@ final readonly class SiblingSettlementBatchGateway
      */
     private function resolveAndValidateScope(OperationContext $ctx): array
     {
-        if ($ctx->activeCompanyId === null || ! in_array($ctx->activeCompanyId->value, $ctx->visibleCompanyIds, true)) {
+        if ($ctx->activeScopeId === null || ! in_array($ctx->activeScopeId->value, $ctx->visibleScopeIds, true)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'vertical_host.active_company_required',
@@ -1351,7 +1351,7 @@ final readonly class SiblingSettlementBatchGateway
                 httpStatusOverride: 403,
             );
         }
-        if ($ctx->activeRoleId === null || hash_equals($ctx->actorUserId->value, $ctx->activeRoleId->value)) {
+        if ($ctx->activeRoleId === null || hash_equals($ctx->actorId->value, $ctx->activeRoleId->value)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'vertical_host.active_role_required',

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\SmartProcesses\Application\Schema\Services;
 use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldDefinition;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldType;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use stdClass;
 

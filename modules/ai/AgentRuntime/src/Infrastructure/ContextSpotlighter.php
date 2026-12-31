@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\AgentRuntime\Infrastructure;
 
 use AgenToolsPlatform\Laravel\Plugins\Phase;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\TaintPolicyEvaluator;
 use FlexCrm\Modules\AgentRuntime\Domain\TaintLevel;
 

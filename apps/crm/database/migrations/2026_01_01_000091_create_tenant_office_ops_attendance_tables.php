@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 
-use FlexChassis\Kernel\Database\FlexTenantMigration;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Kernel\Database\FlexTenantMigration;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
 use FlexCrm\Modules\Attendance\Infrastructure\ProductionCalendarSeeder2026_2027;
 use Illuminate\Support\Facades\DB;

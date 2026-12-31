@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
 
-use FlexChassis\Runtime\FileSecrets;
+use FlexCMS\Runtime\FileSecrets;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\WebhookSecretCipher;
 use RuntimeException;
 

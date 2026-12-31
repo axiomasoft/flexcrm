@@ -8,7 +8,7 @@ use FlexCrm\Modules\Workflows\Application\Runtime\Services\DagEngine;
 use FlexCrm\Modules\Workflows\Application\Runtime\Services\DagExecution;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowTransitions;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use LogicException;

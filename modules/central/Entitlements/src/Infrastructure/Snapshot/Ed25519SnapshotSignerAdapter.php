@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 
 use Closure;
-use FlexChassis\Runtime\FileSecrets;
+use FlexCMS\Runtime\FileSecrets;
 use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use Illuminate\Contracts\Config\Repository;

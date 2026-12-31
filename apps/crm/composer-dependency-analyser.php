@@ -16,13 +16,10 @@ return (new Configuration())
         __DIR__.'/config',
         __DIR__.'/routes',
     ], false)
-    ->ignoreUnknownClasses([
-        'FlexChassis\Testing\TestGuardConfig',
-    ])
+    ->ignoreErrorsOnPackage('flexcms/testing', [ErrorType::DEV_DEPENDENCY_IN_PROD])
     ->ignoreErrorsOnPackages([
-        'axiomasoft/flex-outbox',
-        'axiomasoft/flex-runtime',
-        'axiomasoft/flex-wire',
+        'flexcms/outbox',
+        'flexcms/wire',
         'symfony/http-foundation',
     ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnExtensions([
@@ -49,6 +46,7 @@ return (new Configuration())
         'axiomasoft/packman-plugins',
         'axiomasoft/packman-schema',
         'brick/math',
+        'flexcrm/crm-sdk',
         'flexcrm/vertical-hospitality',
         'rlanvin/php-rrule',
         'sabre/dav',

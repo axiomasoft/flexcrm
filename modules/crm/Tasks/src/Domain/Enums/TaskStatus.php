@@ -40,7 +40,7 @@ enum TaskStatus: string
     }
 
     /**
-     * Transition graph keyed by source state value for `FlexChassis\Kernel\StateMachine\TransitionGraph`.
+     * Transition graph keyed by source state value for `FlexCMS\Kernel\StateMachine\TransitionGraph`.
      *
      * @return array<string, list<string>>
      */

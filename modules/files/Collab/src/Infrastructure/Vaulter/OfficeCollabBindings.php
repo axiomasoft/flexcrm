@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Server\AuthorizerInterface;
-use FlexChassis\Wire\Server\EpochFenceReaderInterface;
-use FlexChassis\Wire\Server\WireCommandStore;
-use FlexChassis\Wire\Server\WireKernel;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Wire\Server\AuthorizerInterface;
+use FlexCMS\Wire\Server\EpochFenceReaderInterface;
+use FlexCMS\Wire\Server\WireCommandStore;
+use FlexCMS\Wire\Server\WireKernel;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionVersionService;

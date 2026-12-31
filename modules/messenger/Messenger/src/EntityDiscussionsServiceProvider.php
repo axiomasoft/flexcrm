@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\QueueRegistry;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\QueueRegistry;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\MentionFanOutJob;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclCache;

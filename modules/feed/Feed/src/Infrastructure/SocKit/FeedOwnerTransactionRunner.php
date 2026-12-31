@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
 use Closure;
-use FlexChassis\Runtime\SafeTenantRuntime;
+use FlexCMS\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
@@ -104,7 +104,7 @@ final readonly class FeedOwnerTransactionRunner implements OwnerTransactionRunne
         });
     }
 
-    private function executeInRuntime(Connection $connection, PDO $pdo, \FlexChassis\Kernel\Scope\ScopeContext $scope, Closure $work): mixed
+    private function executeInRuntime(Connection $connection, PDO $pdo, \FlexCMS\Kernel\Scope\ScopeContext $scope, Closure $work): mixed
     {
         return $this->runtime->run($connection, $scope, function (Connection $db) use ($connection, $pdo, $work) {
             if ($db !== $connection || $db->getRawPdo() !== $pdo || $db->transactionLevel() !== 1 || !$pdo->inTransaction()

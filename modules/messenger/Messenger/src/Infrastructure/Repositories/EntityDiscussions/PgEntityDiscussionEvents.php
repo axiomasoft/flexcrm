@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories\EntityDiscussions;
 
-use FlexChassis\Outbox\Routing\OutboxConsumerNames;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use FlexCMS\Outbox\Routing\OutboxConsumerNames;
+use FlexCMS\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityDiscussionEvents;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use Illuminate\Database\DatabaseManager;

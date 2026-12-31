@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Quotas;
 
 use Brick\Math\BigInteger;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Domain\QuotaMetrics;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;

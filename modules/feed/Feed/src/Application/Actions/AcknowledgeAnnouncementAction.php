@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{AcknowledgeAnnouncementInput, AcknowledgeAnnouncementOutput};
 use Ramsey\Uuid\Uuid;
 use FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets;
@@ -12,8 +12,8 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'feed.announcements.acknowledge',
@@ -43,7 +43,7 @@ final readonly class AcknowledgeAnnouncementAction
             throw new DomainProblem(ProblemCategory::Validation, 'feed.invalid_post_id', 'Announcement postId must be a valid UUID.');
         }
 
-        $result = $this->targets->acknowledge($input->postId, $ctx->actorUserId->value);
+        $result = $this->targets->acknowledge($input->postId, $ctx->actorId->value);
 
         return new AcknowledgeAnnouncementOutput($input->postId, $result['acknowledged_at'], $result['newly_acknowledged']);
     }

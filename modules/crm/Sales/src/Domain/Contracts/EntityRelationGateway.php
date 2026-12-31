@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Domain\Contracts;
 
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Pure role contract for cross-module entity relation persistence (`entities.entity_relations` via Wire `entities.relations.link`).

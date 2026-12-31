@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests;
 
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexChassis\Wire\Jcs\StreamingJsonLexer;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use FlexCMS\Kernel\Json\StreamingJsonLexer;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
 use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\EntityBlueprint;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\Tasks\Domain\SavedView\SavedViewCursor;
 use Illuminate\Http\Request;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Application\Support;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCMS\Sdk\Operations\OperationContext;
 use ValueError;
 
 /**
@@ -24,8 +24,8 @@ final class NotificationsOperationScope
         $generation = self::envOrDefault('FLEXCRM_NOTIFICATIONS_TENANT_RECOVERY_GENERATION', self::envOrDefault('AUDIT_TENANT_RECOVERY_GENERATION', '1'));
 
         try {
-            $mode = $system ? ScopeMode::System : ScopeMode::from($ctx->companyMode);
-            if (!$system && $ctx->activeCompanyId === null && $mode !== ScopeMode::HoldingAll) {
+            $mode = $system ? ScopeMode::System : ScopeMode::from($ctx->scopeMode);
+            if (!$system && $ctx->activeScopeId === null && $mode !== ScopeMode::HoldingAll) {
                 throw new DomainProblem(ProblemCategory::Authorization, 'notifications.company_scope_required', 'Active company scope is required.');
             }
 
@@ -33,10 +33,10 @@ final class NotificationsOperationScope
                 gucPrefix: 'flexcrm',
                 accountId: $ctx->accountId->value,
                 incarnation: $incarnation,
-                scopeId: $system ? null : $ctx->activeCompanyId?->value,
+                scopeId: $system ? null : $ctx->activeScopeId?->value,
                 scopeMode: $mode,
-                visibleScopeIds: $system ? [] : $ctx->visibleCompanyIds,
-                actorId: $ctx->actorUserId->value,
+                visibleScopeIds: $system ? [] : $ctx->visibleScopeIds,
+                actorId: $ctx->actorId->value,
                 activeRoleId: $ctx->activeRoleId?->value,
                 searchPath: SchemaSearchPath::from(self::SEARCH_PATH),
                 scopeGucNoun: 'company',

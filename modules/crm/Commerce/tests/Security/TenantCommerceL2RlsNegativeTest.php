@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Tests\Security;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Sales\Tests\Integration\CrmPostgresTestCase;
 use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use PDO;
 
 require_once dirname(__DIR__, 3).'/Crm/tests/Integration/CrmPostgresTestCase.php';

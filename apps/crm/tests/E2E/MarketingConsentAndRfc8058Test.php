@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\E2E;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexCrm\Modules\Sales\Application\Consent\Services\MarketingConsentService;
 use FlexCrm\Modules\Sales\Application\Consent\SuppressionReason;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Infrastructure\Consent\EncryptedUnsubscribeTokens;
 use FlexCrm\Modules\Sales\Presentation\Http\Controllers\UnsubscribeAdmission;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;

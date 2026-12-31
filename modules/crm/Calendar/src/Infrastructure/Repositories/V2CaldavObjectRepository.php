@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
 use Illuminate\Database\Connection;
 

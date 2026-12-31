@@ -6,7 +6,7 @@ declare(strict_types=1);
 namespace FlexCrm\Gate;
 
 require_once __DIR__.'/extract-contracts-baseline';
-require_once ROOT.'/packages/runtime/src/bootstrap.php';
+require_once ROOT.'/tools/testing/autoload-platform.php';
 
 function localReferences(mixed $node): void
 {
@@ -29,7 +29,7 @@ function contractInventory(string $root): array
     requireThat(is_dir($root), "Missing contracts directory $root");
     $files = $operations = $events = $hashes = [];
     $validator = new \Opis\JsonSchema\Validator();
-    $canonicalizer = new \FlexChassis\Wire\Jcs\JcsCanonicalizer();
+    $canonicalizer = new \FlexCMS\Kernel\Json\JcsCanonicalizer();
     $openApiSchema = '{"type":"object","required":["openapi","info","paths"],"properties":{"openapi":{"type":"string","pattern":"^3\\\\."},"info":{"type":"object","required":["title","version"]},"paths":{"type":"object"}}}';
     foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
         $path = $file->getPathname();

@@ -89,7 +89,7 @@ final class GateBehaviorTest extends TestCase
                 $shard = new \DOMDocument();
                 $shard->load($config);
                 $xpath = new \DOMXPath($shard);
-                self::assertSame($repo.'/packages/testing/tests/integration-bootstrap.php', $shard->documentElement->getAttribute('bootstrap'));
+                self::assertSame($repo.'/tools/testing/integration-bootstrap.php', $shard->documentElement->getAttribute('bootstrap'));
                 self::assertSame('true', $shard->documentElement->getAttribute('failOnEmptyTestSuite'));
                 self::assertSame(0, $xpath->query('/phpunit/php/env[@name="CHASSIS_UNIT_TEST" or @name="TEST_SERVICE_PATH"]')->length);
                 self::assertSame(1, $xpath->query('/phpunit/testsuites/testsuite')->length);
@@ -168,7 +168,7 @@ final class GateBehaviorTest extends TestCase
         [$code, $stdout, $stderr] = $this->cli([ROOT.'/tools/bin/workspace', 'packman-config', '--out='.$out]);
         self::assertSame(0, $code, $stdout.$stderr);
         $packages = array_column(json($out.'/packman.json')['packages'], 'path', 'name');
-        self::assertSame('packages/sdk', $packages['axiomasoft/flex-sdk'] ?? null);
+        self::assertSame('modules/crm/Sdk', $packages['flexcrm/crm-sdk'] ?? null);
         foreach (glob(ROOT.'/packages/*/composer.json') as $manifest) {
             $path = $packages[json($manifest)['name']] ?? null;
             self::assertIsString($path);
@@ -183,21 +183,22 @@ final class GateBehaviorTest extends TestCase
             $path = $module['path'];
             self::assertContains($path, $packages);
             self::assertContains($path, $legacy);
-            self::assertSame($module['kind'] === 'core', in_array($path, $core, true), $path);
+            self::assertSame($module['kind'] === 'core' || $path === 'modules/crm/Sdk', in_array($path, $core, true), $path);
         }
+        self::assertContains('modules/crm/Sdk', $core);
+        self::assertNotContains('modules/crm/Sdk', $chassis);
         foreach ($packages as $path) {
             self::assertContains($path, $legacy);
             if (str_starts_with($path, 'packages/')) {
                 self::assertContains($path, $core);
-                self::assertSame($path !== 'packages/sdk', in_array($path, $chassis, true), $path);
+                self::assertContains($path, $chassis);
             }
         }
         foreach (CELLS as $cell) {
             self::assertContains("apps/$cell", $legacy);
         }
         foreach ([
-            'packages/kernel/src/Database/TenantSqlTransaction.php',
-            'packages/wire/database/schema/wire_commands_template.sql',
+            'modules/crm/Sdk/src/CellModuleManifest.php',
             'modules/crm/Calendar/src/Infrastructure/Eloquent/calendar-tables.sql',
             'modules/verticals/Construction/src/Infrastructure/Eloquent/tables.sql',
         ] as $path) {
@@ -211,15 +212,15 @@ final class GateBehaviorTest extends TestCase
     {
         self::assertLessThanOrEqual(2048, filesize(ROOT.'/AGENTS.md'));
         $started = hrtime(true);
-        [$status, $out, $err] = array_merge(run([ROOT.'/tools/bin/ctx', 'locate', 'TenantSqlTransaction']), ['ctx locate failed']);
+        [$status, $out, $err] = array_merge(run([ROOT.'/tools/bin/ctx', 'locate', 'CellModuleManifest']), ['ctx locate failed']);
         self::assertSame(0, $status, $err);
         self::assertLessThanOrEqual(2560, strlen($out));
         $symbol = json_decode($out, true, flags: JSON_THROW_ON_ERROR)['matches'][0];
-        self::assertSame('packages/kernel/src/Database/TenantSqlTransaction.php', $symbol['path']);
-        self::assertSame('FlexChassis\\Kernel\\Database\\TenantSqlTransaction', $symbol['name']);
+        self::assertSame('modules/crm/Sdk/src/CellModuleManifest.php', $symbol['path']);
+        self::assertSame('FlexCrm\\Sdk\\CellModuleManifest', $symbol['name']);
         self::assertLessThan(40_000_000, hrtime(true) - $started);
         $started = hrtime(true);
-        [$status, $out, $err] = array_merge(run([ROOT.'/tools/bin/ctx', 'slice', 'wire', '--compact']), ['ctx slice failed']);
+        [$status, $out, $err] = array_merge(run([ROOT.'/tools/bin/ctx', 'slice', 'Sdk', '--compact']), ['ctx slice failed']);
         self::assertSame(0, $status, $err);
         self::assertLessThanOrEqual(12288, strlen($out));
         self::assertLessThan(150_000_000, hrtime(true) - $started);
@@ -228,16 +229,16 @@ final class GateBehaviorTest extends TestCase
     public function testCtxRanksExactOwnersAndFallsBackWhenAstEvidenceIsUnusable(): void
     {
         $repo = $this->temp;
-        foreach (['tools/bin', 'architecture/manifests', 'architecture/generated/ast-facts', 'packages/kernel/src/Database',
-            'packages/kernel/tests/Unit', 'contracts/_shared'] as $dir) {
+        foreach (['tools/bin', 'architecture/manifests', 'architecture/generated/ast-facts', 'modules/crm/Sdk/src',
+            'modules/crm/Sdk/tests/Unit', 'contracts/_shared'] as $dir) {
             mkdir("$repo/$dir", 0700, true);
         }
         foreach (['ctx', 'workspace'] as $script) {
             copy(ROOT."/tools/bin/$script", "$repo/tools/bin/$script");
         }
-        $file = 'packages/kernel/src/Database/TenantSqlTransaction.php';
+        $file = 'modules/crm/Sdk/src/CellModuleManifest.php';
         copy(ROOT.'/'.$file, "$repo/$file");
-        copy(ROOT.'/packages/kernel/composer.json', "$repo/packages/kernel/composer.json");
+        copy(ROOT.'/modules/crm/Sdk/composer.json', "$repo/modules/crm/Sdk/composer.json");
         foreach (['modules', 'data-ownership'] as $manifest) {
             copy(ROOT."/architecture/manifests/$manifest.json", "$repo/architecture/manifests/$manifest.json");
         }
@@ -246,10 +247,10 @@ final class GateBehaviorTest extends TestCase
             copy(ROOT."/apps/$cell/service.json", "$repo/apps/$cell/service.json");
         }
         $service = json("$repo/apps/central/service.json");
-        $service['rest_prefixes'][] = '/test/TenantSqlTransaction';
+        $service['rest_prefixes'][] = '/test/CellModuleManifest';
         writeJson("$repo/apps/central/service.json", $service);
-        touch("$repo/contracts/_shared/TenantSqlTransaction.json");
-        touch("$repo/packages/kernel/tests/Unit/TenantSqlTransactionTest.php");
+        touch("$repo/contracts/_shared/CellModuleManifest.json");
+        touch("$repo/modules/crm/Sdk/tests/Unit/CellModuleManifestTest.php");
         self::assertSame(0, run(['git', 'init', '-q', $repo])[0]);
         self::assertSame(0, run(['git', 'add', '.'], $repo)[0]);
         self::assertSame(0, run(['git', '-c', 'user.name=Context test', '-c', 'user.email=test@example.invalid',
@@ -265,7 +266,7 @@ final class GateBehaviorTest extends TestCase
             return json_decode($out, true, flags: JSON_THROW_ON_ERROR);
         };
         $factFile = static fn (string $cell): string => "$repo/architecture/generated/ast-facts/$cell.json";
-        $symbol = 'FlexChassis\\Kernel\\Database\\TenantSqlTransaction';
+        $symbol = 'FlexCrm\\Sdk\\CellModuleManifest';
         foreach (CELLS as $cell) {
             $rows = [];
             if ($cell === 'central') {
@@ -283,25 +284,25 @@ final class GateBehaviorTest extends TestCase
         self::assertSame(['Identity', 'modules/central/Identity', 'central'], [$owner['name'], $owner['module_root'], $owner['cell']]);
         self::assertSame('tier1_ast_fact', $locate($symbol)['matches'][0]['evidence_tier']);
         self::assertSame(['tier1_ast_fact', 'tier2_contract_schema', 'tier3_manifest_policy', 'tier4_test_invariant', 'tier5_doc_adr'],
-            array_values(array_unique(array_column($locate('TenantSqlTransaction', true)['matches'], 'evidence_tier'))));
+            array_values(array_unique(array_column($locate('CellModuleManifest', true)['matches'], 'evidence_tier'))));
 
         $fact = json($factFile('central'));
         writeJson($factFile('central'), array_replace($fact, ['source_sha256' => str_repeat('0', 64)]));
         unlink($factFile('feed'));
         writeJson($factFile('files'), array_replace(json($factFile('files')), ['coverage' => ['status' => 'partial']]));
-        $result = $locate('TenantSqlTransaction');
+        $result = $locate('CellModuleManifest');
         self::assertSame(['central'], $result['ast_facts_stale']);
         self::assertSame(['feed'], $result['ast_facts_missing']);
         self::assertSame(['files'], $result['ast_facts_incomplete']);
         $mapped = $result['matches'][0];
-        self::assertSame([$symbol, $file, 'packages/kernel/composer.json', 'composer_psr4'],
+        self::assertSame([$symbol, $file, 'modules/crm/Sdk/composer.json', 'composer_psr4'],
             [$mapped['name'], $mapped['path'], $mapped['manifest'], $mapped['source']]);
         self::assertArrayNotHasKey('line', $mapped);
         self::assertSame($owner, $locate('modules/central/Identity')['matches'][0]);
 
         writeJson($factFile('central'), $fact);
         file_put_contents("$repo/$file", "\n", FILE_APPEND);
-        $result = $locate('TenantSqlTransaction');
+        $result = $locate('CellModuleManifest');
         self::assertSame(['central'], $result['ast_facts_worktree_changes']);
         self::assertSame($mapped, $result['matches'][0]);
 
@@ -310,9 +311,9 @@ final class GateBehaviorTest extends TestCase
         self::assertContains('central', $result['ast_facts_unverified']);
         self::assertSame($mapped, $result['matches'][0]);
 
-        $newFile = 'packages/kernel/src/Database/NewContextSymbol.php';
+        $newFile = 'modules/crm/Sdk/src/NewContextSymbol.php';
         touch("$repo/$newFile");
-        $new = $locate('FlexChassis\\Kernel\\Database\\NewContextSymbol')['matches'][0];
+        $new = $locate('FlexCrm\\Sdk\\NewContextSymbol')['matches'][0];
         self::assertSame([$newFile, 'composer_psr4'], [$new['path'], $new['source']]);
         self::assertSame([], $locate('UnregisteredContextSymbol')['matches']);
     }
@@ -320,8 +321,8 @@ final class GateBehaviorTest extends TestCase
     public function testCtxSliceFindsPackageTestsInBothSuites(): void
     {
         foreach ([
-            'packages/kernel/tests/Unit/LocalPortTransactionGuardTest.php',
-            'packages/kernel/tests/Integration/TenantTxIsolationOrderLivePgTest.php',
+            'modules/crm/Sdk/tests/Unit/CrmSdkContractsTest.php',
+            'modules/crm/Sdk/tests/Integration/WireCommandStorePg19ParityTest.php',
         ] as $path) {
             [$status, $out] = run([ROOT.'/tools/bin/ctx', 'slice', $path, '--compact']);
             self::assertSame(0, $status, $out);
@@ -479,6 +480,7 @@ final class GateBehaviorTest extends TestCase
     {
         $checkout = $this->temp.'/candidate';
         foreach (['tools/bin/gate', 'tools/bin/release-admit', 'tools/bin/suite', 'tools/bin/workspace', 'tools/bin/verify-oci-attestations.sh',
+            'tools/testing/autoload-platform.php',
             'release/signoff/signoff.schema.json', 'architecture/manifests/capabilities.json', 'tools/tests/Unit/ReleaseAdmitAndGateReceiptTest.php'] as $path) {
             $dir = dirname($checkout.'/'.$path);
             if (!is_dir($dir)) {
@@ -487,6 +489,8 @@ final class GateBehaviorTest extends TestCase
             copy(ROOT.'/'.$path, $checkout.'/'.$path);
             chmod($checkout.'/'.$path, fileperms(ROOT.'/'.$path) & 0777);
         }
+        mkdir($checkout.'/apps/crm', 0700, true);
+        symlink(ROOT.'/apps/crm/vendor', $checkout.'/apps/crm/vendor');
         file_put_contents($checkout.'/phpunit.xml', '<phpunit><testsuites><testsuite name="unit-tools">'
             .'<directory>tools/tests/Unit</directory></testsuite></testsuites></phpunit>');
         symlink(ROOT.'/tools/vendor', $checkout.'/tools/vendor');

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexCrm\Modules\VerticalHost\Application\Services\ThreeWaySeedSynchronizer;
@@ -13,14 +15,6 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/kernel/src/Identifiers/UuidV7.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JsonObject.php';
-require_once $repoRoot.'/packages/kernel/src/Json/DuplicateJsonKeyException.php';
-require_once $repoRoot.'/packages/kernel/src/Json/StreamingJsonLexer.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JcsCanonicalizer.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/ProblemCategory.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/FieldViolation.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/DomainProblem.php';
 require_once $repoRoot.'/modules/crm/VerticalHost/src/Domain/Entities/SeededArtifact.php';
 require_once $repoRoot.'/modules/crm/VerticalHost/src/Domain/Contracts/SeededArtifactRepository.php';
 require_once $repoRoot.'/modules/crm/VerticalHost/src/Application/Services/ThreeWaySeedSynchronizer.php';

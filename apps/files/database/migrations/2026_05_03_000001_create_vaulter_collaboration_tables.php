@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 
-use FlexChassis\Kernel\Database\FlexTenantMigration;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Wire\Server\WireCommandStore;
+use FlexCMS\Kernel\Database\FlexTenantMigration;
+use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use FlexCMS\Wire\Server\WireCommandStore;
 use FlexCrm\Modules\Collab\Infrastructure\Persistence\Schema\CollaborationMutationTriggers;
 use FlexCrm\Modules\Collab\Infrastructure\Persistence\Schema\CollaborationRevocationFunctions;
 use FlexCrm\Modules\Collab\Infrastructure\Persistence\Schema\CollaborationTables;

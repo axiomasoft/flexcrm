@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Qualification;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\VerticalHost\Domain\Problems\VerticalHostProblems;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalSlotTariffMiddleware;
@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
-require_once dirname(__DIR__, 4).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 4).'/tools/testing/autoload-platform.php';
 require_once dirname(__DIR__, 4).'/modules/crm/VerticalHost/src/Domain/VerticalLifecyclePhase.php';
 require_once dirname(__DIR__, 4).'/modules/crm/VerticalHost/src/Infrastructure/VerticalSlotTariffMiddleware.php';
 require_once dirname(__DIR__, 4).'/modules/crm/VerticalHost/src/Presentation/Http/Requests/VerticalHttpBoundary.php';

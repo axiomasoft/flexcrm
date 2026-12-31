@@ -92,7 +92,7 @@ run_tests() {
     password_var="FLEXCRM_DB_PASSWORD_${login^^}"
     TEST_SERVICE_PATH="$PWD/apps/$cell" DB_DATABASE="$account" DB_CONNECTION=pgsql DB_USERNAME="$login" DB_PASSWORD="${!password_var}" \
         tools/vendor/bin/phpunit --no-configuration --do-not-record-test-run-history \
-        --bootstrap packages/testing/tests/integration-bootstrap.php --fail-on-empty-test-suite \
+        --bootstrap tools/testing/integration-bootstrap.php --fail-on-empty-test-suite \
         --fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-warning --fail-on-deprecation \
         --log-junit "$reports/$cell.xml" "$@"
 }

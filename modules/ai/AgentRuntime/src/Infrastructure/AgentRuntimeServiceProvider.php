@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure;
 
 use AgenTools\Contracts\{LlmPort, ToolPort as SdkToolContract};
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Runtime\FileSecrets;
+use FlexCMS\Runtime\Wire\MountedWireKeys;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\AgentRuntime\Application\Ports\{ConfirmationStore, DisclosureSanitizer, NameMorphology, OfflinePiiDetector, PiiMap, PiiTextDetector, RunStateStore, TenantKeys, ToolPolicyStore, ToolExecutor};
 use FlexCrm\Modules\AgentRuntime\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\AgentRuntime\Contracts\SmetaHostGateway;

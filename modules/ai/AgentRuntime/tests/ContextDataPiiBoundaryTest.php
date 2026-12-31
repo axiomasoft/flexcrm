@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Tests;
 
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexCrm\Modules\AgentRuntime\Application\Ports\{OfflinePiiDetector, PiiMap, RunStateStore, TenantKeys};
 use FlexCrm\Modules\AgentRuntime\Application\Services\{PiiMaskingGateway, TenantPayloadCipher};
 use FlexCrm\Modules\AgentRuntime\Contracts\{PiiNameSource, RunContext, RuntimePrincipal};

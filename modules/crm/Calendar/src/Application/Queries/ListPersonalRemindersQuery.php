@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\Calendar\Application\Queries;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\WireError;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Calendar\Application\Dtos\ManagePersonalReminderInput;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Infrastructure\Repositories\ManagePersonalReminderRepository;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

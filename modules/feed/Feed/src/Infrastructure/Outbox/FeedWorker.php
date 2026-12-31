@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Outbox;
 
-use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use FlexCMS\Outbox\Consumer\FencedConsumer;
+use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Ports\Polls;
 use FlexCrm\Modules\Feed\Infrastructure\FeedWorkerScope;

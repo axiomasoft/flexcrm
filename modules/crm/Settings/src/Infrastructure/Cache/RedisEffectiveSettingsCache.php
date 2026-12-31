@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure\Cache;
 
 use Closure;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
+use FlexCMS\Kernel\Database\ExternalIoGuard;
 use FlexCrm\Modules\Settings\Domain\Contracts\EffectiveSettingsCache;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use FlexCMS\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 use JsonException;

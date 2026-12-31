@@ -159,7 +159,7 @@ jobs:
       - *composer-cache
       - *install-tools
       - name: Analyze SDK types at level 9
-        run: tools/vendor/bin/phpstan analyse --configuration=tools/phpstan/phpstan-l9.neon --no-progress packages/sdk/src
+        run: tools/vendor/bin/phpstan analyse --configuration=tools/phpstan/phpstan-l9.neon --no-progress modules/crm/Sdk/src
       - name: Check service provider boundaries
         if: ${{ !cancelled() }}
         run: php tools/bin/workspace providers-check
@@ -172,7 +172,7 @@ jobs:
       fail-fast: false
       matrix:
         php: *php-versions
-        package: [kernel, wire, outbox, sdk]
+        package: [crm-sdk]
     steps:
       - uses: *checkout
         with:
@@ -182,12 +182,8 @@ jobs:
       - *composer-cache
       - *install-tools
       - name: Run package tests without private mirrors
-        env:
-          PACKAGE: ${{ matrix.package }}
         run: |
-          paths=("packages/$PACKAGE/tests/Unit")
-          if [[ "$PACKAGE" == kernel ]]; then paths+=(packages/kernel/tests/ChassisProductLiteralTest.php); fi
-          tools/vendor/bin/phpunit --log-junit "$RUNNER_TEMP/package.xml" "${paths[@]}"
+          tools/vendor/bin/phpunit --log-junit "$RUNNER_TEMP/package.xml" modules/crm/Sdk/tests/Unit
       - name: Retain package results
         if: ${{ !cancelled() }}
         uses: &upload actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -269,9 +265,9 @@ jobs:
           fi
           FLEXCRM_TEST_RUN_ID=$(openssl rand -hex 4)
           export FLEXCRM_TEST_RUN_ID
-          tools/vendor/bin/phpunit --no-configuration --bootstrap packages/testing/tests/integration-bootstrap.php \
+          tools/vendor/bin/phpunit --no-configuration --bootstrap tools/testing/integration-bootstrap.php \
             --do-not-record-test-run-history --fail-on-empty-test-suite --fail-on-skipped --fail-on-incomplete --fail-on-risky \
-            --fail-on-warning --fail-on-notice --fail-on-deprecation --fail-on-phpunit-deprecation packages/kernel/tests/Integration
+            --fail-on-warning --fail-on-notice --fail-on-deprecation --fail-on-phpunit-deprecation modules/crm/Sdk/tests/Integration
 
   frontend:
     name: Frontend architecture, types and SPA tests
@@ -379,7 +375,7 @@ jobs:
           done < "$RUNNER_TEMP/cell-paths"
       - name: Boot all six applications and verify runtime isolation
         run: |
-          tools/vendor/bin/phpunit --log-junit "$RUNNER_TEMP/runtime.xml" packages/{runtime,testing}/tests/Unit
+          tools/vendor/bin/phpunit --log-junit "$RUNNER_TEMP/runtime.xml" apps/*/tests/Boot
       - name: Verify migrations, seed grants and tenant boundaries
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: tools/bin/ci-tenant "$RUNNER_TEMP/tenant"

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Application\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\FieldViolation;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\FieldViolation;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Application\Services\StrictJsonAstDecoder;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FieldPolicyResolver;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
@@ -18,16 +18,16 @@ use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeMcp;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'views.saved_views.update',
@@ -150,7 +150,7 @@ final readonly class UpdateSavedViewAction
 
     private function canMutate(SavedView $view, OperationContext $ctx): bool
     {
-        if ($view->isOwnedBy($ctx->actorUserId->value)) {
+        if ($view->isOwnedBy($ctx->actorId->value)) {
             return true;
         }
 
@@ -179,11 +179,11 @@ final readonly class UpdateSavedViewAction
         OperationContext $ctx,
     ): bool {
         return match ($kind) {
-            ShareTargetKind::User => strtolower($ref) === strtolower($ctx->actorUserId->value),
+            ShareTargetKind::User => strtolower($ref) === strtolower($ctx->actorId->value),
             ShareTargetKind::Role => $ctx->activeRoleId !== null && strtolower($ref) === strtolower($ctx->activeRoleId->value),
             ShareTargetKind::Company => strtolower($ref) === strtolower($companyId),
-            ShareTargetKind::Department => $ctx->orgScopeLtree !== null
-                && ($ctx->orgScopeLtree === $ref || str_starts_with($ctx->orgScopeLtree, $ref.'.')),
+            ShareTargetKind::Department => $ctx->scopePath !== null
+                && ($ctx->scopePath === $ref || str_starts_with($ctx->scopePath, $ref.'.')),
         };
     }
 }

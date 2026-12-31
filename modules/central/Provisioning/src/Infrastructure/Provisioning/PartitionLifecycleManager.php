@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure\Provisioning;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Outbox\Schema\PartitionMaintainer;
+use FlexCMS\Outbox\Schema\PartitionMaintainer;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use Illuminate\Database\PostgresConnection;
 use InvalidArgumentException;

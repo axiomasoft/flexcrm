@@ -178,12 +178,12 @@ ENV COMPOSER_ALLOW_SUPERUSER=1 \
 COPY --from=artifact-fetcher /out/composer /usr/local/bin/composer
 
 WORKDIR /opt/flexcrm
-COPY packages/ ./packages/
 COPY contracts/ ./contracts/
 COPY architecture/ ./architecture/
 COPY tools/db-verify/src/ ./tools/db-verify/src/
 COPY modules/ ./modules/
 COPY .private-vendor/ ./.private-vendor/
+COPY .private-platform/ ./.private-platform/
 COPY apps/ ./apps/
 
 RUN --mount=type=secret,id=composer_auth,target=/root/.composer/auth.json,required=false \
@@ -198,7 +198,7 @@ RUN --mount=type=secret,id=composer_auth,target=/root/.composer/auth.json,requir
         $manifest = json_decode(file_get_contents("/opt/flexcrm/architecture/manifests/modules.json"), true, 512, JSON_THROW_ON_ERROR); \
         $allowed = []; \
         foreach ($manifest["modules"] ?? [] as $m) { \
-            if (($m["cell"] ?? null) === $cell && is_string($m["path"] ?? null)) { \
+            if ((($m["cell"] ?? null) === $cell || ($m["kind"] ?? null) === "library") && is_string($m["path"] ?? null)) { \
                 $allowed[] = "/opt/flexcrm/" . trim($m["path"], "/"); \
             } \
         } \
@@ -223,7 +223,7 @@ RUN --mount=type=secret,id=composer_auth,target=/root/.composer/auth.json,requir
     cd "/opt/flexcrm/apps/${CELL}"; \
     composer install --no-dev --prefer-dist --classmap-authoritative --no-interaction; \
     php -d opcache.file_cache_read_only=0 -r ' \
-        $dirs = ["/opt/flexcrm/apps/'"${CELL}"'/vendor", "/opt/flexcrm/packages", "/opt/flexcrm/modules"]; \
+        $dirs = ["/opt/flexcrm/apps/'"${CELL}"'/vendor", "/opt/flexcrm/modules"]; \
         foreach ($dirs as $dir) { \
             if (!is_dir($dir)) continue; \
             $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir)); \

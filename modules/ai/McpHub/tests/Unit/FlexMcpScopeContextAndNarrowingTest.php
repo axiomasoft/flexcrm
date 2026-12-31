@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Tests\Unit;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use DomainException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\McpHub\Application\Queries\DescribeToolInput;
 use FlexCrm\Modules\McpHub\Application\Queries\DescribeToolQuery;
 use FlexCrm\Modules\McpHub\Application\Queries\DiscoverToolsInput;
@@ -23,31 +25,14 @@ use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
 use FlexCrm\Modules\McpHub\Application\Services\WireOperationMcpExecutor;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use FlexCMS\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
 foreach ([
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeMcp.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
     '/modules/ai/McpHub/src/Contracts/CanonicalJson.php',
     '/modules/ai/McpHub/src/Contracts/McpFailure.php',
     '/modules/ai/McpHub/src/Contracts/ToolRiskClass.php',
@@ -481,19 +466,20 @@ final class FlexMcpScopeContextAndNarrowingTest extends TestCase
 
         // Fail-closed handler execution when scopeResolver is missing or monotonic deadline < 201ms
         $ctx = new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString('01950000-0000-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
-            companyMode: 'multi_company',
-            visibleCompanyIds: ['01950000-0000-7000-8000-000000000002'],
-            actorUserId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString('01950000-0000-7000-8000-000000000002'),
+            scopeMode: 'multi_company',
+            visibleScopeIds: ['01950000-0000-7000-8000-000000000002'],
+            actorId: UuidV7::fromString('01950000-0000-7000-8000-000000000003'),
             activeRoleId: UuidV7::fromString('01950000-0000-7000-8000-000000000004'),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000010'),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: 1_000_000_000,
+            deadline: 1_000_000_000,
             channel: 'mcp',
         );
 

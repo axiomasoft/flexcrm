@@ -37,7 +37,7 @@
                 {
                     "name": "ai:outbox:reconcile",
                     "kind": "callback",
-                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "target": "FlexCMS\\Outbox\\DirtySet\\ReconciliationSweeper",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -109,7 +109,7 @@
                 {
                     "name": "central:outbox:reconcile",
                     "kind": "callback",
-                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "target": "FlexCMS\\Outbox\\DirtySet\\ReconciliationSweeper",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -149,7 +149,7 @@
                 {
                     "name": "crm:partitions:ensure",
                     "kind": "callback",
-                    "target": "FlexChassis\\Outbox\\Schema\\PartitionMaintainer::ensureDailyPartitions",
+                    "target": "FlexCMS\\Outbox\\Schema\\PartitionMaintainer::ensureDailyPartitions",
                     "cron": "0 0 * * *",
                     "without_overlapping_minutes": 60,
                     "on_one_server": true
@@ -157,7 +157,7 @@
                 {
                     "name": "crm:outbox:reconcile",
                     "kind": "callback",
-                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "target": "FlexCMS\\Outbox\\DirtySet\\ReconciliationSweeper",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -253,7 +253,7 @@
                 {
                     "name": "feed:outbox:reconcile",
                     "kind": "callback",
-                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "target": "FlexCMS\\Outbox\\DirtySet\\ReconciliationSweeper",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -293,7 +293,7 @@
                 {
                     "name": "files:outbox:reconcile",
                     "kind": "callback",
-                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "target": "FlexCMS\\Outbox\\DirtySet\\ReconciliationSweeper",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true
@@ -333,7 +333,7 @@
                 {
                     "name": "messenger:outbox:reconcile",
                     "kind": "callback",
-                    "target": "FlexChassis\\Outbox\\DirtySet\\ReconciliationSweeper",
+                    "target": "FlexCMS\\Outbox\\DirtySet\\ReconciliationSweeper",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\{ScopeContext, ScopeMode};
-use FlexChassis\Runtime\TenantSqlGuard;
+use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use FlexCMS\Kernel\Scope\{ScopeContext, ScopeMode};
+use FlexCMS\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\FeedPanelProvider;
 use Illuminate\Database\Connection;

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
 use Closure;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Contracts\StagedUpload;
 use FlexCrm\Modules\DocumentVault\Contracts\TusSession;
 use FlexCrm\Modules\DocumentVault\Contracts\TusUploadRepository;

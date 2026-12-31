@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\CrmCore\Tests\Feature\Quotas;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Outbox\Intent\IntentWorker;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireTransportException;
-use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireResponse;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use FlexCMS\Outbox\Intent\IntentWorker;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Runtime\TenantSqlGuard;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\Client\WireTransportException;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Wire\Server\WireCall;
+use FlexCMS\Wire\WireError;
+use FlexCMS\Wire\WireProtocol;
+use FlexCMS\Wire\WireResponse;
 use FlexCrm\Modules\Organization\Application\InvitationService;
 use FlexCrm\Modules\Organization\Application\Actions\AcquireQuotaCustodyAction;
 use FlexCrm\Modules\Organization\Application\Quotas\ThreePhaseSeatCustodyService;
@@ -95,7 +95,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
         }
         self::assertSame($before, $this->admin->table('org.org_users')->count());
         self::assertSame('failed', $this->admin->table('integration.effects')->where('idempotency_key', 'failed-local')->value('status'));
-        $intent = $this->admin->table('integration.carrier_intents')->where('intent_kind', 'cp.quotas.release_seat');
+        $intent = $this->admin->table('integration.integration_intents')->where('intent_kind', 'cp.quotas.release_seat');
         self::assertSame('pending', (clone $intent)->value('state'));
         self::assertFalse($released);
         $intents = new IntentWorker($service, rejectFloats: true);
@@ -200,7 +200,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
         $companyFail = $this->request('POST', '/api/v1/org/companies', ['name' => 'Rollback Co', 'kind' => 'legal_entity'],
             ['Idempotency-Key' => 'company-phase2-fail'], mode: 'holding_all');
         self::assertSame('org.validation_failed', self::json($companyFail, 422)['error_code']);
-        self::assertSame('pending', $this->admin->table('integration.carrier_intents')
+        self::assertSame('pending', $this->admin->table('integration.integration_intents')
             ->where('intent_kind', 'cp.quotas.release_capacity')->value('state'));
 
         $inviteId = UuidV7::generate();
@@ -222,7 +222,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
         } catch (QueryException $error) {
             self::assertSame('23505', $error->errorInfo[0]);
         }
-        self::assertSame('pending', $this->admin->table('integration.carrier_intents')
+        self::assertSame('pending', $this->admin->table('integration.integration_intents')
             ->where('intent_kind', 'cp.quotas.release_seat')->value('state'));
 
         $outage = true;
@@ -255,7 +255,7 @@ final class ClassBSeatCustodyRaceTest extends OrgHttpPostgresTestCase
         self::assertSame([$capacityAllocation], $releasedCapacities);
         self::assertGreaterThanOrEqual(2, count($releasedSeats));
         self::assertSame([$seatAllocation], array_values(array_unique($releasedSeats)));
-        self::assertSame(0, $this->admin->table('integration.carrier_intents')->where('state', '!=', 'completed')->count());
+        self::assertSame(0, $this->admin->table('integration.integration_intents')->where('state', '!=', 'completed')->count());
     }
 
     /** @return array{ThreePhaseSeatCustodyService, Connection} */

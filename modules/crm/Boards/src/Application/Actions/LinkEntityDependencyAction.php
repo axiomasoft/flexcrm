@@ -6,21 +6,21 @@ namespace FlexCrm\Modules\Boards\Application\Actions;
 
 use DateTimeImmutable;
 use Exception;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Domain\Contracts\EntityDependencyRepository;
 use FlexCrm\Modules\Boards\Domain\Entities\EntityDependency;
 use FlexCrm\Modules\Boards\Domain\Services\DependencyCycleGuard;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeRest;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\HitlPolicy;
+use FlexCMS\Sdk\Attributes\HttpMethod;
+use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+use FlexCMS\Sdk\Attributes\RequiresPermission;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'boards.dependencies.link',
@@ -43,11 +43,11 @@ final readonly class LinkEntityDependencyAction
     #[\NoDiscard]
     public function execute(LinkEntityDependencyInput $in, OperationContext $ctx): LinkEntityDependencyOutput
     {
-        if ($ctx->activeCompanyId === null) {
+        if ($ctx->activeScopeId === null) {
             throw new DomainProblem(ProblemCategory::Validation, 'boards.active_company_required', 'Active company context is required.');
         }
 
-        $companyId = $ctx->activeCompanyId->value;
+        $companyId = $ctx->activeScopeId->value;
         $candidate = new EntityDependency(
             id: UuidV7::generate(),
             companyId: $companyId,

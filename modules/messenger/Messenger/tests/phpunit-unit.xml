@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<phpunit bootstrap="../../../../packages/testing/tests/unit-bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
+<phpunit bootstrap="../../../../tools/testing/unit-bootstrap.php" cacheResult="false" failOnWarning="true" failOnRisky="true">
     <testsuites>
         <testsuite name="Messenger">
             <directory>Unit</directory>

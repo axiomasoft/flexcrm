@@ -147,4 +147,8 @@ final readonly class ConstructionModuleManifest implements VerticalModuleContrac
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

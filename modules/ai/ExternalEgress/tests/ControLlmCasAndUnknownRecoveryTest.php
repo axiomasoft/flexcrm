@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Tests;
 
-use FlexChassis\Wire\Client\WireReceipt;
-use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireResult;
+use FlexCMS\Wire\Client\WireReceipt;
+use FlexCMS\Kernel\Json\JcsDigest;
+use FlexCMS\Wire\Signing\WireContext;
+use FlexCMS\Wire\Signing\WireHeaderConfig;
+use FlexCMS\Wire\WireResult;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\Actions\ReconcileMeteredDispatchAction;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ControLlmWireMeteringAdapter;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchGuardStore;

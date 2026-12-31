@@ -7,9 +7,9 @@ namespace FlexCrm\Modules\Sales\Application\Queries;
 use FlexCrm\Modules\Sales\Application\Dtos\CheckEntitiesExistBatchInput;
 use FlexCrm\Modules\Sales\Application\Dtos\CheckEntitiesExistBatchOutput;
 use FlexCrm\Modules\Sales\Application\Ports\InboundConversationResolution;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Attributes\ExposeWire;
+use FlexCMS\Sdk\Attributes\Operation;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'sales.entities.exists_batch',

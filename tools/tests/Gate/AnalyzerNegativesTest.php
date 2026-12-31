@@ -91,7 +91,7 @@ final class AnalyzerNegativesTest extends TestCase
         $arguments = [$bin, 'analyse', '--debug', '--no-progress', '--level=0', '--error-format=astfacts',
             '--autoload-file='.ROOT.'/tools/phpstan/Rules/ExportAstFactsRule.php', '-c', ROOT.'/tools/phpstan/ast-facts.neon', $fixture];
         $output = $this->root.'/diagnostics';
-        $process = proc_open(array_merge([PHP_BINARY], $arguments), [
+        $process = proc_open(array_merge([PHP_BINARY, '-d', 'opcache.enable_cli=0', '-d', 'opcache.file_cache_read_only=0'], $arguments), [
             0 => ['file', '/dev/null', 'r'], 1 => ['file', $output, 'w'], 2 => ['file', $output.'.err', 'w'],
         ], $pipes, ROOT, array_replace(getenv(), ['FLEXCRM_AST_STATUS' => $status,
             'FLEXCRM_AST_CELL' => 'crm', 'FLEXCRM_AST_OUT_DIR' => $this->root]));

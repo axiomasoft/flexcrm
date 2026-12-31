@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering;
 
-use FlexChassis\Wire\Client\CurlWireTransport;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\WireProtocol;
+use FlexCMS\Wire\Client\CurlWireTransport;
+use FlexCMS\Wire\Client\WireClient;
+use FlexCMS\Wire\WireProtocol;
 use FlexCrm\Modules\AgentRuntime\Contracts\AiMeteringGateway;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;

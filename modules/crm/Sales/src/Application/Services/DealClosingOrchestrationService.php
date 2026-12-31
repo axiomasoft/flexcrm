@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\Sales\Application\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\StateMachine\InvalidTransitionException;
-use FlexChassis\Kernel\StateMachine\StateMachine;
-use FlexChassis\Kernel\StateMachine\TransitionGraph;
+use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use FlexCMS\Kernel\Events\DomainEvent;
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Problem\DomainProblem;
+use FlexCMS\Kernel\Problem\ProblemCategory;
+use FlexCMS\Kernel\StateMachine\InvalidTransitionException;
+use FlexCMS\Kernel\StateMachine\StateMachine;
+use FlexCMS\Kernel\StateMachine\TransitionGraph;
 use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\PipelineRepository;
 use FlexCrm\Modules\Sales\Domain\Entities\Deal;
@@ -21,7 +21,7 @@ use FlexCrm\Modules\Sales\Domain\Entities\Stage;
 use FlexCrm\Modules\Sales\Domain\Enums\DealClosingStatus;
 use FlexCrm\Modules\Sales\Domain\Events\DealWonFinalized;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCrm\Sdk\Operations\OperationContext;
+use FlexCMS\Sdk\Operations\OperationContext;
 
 /**
  * Orchestrates guarded deal stage transitions and two-phase `closing_approval_pending -> won` closing.
@@ -117,7 +117,7 @@ final readonly class DealClosingOrchestrationService
                         'status' => $savedDeal->status->value,
                         'amount_minor' => $savedDeal->amountMinor,
                         'amount_currency' => $savedDeal->amountCurrency,
-                        'actor_user_id' => $ctx->actorUserId->value,
+                        'actor_user_id' => $ctx->actorId->value,
                     ],
                 ),
                 $ctx,
@@ -134,7 +134,7 @@ final readonly class DealClosingOrchestrationService
                         'previous_stage_id' => $previousStageId,
                         'current_stage_id' => $savedDeal->stageId,
                         'status' => $savedDeal->status->value,
-                        'actor_user_id' => $ctx->actorUserId->value,
+                        'actor_user_id' => $ctx->actorId->value,
                     ],
                 ),
                 $ctx,
@@ -313,7 +313,7 @@ final readonly class DealClosingOrchestrationService
 
     private function requireCompanyId(OperationContext $ctx): string
     {
-        if ($ctx->activeCompanyId === null) {
+        if ($ctx->activeScopeId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'sales.active_company_required',
@@ -321,6 +321,6 @@ final readonly class DealClosingOrchestrationService
             );
         }
 
-        return $ctx->activeCompanyId->value;
+        return $ctx->activeScopeId->value;
     }
 }
