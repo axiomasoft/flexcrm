@@ -30,6 +30,13 @@
     },
     {
       "type": "path",
+      "url": "modules/box/*",
+      "options": {
+        "symlink": true
+      }
+    },
+    {
+      "type": "path",
       "url": "modules/central/*",
       "options": {
         "symlink": true

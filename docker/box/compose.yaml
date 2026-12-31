@@ -1,0 +1,196 @@
+# FlexCRM ModularBox Compose Stack (PG 19 single DB, ENABLE+FORCE RLS, pm.max_requests=1).
+# Profile source of truth: architecture/manifests/profiles.json (modular-box).
+# Derived from docker/app.Dockerfile (target: cell-slim) and docker/php/fpm-pool.conf.tmpl.
+# Processes `realtime` and `scheduler` are derived from tenant cells in architecture/manifests/cells.json.
+
+x-box-hardened: &box-hardened
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  pids_limit: 256
+
+x-box-app-build: &box-app-build
+  context: ../..
+  dockerfile: docker/app.Dockerfile
+  target: cell-slim
+  args:
+    CELL: crm
+
+x-box-env: &box-env
+  APP_ENV: production
+  APP_DEBUG: "false"
+  FLEXCRM_TOPOLOGY: modular-box
+  FLEXCRM_BOX_EDITION: ${FLEXCRM_BOX_EDITION:-box-crm}
+  OCTANE_FORBIDDEN: "true"
+  FPM_POOL_PROFILE: strict-1
+  FPM_EFFECTIVE_MAX_REQUESTS: "1"
+  DB_CONNECTION: pgsql
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_DATABASE: ${FLEXCRM_BOX_DB_DATABASE:-flexcrm_box}
+  DB_SSLMODE: prefer
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  CACHE_STORE: redis
+  QUEUE_CONNECTION: redis
+  SESSION_DRIVER: redis
+  CACHE_SERIALIZABLE_CLASSES: "false"
+  FLEXCRM_BOX_BINDING_KEY_PATH: /var/lib/flexcrm/storage/app/box/binding.key
+  FLEXCRM_BOX_BINDING_PUB_PATH: /var/lib/flexcrm/storage/app/box/binding.pub
+
+x-box-tmpfs: &box-tmpfs
+  - /tmp:rw,noexec,nosuid,nodev,size=128m
+  - /run:rw,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=32m
+  - /var/cache/nginx:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=32m
+  - /var/run/flexcrm-progress:rw,nosuid,nodev,uid=10001,gid=10001,mode=0755,size=4m
+
+services:
+  postgres:
+    image: ${FLEXCRM_POSTGRES_IMAGE:-pgvector/pgvector:pg19}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${FLEXCRM_BOX_PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${FLEXCRM_BOX_PG_PASSWORD:?Set FLEXCRM_BOX_PG_PASSWORD}
+      POSTGRES_DB: ${FLEXCRM_BOX_DB_DATABASE:-flexcrm_box}
+      PGDATA: /var/lib/postgresql/19/docker
+    volumes:
+      - box-pg-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${FLEXCRM_BOX_PG_USER:-postgres} -d ${FLEXCRM_BOX_DB_DATABASE:-flexcrm_box}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - box-net
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "yes"]
+    volumes:
+      - box-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - box-net
+
+  box-http:
+    <<: *box-hardened
+    build: *box-app-build
+    image: ${FLEXCRM_BOX_IMAGE:-flexcrm/box:latest}
+    user: "10001:10001"
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    ports:
+      - "${FLEXCRM_BOX_HTTP_PORT:-8080}:8080"
+    tmpfs: *box-tmpfs
+    environment:
+      <<: *box-env
+      DB_USERNAME: crm_core_runtime
+      DB_PASSWORD: ${FLEXCRM_BOX_RUNTIME_PASSWORD:?Set FLEXCRM_BOX_RUNTIME_PASSWORD}
+      FLEXCRM_PHP_MEMORY_LIMIT: 160M
+    volumes:
+      - box-storage:/var/lib/flexcrm/storage
+      - ../php/fpm-pool.conf.tmpl:/usr/local/etc/php-fpm.d/fpm-pool.conf.tmpl:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/up >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - box-net
+
+  box-worker:
+    <<: *box-hardened
+    build: *box-app-build
+    image: ${FLEXCRM_BOX_IMAGE:-flexcrm/box:latest}
+    user: "10001:10001"
+    entrypoint: ["php", "/app/artisan"]
+    command: ["queue:work", "--tries=3", "--queue=box:default,crm,files,messenger,feed,ai"]
+    stop_signal: SIGTERM
+    stop_grace_period: 35s
+    tmpfs: *box-tmpfs
+    environment:
+      <<: *box-env
+      DB_USERNAME: crm_core_worker
+      DB_PASSWORD: ${FLEXCRM_BOX_WORKER_PASSWORD:?Set FLEXCRM_BOX_WORKER_PASSWORD}
+    volumes:
+      - box-storage:/var/lib/flexcrm/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - box-net
+
+  box-realtime:
+    <<: *box-hardened
+    build: *box-app-build
+    image: ${FLEXCRM_BOX_IMAGE:-flexcrm/box:latest}
+    user: "10001:10001"
+    entrypoint: ["/usr/local/bin/flexcrm-reverb"]
+    command: ["reverb:start", "--host=0.0.0.0", "--port=8081"]
+    stop_signal: SIGTERM
+    stop_grace_period: 20s
+    expose:
+      - "8081"
+    tmpfs: *box-tmpfs
+    environment:
+      <<: *box-env
+      DB_USERNAME: messenger_runtime
+      DB_PASSWORD: ${FLEXCRM_BOX_MESSENGER_PASSWORD:?Set FLEXCRM_BOX_MESSENGER_PASSWORD}
+      REVERB_APP_SECRET_FILE: /var/lib/flexcrm/storage/app/box/reverb.secret
+    volumes:
+      - box-storage:/var/lib/flexcrm/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - box-net
+
+  box-scheduler:
+    <<: *box-hardened
+    build: *box-app-build
+    image: ${FLEXCRM_BOX_IMAGE:-flexcrm/box:latest}
+    user: "10001:10001"
+    entrypoint: ["php", "/app/artisan"]
+    command: ["schedule:work"]
+    stop_signal: SIGTERM
+    stop_grace_period: 30s
+    tmpfs: *box-tmpfs
+    environment:
+      <<: *box-env
+      DB_USERNAME: crm_core_worker
+      DB_PASSWORD: ${FLEXCRM_BOX_WORKER_PASSWORD:?Set FLEXCRM_BOX_WORKER_PASSWORD}
+    volumes:
+      - box-storage:/var/lib/flexcrm/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - box-net
+
+volumes:
+  box-pg-data:
+  box-redis-data:
+  box-storage:
+
+networks:
+  box-net:
+    driver: bridge

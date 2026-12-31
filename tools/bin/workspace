@@ -655,6 +655,131 @@ function preparePackman(string $out): void
     }
 }
 
+function boxProfile(): array
+{
+    $doc = json(ROOT.'/architecture/manifests/profiles.json');
+    $box = $doc['profiles']['modular-box'] ?? null;
+    requireThat(is_array($box), 'Missing modular-box profile in architecture/manifests/profiles.json');
+
+    return $box;
+}
+
+function checkBoxProfile(): void
+{
+    $profilesPath = ROOT.'/architecture/manifests/profiles.json';
+    validateSchema('profiles', json_decode((string) file_get_contents($profilesPath), false, 512, JSON_THROW_ON_ERROR));
+    $cellsDoc = json(ROOT.'/architecture/manifests/cells.json');
+    $cellsById = array_column($cellsDoc['cells'], null, 'id');
+    requireThat(!isset($cellsById['box']), "Forbidden: 'box' must not be a 7th cell in cells.json");
+
+    $box = boxProfile();
+    $tenantProcs = [];
+    foreach ($box['cells'] as $cellId) {
+        requireThat(isset($cellsById[$cellId]) && $cellsById[$cellId]['plane'] === 'tenant',
+            "modular-box cell '$cellId' must be a tenant cell in cells.json");
+        requireThat(($box['database']['schemas_by_cell'][$cellId] ?? null) === $cellsById[$cellId]['owned_schemas'],
+            "modular-box schemas_by_cell.$cellId must match cells.json owned_schemas exactly");
+        requireThat(!in_array('ext', $box['database']['schemas_by_cell'][$cellId] ?? [], true),
+            "modular-box schemas_by_cell.$cellId must not include 'ext'");
+        requireThat(($box['database']['roles_by_cell'][$cellId]['prefix'] ?? null) === $cellsById[$cellId]['db_role_prefix'],
+            "modular-box roles_by_cell.$cellId.prefix must match cells.json db_role_prefix");
+        foreach ($cellsById[$cellId]['processes'] as $proc) {
+            $tenantProcs[$proc] = true;
+        }
+    }
+    $expectedProcs = array_keys($tenantProcs);
+    $actualProcs = $box['runtime']['processes'];
+    sort($expectedProcs, SORT_STRING);
+    sort($actualProcs, SORT_STRING);
+    requireThat($actualProcs === $expectedProcs, 'modular-box runtime.processes must match tenant cells.json process union');
+    requireThat(in_array('realtime', $actualProcs, true) && in_array('scheduler', $actualProcs, true),
+        'modular-box runtime.processes must include realtime and scheduler');
+
+    $ve = json(ROOT.'/architecture/manifests/version-exceptions.json');
+    validateSchema('version-exceptions', json_decode((string) file_get_contents(ROOT.'/architecture/manifests/version-exceptions.json'), false, 512, JSON_THROW_ON_ERROR));
+    $s21Ids = array_column($ve['s21_box_exceptions'] ?? [], null, 'id');
+    foreach ($box['editions'] as $editionId => $relPath) {
+        $edition = json(ROOT.'/'.$relPath);
+        requireThat(($edition['edition'] ?? null) === $editionId && ($edition['topology'] ?? null) === 'modular-box',
+            "Invalid edition manifest: $relPath");
+        if (($edition['cms_enabled'] ?? false) === true) {
+            foreach ($edition['s21_exceptions'] ?? [] as $exId) {
+                requireThat(isset($s21Ids[$exId]), "Edition $editionId references missing s21_box_exceptions id '$exId'");
+            }
+        }
+    }
+
+    $composePath = ROOT.'/docker/box/compose.yaml';
+    requireThat(is_file($composePath), 'Missing docker/box/compose.yaml');
+    $composeRaw = (string) file_get_contents($composePath);
+    foreach (['pgvector/pgvector:pg19', 'docker/app.Dockerfile', 'fpm-pool.conf.tmpl', 'FPM_EFFECTIVE_MAX_REQUESTS: "1"', 'OCTANE_FORBIDDEN: "true"', 'box-realtime:', 'box-scheduler:'] as $needle) {
+        requireThat(str_contains($composeRaw, $needle), "docker/box/compose.yaml missing '$needle'");
+    }
+    requireThat(!str_contains($composeRaw, 'modules/central') && !str_contains($composeRaw, 'octane:start'),
+        'docker/box/compose.yaml must not reference modules/central or octane');
+
+    $boxLock = json(ROOT.'/apps/box/composer.lock');
+    foreach (array_merge($boxLock['packages'] ?? [], $boxLock['packages-dev'] ?? []) as $pkg) {
+        $pkgName = (string) ($pkg['name'] ?? '');
+        requireThat($pkgName !== 'axiomasoft/tenant-postgres', 'Forbidden axiomasoft/tenant-postgres present in apps/box/composer.lock');
+        requireThat(!in_array($pkgName, ['flexcrm/mod-provisioning', 'flexcrm/mod-identity', 'flexcrm/mod-entitlements', 'flexcrm/mod-billing', 'flexcrm/mod-ai-metering'], true),
+            "Forbidden central module '$pkgName' present in apps/box/composer.lock");
+    }
+}
+
+function boxAnalysisPaths(): array
+{
+    $paths = [];
+    foreach (['apps/box/app', 'modules/box/ControlPlane/src', 'modules/box/BridgeSitesFlexCms/src'] as $rel) {
+        if (is_dir(ROOT.'/'.$rel)) {
+            $real = realpath(ROOT.'/'.$rel);
+            if (is_string($real)) {
+                $paths[] = $real;
+            }
+        }
+    }
+
+    return $paths;
+}
+
+function boxDeptracConfig(): string
+{
+    return <<<'YAML'
+deptrac:
+  paths:
+    - ../../apps/box/app
+    - ../../modules/box/ControlPlane/src
+    - ../../modules/box/BridgeSitesFlexCms/src
+  exclude_files:
+    - '#/(?:tests|vendor|\.private-vendor|storage|bootstrap/cache)/#'
+  layers:
+    - name: BoxControlPlane
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\ControlPlane\\' }
+    - name: BoxBridgeSitesFlexCms
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\BridgeSitesFlexCms\\' }
+    - name: BoxApp
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\(?!ControlPlane\\|BridgeSitesFlexCms\\)' }
+    - name: CentralModules
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?:Provisioning|Identity|Entitlements|Billing|AiMetering)\\' }
+    - name: SitesContracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Sites\\Application\\Ports\\' }
+    - name: PlatformAndFramework
+      collectors:
+        - { type: classLike, value: '^(?:FlexCMS\\|FlexCrm\\Sdk\\|Illuminate\\|Symfony\\|Tenant\\|AzGuard\\|Packman\\|Psr\\|PDO|PDOStatement|Closure|InvalidArgumentException|RuntimeException)' }
+  ruleset:
+    CentralModules: []
+    BoxControlPlane: [PlatformAndFramework]
+    BoxBridgeSitesFlexCms: [BoxControlPlane, SitesContracts, PlatformAndFramework]
+    BoxApp: [BoxControlPlane, BoxBridgeSitesFlexCms, PlatformAndFramework]
+  skip_violations: {}
+YAML."\n";
+}
+
 function analysisPaths(string $cell): array
 {
     $paths = [];
@@ -805,12 +930,17 @@ function checkDeptrac(string $binary, string $config): int
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     cli(static function () use ($argv): ?int {
         $command = $argv[1] ?? '';
-        $opts = options(array_slice($argv, 2), ['cell', 'out', 'cells', 'verify-dir', 'binary', 'config']);
+        $opts = options(array_slice($argv, 2), ['cell', 'profile', 'out', 'cells', 'verify-dir', 'binary', 'config']);
         switch ($command) {
             case 'check':
                 requireThat($opts === [], 'workspace check accepts no options');
                 checkWorkspace();
                 echo "Workspace checks passed\n";
+                break;
+            case 'check-box-profile':
+                requireThat($opts === [], 'workspace check-box-profile accepts no options');
+                checkBoxProfile();
+                echo "ModularBox profile checks passed\n";
                 break;
             case 'providers-check':
                 requireThat($opts === [], 'workspace providers-check accepts no options');
@@ -826,6 +956,10 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
                 freshFacts(getenv('CANDIDATE_SHA') ?: 'HEAD', $verifyDir);
                 break;
             case 'analysis-paths':
+                if (($opts['profile'] ?? null) === 'box') {
+                    echo implode("\n", boxAnalysisPaths())."\n";
+                    break;
+                }
                 echo implode("\n", analysisPaths(required($opts, 'cell')))."\n";
                 break;
             case 'deptrac-check':
@@ -833,6 +967,23 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             case 'deptrac-config':
                 $out = required($opts, 'out');
                 requireThat(is_dir($out), 'Deptrac output directory does not exist');
+                if (($opts['profile'] ?? null) === 'box') {
+                    $path = "$out/modules-box.yaml";
+                    $yaml = boxDeptracConfig();
+                    $tracked = ROOT.'/tools/deptrac/modules-box.yaml';
+                    if (realpath($out) !== realpath(ROOT.'/tools/deptrac')) {
+                        requireThat(is_file($tracked) && file_get_contents($tracked) === $yaml, "Regenerate $tracked using workspace deptrac-config --profile=box");
+                        $realRoot = realpath(ROOT);
+                        requireThat(is_string($realRoot), 'Cannot resolve workspace root');
+                        $yaml = str_replace(
+                            ['../../modules/', '../../apps/'],
+                            [$realRoot.'/modules/', $realRoot.'/apps/'],
+                            $yaml,
+                        );
+                    }
+                    requireThat(file_put_contents($path, $yaml) === strlen($yaml), "Cannot write $path");
+                    break;
+                }
                 foreach (CELLS as $cell) {
                     $path = "$out/modules-$cell.yaml";
                     $yaml = deptracConfig($cell);

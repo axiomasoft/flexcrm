@@ -160,6 +160,13 @@
             <directory>apps/messenger/tests/Component</directory>
             <directory>apps/messenger/tests/Feature</directory>
         </testsuite>
+
+        <testsuite name="box">
+            <directory>tests/Box</directory>
+            <directory>apps/box/tests/Unit</directory>
+            <directory>modules/box/ControlPlane/tests/Unit</directory>
+            <directory>modules/box/BridgeSitesFlexCms/tests/Unit</directory>
+        </testsuite>
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>

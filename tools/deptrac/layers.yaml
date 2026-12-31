@@ -87,10 +87,20 @@ deptrac:
     - name: Verticals
       collectors:
         - { type: classLike, value: '^FlexCrm\\Verticals\\(?!(?:Construction|Hospitality)\\)' }
+    - name: BoxControlPlane
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\ControlPlane\\' }
+    - name: BoxBridgeSitesFlexCms
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\BridgeSitesFlexCms\\' }
+    - name: BoxAppCompositionRoot
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\(?!ControlPlane\\|BridgeSitesFlexCms\\)' }
+        - { type: directory, value: 'apps/box/(?:app|bootstrap|routes|config)/' }
     - name: AppCompositionRoot
       collectors:
         - { type: classLike, value: '^App\\' }
-        - { type: directory, value: 'apps/[^/]+/(?:app|bootstrap|routes|config)/' }
+        - { type: directory, value: 'apps/(?!box/)[^/]+/(?:app|bootstrap|routes|config)/' }
     - name: VendorDomainPackages
       collectors:
         - { type: classLike, value: '^(?:AxiomaSoft|Packman|Tenant|Tariffler|AzGuard|Vaulter|Billium|Commerz|Chatom|SocKit|KnowKit|AgenTools|AgenToolsPlatform|Proxyma|ControLLM)\\' }
@@ -323,6 +333,33 @@ deptrac:
       - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
+    BoxControlPlane:
+      - PhpInternal
+      - ChassisKernel
+      - FlexCmsSdk
+      - FlexCmsPlatform
+      - FlexCrmSdk
+      - FrameworkAndVendor
+    BoxBridgeSitesFlexCms:
+      - PhpInternal
+      - BoxControlPlane
+      - ChassisKernel
+      - FlexCmsSdk
+      - FlexCmsPlatform
+      - FlexCrmSdk
+      - ModuleApplication
+      - FrameworkAndVendor
+    BoxAppCompositionRoot:
+      - PhpInternal
+      - BoxControlPlane
+      - BoxBridgeSitesFlexCms
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - FlexCmsSdk
+      - FlexCmsPlatform
+      - FlexCrmSdk
+      - ModuleApplication
+      - FrameworkAndVendor
     AppCompositionRoot:
       - PhpInternal
       - SharedContracts

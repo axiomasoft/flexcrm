@@ -1,0 +1,83 @@
+{
+  "$schema": "../../architecture/schemas/profiles.schema.json",
+  "edition": "box-crm-cms-store",
+  "profile": "modular-box",
+  "topology": "modular-box",
+  "display_name": "FlexCRM Box (CRM + FlexCMS + Store)",
+  "cells": [
+    "crm",
+    "files",
+    "messenger",
+    "feed",
+    "ai"
+  ],
+  "box_modules": [
+    "BoxControlPlane",
+    "BridgeSitesFlexCms"
+  ],
+  "cms_enabled": true,
+  "store_enabled": true,
+  "database": {
+    "engine": "postgresql",
+    "major_version": 19,
+    "single_database": true,
+    "database_name": "flexcrm_box",
+    "rls_mode": "enable_and_force",
+    "tenant_postgres_forbidden": true,
+    "createdb_required": false
+  },
+  "cms_roles": {
+    "prefix": "cms",
+    "roles": [
+      "cms_owner",
+      "cms_migrator",
+      "cms_runtime"
+    ],
+    "search_path": [
+      "public"
+    ]
+  },
+  "s21_exceptions": [
+    "box-cms-public-migrations"
+  ],
+  "runtime": {
+    "pm_max_requests": 1,
+    "octane_forbidden": true,
+    "processes": [
+      "http",
+      "worker",
+      "realtime",
+      "scheduler",
+      "console"
+    ]
+  },
+  "packages": [
+    "flexcms/foundation",
+    "flexcms/kernel",
+    "flexcms/operations",
+    "flexcms/panels",
+    "flexcms/runtime",
+    "flexcms/sdk",
+    "flexcms/site",
+    "flexcms/publication",
+    "flexcms/render",
+    "flexcms/blocks",
+    "flexcms/content",
+    "flexcms/forms",
+    "flexcrm/crm-sdk",
+    "flexcrm/mod-sites",
+    "flexcrm/mod-box-control-plane",
+    "flexcrm/bridge-sites-flexcms",
+    "flexstore/cms-bridge",
+    "axiomasoft/commerz",
+    "axiomasoft/commerz-b2b",
+    "axiomasoft/commerz-catalog",
+    "axiomasoft/commerz-inventory",
+    "axiomasoft/commerz-pricing",
+    "axiomasoft/commerz-promotions",
+    "axiomasoft/commerz-sales",
+    "axiomasoft/commerz-shipping",
+    "axiomasoft/commerz-stored-value",
+    "axiomasoft/commerz-subscriptions"
+  ]
+}

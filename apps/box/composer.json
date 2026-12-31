@@ -1,0 +1,230 @@
+{
+    "name": "flexcrm/app-box",
+    "description": "FlexCRM ModularBox single-database runtime composition root (no modules/central, no tenant-postgres)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "axiomasoft/azguard": "2.0.0",
+        "axiomasoft/azguard-audit": "2.0.0",
+        "axiomasoft/azguard-scopes": "2.0.0",
+        "axiomasoft/packman": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-modules": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-panels": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-plugins": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-schema": "0.1.4 as 0.1.2",
+        "axiomasoft/tenant": "1.0.0",
+        "axiomasoft/tenant-laravel": "1.0.0",
+        "ext-mbstring": "*",
+        "ext-pdo": "*",
+        "ext-pdo_pgsql": "*",
+        "ext-sodium": "*",
+        "flexcms/foundation": "3.0.0",
+        "flexcms/kernel": "3.0.0",
+        "flexcms/operations": "3.0.0",
+        "flexcms/panels": "3.0.0",
+        "flexcms/runtime": "3.0.0",
+        "flexcms/sdk": "3.0.0",
+        "flexcrm/bridge-sites-flexcms": "*@dev",
+        "flexcrm/crm-sdk": "1.0.0",
+        "flexcrm/mod-box-control-plane": "*@dev",
+        "flexcrm/mod-sites": "*@dev",
+        "laravel/framework": "^13.44",
+        "php": "^8.6"
+    },
+    "require-dev": {
+        "flexcms/testing": "3.0.0"
+    },
+    "conflict": {
+        "axiomasoft/tenant-postgres": "*",
+        "flexcrm/mod-ai-metering": "*",
+        "flexcrm/mod-billing": "*",
+        "flexcrm/mod-entitlements": "*",
+        "flexcrm/mod-identity": "*",
+        "flexcrm/mod-provisioning": "*"
+    },
+    "extra": {
+        "laravel": {
+            "dont-discover": [
+                "*"
+            ]
+        }
+    },
+    "repositories": [
+        {
+            "type": "artifact",
+            "url": "../../.private-platform/flexcms/dist"
+        },
+        {
+            "type": "path",
+            "url": "../../modules/box/ControlPlane",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-box-control-plane": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../modules/box/BridgeSitesFlexCms",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/bridge-sites-flexcms": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../modules/crm/Sdk",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/crm-sdk": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../modules/crm/Sites",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "flexcrm/mod-sites": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/azguard/packages/core",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/azguard": "2.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/azguard/packages/audit",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/azguard-audit": "2.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/azguard/packages/scopes",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/azguard-scopes": "2.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/core",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman": "0.1.4"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/modules",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-modules": "0.1.4"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/panels",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-panels": "0.1.4"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/plugins",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-plugins": "0.1.4"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/schema",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-schema": "0.1.4"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/php/core",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant": "1.0.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/tenant/php/laravel",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/tenant-laravel": "1.0.0"
+                }
+            }
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Box\\": "app/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Box\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "php-http/discovery": false
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

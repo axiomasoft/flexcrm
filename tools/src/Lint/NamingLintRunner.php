@@ -247,7 +247,7 @@ final readonly class NamingLintRunner
             return [];
         }
 
-        $allowedTopDirs = array_fill_keys([...self::CANONICAL_CELLS, 'verticals'], true);
+        $allowedTopDirs = array_fill_keys([...self::CANONICAL_CELLS, 'verticals', 'box'], true);
         $violations = [];
         $entries = scandir($modulesDir);
         if (! is_array($entries)) {
@@ -481,6 +481,9 @@ final readonly class NamingLintRunner
         } elseif (preg_match('~\Amodules/verticals/[^/]+/composer\.json\z~', $path) === 1) {
             $valid = preg_match('/\Aflexcrm\/vertical-[a-z][a-z0-9-]*\z/', $name) === 1;
             $expectedDescription = 'flexcrm/vertical-<slug>';
+        } elseif (preg_match('~\Amodules/box/[^/]+/composer\.json\z~', $path) === 1) {
+            $valid = preg_match('/\Aflexcrm\/(?:mod|bridge)-[a-z][a-z0-9-]*\z/', $name) === 1;
+            $expectedDescription = 'flexcrm/{mod|bridge}-<slug>';
         } elseif (preg_match('~\Amodules/(?:[^/]+/)?[^/]+/composer\.json\z~', $path) === 1) {
             $valid = preg_match('/\Aflexcrm\/mod-[a-z][a-z0-9-]*\z/', $name) === 1;
             $expectedDescription = 'flexcrm/mod-<slug>';

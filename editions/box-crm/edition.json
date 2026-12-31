@@ -1,0 +1,51 @@
+{
+  "$schema": "../../architecture/schemas/profiles.schema.json",
+  "edition": "box-crm",
+  "profile": "modular-box",
+  "topology": "modular-box",
+  "display_name": "FlexCRM Box (CRM Only)",
+  "cells": [
+    "crm",
+    "files",
+    "messenger",
+    "feed",
+    "ai"
+  ],
+  "box_modules": [
+    "BoxControlPlane"
+  ],
+  "cms_enabled": false,
+  "store_enabled": false,
+  "database": {
+    "engine": "postgresql",
+    "major_version": 19,
+    "single_database": true,
+    "database_name": "flexcrm_box",
+    "rls_mode": "enable_and_force",
+    "tenant_postgres_forbidden": true,
+    "createdb_required": false
+  },
+  "cms_roles": null,
+  "s21_exceptions": [],
+  "runtime": {
+    "pm_max_requests": 1,
+    "octane_forbidden": true,
+    "processes": [
+      "http",
+      "worker",
+      "realtime",
+      "scheduler",
+      "console"
+    ]
+  },
+  "packages": [
+    "flexcms/foundation",
+    "flexcms/kernel",
+    "flexcms/operations",
+    "flexcms/panels",
+    "flexcms/runtime",
+    "flexcms/sdk",
+    "flexcrm/crm-sdk",
+    "flexcrm/mod-box-control-plane"
+  ]
+}

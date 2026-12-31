@@ -1,0 +1,30 @@
+{
+    "name": "flexcrm/mod-box-control-plane",
+    "description": "Local ModularBox control plane (Ed25519 tenant_binding verifier, entitlements, quotas, AI metering, Tx1 SET LOCAL ROLE executor)",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "ext-sodium": "*",
+        "flexcms/foundation": "^3.0",
+        "flexcms/kernel": "^3.0",
+        "flexcms/operations": "^3.0",
+        "flexcms/runtime": "^3.0",
+        "flexcms/sdk": "^3.0",
+        "flexcrm/crm-sdk": "^1.0",
+        "illuminate/database": "^13.0",
+        "illuminate/support": "^13.0",
+        "php": "^8.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Box\\ControlPlane\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Box\\ControlPlane\\Tests\\": "tests/"
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

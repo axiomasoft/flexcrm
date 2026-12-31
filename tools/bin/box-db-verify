@@ -1,0 +1,332 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use FlexCMS\Kernel\Identifiers\UuidV7;
+use FlexCMS\Kernel\Scope\SchemaSearchPath;
+use FlexCMS\Kernel\Scope\ScopeContext;
+use FlexCMS\Kernel\Scope\ScopeMode;
+use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use FlexCrm\Box\ControlPlane\BoxLocalOperationExecutor;
+use FlexCrm\Box\ControlPlane\BoxOperationRoleResolver;
+use FlexCrm\Box\ControlPlane\TenantBindingRecord;
+use FlexCrm\Box\ControlPlane\TenantBindingVerifier;
+use FlexCrm\DbVerify\GrantsApplier;
+use FlexCrm\DbVerify\RoleMatrixVerifier;
+use Illuminate\Database\ConnectionInterface;
+
+$root = dirname(__DIR__, 2);
+require_once $root.'/apps/box/vendor/autoload.php';
+require_once $root.'/tools/db-verify/src/GrantsApplier.php';
+require_once $root.'/tools/db-verify/src/RoleMatrixVerifier.php';
+
+$host = getenv('FLEXCRM_BOX_PG_HOST') ?: '127.0.0.1';
+$port = getenv('FLEXCRM_BOX_PG_PORT') ?: '55432';
+$adminDb = getenv('FLEXCRM_BOX_PG_ADMIN_DB') ?: 'postgres';
+$user = getenv('FLEXCRM_BOX_PG_USER') ?: 'flexcrm_dba';
+$pass = getenv('FLEXCRM_BOX_PG_PASSWORD') ?: 'flexcrm_dev_only_pass';
+$runId = getenv('FLEXCRM_TEST_RUN_ID');
+if (!is_string($runId) || preg_match('/\A[a-f0-9]{8}\z/', $runId) !== 1) {
+    $runId = bin2hex(random_bytes(4));
+}
+$dbName = 'flexcrm_test_'.$runId.'_box';
+
+$adminPdo = new PDO(
+    "pgsql:host={$host};port={$port};dbname={$adminDb};sslmode=prefer;connect_timeout=5",
+    $user,
+    $pass,
+    [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ],
+);
+
+$pgMajor = intdiv((int) $adminPdo->query('SHOW server_version_num')->fetchColumn(), 10000);
+if ($pgMajor !== 19) {
+    fwrite(STDERR, "[box-db-verify] ERROR: PostgreSQL 19 required, got {$pgMajor}\n");
+    exit(1);
+}
+
+$profiles = json_decode((string) file_get_contents($root.'/architecture/manifests/profiles.json'), true, 512, JSON_THROW_ON_ERROR);
+$box = $profiles['profiles']['modular-box'];
+$schemasByCell = $box['database']['schemas_by_cell'];
+$rolesByCell = $box['database']['roles_by_cell'];
+$cmsRoles = $box['database']['cms_roles']['roles'];
+$utilityRoles = GrantsApplier::UTILITY_ROLES;
+
+$adminPdo->exec('DROP DATABASE IF EXISTS "'.$dbName.'" WITH (FORCE)');
+$adminPdo->exec('CREATE DATABASE "'.$dbName.'"');
+
+try {
+    // Ensure all cell roles, utility roles, and cms_* roles exist on cluster (idempotent).
+    $requiredRoles = array_merge($utilityRoles, $cmsRoles, ['cp_owner', 'cp_migrator', 'cp_maintenance', 'cp_runtime', 'cp_worker']);
+    foreach ($rolesByCell as $spec) {
+        foreach ($spec['roles'] as $r) {
+            $requiredRoles[] = $r;
+        }
+    }
+    $requiredRoles = array_values(array_unique($requiredRoles));
+    $roleCheckStmt = $adminPdo->prepare('SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = ?');
+    foreach ($requiredRoles as $roleName) {
+        $qRole = GrantsApplier::quoteIdent($roleName);
+        $roleCheckStmt->execute([$roleName]);
+        if ($roleCheckStmt->fetchColumn() === false) {
+            $canLogin = str_ends_with($roleName, '_runtime') || str_ends_with($roleName, '_worker') || str_ends_with($roleName, '_migrator') ? 'LOGIN' : 'NOLOGIN';
+            $adminPdo->exec("CREATE ROLE {$qRole} {$canLogin} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT");
+        }
+    }
+
+    // Grant runtime/worker role membership to connecting admin user solely for SET LOCAL ROLE verification in this disposable test DB.
+    $boxPdo = new PDO(
+        "pgsql:host={$host};port={$port};dbname={$dbName};sslmode=prefer;connect_timeout=5",
+        $user,
+        $pass,
+        [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ],
+    );
+
+    // 1. Create exact tenant schemas from profiles.json (incl. meta, no ext ownership).
+    foreach ($schemasByCell as $cellId => $schemas) {
+        $ownerRole = $rolesByCell[$cellId]['prefix'].'_owner';
+        $qOwner = GrantsApplier::quoteIdent($ownerRole);
+        foreach ($schemas as $schema) {
+            $qSchema = GrantsApplier::quoteIdent($schema);
+            $boxPdo->exec("CREATE SCHEMA IF NOT EXISTS {$qSchema} AUTHORIZATION {$qOwner}");
+        }
+    }
+
+    // 2. Create singleton public.tenant_binding matching apps/crm migration 2026_01_01_000001.
+    $boxPdo->exec(<<<'SQL'
+        CREATE TABLE public.tenant_binding (
+            binding_id              smallint    PRIMARY KEY DEFAULT 1 CHECK (binding_id = 1),
+            plane_kind              text        NOT NULL CHECK (plane_kind IN ('tenant_template', 'tenant_data')),
+            account_id              uuid        NULL,
+            incarnation             bigint      NOT NULL DEFAULT 1 CHECK (incarnation >= 1),
+            recovery_generation     bigint      NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
+            resource_ref            text        NOT NULL CHECK (
+                (plane_kind = 'tenant_template' AND account_id IS NULL AND resource_ref ~ '^template:template_flexcrm_v[0-9]+$') OR
+                (plane_kind = 'tenant_data'     AND account_id IS NOT NULL AND resource_ref = 'account:' || account_id::text)
+            ),
+            template_version        integer     NOT NULL CHECK (template_version >= 1),
+            schema_digest           char(64)    NOT NULL CHECK (schema_digest ~ '^[0-9a-f]{64}$'),
+            schema_digest_signature text        NULL,
+            signing_kid             text        NULL,
+            legal_hold_active       boolean     NOT NULL DEFAULT false,
+            bound_at                timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp(),
+            updated_at              timestamptz NOT NULL DEFAULT pg_catalog.clock_timestamp()
+        );
+        SQL);
+
+    // 3. Generate local Ed25519 keypair, sign and verify public.tenant_binding (no tenant-postgres!).
+    $verifier = new TenantBindingVerifier();
+    $keys = TenantBindingVerifier::generateKeyPair();
+    $accountId = UuidV7::generate();
+    $schemaDigest = hash('sha256', json_encode($schemasByCell, JSON_THROW_ON_ERROR));
+    $unsigned = new TenantBindingRecord(
+        bindingId: 1,
+        planeKind: 'tenant_data',
+        accountId: $accountId,
+        incarnation: 1,
+        recoveryGeneration: 0,
+        resourceRef: 'account:'.$accountId,
+        templateVersion: 1,
+        schemaDigest: $schemaDigest,
+        schemaDigestSignature: null,
+        signingKid: $keys['key_id'],
+        legalHoldActive: false,
+    );
+    $sig = $verifier->signRecord($unsigned, $keys['secret_key']);
+    $ins = $boxPdo->prepare(<<<'SQL'
+        INSERT INTO public.tenant_binding (
+            binding_id, plane_kind, account_id, incarnation, recovery_generation,
+            resource_ref, template_version, schema_digest, schema_digest_signature, signing_kid, legal_hold_active
+        ) VALUES (1, 'tenant_data', ?, 1, 0, ?, 1, ?, ?, ?, false)
+        SQL);
+    $ins->execute([$accountId, 'account:'.$accountId, $schemaDigest, $sig, $keys['key_id']]);
+
+    $verified = $verifier->verifyFromPdo($boxPdo, $keys['public_key']);
+    if ($verified->accountId !== $accountId) {
+        throw new RuntimeException('Verified tenant_binding accountId mismatch.');
+    }
+
+    // Tamper check (must fail closed).
+    $tamperedRejected = false;
+    try {
+        $verifier->verifyRecord(new TenantBindingRecord(
+            bindingId: $verified->bindingId,
+            planeKind: $verified->planeKind,
+            accountId: $verified->accountId,
+            incarnation: $verified->incarnation,
+            recoveryGeneration: $verified->recoveryGeneration,
+            resourceRef: $verified->resourceRef,
+            templateVersion: $verified->templateVersion,
+            schemaDigest: str_repeat('0', 64),
+            schemaDigestSignature: $verified->schemaDigestSignature,
+            signingKid: $verified->signingKid,
+            legalHoldActive: $verified->legalHoldActive,
+        ), $keys['public_key']);
+    } catch (RuntimeException) {
+        $tamperedRejected = true;
+    }
+    if (!$tamperedRejected) {
+        throw new RuntimeException('Tampered tenant_binding digest was not rejected.');
+    }
+
+    // 4. Create ENABLE+FORCE InitPlan RLS tables across the 5 tenant cells.
+    $probeTables = [
+        ['org', 'crm_core_owner', 'org_users'],
+        ['crm', 'crm_core_owner', 'crm_leads'],
+        ['files', 'office_files_owner', 'doc_nodes'],
+        ['messenger', 'messenger_owner', 'msg_entity_channels'],
+        ['feed', 'feed_owner', 'sck_posts'],
+        ['audit', 'feed_owner', 'sys_erasure_jobs'],
+        ['ai', 'ai_gateway_owner', 'ai_requests'],
+    ];
+    foreach ($probeTables as [$schema, $owner, $table]) {
+        $qOwner = GrantsApplier::quoteIdent($owner);
+        $qRel = GrantsApplier::quoteIdent($schema).'.'.GrantsApplier::quoteIdent($table);
+        $extraCols = ($schema === 'org' && $table === 'org_users')
+            ? ', full_name text, avatar_url text, phone text, locale text, timezone text, last_seen_at timestamptz, updated_at timestamptz'
+            : '';
+        $boxPdo->exec("CREATE TABLE {$qRel} (id uuid PRIMARY KEY, account_id uuid NOT NULL{$extraCols})");
+        $boxPdo->exec("ALTER TABLE {$qRel} OWNER TO {$qOwner}");
+        $boxPdo->exec("ALTER TABLE {$qRel} ENABLE ROW LEVEL SECURITY");
+        $boxPdo->exec("ALTER TABLE {$qRel} FORCE ROW LEVEL SECURITY");
+        $boxPdo->exec(<<<SQL
+            CREATE POLICY p_tenant_isolation ON {$qRel}
+                AS PERMISSIVE FOR ALL
+                USING (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid))
+                WITH CHECK (account_id = (SELECT NULLIF(pg_catalog.current_setting('flexcrm.account_id', true), '')::uuid))
+            SQL);
+    }
+
+    // 5. Apply canonical GrantsApplier ACLs and verify 42501 RLS matrix!
+    $grantsResult = (new GrantsApplier($root))->apply($boxPdo, 'account');
+    $matrixResult = (new RoleMatrixVerifier(new GrantsApplier($root)))->verify($boxPdo, 'account');
+    if (!$matrixResult['passed'] || $matrixResult['violations'] !== 0) {
+        fwrite(STDERR, json_encode($matrixResult, JSON_PRETTY_PRINT)."\n");
+        throw new RuntimeException('ModularBox 42501 RLS matrix verification failed.');
+    }
+
+    // Verify all probe tables have relrowsecurity=true AND relforcerowsecurity=true.
+    $rlsRows = $boxPdo->query(<<<'SQL'
+        SELECT n.nspname, c.relname, c.relrowsecurity, c.relforcerowsecurity
+          FROM pg_catalog.pg_class c
+          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+         WHERE c.relkind = 'r' AND n.nspname IN ('org', 'crm', 'files', 'messenger', 'feed', 'audit', 'ai')
+        SQL)->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rlsRows as $row) {
+        $enabled = in_array($row['relrowsecurity'], [true, 't', 1, '1'], true);
+        $forced = in_array($row['relforcerowsecurity'], [true, 't', 1, '1'], true);
+        if (!$enabled || !$forced) {
+            throw new RuntimeException("Table {$row['nspname']}.{$row['relname']} missing ENABLE+FORCE RLS.");
+        }
+    }
+
+    // 6. Verify BoxLocalOperationExecutor SET LOCAL ROLE crm_core_runtime strictly first in Tx1 on live PG 19.
+    $conn = new class($boxPdo) implements ConnectionInterface {
+        private int $level = 0;
+        public function __construct(private readonly PDO $pdo) {}
+        public function getRawPdo(): PDO { return $this->pdo; }
+        public function getPdo(): PDO { return $this->pdo; }
+        public function beginTransaction(): void { $this->level++; $this->pdo->beginTransaction(); }
+        public function commit(): void { $this->level = max(0, $this->level - 1); $this->pdo->commit(); }
+        public function rollBack($toLevel = null): void { $this->level = is_int($toLevel) ? $toLevel : max(0, $this->level - 1); $this->pdo->rollBack(); }
+        public function transactionLevel(): int { return $this->level; }
+        public function statement($query, $bindings = []): bool { return $this->pdo->prepare((string) $query)->execute($bindings); }
+        public function affectingStatement($query, $bindings = []): int { return 0; }
+        public function unprepared($query): bool { $this->pdo->exec((string) $query); return true; }
+        public function selectOne($query, $bindings = [], $useReadPdo = true): mixed { $s = $this->pdo->prepare((string) $query); $s->execute($bindings); return $s->fetch(PDO::FETCH_ASSOC) ?: null; }
+        public function select($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): array { $s = $this->pdo->prepare((string) $query); $s->execute($bindings); return $s->fetchAll(PDO::FETCH_ASSOC); }
+        public function selectResultSets($query, $bindings = [], $useReadPdo = true): array { return []; }
+        public function cursor($query, $bindings = [], $useReadPdo = true, array $fetchUsing = []): \Generator { yield from []; }
+        public function insert($query, $bindings = []): bool { return true; }
+        public function update($query, $bindings = []): int { return 0; }
+        public function delete($query, $bindings = []): int { return 0; }
+        public function table($table, $as = null): mixed { return null; }
+        public function raw($value): mixed { return $value; }
+        public function scalar($query, $bindings = [], $useReadPdo = true): mixed { $s = $this->pdo->prepare((string) $query); $s->execute($bindings); return $s->fetchColumn(); }
+        public function prepareBindings(array $bindings): array { return $bindings; }
+        public function transaction(\Closure $callback, $attempts = 1): mixed { return $callback($this); }
+        public function pretend(\Closure $callback): array { return []; }
+        public function getDatabaseName(): string { return 'flexcrm_box'; }
+        public function getName(): string { return 'box'; }
+        public function getReadPdo(): PDO { return $this->pdo; }
+        public function getSchemaGrammar(): mixed { return null; }
+        public function getQueryGrammar(): mixed { return null; }
+        public function getPostProcessor(): mixed { return null; }
+        public function getTablePrefix(): string { return ''; }
+        public function getDriverName(): string { return 'pgsql'; }
+    };
+
+    $executor = new BoxLocalOperationExecutor(new BoxOperationRoleResolver(cmsEnabled: true));
+    $scope = new ScopeContext(
+        gucPrefix: 'flexcrm',
+        accountId: $accountId,
+        incarnation: '1',
+        scopeId: $accountId,
+        scopeMode: ScopeMode::Scoped,
+        visibleScopeIds: [$accountId],
+        actorId: UuidV7::generate(),
+        activeRoleId: UuidV7::generate(),
+        searchPath: SchemaSearchPath::from(['crm', 'org']),
+    );
+
+    $tx1Check = $executor->execute(
+        connection: $conn,
+        operationId: 'crm.leads.create',
+        scopeContext: $scope,
+        handler: static function () use ($boxPdo): array {
+            $currentRole = (string) $boxPdo->query('SELECT current_user')->fetchColumn();
+            $gucAccount = (string) $boxPdo->query("SELECT pg_catalog.current_setting('flexcrm.account_id', true)")->fetchColumn();
+
+            $crossCellDeniedState = '00000';
+            $boxPdo->exec('SAVEPOINT sp_cross');
+            try {
+                $boxPdo->query('SELECT * FROM files.doc_nodes LIMIT 1');
+            } catch (PDOException $e) {
+                $crossCellDeniedState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            } finally {
+                $boxPdo->exec('ROLLBACK TO SAVEPOINT sp_cross');
+            }
+
+            return [
+                'current_role' => $currentRole,
+                'guc_account' => $gucAccount,
+                'cross_cell_state' => $crossCellDeniedState,
+            ];
+        },
+    );
+
+    $postTxRole = (string) $boxPdo->query('SELECT current_user')->fetchColumn();
+    $trace = $executor->lastTrace();
+    $tx1Ok = ($tx1Check['current_role'] ?? '') === 'crm_core_runtime'
+        && ($tx1Check['guc_account'] ?? '') === $accountId
+        && ($tx1Check['cross_cell_state'] ?? '') === '42501'
+        && $postTxRole === $user
+        && ($trace['tx1_statements'][0] ?? '') === 'SET LOCAL ROLE crm_core_runtime';
+
+    if (!$tx1Ok) {
+        throw new RuntimeException('Tx1 SET LOCAL ROLE live PG 19 check failed: '.json_encode($tx1Check + ['post_tx_role' => $postTxRole]));
+    }
+
+    fwrite(STDOUT, json_encode([
+        'passed' => true,
+        'pg_version' => $pgMajor,
+        'database' => $dbName,
+        'binding_verified' => true,
+        'tampered_binding_rejected' => true,
+        'grants_acl_sha256' => $grantsResult['acl_sha256'],
+        'rls_tables_forced' => count($rlsRows),
+        'rls_matrix_rows' => count($matrixResult['rows']),
+        'rls_violations' => $matrixResult['violations'],
+        'tx1_set_local_role_verified' => true,
+        'tx1_cross_cell_sqlstate' => $tx1Check['cross_cell_state'],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+} finally {
+    $boxPdo = null;
+    $adminPdo->exec('DROP DATABASE IF EXISTS "'.$dbName.'" WITH (FORCE)');
+}

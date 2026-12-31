@@ -1,0 +1,29 @@
+{
+    "name": "flexcrm/bridge-sites-flexcms",
+    "description": "ModularBox bridge implementing PublicSitePublisherPort over local FlexCMS OperationBus (zero HTTP, zero FlexCMS imports in modules/crm/Sites)",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "flexcms/foundation": "^3.0",
+        "flexcms/kernel": "^3.0",
+        "flexcms/operations": "^3.0",
+        "flexcms/sdk": "^3.0",
+        "flexcrm/mod-box-control-plane": "*@dev",
+        "flexcrm/mod-sites": "*@dev",
+        "illuminate/database": "^13.0",
+        "illuminate/support": "^13.0",
+        "php": "^8.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Box\\BridgeSitesFlexCms\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Box\\BridgeSitesFlexCms\\Tests\\": "tests/"
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

@@ -707,6 +707,11 @@ final class ExportAstFactsRule implements Rule
                 }
                 foreach ($tables as $ref) {
                     $qualified = ($ref['schema'] !== null && $ref['schema'] !== '' ? $ref['schema'].'.' : '').$ref['table'];
+                    if ($qualified === 'public.tenant_binding'
+                        && ($ref['access'] ?? '') === 'READ'
+                        && str_ends_with(str_replace('\\', '/', (string) $file), '/modules/box/ControlPlane/src/TenantBindingVerifier.php')) {
+                        continue;
+                    }
                     if (! isset($migrationTables[$fact['cell'] ?? ''][$qualified]) && ! $this->ownsTable($ownerModule, $qualified, $inventory)) {
                         $errors[] = $this->error('W11', 'Unowned or unresolved table '.$qualified, (string) $file, (int) ($fact['line'] ?? 1));
                     }

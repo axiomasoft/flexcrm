@@ -1,0 +1,88 @@
+{
+  "id": "box",
+  "name": "FlexCRM ModularBox Runtime Profile",
+  "kind": "profile",
+  "profile": "modular-box",
+  "topology": "modular-box",
+  "runtime": {
+    "php": "^8.6",
+    "laravel": "^13.44",
+    "dont_discover": ["*"],
+    "discover_events": false,
+    "packman_auto_load_migrations": false,
+    "fpm_pm_max_requests": 1,
+    "octane_forbidden": true
+  },
+  "db": {
+    "plane": "tenant",
+    "database": "flexcrm_box",
+    "postgres_version": 19,
+    "schemas": [
+      "meta",
+      "org",
+      "access",
+      "crm",
+      "sales",
+      "tasks",
+      "smart_process",
+      "workflows",
+      "office_ops",
+      "calendar",
+      "attendance",
+      "commerce",
+      "sites",
+      "mod",
+      "vert_construction",
+      "settings",
+      "entities",
+      "views",
+      "projects",
+      "boards",
+      "vert_hospitality",
+      "files",
+      "messenger",
+      "notifications",
+      "feed",
+      "audit",
+      "integration",
+      "ai",
+      "ai_agt",
+      "ai_knk",
+      "ai_pxm"
+    ],
+    "role_prefix": "crm_core",
+    "roles": {
+      "owner": "crm_core_owner",
+      "migrator": "crm_core_migrator",
+      "maintenance": "crm_core_maintenance",
+      "runtime": "crm_core_runtime",
+      "worker": "crm_core_worker"
+    },
+    "rls_posture": {
+      "default": "enable_and_force"
+    }
+  },
+  "processes": {
+    "http": {
+      "stack": "php-8.6-fpm-nginx"
+    },
+    "worker": {
+      "stack": "php-8.6-cli",
+      "queue_namespace": "box",
+      "queues": [
+        "default",
+        "crm",
+        "files",
+        "messenger",
+        "feed",
+        "ai"
+      ]
+    },
+    "realtime": {
+      "stack": "php-8.6-cli"
+    },
+    "scheduler": {
+      "stack": "php-8.6-cli"
+    }
+  }
+}

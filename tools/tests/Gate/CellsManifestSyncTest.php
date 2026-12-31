@@ -152,6 +152,27 @@ final class CellsManifestSyncTest extends TestCase
         }
     }
 
+    public function testSyncCellsRejectsInvalidProfilesSubset(): void
+    {
+        $fixture = $this->createMinimalSyncFixture();
+        $profilesPath = $fixture.'/architecture/manifests/profiles.json';
+        $orig = json($profilesPath);
+
+        $withCentral = $orig;
+        $withCentral['profiles']['modular-box']['cells'][] = 'central';
+        writeJson($profilesPath, $withCentral);
+        [$code, , $err] = $this->runPhp([ROOT.'/tools/bin/sync-cells', '--check', '--root='.$fixture]);
+        self::assertNotSame(0, $code);
+        self::assertStringContainsString('central', $err);
+
+        $withExt = $orig;
+        $withExt['profiles']['modular-box']['database']['schemas_by_cell']['crm'][] = 'ext';
+        writeJson($profilesPath, $withExt);
+        [$code, , $err] = $this->runPhp([ROOT.'/tools/bin/sync-cells', '--check', '--root='.$fixture]);
+        self::assertNotSame(0, $code);
+        self::assertStringContainsString('schemas_by_cell.crm', $err);
+    }
+
     /** @return array{0: int, 1: string, 2: string} */
     private function runPhp(array $args): array
     {
@@ -210,9 +231,12 @@ final class CellsManifestSyncTest extends TestCase
             'architecture/manifests/data-ownership.json',
             'architecture/manifests/modules.json',
             'architecture/manifests/capabilities.json',
+            'architecture/manifests/profiles.json',
+            'architecture/manifests/version-exceptions.json',
             'architecture/schemas/cells.schema.json',
             'architecture/schemas/data-ownership.schema.json',
             'architecture/schemas/modules.schema.json',
+            'architecture/schemas/profiles.schema.json',
             'architecture/schemas/service.schema.json',
             'contracts/_shared/wire-envelope.schema.json',
             'contracts/_shared/outbox-event.schema.json',
@@ -222,6 +246,14 @@ final class CellsManifestSyncTest extends TestCase
         ] as $file) {
             copy(ROOT.'/'.$file, $dst.'/'.$file);
         }
+        mkdir($dst.'/apps/box', 0700, true);
+        copy(ROOT.'/apps/box/composer.json', $dst.'/apps/box/composer.json');
+        foreach (['box-crm', 'box-crm-cms', 'box-crm-cms-store'] as $edition) {
+            mkdir($dst.'/editions/'.$edition, 0700, true);
+            copy(ROOT.'/editions/'.$edition.'/edition.json', $dst.'/editions/'.$edition.'/edition.json');
+        }
+        mkdir($dst.'/docker/box', 0700, true);
+        copy(ROOT.'/docker/box/compose.yaml', $dst.'/docker/box/compose.yaml');
         foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $cell) {
             $rel = "docker/cells/{$cell}/compose.yaml";
             if (!is_file(ROOT.'/'.$rel)) {
