@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Outbox\Consumer\FencedConsumer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Outbox\Consumer\FencedConsumer;
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\Repositories\PgErasureJobs;
 use Illuminate\Database\DatabaseManager;

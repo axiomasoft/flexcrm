@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure\Persistence;
 
 use Closure;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingDefinitionCatalog;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
-use FlexCMS\Sdk\Settings\SettingDefinition;
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Database\ConnectionInterface;
 
 final class PgSettingDefinitionRepository implements SettingDefinitionCatalog

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Tasks;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Tests\CrmCore\Feature\Projects\ProjectHttpTestCase;
 use PHPUnit\Framework\Attributes\Group;
 

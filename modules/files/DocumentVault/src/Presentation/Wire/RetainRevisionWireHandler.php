@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Presentation\Wire;
 
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RetainRevisionAction;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Boards\Infrastructure\Persistence;
 use Closure;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardVisibility;
 use FlexCrm\Modules\Boards\Domain\Entities\Board;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
 

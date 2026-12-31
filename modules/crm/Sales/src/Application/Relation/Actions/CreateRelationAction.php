@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Relation\Actions;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Relation\Ports\RelationRepository;
 use FlexCrm\Modules\Sales\Application\Request\Ports\ConversionRepository;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;

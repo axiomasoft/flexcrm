@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Workflows;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\SaveSigningProfileInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\CreateSigningEnvelopeInput;
 use PHPUnit\Framework\TestCase;

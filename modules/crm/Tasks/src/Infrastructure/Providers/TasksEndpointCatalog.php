@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
-use FlexCMS\Runtime\Http\OperationRouteRegistrar;
-use FlexCMS\Kernel\Identifiers\UuidV7 as OperationId;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Runtime\Http\OperationRouteRegistrar;
+use Flex\Kernel\Identifiers\UuidV7 as OperationId;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Tasks\Application\Actions\AcceptTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskChecklistItemAction;
@@ -104,8 +104,8 @@ use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\DeleteTaskController;
 use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\InstantiateTaskTemplateController;
 use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\ListTaskConfigurationController;
 use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\UpdateTaskController;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;

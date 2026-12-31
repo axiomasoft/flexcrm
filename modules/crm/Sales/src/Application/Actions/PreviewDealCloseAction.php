@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;

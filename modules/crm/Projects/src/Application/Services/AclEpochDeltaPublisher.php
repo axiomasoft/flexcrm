@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Projects\Application\Services;
 
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 
 /**
  * Publishes compact Principal-Group URN membership/department deltas to Redis `acl:principal:sync`

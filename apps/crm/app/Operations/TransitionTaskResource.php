@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\Operations\CompiledOperationSpec;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
@@ -22,7 +22,7 @@ use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 

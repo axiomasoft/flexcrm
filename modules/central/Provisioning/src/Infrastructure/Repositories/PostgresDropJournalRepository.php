@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use FlexCrm\Modules\Provisioning\Infrastructure\PostgresProvisioningCatalog;

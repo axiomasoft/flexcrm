@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Persistence;
 
 use Closure;
-use FlexCMS\Kernel\Database\IsolationLevel;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Kernel\Database\IsolationLevel;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Organization\Application\Ports\SerializableOrgTransaction;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use Illuminate\Database\Connection;

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Tasks\Application\Actions;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCMS\Runtime\Operations\OperationResultEnvelope;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
+use Flex\Runtime\Operations\OperationResultEnvelope;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Access\Contracts\{AccessPipeline, PreparedAuthorization};
 use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskFromSourceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
@@ -17,8 +17,8 @@ use FlexCrm\Modules\Tasks\Application\Task\Ports\{TaskEventPublisher, TaskReposi
 use FlexCrm\Modules\Tasks\Application\Task\Services\{ScheduleTaskDeadlines, TaskAccess, TaskFieldPaths};
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\CreateTaskFromSourceRepository;
-use FlexCMS\Sdk\Attributes\{ExposeRest, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeRest, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\Connection;
 
 #[Operation(id: 'tasks.task.create_from_source', mutation: true, idempotency: IdempotencyPolicy::REQUIRED_JCS_24H, summary: 'Create a task from a visible message')]

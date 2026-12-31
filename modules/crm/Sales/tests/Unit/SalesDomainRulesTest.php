@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
-use FlexCMS\Kernel\Events\DomainEvent;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Application\Actions\ConvertLeadAction;
 use FlexCrm\Modules\Sales\Application\Actions\ConvertLeadInput;
 use FlexCrm\Modules\Sales\Application\Actions\CreateDealAction;
@@ -37,8 +37,8 @@ use FlexCrm\Modules\Sales\Domain\Entities\Lead;
 use FlexCrm\Modules\Sales\Domain\Entities\LeadRequest;
 use FlexCrm\Modules\Sales\Domain\Enums\DealClosingStatus;
 use FlexCrm\Modules\Sales\Domain\Events\DealWonFinalized;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
@@ -452,7 +452,7 @@ final class InMemoryDealRepo implements DealRepository
     {
         $row = $this->rows[$dealId] ?? null;
         if ($row === null || (int) $row['version'] !== $expectedVersion) {
-            throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'sales.version_conflict', 'Version conflict.');
+            throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::Conflict, 'sales.version_conflict', 'Version conflict.');
         }
         $row = array_merge($row, $changes, ['version' => $expectedVersion + 1]);
         $this->rows[$dealId] = $row;

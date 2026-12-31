@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceDateExpander;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceInstancePublisher;

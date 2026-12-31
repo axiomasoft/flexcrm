@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Application\Services;
 
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Domain\TaintLevel;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\MarkdownExfiltrationSanitizer;
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 
 /**
  * Asynchronous `AgentRuntime` worker step loop (`ADR-N33`):

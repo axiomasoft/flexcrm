@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\Ports\AccountOverrideRepository;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\AccountOverrideService;

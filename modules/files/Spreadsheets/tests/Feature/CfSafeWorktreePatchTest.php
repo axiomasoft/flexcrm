@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests\Feature;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Spreadsheets\Application\CfSafeWorktreePatchService;
 use FlexCrm\Modules\Spreadsheets\Contracts\SheetTarget;
 use FlexCrm\Modules\Spreadsheets\Domain\Command\SheetCommandCalculator;

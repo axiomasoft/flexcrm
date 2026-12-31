@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Http\Controllers;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Infrastructure\Access\CrmJsonDecoder;
 use Illuminate\Http\JsonResponse;

@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
-use FlexCMS\Kernel\Database\DirectStateMutationException;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Testing\GuardedPostgresProvisioner;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\PostgresCatalog;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestRunJournal;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\JcsDigest;
+use Flex\Kernel\Database\DirectStateMutationException;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\PostgresCatalog;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\Provisioning\Application\SagaStepExecutor;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;

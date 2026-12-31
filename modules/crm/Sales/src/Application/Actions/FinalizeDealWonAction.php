@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
 use FlexCrm\Modules\Sales\Application\Services\DealClosingOrchestrationService;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class FinalizeDealWonInput
 {

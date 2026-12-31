@@ -8,13 +8,13 @@ use FlexCrm\Modules\Tasks\Application\Dtos\ListTasksInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\ListTasksAction;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
-use FlexCMS\Sdk\Attributes\ExposeMcp;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.task.list', mutation: false, summary: 'List tasks visible to the current actor')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/tasks/tasks')]

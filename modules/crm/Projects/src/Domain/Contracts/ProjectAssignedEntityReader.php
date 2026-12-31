@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Projects\Domain\Contracts;
 
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectEntityLink;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Resolves `<entityType>:<lowercaseEntityId>` keys assigned to or followed by the active actor

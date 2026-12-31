@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ScheduleWakeupAction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLease;

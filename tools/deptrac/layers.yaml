@@ -15,22 +15,22 @@ deptrac:
         - { type: classLike, value: '^FlexCrm\\Contracts\\' }
     - name: ChassisKernel
       collectors:
-        - { type: classLike, value: '^FlexCMS\\Kernel\\' }
+        - { type: classLike, value: '^Flex\\Kernel\\' }
     - name: ChassisRuntimeWireOutbox
       collectors:
-        - { type: classLike, value: '^FlexCMS\\(?:Runtime|Wire|Outbox)\\' }
+        - { type: classLike, value: '^Flex\\(?:Runtime|Wire|Outbox)\\' }
     - name: ChassisTesting
       collectors:
-        - { type: classLike, value: '^FlexCMS\\Testing\\' }
+        - { type: classLike, value: '^Flex\\Testing\\' }
     - name: FlexCmsSdk
       collectors:
-        - { type: classLike, value: '^FlexCMS\\Sdk\\' }
+        - { type: classLike, value: '^Flex\\Sdk\\' }
     - name: FlexCmsPlatform
       collectors:
-        - { type: classLike, value: '^FlexCMS\\(?:Foundation|Operations|Panels)\\' }
+        - { type: classLike, value: '^Flex\\(?:Foundation|Operations|Panels)\\' }
     - name: FlexCmsCmsVertical
       collectors:
-        - { type: classLike, value: '^FlexCMS\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\)' }
+        - { type: classLike, value: '^Flex\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\)' }
     - name: FlexCrmSdk
       collectors:
         - { type: classLike, value: '^FlexCrm\\Sdk\\(?!Verticals\\)' }

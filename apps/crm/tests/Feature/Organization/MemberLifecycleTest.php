@@ -6,8 +6,8 @@ namespace FlexCrm\Tests\CrmCore\Feature\Organization;
 
 use App\Operations\CrmOperationIntentDispatcher;
 use App\Tenancy\SpaAssertionHttpAdmission;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Organization\Application\InvitationService;
@@ -78,7 +78,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             if ($operation === 'release-seat') {
                 $this->releases[] = $call->operationId;
                 if ($this->outage) {
-                    throw \FlexCMS\Wire\Client\WireTransportException::timeout();
+                    throw \Flex\Wire\Client\WireTransportException::timeout();
                 }
             }
             if (in_array($operation, ['release-seat', 'revoke-membership'], true)) {
@@ -210,7 +210,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             $lock->prepare('SELECT pg_try_advisory_xact_lock(hashtextextended(?, 6101))')->execute(['org:member-removal:'.self::ACCOUNT]);
             $this->accept($invitation['id'], $user, $email);
             self::fail('Account lock was bypassed.');
-        } catch (\FlexCMS\Kernel\Problem\DomainProblem $error) {
+        } catch (\Flex\Kernel\Problem\DomainProblem $error) {
             self::assertSame(409, $error->httpStatus());
         } finally {
             $lock->rollBack();
@@ -295,7 +295,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             self::assertSame('42501', $error->getCode());
         }
         self::assertSame(1, $wakeups->count());
-        $intents = new \FlexCMS\Outbox\Intent\IntentWorker(
+        $intents = new \Flex\Outbox\Intent\IntentWorker(
             $this->app->make(\FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient::class),
             rejectFloats: true);
         $pass = $intents->processPending($worker, 2);
@@ -454,7 +454,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
         self::assertSame(204, $result->getStatusCode(), (string) $result->getContent());
         $worker = new \Illuminate\Database\PostgresConnection($this->pdo($this->database, 'crm_core_worker',
             self::liveValue('FLEXCRM_DB_PASSWORD_CRM_CORE_WORKER')));
-        $intents = new \FlexCMS\Outbox\Intent\IntentWorker(
+        $intents = new \Flex\Outbox\Intent\IntentWorker(
             $this->app->make(\FlexCrm\Modules\Organization\Infrastructure\Wire\ControlPlaneIdentityWireClient::class),
             rejectFloats: true);
         $intents->processPending($worker, 2);
@@ -482,7 +482,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             self::assertSame('issue-invitation', $operation);
             $operations[] = $call->operationId;
             if (count($operations) === 1) {
-                throw \FlexCMS\Wire\Client\WireTransportException::timeout();
+                throw \Flex\Wire\Client\WireTransportException::timeout();
             }
 
             return ['invitation_id' => $id, 'token_hash' => hash('sha256', random_bytes(32)), 'expires_at' => gmdate('c', time() + 3600)];
@@ -506,7 +506,7 @@ final class MemberLifecycleTest extends OrgHttpPostgresTestCase
             self::assertSame('issue-invitation', $operation);
             if (++$calls === 1) {
                 return $authority->response($call, $authority->failure(
-                    new \FlexCMS\Wire\WireError('validation_failed', 422, 'Invalid delivery.'), null));
+                    new \Flex\Wire\WireError('validation_failed', 422, 'Invalid delivery.'), null));
             }
 
             return ['invitation_id' => UuidV7::generate(), 'invitation_token' => bin2hex(random_bytes(32)), 'expires_at' => gmdate('c', time() + 3600)];

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Entitlements\EntitlementDecision;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Wire\WireProtocol;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\EntitlementDecision;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusContextResolver;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusProjection;

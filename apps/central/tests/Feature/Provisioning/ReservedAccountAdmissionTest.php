@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Entitlements\Contracts\ProvisioningPayment;
 use FlexCrm\Modules\Provisioning\Contracts\AccountReservations;
 use FlexCrm\Modules\Provisioning\Contracts\ReservedAccount;

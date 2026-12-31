@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Dtos;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Contracts\FeedUuid;
 
 final readonly class ResolvePostSubjectsInput

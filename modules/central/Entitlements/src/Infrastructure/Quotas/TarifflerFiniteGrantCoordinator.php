@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Quotas;
 
-use FlexCMS\Kernel\Database\TransactionState;
+use Flex\Kernel\Database\TransactionState;
 use FlexCrm\Modules\Entitlements\Application\Ports\FiniteGrantStore;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Database\PostgresConnection;

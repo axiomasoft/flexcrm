@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskInput;
 use FlexCrm\Modules\Tasks\Application\Actions\ScheduleWakeupAction;
@@ -18,8 +18,8 @@ use FlexCrm\Modules\Tasks\Application\Queries\SearchTasksInput;
 use FlexCrm\Modules\Tasks\Application\Queries\SearchTasksQuery;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 

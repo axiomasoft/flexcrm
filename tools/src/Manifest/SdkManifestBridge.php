@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Manifest;
 
-use FlexCMS\Runtime\Operations\BoundarySchemaPolicy;
-use FlexCMS\Runtime\Operations\CompiledModuleSpec;
-use FlexCMS\Runtime\Operations\CompiledOperationSpec;
-use FlexCMS\Runtime\Operations\ManifestCompilerConfig;
-use FlexCMS\Runtime\Operations\SchemaCompiler;
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Access\PermissionDefinition;
-use FlexCMS\Sdk\Attributes\ExposeMcp;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Events\ConsumerRegistration;
+use Flex\Runtime\Operations\BoundarySchemaPolicy;
+use Flex\Runtime\Operations\CompiledModuleSpec;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\ManifestCompilerConfig;
+use Flex\Runtime\Operations\SchemaCompiler;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\FederatedModuleContract;
 use FlexCrm\Sdk\CellModuleManifest;
-use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
 use FlexCrm\Sdk\VerticalModuleContract;
 use InvalidArgumentException;
 use ReflectionClass;
@@ -29,7 +29,7 @@ use ReflectionUnionType;
 
 /**
  * Product-specific host bridge adapting declarative `FlexCrm\Sdk\*` manifests and PHP 8.6
- * operation attributes into domain-neutral `FlexCMS\Runtime\Operations\*` specs (S17).
+ * operation attributes into domain-neutral `Flex\Runtime\Operations\*` specs (S17).
  */
 final readonly class SdkManifestBridge
 {

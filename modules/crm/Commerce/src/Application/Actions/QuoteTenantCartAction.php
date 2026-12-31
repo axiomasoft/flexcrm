@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Infrastructure\Checkout\QuoteReceiptCodec;
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 /**

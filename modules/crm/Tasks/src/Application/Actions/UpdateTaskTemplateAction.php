@@ -10,14 +10,14 @@ use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningInputMapper;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Application\Template\Services\TaskTemplateService;
 use FlexCrm\Modules\Tasks\Domain\Template\TaskTemplateTree;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\FromRoute;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.template.update', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Update a task template')]
 #[ExposeRest(method: HttpMethod::PATCH, path: '/api/v1/tasks/templates/{id}', successStatus: 204)]

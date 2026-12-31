@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Consumers;
 
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\EntityAclProjectionRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Wire\FetchEntityAclSnapshot;
 use InvalidArgumentException;

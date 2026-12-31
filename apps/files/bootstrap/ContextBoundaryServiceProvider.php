@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Files;
 
-use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Http\Kernel as LaravelKernel;
 use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 
 require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;

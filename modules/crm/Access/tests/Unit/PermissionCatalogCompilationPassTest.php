@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
 use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
@@ -12,9 +12,9 @@ use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\WireInfrastructurePermissionContributor;
 use FlexCrm\Modules\Access\Infrastructure\Console\CompileAccessCatalogCommand;
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Access\PermissionDefinition;
-use FlexCMS\Sdk\Access\RolePresetGrant;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\TestCase;
 

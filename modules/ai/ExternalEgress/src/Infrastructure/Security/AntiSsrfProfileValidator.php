@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Security;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 
 /**
  * Anti-SSRF & host allowlist validator for `Proxyma` (`net-egress`) external partner profiles:

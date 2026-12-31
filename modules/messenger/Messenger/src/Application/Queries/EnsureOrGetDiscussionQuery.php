@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Queries;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\EnsureEntityChannelHandler;
 use FlexCrm\Modules\Messenger\Application\Dto\{EnsureOrGetDiscussionInput, EnsureOrGetDiscussionOutput};
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Support\MessengerOperationScope;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
-use FlexCMS\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
 
 #[Operation(

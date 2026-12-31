@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Panels;
 
 use Closure;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Infrastructure\Fls\AntiOracleQueryAstGuard;

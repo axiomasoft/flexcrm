@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Calendar\Application\Actions;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use Illuminate\Database\Connection;

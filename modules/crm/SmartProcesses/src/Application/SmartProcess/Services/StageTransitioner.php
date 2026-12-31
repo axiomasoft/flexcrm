@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services;
 
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\StateMachine\StateMachine;
-use FlexCMS\Kernel\StateMachine\TransitionGraph;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\StateMachine\StateMachine;
+use Flex\Kernel\StateMachine\TransitionGraph;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessEvents;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRepository;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;

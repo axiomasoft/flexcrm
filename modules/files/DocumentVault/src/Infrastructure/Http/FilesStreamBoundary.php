@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Http;
 
 use Closure;
-use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;

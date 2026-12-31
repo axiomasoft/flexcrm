@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Checklist\Actions\AddChecklistItemAction;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\AddCoassigneeAction;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskQuota;

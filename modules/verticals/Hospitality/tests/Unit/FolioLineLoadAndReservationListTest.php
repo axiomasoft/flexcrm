@@ -6,10 +6,10 @@ namespace FlexCrm\Verticals\Hospitality\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Verticals\Hospitality\Application\Queries\GetReservationInput;
 use FlexCrm\Verticals\Hospitality\Application\Queries\GetReservationQuery;
 use FlexCrm\Verticals\Hospitality\Application\Queries\ListReservationsInput;

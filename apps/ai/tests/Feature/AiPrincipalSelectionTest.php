@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\AiGateway;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\Tenancy\CellTenantBinding;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\Tenancy\CellTenantBinding;
 use FlexCrm\Ai\Tenancy\AiHttpTenantResolver;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
 use FlexCrm\Modules\McpHub\Infrastructure\FlexMcpScopeAuthenticator;

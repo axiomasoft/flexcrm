@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\Sites;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sites\Application\Dtos\SavePageRevisionInput;
 use FlexCrm\Modules\Sites\Application\Dtos\SiteBlockInput;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\SavePageRevisionRepository;

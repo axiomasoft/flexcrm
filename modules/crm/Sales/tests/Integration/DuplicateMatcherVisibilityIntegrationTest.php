@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
 use Closure;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;

@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Messenger;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexCMS\Runtime\Wire\MountedWireKeys;
-use FlexCMS\Testing\{ServiceComponentTestCase, TestGuardConfig};
-use FlexCMS\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexCMS\Wire\{WireOperation, WireOutcome, WireProtocol, WireResponse, WireResult};
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Testing\{ServiceComponentTestCase, TestGuardConfig};
+use Flex\Wire\Signing\{WireContext, WireHeaderConfig};
+use Flex\Wire\{WireOperation, WireOutcome, WireProtocol, WireResponse, WireResult};
 use FlexCrm\Modules\Messenger\Application\Actions\EnsureProjectSpaceAction;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;

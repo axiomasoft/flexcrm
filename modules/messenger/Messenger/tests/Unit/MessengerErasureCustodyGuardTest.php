@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use Chatom\Messages\Contracts\Messages;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\MessengerSubjectErasureHandler;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;
 use Illuminate\Database\ConnectionInterface;

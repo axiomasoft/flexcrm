@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Tests;
 
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateEngine;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateVersion;
@@ -67,7 +67,7 @@ final class DualTrackRenderAtomicLegalHoldAndWorkerMemoryTest extends TestCase
             require $argv[2];
             require $argv[3];
             $runner = new \FlexCrm\Modules\DocumentTemplates\Infrastructure\LibreOffice\RendererSandbox(
-                new \FlexCMS\Runtime\ConnectionHygiene(new \Illuminate\Database\DatabaseManager(
+                new \Flex\Runtime\ConnectionHygiene(new \Illuminate\Database\DatabaseManager(
                     new \Illuminate\Container\Container(), new \Illuminate\Database\Connectors\ConnectionFactory(new \Illuminate\Container\Container())
                 )),
             );

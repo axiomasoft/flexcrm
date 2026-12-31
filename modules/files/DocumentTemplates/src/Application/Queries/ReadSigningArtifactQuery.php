@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Application\Queries;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DocumentTemplatesPayloadOutput;
 use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Repositories\SealRenderedRevisionRepository;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Wire\WorkflowsSigningSafeAccessClient;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\FromRoute;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 
 #[Operation(

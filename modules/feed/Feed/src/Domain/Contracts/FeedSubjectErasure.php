@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Domain\Contracts;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 
 /**
  * Intra-cell contract for bounded, idempotent 152-FZ subject erasure inside Feed-owned storage.

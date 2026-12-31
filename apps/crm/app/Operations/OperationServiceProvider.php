@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Runtime\Operations\CompiledOperationSpec;
-use FlexCMS\Runtime\Operations\OperationPipeline;
-use FlexCMS\Runtime\Operations\PipelineHooks;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\OperationPipeline;
+use Flex\Runtime\Operations\PipelineHooks;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use FlexCrm\Modules\Organization\Contracts\DepartmentImpact;
 use FlexCrm\Modules\Organization\Infrastructure\Queue\RemoveCompanyMemberWorker;

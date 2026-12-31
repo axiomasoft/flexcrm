@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Consumers;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ClaimConversationAction as LegacyClaimConversationAction;
 use FlexCrm\Modules\Sales\Application\Conversation\Actions\ResolveInboundConversationAction as LegacyResolveInboundAction;
 use FlexCrm\Modules\Sales\Application\Dtos\CheckEntitiesExistBatchInput;
@@ -21,7 +21,7 @@ use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Relation\RelationEndpoint;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class PgInboundConversationResolution implements InboundConversationResolution
 {

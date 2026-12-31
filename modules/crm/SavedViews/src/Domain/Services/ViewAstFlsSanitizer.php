@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Domain\Services;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterNode;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SanitizedViewQuery;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SortSpecItem;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
-use FlexCMS\Sdk\Access\FieldAccessMode;
+use Flex\Sdk\Access\FieldAccessMode;
 
 /**
  * Anti-oracle FLS query AST sanitizer (`ADR-N19`, `domains/03` §3.3).

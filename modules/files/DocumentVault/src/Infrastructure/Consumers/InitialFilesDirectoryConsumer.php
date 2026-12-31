@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Consumers;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Kernel\Scope\TenantBindingExpectation;
-use FlexCMS\Outbox\Consumer\FencedConsumer;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
-use FlexCMS\Outbox\Writer\OutboxWriter;
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Runtime\Tenancy\CellTenantBinding;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Outbox\Consumer\FencedConsumer;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Outbox\Writer\OutboxWriter;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Runtime\Tenancy\CellTenantBinding;
 use FlexCrm\Files\FilesHttpTenantResolver;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\OrgProjectionRepository;
 use Illuminate\Contracts\Foundation\Application;

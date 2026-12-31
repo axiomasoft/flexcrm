@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
-use FlexCMS\Outbox\DirtySet\ReconciliationSweeper;
+use Flex\Outbox\DirtySet\ReconciliationSweeper;
 use FlexCrm\Modules\Entitlements\Infrastructure\Jobs\EnforceOverQuotaGraceJob;
 use FlexCrm\Modules\Entitlements\Infrastructure\Jobs\SweepExpiredSeatLeasesJob;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\PolicyEpochPublisher;

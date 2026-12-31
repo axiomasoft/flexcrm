@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Outbox\Consumer\FencedConsumer;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Outbox\Consumer\FencedConsumer;
 use FlexCrm\Modules\Sales\Infrastructure\Consumers\CrmTenantSelection;
 use FlexCrm\Modules\Workflows\Infrastructure\Outbox\EntityUpdateConsumer;
 use Illuminate\Console\Command;

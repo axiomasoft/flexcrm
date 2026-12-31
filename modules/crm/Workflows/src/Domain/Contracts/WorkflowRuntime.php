@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Workflows\Domain\Contracts;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowDefinitionVersion;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowExecution;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Unified workflow execution runtime seam bridging `PgDagWorkflowRuntime` and `TemporalWorkflowRuntime`.

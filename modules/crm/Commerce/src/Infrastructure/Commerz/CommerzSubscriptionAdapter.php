@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Commerz;
 
 use Axiomasoft\Commerz\Contracts\CommerzException;
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzSubscriptionGateway;
 use Throwable;
 

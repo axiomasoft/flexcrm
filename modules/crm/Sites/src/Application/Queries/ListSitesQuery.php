@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Application\Queries;
-use FlexCMS\Sdk\Attributes\{ExposeRest,HttpMethod,IdempotencyPolicy,Operation,RequiresPermission};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeRest,HttpMethod,IdempotencyPolicy,Operation,RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 final readonly class ListSitesInput { public function __construct(public ?string $q = null, public int $limit = 50) {} }
 final readonly class ListSitesOutput { /** @param list<array<string,mixed>> $sites */ public function __construct(public array $sites) {} }

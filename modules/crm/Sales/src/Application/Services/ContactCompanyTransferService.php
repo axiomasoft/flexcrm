@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Services;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\ContactRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\EntityRelationGateway;
 use FlexCrm\Modules\Sales\Domain\Entities\Contact;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Transfers a contact to a new client company while preserving closed deals on the previous company

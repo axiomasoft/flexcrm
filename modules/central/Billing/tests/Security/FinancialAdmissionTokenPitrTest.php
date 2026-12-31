@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Billing\Tests\Security;
 
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
 use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Domain\FinancialAdmissionGuard;
 use FlexCrm\Modules\Billing\Infrastructure\FileSecretsAdmissionTokenProvider;

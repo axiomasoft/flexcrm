@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Infrastructure\Providers;
 
-use FlexCMS\Runtime\SqlGuardChain;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Runtime\SqlGuardChain;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\ProjectionRepository;
 use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\SmartProcessQueryRepository;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessEvents;

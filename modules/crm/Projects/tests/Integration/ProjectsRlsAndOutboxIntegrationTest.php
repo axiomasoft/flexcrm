@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Projects\Tests\Integration;
 
 use Closure;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\JcsDigest;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Operations\ManifestCompiler;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Projects\Application\Actions\BindProjectDepartmentAction;
 use FlexCrm\Modules\Projects\Application\Actions\BindProjectDepartmentInput;
 use FlexCrm\Modules\Projects\Application\Actions\CreateProjectFromTemplateAction;
@@ -44,8 +44,8 @@ use FlexCrm\Modules\Projects\Infrastructure\Outbox\ProjectOutboxWorker;
 use FlexCrm\Modules\Projects\Infrastructure\Persistence\PgProjectRepository;
 use FlexCrm\Modules\Projects\Infrastructure\ProjectsModuleManifest;
 use FlexCrm\Modules\Projects\Presentation\Projection\ProjectSpaceCardProjector;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
@@ -605,7 +605,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 // Enforces PG 19 RLS FOR UPDATE USING ("status" <> 'legal_hold') + OCC
                 if ($current === null || $current->status === 'legal_hold' || $current->version !== $expectedVersion) {
                     throw new DomainProblem(
-                        \FlexCMS\Kernel\Problem\ProblemCategory::Conflict,
+                        \Flex\Kernel\Problem\ProblemCategory::Conflict,
                         'projects.version_conflict_or_locked',
                         'Project version conflict or mutation blocked by legal_hold RLS.',
                     );
@@ -637,7 +637,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
                 $current = $this->projectsMap[$projectId] ?? null;
                 if ($current === null || $current->status === 'legal_hold') {
                     throw new DomainProblem(
-                        \FlexCMS\Kernel\Problem\ProblemCategory::Conflict,
+                        \Flex\Kernel\Problem\ProblemCategory::Conflict,
                         'projects.acl_epoch_bump_rejected',
                         'Blocked by legal_hold RLS.',
                     );
@@ -691,7 +691,7 @@ final class ProjectsRlsAndOutboxIntegrationTest extends TestCase
             {
                 $current = $this->projectsMap[$projectId] ?? null;
                 if ($current === null || $current->status === 'legal_hold') {
-                    throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::NotFound, 'projects.project_not_found', 'Not found');
+                    throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::NotFound, 'projects.project_not_found', 'Not found');
                 }
                 $this->projectsMap[$projectId] = new Project(
                     id: $current->id,

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Tests\Unit;
 
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\DocumentTemplates\Application\Services\FieldRedactor;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Sandbox\RendererSandbox;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;

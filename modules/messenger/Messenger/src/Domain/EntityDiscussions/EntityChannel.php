@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Domain\EntityDiscussions;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Domain\Entities\DiscussionBindingState;
 
 final readonly class EntityChannel

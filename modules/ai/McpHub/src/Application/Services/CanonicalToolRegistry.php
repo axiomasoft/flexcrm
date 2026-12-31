@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Application\Services;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Contracts\McpFailure;
 use FlexCrm\Modules\McpHub\Contracts\ToolDescriptor;

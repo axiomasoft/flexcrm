@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Application\Actions;
 
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Attributes\HitlPolicy;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Wire #15* (`files.nodes.create_univer_sheet`) — creates a Univer workbook node with deterministic `unitId`

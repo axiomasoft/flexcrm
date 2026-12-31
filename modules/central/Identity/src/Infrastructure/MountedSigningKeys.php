@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
-use FlexCMS\Runtime\FileSecrets;
+use Flex\Runtime\FileSecrets;
 use FlexCrm\Modules\Identity\Contracts\SigningKeys;
 use RuntimeException;
 

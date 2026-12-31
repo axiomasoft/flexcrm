@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Entitlements\Tests\Integration;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
 use Closure;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, WireCall};
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\Server\{AuthorizerInterface, AuthzSnapshot, EpochFenceReaderInterface, WireCall};
+use Flex\Wire\WireError;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 

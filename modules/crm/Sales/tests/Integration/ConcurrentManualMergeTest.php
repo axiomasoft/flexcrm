@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgEntityMergeRepository;
 use Illuminate\Database\PostgresConnection;

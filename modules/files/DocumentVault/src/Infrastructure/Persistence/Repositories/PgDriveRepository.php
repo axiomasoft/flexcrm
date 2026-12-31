@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\TenantSqlGuard;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\DocumentVault\Application\Actions\EnsureEntityDriveAction;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgCompanyReference;

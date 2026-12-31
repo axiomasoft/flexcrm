@@ -5,25 +5,25 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Queries;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\CompanyRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\ContactRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\LeadRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\LeadRequestRepository;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCMS\Sdk\Attributes\ExposeMcp;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Attributes\FromRoute;
-use FlexCMS\Sdk\Attributes\HitlPolicy;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class GetSalesEntityCardInput
 {

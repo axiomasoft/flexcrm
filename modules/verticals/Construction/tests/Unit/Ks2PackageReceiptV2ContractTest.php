@@ -8,7 +8,7 @@ namespace FlexCrm\Verticals\Construction\Tests\Unit;
 require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaOutboxDispatcher;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;

@@ -269,7 +269,7 @@ function metering(string $name): array
                 && str_contains($error, 'SQLSTATE[23503]') && str_contains($error, 'trf_plan_versions_space_id_fkey')
                 && str_contains($error, 'CatalogStore.php:100') => '23503 trf_plan_versions_space_id_fkey CatalogStore:100',
             str_ends_with((string) $case['class'], '\AiMeteringPostgresInvariantsTest')
-                && (string) $case->error['type'] === FlexCMS\Kernel\Database\DirectStateMutationException::class
+                && (string) $case->error['type'] === Flex\Kernel\Database\DirectStateMutationException::class
                 && str_contains($error, 'DirectStateMutationException') && str_contains($error, 'ai_metering.cllm_metering_records.state')
                 && str_contains($error, 'AiMeteringPostgresInvariantsTest.php:35') => 'protected state AiMeteringPostgresInvariantsTest:35',
             default => 'unexpected',

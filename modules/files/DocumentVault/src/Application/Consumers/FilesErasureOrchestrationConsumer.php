@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Consumers;
 
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RequestNodesErasureAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RequestNodesErasureInput;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 
 /**
  * Fenced outbox consumer (`S06`) handling `core.entity.erasure_requested.v1`:

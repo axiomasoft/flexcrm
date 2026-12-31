@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Projects\Application\Queries;
 use FlexCrm\Modules\Projects\Application\Dtos\GetProjectInput as LegacyGetProjectInput;
 use FlexCrm\Modules\Projects\Application\Dtos\ProjectsPayloadOutput;
 use FlexCrm\Modules\Projects\Application\Actions\ProjectWorkspaceAction;
-use FlexCMS\Sdk\Attributes\FromRoute;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class GetTaskProjectQuery
 {

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Identity\Contracts\PatAuthorization;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 use FlexCrm\Modules\Identity\Domain\ResetToken;
 use FlexCrm\Modules\Identity\Infrastructure\PasswordResetMail;

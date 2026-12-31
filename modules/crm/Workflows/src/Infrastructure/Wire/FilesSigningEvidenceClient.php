@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Infrastructure\Wire;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Wire\Client\WireClient;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireOutcome;
-use FlexCMS\Wire\WireProtocol;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
 use Illuminate\Database\DatabaseManager;
 use RuntimeException;
 

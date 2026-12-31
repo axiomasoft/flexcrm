@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Testing\TestGuardConfig;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Testing\TestGuardConfig;
 use FlexCrm\DbVerify\CatalogVerifier;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\DbVerify\GrantsApplier;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use FlexCrm\Modules\Provisioning\Application\ProvisionAccountHandler;

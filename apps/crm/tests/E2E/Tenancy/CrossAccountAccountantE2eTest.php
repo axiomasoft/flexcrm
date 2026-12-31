@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\E2E\Tenancy;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Testing\TestGuardConfig;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Testing\TestGuardConfig;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Infrastructure\GlobalIdentityServiceProvider;

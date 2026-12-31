@@ -11,7 +11,7 @@ use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
 use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;
 use FlexCrm\Modules\Commerce\Domain\FxSnapshotPolicy;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class ConvertQuoteToOrderHandler

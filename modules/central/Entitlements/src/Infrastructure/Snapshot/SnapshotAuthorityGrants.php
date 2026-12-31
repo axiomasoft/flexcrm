@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Contracts\Config\Repository;

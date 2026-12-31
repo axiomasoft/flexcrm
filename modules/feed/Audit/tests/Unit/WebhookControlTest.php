@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{WebhookControlStore, WebhookSecretCipher};
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;
 use PHPUnit\Framework\TestCase;

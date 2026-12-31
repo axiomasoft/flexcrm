@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Domain\ValueObjects;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 
 /**
  * Monotonic Taint Lattice origin mark assigned to external egress / MCP payloads (`ADR-N32`, `E10.3`).

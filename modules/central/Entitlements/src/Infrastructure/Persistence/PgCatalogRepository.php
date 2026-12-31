@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Persistence;
 
 use Closure;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\CatalogRepository;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;

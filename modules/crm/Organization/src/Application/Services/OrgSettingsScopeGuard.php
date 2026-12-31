@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Application\Services;
 
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 
 final class OrgSettingsScopeGuard
 {

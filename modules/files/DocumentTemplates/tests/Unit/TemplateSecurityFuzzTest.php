@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Tests;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\DocumentTemplates\Domain\Sanitizer\TypstTemplateValidator;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Ooxml\OoxmlSanitizer;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Ooxml\SafeOoxmlXml;

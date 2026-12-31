@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Testing;
 
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\TenantBindingExpectation;
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
-use FlexCMS\Wire\Signing\KeyRingInterface;
-use FlexCMS\Wire\Signing\NonceReplayStoreInterface;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\Signing\WireKey;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireRequest;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\NonceReplayStoreInterface;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\Signing\WireKey;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
 use LogicException;
 
 final class WireFixture implements KeyRingInterface

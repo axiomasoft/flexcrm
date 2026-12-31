@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Infrastructure\Vaulter;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 
 /**
  * Inter-app client for Files/Vaulter public release media grants (Sites -> Files).

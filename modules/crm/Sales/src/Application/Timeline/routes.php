@@ -13,7 +13,7 @@ use FlexCrm\Modules\Sales\Application\Health\Actions\ReadAccountHealthAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\AddTimelineNoteAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\ChangeTimelineEntryAction;
 use FlexCrm\Modules\Sales\Application\Timeline\Actions\ReadTimelineAction;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Activity\ActivityInput;
 use FlexCrm\Modules\Sales\Domain\Analytics\AnalyticsReport;

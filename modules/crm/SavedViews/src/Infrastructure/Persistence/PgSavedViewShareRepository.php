@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Infrastructure\Persistence;
 
 use Closure;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
 use Illuminate\Database\ConnectionInterface;

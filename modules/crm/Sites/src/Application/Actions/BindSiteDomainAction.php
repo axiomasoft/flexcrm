@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Application\Actions;
 
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.domains.bind', transactional: false, summary: 'Bind a verified ingress domain claim to a site.')]

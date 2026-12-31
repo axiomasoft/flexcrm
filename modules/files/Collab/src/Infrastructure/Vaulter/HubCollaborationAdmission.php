@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
 use Closure;
-use FlexCMS\Kernel\Json\JsonObject;
-use FlexCMS\Kernel\Json\StreamingJsonLexer;
+use Flex\Kernel\Json\JsonObject;
+use Flex\Kernel\Json\StreamingJsonLexer;
 use FlexCrm\Modules\Collab\Application\Webhook\Actions\RecheckHubSessionsAction;
 use FlexCrm\Modules\Collab\Domain\Revocation\StalePermissionVersion;
 use Illuminate\Auth\AuthenticationException;

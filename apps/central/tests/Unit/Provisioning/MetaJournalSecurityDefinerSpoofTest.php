@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
-use FlexCMS\Kernel\Database\FlexTenantMigration;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
 use Illuminate\Database\ConnectionInterface;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Lead\Actions;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;

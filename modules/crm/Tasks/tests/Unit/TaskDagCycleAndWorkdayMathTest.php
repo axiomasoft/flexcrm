@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateAction;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskTemplateInput;
 use FlexCrm\Modules\Tasks\Application\Actions\LinkTaskDependencyAction;
@@ -29,8 +29,8 @@ use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\LagWorkMinutes;
 use FlexCrm\Modules\Tasks\Infrastructure\Calendar\CalendarModuleWorkReader;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';

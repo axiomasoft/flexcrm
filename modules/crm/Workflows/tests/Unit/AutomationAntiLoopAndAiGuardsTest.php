@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateAutomationRuleAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateAutomationRuleInput;
 use FlexCrm\Modules\Workflows\Application\Queries\DryRunAutomationRuleInput;
@@ -25,8 +25,8 @@ use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\RedisEntitySlidingWindow;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\AiRunAgentRobot;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\TarifflerQuotaPacer;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';

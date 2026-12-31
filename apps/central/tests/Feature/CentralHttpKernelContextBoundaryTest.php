@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\ControlPlane;
 
-use FlexCMS\Runtime\Bootstrap\AppBootstrap;
-use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\Bootstrap\AppBootstrap;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
 use Illuminate\Foundation\Application;

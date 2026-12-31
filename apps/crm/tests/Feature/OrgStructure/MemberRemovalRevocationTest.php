@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireResponse;
+use Flex\Wire\WireError;
+use Flex\Wire\WireResponse;
 use FlexCrm\Modules\Organization\Application\MemberRemovalService;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;

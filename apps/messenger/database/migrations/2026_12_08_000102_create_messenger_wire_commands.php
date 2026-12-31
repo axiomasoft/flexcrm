@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Kernel\Database\FlexTenantMigration;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Wire\Server\WireCommandStore;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Wire\Server\WireCommandStore;
 use Illuminate\Database\ConnectionInterface;
 
 return new class extends FlexTenantMigration

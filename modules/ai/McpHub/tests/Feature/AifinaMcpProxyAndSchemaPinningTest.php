@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\McpHub\Tests\Feature;
 
 
 require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Modules\McpHub\Application\Actions\AifinaCreatePaymentDraftAction;
 use FlexCrm\Modules\McpHub\Application\Actions\AifinaCreatePaymentDraftInput;
 use FlexCrm\Modules\McpHub\Application\Actions\AifinaIssueUpdDocumentAction;

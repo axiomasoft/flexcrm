@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\ControlPlane\Tests\Unit;
 
-use FlexCMS\Kernel\Database\IsolationLevel;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Operations\Bus\BusInTransactionGuard;
-use FlexCMS\Operations\Exceptions\BusInTransactionException;
+use Flex\Kernel\Database\IsolationLevel;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Operations\Bus\BusInTransactionGuard;
+use Flex\Operations\Exceptions\BusInTransactionException;
 use FlexCrm\Box\ControlPlane\BoxControlPlane;
 use FlexCrm\Box\ControlPlane\BoxControlPlaneServiceProvider;
 use FlexCrm\Box\ControlPlane\BoxLicenseConfig;

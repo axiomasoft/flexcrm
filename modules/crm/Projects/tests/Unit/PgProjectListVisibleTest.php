@@ -10,8 +10,8 @@ use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
 use FlexCrm\Modules\Projects\Infrastructure\Persistence\PgProjectRepository;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 

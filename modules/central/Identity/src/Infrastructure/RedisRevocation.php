@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
 use FlexCrm\Modules\Identity\Contracts\RevocationProof;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Redis;

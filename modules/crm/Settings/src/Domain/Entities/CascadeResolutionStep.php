@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Domain\Entities;
 
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use InvalidArgumentException;
 
 final readonly class CascadeResolutionStep

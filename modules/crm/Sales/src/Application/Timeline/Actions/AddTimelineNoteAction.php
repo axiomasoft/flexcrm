@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Sales\Contracts\TimelineWriter;

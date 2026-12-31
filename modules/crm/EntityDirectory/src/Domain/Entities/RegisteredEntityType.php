@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Domain\Entities;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Entity\EntityTypeDescriptor;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
 use InvalidArgumentException;
 
 /**

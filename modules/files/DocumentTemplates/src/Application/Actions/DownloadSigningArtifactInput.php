@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Application\Actions;
 
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
-use FlexCMS\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\FromRoute;
 
 final readonly class DownloadSigningArtifactInput
 {

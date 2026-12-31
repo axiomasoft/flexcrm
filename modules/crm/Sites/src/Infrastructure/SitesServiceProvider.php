@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Infrastructure;
 
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sites\Application\Actions\CreateSiteAction;
 use FlexCrm\Modules\Sites\Application\Actions\SavePageRevisionAction;
 use FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort;

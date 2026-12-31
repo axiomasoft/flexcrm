@@ -23,10 +23,10 @@ use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewVisibility;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemorySavedViewExecutorRegistry;
 use FlexCrm\Modules\SavedViews\Infrastructure\Sql\PgFilterAstCompiler;
-use FlexCMS\Sdk\Access\FieldAccessMode;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Access\FieldAccessMode;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class SavedViewExecutionCompanyScopeTest extends TestCase

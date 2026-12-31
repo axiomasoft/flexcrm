@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Tests\Unit;
 
-use FlexCMS\Foundation\Settings\Exceptions\SettingSecretDowngradeException;
-use FlexCMS\Panels\Data\ScopePath;
-use FlexCMS\Panels\Data\ScopeRef;
-use FlexCMS\Panels\Registries\SettingsSchemaRegistry;
-use FlexCMS\Sdk\Settings\CrmSettingsHierarchy;
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
+use Flex\Foundation\Settings\Exceptions\SettingSecretDowngradeException;
+use Flex\Panels\Data\ScopePath;
+use Flex\Panels\Data\ScopeRef;
+use Flex\Panels\Registries\SettingsSchemaRegistry;
+use Flex\Sdk\Settings\CrmSettingsHierarchy;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use FlexCrm\Modules\Organization\Infrastructure\OrganizationModuleManifest;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Panels\CrmSettingsSchemaRegistrar;

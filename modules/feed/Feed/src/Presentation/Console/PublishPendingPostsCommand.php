@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Presentation\Console;
 
-use FlexCMS\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Tenancy\CellProcessScope;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedPublicationWorker;
 use Illuminate\Console\Command;
 

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Console;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionCatalogContributor;
 use FlexCrm\Sdk\CellModuleManifest;
 use Illuminate\Console\Command;
 use ReflectionClass;

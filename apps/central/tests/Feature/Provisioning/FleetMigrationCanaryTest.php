@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
 use DateTimeImmutable;
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Testing\GuardedPostgresProvisioner;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestRunJournal;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use FlexCrm\Modules\Provisioning\Application\FleetMigrationRunner;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\ClusterRoleBootstrapper;
 use FlexCrm\Modules\Provisioning\Infrastructure\Postgres\SchemaDigestCalculator;

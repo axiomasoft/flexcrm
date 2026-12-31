@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Outbox;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewBridgeEvents;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Str;

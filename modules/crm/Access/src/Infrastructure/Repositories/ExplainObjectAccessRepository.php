@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Organization\Contracts\MemberAuthority;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQuery;
 use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;

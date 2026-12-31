@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime\OutsideDatabaseTransaction;
 use Illuminate\Contracts\Container\Container;
 use Vaulter\Configuration\DatabaseOptions;

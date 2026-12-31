@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure;
 
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Wire\Client\WireClient;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Client\WireClient;
 use FlexCrm\Modules\Entitlements\Application\Actions\AssignAppSeatAction;
 use FlexCrm\Modules\Entitlements\Application\Actions\AssignBaseSeatAction;
 use FlexCrm\Modules\Entitlements\Application\Actions\ConfirmSeatLeaseAction;

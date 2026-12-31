@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Tests\Integration;
 
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Notifications\Domain\RealtimeUserKey;
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\RedisRealtimeSessions;
 use Illuminate\Container\Container;

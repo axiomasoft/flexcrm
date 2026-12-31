@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Integration;
 
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\PostgresIdentity;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Illuminate\Database\Connection;
 use Illuminate\Database\PostgresConnection;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Application\Ports;
 
 use Closure;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 
 interface FeedTransaction
 {

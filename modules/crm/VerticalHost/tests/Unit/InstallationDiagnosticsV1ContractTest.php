@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppCode;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;

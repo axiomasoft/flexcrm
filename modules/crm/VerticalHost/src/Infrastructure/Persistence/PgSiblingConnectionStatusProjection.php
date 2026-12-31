@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Persistence;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusProjection;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
 use JsonException;

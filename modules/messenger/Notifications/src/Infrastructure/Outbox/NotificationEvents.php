@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Infrastructure\Outbox;
 
 use Closure;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchHandler;
 use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;

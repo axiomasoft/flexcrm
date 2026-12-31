@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentVault;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\CreateSceneInput;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\CanvasDocumentCodec;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\CanvasDocumentType;

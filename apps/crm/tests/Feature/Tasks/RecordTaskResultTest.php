@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Tasks;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use FlexCrm\Modules\Tasks\Tests\Integration\CanonicalTaskHttpTestCase;
 use Illuminate\Database\Events\QueryExecuted;

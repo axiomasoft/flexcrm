@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Identity\Application\Ed25519AssertionIssuer;
 use FlexCrm\Modules\Identity\Contracts\RevocationProof;
 use FlexCrm\Modules\Identity\Contracts\SigningKeys;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Infrastructure\Ed25519TokenCodec;
 use FlexCrm\Modules\Identity\Infrastructure\ImpersonationService;

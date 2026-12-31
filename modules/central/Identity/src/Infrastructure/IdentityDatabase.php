@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
-use FlexCMS\Kernel\Database\TransactionState;
+use Flex\Kernel\Database\TransactionState;
 use Closure;
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;

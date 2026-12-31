@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
 use DateTimeImmutable;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\EntityTypeKey;
 
 /**
  * Compiles a sanitized `FilterQuerySpec` AST into a strictly parameterized PostgreSQL query (`$1, $2, ...`).

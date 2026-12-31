@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Application\Data;
 
 use Closure;
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\ScopeMode;
 
 final readonly class AccessEvaluationContext
 {

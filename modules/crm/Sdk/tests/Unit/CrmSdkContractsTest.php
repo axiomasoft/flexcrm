@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Sdk\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Sdk\Entity\EntityRef;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
-use FlexCMS\Sdk\ModuleContract;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\ModuleContract;
 use FlexCrm\Sdk\CellModuleManifest;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;

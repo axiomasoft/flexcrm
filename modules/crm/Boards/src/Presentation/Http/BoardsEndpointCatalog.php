@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Presentation\Http;
 
-use FlexCMS\Kernel\Identifiers\UuidV7 as OperationId;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Runtime\Http\OperationRouteRegistrar;
+use Flex\Kernel\Identifiers\UuidV7 as OperationId;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\Boards\Application\Actions\MoveBoardCardAction;
 use FlexCrm\Modules\Boards\Application\Actions\MoveBoardCardInput;
 use FlexCrm\Modules\Boards\Application\Actions\PlanSprintAction;
@@ -19,8 +19,8 @@ use FlexCrm\Modules\Boards\Application\Queries\GetBoardCardsQuery;
 use FlexCrm\Modules\Boards\Application\Queries\ListBoardsInput;
 use FlexCrm\Modules\Boards\Application\Queries\ListBoardsQuery;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;

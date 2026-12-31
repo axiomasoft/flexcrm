@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Security;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Wire\Server\AuthorizerInterface;
-use FlexCMS\Wire\Server\EpochFenceReaderInterface;
-use FlexCMS\Wire\Server\WireCall;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\Server\AuthorizerInterface;
+use Flex\Wire\Server\EpochFenceReaderInterface;
+use Flex\Wire\Server\WireCall;
 
 interface AuditWireAdmission extends AuthorizerInterface, EpochFenceReaderInterface
 {

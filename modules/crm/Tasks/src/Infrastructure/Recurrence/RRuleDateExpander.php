@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Recurrence;
 
 use DateTime;
 use DateTimeImmutable;
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceDateExpander;
 use FlexCrm\Modules\Tasks\Domain\Recurrence\FloatingRecurrence;
 use InvalidArgumentException;

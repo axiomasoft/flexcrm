@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Dtos;
 
-use FlexCMS\Sdk\Attributes\FromQuery;
-use FlexCMS\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\FromQuery;
+use Flex\Sdk\Attributes\FromRoute;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 final readonly class ReadNodeInspectorInput

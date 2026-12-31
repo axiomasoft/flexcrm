@@ -38,7 +38,7 @@ function dbConnect(string $target, ?string $login = null): PDO
         'template' => '(?:template_flexcrm_v\d+|flexcrm_test_[a-f0-9]{8}_tpl_v\d+)',
         'account' => 'acc_(?:[a-f0-9]{32}|[a-f0-9]{16}_sim_[a-f0-9]{8})',
     };
-    requireThat(\FlexCMS\Testing\TestGuardConfig::validHost($host)
+    requireThat(\Flex\Testing\TestGuardConfig::validHost($host)
         && ctype_digit($port) && (int) $port > 0 && (int) $port <= 65535
         && preg_match('/\A'.$pattern.'\z/', $database) === 1
         && preg_match('/\A[a-z_][a-z0-9_]*\z/', $role) === 1 && is_string($pass) && $pass !== '',
@@ -52,7 +52,7 @@ function dbConnect(string $target, ?string $login = null): PDO
         PDO::ATTR_EMULATE_PREPARES => false,
         \Pdo\Pgsql::ATTR_DISABLE_PREPARES => true,
     ]);
-    \FlexCMS\Runtime\PostgresIdentity::verify($pdo, $database, $role, restricted: $login !== null);
+    \Flex\Runtime\PostgresIdentity::verify($pdo, $database, $role, restricted: $login !== null);
     requireThat(intdiv((int) $pdo->query('SHOW server_version_num')->fetchColumn(), 10000) === 19, 'PostgreSQL 19 is required');
     $pdo->exec('SET search_path = pg_catalog');
     $resource = dbEnv($target, 'BINDING_REF', false);
@@ -155,9 +155,9 @@ function catalog(PDO $pdo, string $target): array
 
 function guardedDatabase(PDO $pdo, string $target): array
 {
-    $config = \FlexCMS\Testing\TestGuardConfig::forPrefix('flexcrm');
-    $guard = new \FlexCMS\Testing\TestResourceGuard($config,
-        new \FlexCMS\Testing\PostgresCatalog(dbEnv($target, 'HOST'), static fn (): PDO => $pdo));
+    $config = \Flex\Testing\TestGuardConfig::forPrefix('flexcrm');
+    $guard = new \Flex\Testing\TestResourceGuard($config,
+        new \Flex\Testing\PostgresCatalog(dbEnv($target, 'HOST'), static fn (): PDO => $pdo));
     return $guard->assertOwnedDestructiveTarget(dbEnv($target, 'DATABASE'));
 }
 
@@ -167,7 +167,7 @@ function grants(PDO $pdo, string $target): array
 
     return [
         'profile' => profile(),
-        'run_id' => \FlexCMS\Testing\TestGuardConfig::forPrefix('flexcrm')->runId(),
+        'run_id' => \Flex\Testing\TestGuardConfig::forPrefix('flexcrm')->runId(),
         'oid' => $ownership['oid'],
     ] + (new GrantsApplier())->apply($pdo, $target);
 }

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Application\Services;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Domain\Entities\Board;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardColumn;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Presentation;
 
-use FlexCMS\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireContext;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\ApproveToolPreviewAction;
 use FlexCrm\Modules\AgentRuntime\Contracts\RuntimeFailure;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\SignedApprovalAuthenticator;

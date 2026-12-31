@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Box\BridgeSitesFlexCms;
 
 use Closure;
-use FlexCMS\Foundation\Context\ExecutionContext;
-use FlexCMS\Foundation\Context\ScopeDimension;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Operations\Exceptions\BusInTransactionException;
-use FlexCMS\Operations\OperationBus;
+use Flex\Foundation\Context\ExecutionContext;
+use Flex\Foundation\Context\ScopeDimension;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Operations\Exceptions\BusInTransactionException;
+use Flex\Operations\OperationBus;
 use FlexCrm\Box\ControlPlane\BoxLocalOperationExecutor;
 use FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort;
 use Illuminate\Database\ConnectionInterface;

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexCMS\Runtime\Wire\MountedWireKeys;
-use FlexCMS\Testing\{ServiceComponentTestCase, TestGuardConfig};
-use FlexCMS\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexCMS\Wire\{WireOperation, WireOutcome, WireProtocol, WireResponse, WireResult};
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Testing\{ServiceComponentTestCase, TestGuardConfig};
+use Flex\Wire\Signing\{WireContext, WireHeaderConfig};
+use Flex\Wire\{WireOperation, WireOutcome, WireProtocol, WireResponse, WireResult};
 use FlexCrm\Modules\Feed\Application\Actions\EnsureProjectFeedGroupAction;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\FeedModuleManifest;

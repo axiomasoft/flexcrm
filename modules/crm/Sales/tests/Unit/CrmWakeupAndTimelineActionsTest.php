@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Kernel\Scope\TenantBindingExpectation;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
@@ -32,7 +32,7 @@ use FlexCrm\Modules\Sales\Application\Wakeups\Actions\SweepRelationsAction;
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\CrmWakeupRepository;
 use FlexCrm\Modules\Sales\Application\Wakeups\Ports\RelationsSweep;
 use FlexCrm\Modules\Sales\Application\Wakeups\Services\CrmWakeupHandlerFactory;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
@@ -133,7 +133,7 @@ final class CrmWakeupAndTimelineActionsTest extends TestCase
         $policy = ResolvedFieldPolicy::resolve([], []);
         $auth = new PreparedAuthorization(new stdClass(), self::ACCOUNT, self::COMPANY, self::ACTOR,
             'user', self::ACTOR, self::ACTOR, 'sales', self::ACTOR, self::ACTOR, 1, 1, 1, 1, 1, 1, 'crm.deal.view', $policy);
-        $db = $this->createStub(\FlexCMS\Kernel\Database\ScopedDatabasePort::class);
+        $db = $this->createStub(\Flex\Kernel\Database\ScopedDatabasePort::class);
         $db->method('run')->willReturnCallback(static fn (callable $read): mixed => $read());
         $records = $this->createMock(CrmRecordRepository::class);
         $records->expects(self::once())->method('find')->with(RecordType::Contact, self::CONTACT_A)

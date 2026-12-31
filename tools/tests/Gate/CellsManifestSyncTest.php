@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Gate\Tests;
 
-use FlexCMS\Outbox\Database\Migrations\IntegrationSchemaInstaller;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
+use Flex\Outbox\Database\Migrations\IntegrationSchemaInstaller;
+use Flex\Wire\Signing\WireHeaderConfig;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -111,7 +111,11 @@ final class CellsManifestSyncTest extends TestCase
             $this->addToAssertionCount(1);
         }
 
-        require_once ROOT.'/apps/central/vendor/flexcms/outbox/database/migrations/integration_schema_installer.php';
+        $installerPath = ROOT.'/apps/central/vendor/flexcms/outbox/database/migrations/integration_schema_installer.php';
+        if (! is_file($installerPath) && is_string(getenv('FLEXCMS_DIR')) && getenv('FLEXCMS_DIR') !== '') {
+            $installerPath = rtrim((string) getenv('FLEXCMS_DIR'), '/').'/core/outbox/database/migrations/integration_schema_installer.php';
+        }
+        require_once $installerPath;
         $installer = new IntegrationSchemaInstaller();
         $this->expectException(InvalidArgumentException::class);
         $installer->installSql(roleToCellMap: []);

@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Tests;
 
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Wire\MountedWireKeys;
-use FlexCMS\Testing\ServiceComponentTestCase;
-use FlexCMS\Wire\Client\WireReceipt;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireResponse;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Testing\ServiceComponentTestCase;
+use Flex\Wire\Client\WireReceipt;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireResponse;
 use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgress;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaWireEndpoint;
 use Illuminate\Support\Str;

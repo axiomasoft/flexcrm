@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Ports;
 
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Contracts\PublishedEventReceipt;
 
 interface AuditOutboxCarrier

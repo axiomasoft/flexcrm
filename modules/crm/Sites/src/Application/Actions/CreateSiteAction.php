@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Application\Actions;
-use FlexCMS\Sdk\Attributes\{ExposeRest,HttpMethod,IdempotencyPolicy,Operation,RequiresPermission};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeRest,HttpMethod,IdempotencyPolicy,Operation,RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Str;
 final readonly class CreateSiteInput { public function __construct(public string $hostname) {} }

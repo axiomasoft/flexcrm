@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Security;
 
-use FlexCMS\Runtime\FileSecrets;
+use Flex\Runtime\FileSecrets;
 
 final readonly class AuditNetworkFingerprint
 {

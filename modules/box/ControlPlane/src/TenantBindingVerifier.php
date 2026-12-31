@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\ControlPlane;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use PDO;
 use RuntimeException;
 

@@ -12,7 +12,7 @@ use AzGuard\Kernel\Decision\AccessRequest;
 use AzGuard\Kernel\Decision\Grant;
 use AzGuard\Kernel\Decision\RestrictionResult;
 use AzGuard\Kernel\Decision\RoleContribution;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use Throwable;
 

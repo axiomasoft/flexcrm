@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Messenger;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCMS\Runtime\Operations\RecursiveBoundarySchemaValidator;
-use FlexCMS\Runtime\Tenancy\CellProcessScope;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\Operations\RecursiveBoundarySchemaValidator;
+use Flex\Runtime\Tenancy\CellProcessScope;
 use FlexCrm\Messenger\MessengerFeaturesServiceProvider;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Dependency\Ports\DependencyRepository;
 use FlexCrm\Modules\Tasks\Domain\Dependency\DependencyCycle;
 use FlexCrm\Modules\Tasks\Domain\Dependency\DependencyType;

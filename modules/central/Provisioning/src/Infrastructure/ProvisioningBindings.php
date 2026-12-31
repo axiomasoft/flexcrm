@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
 use FlexCrm\Modules\Provisioning\Application\Ports\FleetMigrationRepository;
 use FlexCrm\Modules\Provisioning\Application\Ports\ProvisionAccountStore;

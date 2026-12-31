@@ -8,7 +8,7 @@ use Closure;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\RobotStepResult;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Core robot `core.assign_responsible` updating the entity's responsible user.

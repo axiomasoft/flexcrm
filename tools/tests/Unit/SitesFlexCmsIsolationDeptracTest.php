@@ -43,7 +43,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Application;
 
-use FlexCMS\Site\SiteResolver;
+use Flex\Site\SiteResolver;
 
 final readonly class TempLeakProbe
 {
@@ -76,8 +76,8 @@ PHP);
             $decoded = json_decode($stdout, true);
             $violations = is_array($decoded) ? ($decoded['Report']['Violations'] ?? 0) : 0;
 
-            self::assertNotSame(0, $exitCode, "Expected Deptrac to reject FlexCMS\\Site import in Sites. stderr={$stderr}");
-            self::assertGreaterThan(0, $violations, "Expected >0 Deptrac violations for Sites -> FlexCMS\\Site leak. stdout={$stdout}");
+            self::assertNotSame(0, $exitCode, "Expected Deptrac to reject Flex\\Site import in Sites. stderr={$stderr}");
+            self::assertGreaterThan(0, $violations, "Expected >0 Deptrac violations for Sites -> Flex\\Site leak. stdout={$stdout}");
         } finally {
             @unlink($stdoutFile);
             @unlink($stderrFile);

@@ -28,10 +28,10 @@ use FlexCrm\Modules\Feed\Application\Queries\{
 use FlexCrm\Modules\Feed\Domain\FeedPermissionCatalogContributor;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedEventConsumer;
 use FlexCrm\Modules\Feed\Presentation\Wire\ApplyProjectFenceHandler;
-use FlexCMS\Sdk\Events\ConsumerRegistration;
-use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
-use FlexCMS\Sdk\Placements\PlacementSlot;
-use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Sdk\CellModuleManifest;
 
 final readonly class FeedModuleManifest implements CellModuleManifest

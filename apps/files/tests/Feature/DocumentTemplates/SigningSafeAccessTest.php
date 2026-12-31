@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentTemplates;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\DownloadSigningArtifactInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningArtifactInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ReadSigningEvidenceInput;
@@ -19,8 +19,8 @@ use FlexCrm\Modules\DocumentVault\Application\Stream\Services\StreamGrant;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\LaravelStreamGrantCodec;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesScope;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuid;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuid;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;

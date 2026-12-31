@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusContextResolver;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusProjection;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry as SdkVerticalRegistry;

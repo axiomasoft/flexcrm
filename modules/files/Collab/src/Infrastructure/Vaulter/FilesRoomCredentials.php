@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
 use Firebase\JWT\JWT;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Kernel\Scope\TenantBindingExpectation;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
 use FlexCrm\Modules\Collab\Domain\Revocation\FourVector;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
 use Illuminate\Auth\AuthenticationException;

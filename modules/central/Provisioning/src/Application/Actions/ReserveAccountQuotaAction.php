@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Application\Actions;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Provisioning\Application\Ports\ClusterPlacementRepository;
 use FlexCrm\Modules\Provisioning\Contracts\EntitlementSeeder;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;

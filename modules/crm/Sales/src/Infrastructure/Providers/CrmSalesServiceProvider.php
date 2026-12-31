@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Providers;
 
-use FlexCMS\Runtime\SqlGuardChain;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Runtime\SqlGuardChain;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Actions\ReadQualificationAction;
 use FlexCrm\Modules\Sales\Application\Deal\Ports\DealItemsRepository;

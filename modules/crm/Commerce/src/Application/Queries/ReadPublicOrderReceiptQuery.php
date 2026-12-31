@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Queries;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Infrastructure\Checkout\QuoteReceiptCodec;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\CheckoutTenantCartRepository;
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 /**

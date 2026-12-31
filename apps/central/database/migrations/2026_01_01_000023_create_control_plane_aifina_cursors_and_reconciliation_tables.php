@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Kernel\Database\MigrationDownGuard;
+use Flex\Kernel\Database\MigrationDownGuard;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;

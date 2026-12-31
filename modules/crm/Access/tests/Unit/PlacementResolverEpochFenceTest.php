@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\PlacementResolver;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
-use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
-use FlexCMS\Sdk\Placements\PlacementSlot;
-use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
 use PHPUnit\Framework\TestCase;
 
 final class PlacementResolverEpochFenceTest extends TestCase

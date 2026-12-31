@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Infrastructure;
 
 use App\Operations\OperationReceiptStore;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Calendar\Application\Actions\ManagePersonalReminderAction;
 use FlexCrm\Modules\Calendar\Application\Queries\ListPersonalRemindersQuery;
 use FlexCrm\Modules\Calendar\Application\Services\BookResourceHandler;

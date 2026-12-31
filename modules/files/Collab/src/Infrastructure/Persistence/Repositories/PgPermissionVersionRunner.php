@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Persistence\Repositories;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumper;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionChanged;

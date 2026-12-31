@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\Operations;
 
-use FlexCMS\Operations\Bus\OperationRouteResolver;
-use FlexCMS\Runtime\Topology\CompiledTopology;
+use Flex\Operations\Bus\OperationRouteResolver;
+use Flex\Runtime\Topology\CompiledTopology;
 
 final readonly class BoxTopologyRouteResolver implements OperationRouteResolver
 {

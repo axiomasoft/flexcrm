@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Construction\Infrastructure\Validators;
 
 use Closure;
-use FlexCMS\Kernel\Database\ExternalIoGuard;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ExternalIoGuard;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SmetaValidatorRunner;
 use FlexCrm\Verticals\Construction\Domain\ValueObjects\EstimateMethodology;

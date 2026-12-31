@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\Calendar\Application\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Database\InTransactionPort;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\InTransactionPort;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Sales\Contracts\MeetingActivitySync;
 use FlexCrm\Modules\Calendar\Contracts\MeetingPairSync;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Application\Actions\MaterializeOccurrencesAction;
 use FlexCrm\Modules\Calendar\Application\Actions\RecordCalendarChangeAction;

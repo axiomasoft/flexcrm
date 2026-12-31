@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Console;
 
 use FlexCrm\Modules\Audit\Application\Actions\ObserveAuditOutboxLoadAction;
-use FlexCMS\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Tenancy\CellProcessScope;
 use Illuminate\Console\Command;
 
 final class ObserveAuditTransportCommand extends Command

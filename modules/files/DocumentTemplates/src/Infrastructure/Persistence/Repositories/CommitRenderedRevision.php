@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\VaulterUploadScanRepository;

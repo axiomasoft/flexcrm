@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\SocKit;
 
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Feed\Application\Dto\{EnsureProjectFeedGroupInput, EnsureProjectFeedGroupOutput};
 use FlexCrm\Modules\Feed\Application\Ports\FeedIdGenerator;
 use FlexCrm\Modules\Feed\Contracts\{FeedContext, FeedGroupStorage};

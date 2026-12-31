@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Sdk\Federation;
 
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Entity\EntityTypeDescriptor;
-use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
-use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\FederatedModuleContract;
 
 /**

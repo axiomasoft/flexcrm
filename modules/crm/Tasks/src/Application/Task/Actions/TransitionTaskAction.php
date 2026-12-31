@@ -8,7 +8,7 @@ use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
 use FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\RecordTaskResultRepository;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStateMachine;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;

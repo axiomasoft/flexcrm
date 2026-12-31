@@ -39,10 +39,10 @@ use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgCustomFieldFlsPo
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgCustomFieldIndexRepository;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgSmartProcessRecordRepository;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgSmartProcessTypeRepository;
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\CellModuleManifest;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;

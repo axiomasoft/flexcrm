@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Box\ControlPlane;
 
 use Closure;
-use FlexCMS\Kernel\Database\IsolationLevel;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Operations\Bus\BusInTransactionGuard;
+use Flex\Kernel\Database\IsolationLevel;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Operations\Bus\BusInTransactionGuard;
 use Illuminate\Database\ConnectionInterface;
 use PDO;
 

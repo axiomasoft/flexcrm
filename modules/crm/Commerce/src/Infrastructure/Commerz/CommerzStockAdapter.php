@@ -8,7 +8,7 @@ use Axiomasoft\Commerz\Contracts\CommerzException;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Closure;
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzStockGateway;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;

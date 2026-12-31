@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Application\Services;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
@@ -21,9 +21,9 @@ use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Orchestrates SavedView authorization, pre-SQL FLS sanitization, AST compilation,

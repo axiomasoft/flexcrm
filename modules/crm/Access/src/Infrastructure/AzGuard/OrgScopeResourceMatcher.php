@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
-use FlexCMS\Runtime\Tenancy\TenantRefBridge;
+use Flex\Runtime\Tenancy\TenantRefBridge;
 use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Contracts\ScopeRules;
 use stdClass;

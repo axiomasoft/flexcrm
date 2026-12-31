@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\AiMetering\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AiMetering\Application\Services\ControLlmMeteringService;
 use FlexCrm\Modules\AiMetering\Infrastructure\ControLLM\FlexCrmControLlmAdapter;
 use FlexCrm\Modules\AiMetering\Infrastructure\Wire\ControLlmWireMeteringAdapter;

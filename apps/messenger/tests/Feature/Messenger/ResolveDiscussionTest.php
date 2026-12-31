@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Messenger;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCMS\Testing\ServiceComponentTestCase;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\{EntityAclAuthority, EntityAclCache, EntityChannelRepository, MentionFanOutQueue};
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;

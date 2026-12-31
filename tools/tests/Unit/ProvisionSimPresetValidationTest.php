@@ -6,10 +6,10 @@ namespace FlexCrm\Tools\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
 use FlexCrm\Modules\McpHub\Application\Queries\AifinaFederationGetDealSettlementStatusInput;

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Feed\Infrastructure\Wire;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireOutcome;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\Feed\Application\Ports\ReminderWakeup;
 use FlexCrm\Modules\Feed\Domain\AckReminder;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;

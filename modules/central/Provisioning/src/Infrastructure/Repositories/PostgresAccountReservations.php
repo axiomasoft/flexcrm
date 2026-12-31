@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Provisioning\Contracts\AccountReservations;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use FlexCrm\Modules\Provisioning\Contracts\ReservedAccount;

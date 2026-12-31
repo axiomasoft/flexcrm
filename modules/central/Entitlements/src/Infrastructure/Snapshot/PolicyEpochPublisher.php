@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Entitlements\Application\Ports\PolicyEpochPublisher as PolicyEpochPublisherApi;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
 use Illuminate\Database\PostgresConnection;

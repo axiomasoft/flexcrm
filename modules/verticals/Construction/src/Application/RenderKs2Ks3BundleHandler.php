@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Construction\Application;
 
 use Closure;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\WireError;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
 use FlexCrm\Verticals\Construction\Domain\Smeta\FnsXml691Generator;
 use FlexCrm\Verticals\Construction\Infrastructure\Smeta\OfficeFilesKsRenderAdapter;
 use Illuminate\Support\Str;

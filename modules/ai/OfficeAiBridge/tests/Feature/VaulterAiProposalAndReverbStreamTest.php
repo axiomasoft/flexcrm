@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\OfficeAiBridge\Tests\Feature;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitizer;
 use FlexCrm\Modules\OfficeAiBridge\Application\Queries\ExecuteOfficeProtocolInput;
 use FlexCrm\Modules\OfficeAiBridge\Application\Queries\ExecuteOfficeProtocolQuery;
@@ -12,8 +12,8 @@ use FlexCrm\Modules\OfficeAiBridge\Application\Services\ProjectOfficeStream;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreaker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisStreamsReverbBroker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\VaulterAiWireClient;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

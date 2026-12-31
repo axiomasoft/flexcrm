@@ -7,11 +7,11 @@ namespace FlexCrm\Verticals\Construction\Tests\Integration;
 
 require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use Closure;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Sdk\Verticals\VerticalComplianceSuite;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Sdk\Verticals\VerticalModule;
 use FlexCrm\Verticals\Construction\Application\Queries\ListSitesInput;
 use FlexCrm\Verticals\Construction\Application\Queries\ListSitesQuery;

@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\AiGateway;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Bootstrap\AppBootstrap;
-use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexCMS\Runtime\Wire\MountedWireKeys;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireOutcome;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireResponse;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Bootstrap\AppBootstrap;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireResponse;
 use FlexCrm\Modules\ExternalEgress\Contracts\WebhookEgress;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma\WebhookProxymaWireEndpoint;
 use Illuminate\Container\Container;
@@ -226,7 +226,7 @@ final class AiHttpKernelTenantBoundaryTest extends TestCase
     }
 
     /**
-     * @return array{wire: \FlexCMS\Wire\WireRequest, http: Request}
+     * @return array{wire: \Flex\Wire\WireRequest, http: Request}
      */
     private function signedWebhookRequest(WireProtocol $sender, string $accountId, string $incarnation): array
     {

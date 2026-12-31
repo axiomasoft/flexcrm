@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Billing\Infrastructure\Persistence;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Billing\Application\Contracts\CheckoutOrderRepository;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\CheckoutOrder;
 use Illuminate\Database\Connection;

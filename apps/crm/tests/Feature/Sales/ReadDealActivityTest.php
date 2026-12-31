@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Sales;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Tests\CrmCore\Feature\AccessControl\AccessHttpPostgresTestCase;

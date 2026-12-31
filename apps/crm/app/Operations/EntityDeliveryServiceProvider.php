@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Operations;
 
 use Closure;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Outbox\Contracts\DirtySetSignalInterface;
-use FlexCMS\Outbox\DirtySet\PhpRedisDirtySetClient;
-use FlexCMS\Outbox\DirtySet\RedisDirtySetCoordinator;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Outbox\Contracts\DirtySetSignalInterface;
+use Flex\Outbox\DirtySet\PhpRedisDirtySetClient;
+use Flex\Outbox\DirtySet\RedisDirtySetCoordinator;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityRelationRepository;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox\EntityLifecycleOutboxPublisher;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityRelationRepository;

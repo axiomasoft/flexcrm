@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\E2E\Security;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\PostgresIdentity;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\PostgresIdentity;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Organization\Application\LocaleResolver;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;

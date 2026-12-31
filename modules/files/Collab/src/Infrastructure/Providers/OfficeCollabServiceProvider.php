@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Infrastructure\Providers;
 
 use Closure;
-use FlexCMS\Runtime\TenantSqlGuard;
-use FlexCMS\Wire\Server\AuthorizerInterface;
-use FlexCMS\Wire\Server\EpochFenceReaderInterface;
-use FlexCMS\Wire\Server\WireKernel;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Wire\Server\AuthorizerInterface;
+use Flex\Wire\Server\EpochFenceReaderInterface;
+use Flex\Wire\Server\WireKernel;
 use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionVersionService;
 use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumper;
 use FlexCrm\Modules\Collab\Domain\Collaboration\DocumentDriveRepository;

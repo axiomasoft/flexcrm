@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence;
 
 use Closure;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\CustomFieldDefinitionRepository;
 use Illuminate\Database\ConnectionInterface;
 

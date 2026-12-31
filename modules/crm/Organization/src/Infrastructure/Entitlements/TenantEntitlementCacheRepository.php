@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Entitlements;
 
 use Closure;
-use FlexCMS\Kernel\Database\TenantBindingMismatchException;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\TenantBindingMismatchException;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
 use Illuminate\Database\PostgresConnection;
 use stdClass;
 

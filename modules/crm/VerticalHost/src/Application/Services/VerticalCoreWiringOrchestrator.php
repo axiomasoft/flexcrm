@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Application\Services;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
 use FlexCrm\Sdk\Verticals\VerticalEntityTypeContributor;
 
 /**

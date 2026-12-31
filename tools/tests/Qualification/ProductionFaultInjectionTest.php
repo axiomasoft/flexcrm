@@ -8,57 +8,57 @@ use BadMethodCallException;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\TenantBindingExpectation;
-use FlexCMS\Outbox\Consumer\WorkerLeaseManager;
-use FlexCMS\Outbox\Contracts\RemoteCustodyRequest;
-use FlexCMS\Outbox\Contracts\RemoteCustodyTransportInterface;
-use FlexCMS\Outbox\DirtySet\DirtySetClaim;
-use FlexCMS\Outbox\DirtySet\DirtySetKeySchema;
-use FlexCMS\Outbox\DirtySet\DirtySetRedisInterface;
-use FlexCMS\Outbox\DirtySet\FaultIsolatedWorkerLoop;
-use FlexCMS\Outbox\DirtySet\PhpRedisDirtySetClient;
-use FlexCMS\Outbox\DirtySet\RedisDirtySetCoordinator;
-use FlexCMS\Outbox\DirtySet\TenantQuarantinePolicy;
-use FlexCMS\Outbox\DirtySet\TenantSliceResult;
-use FlexCMS\Outbox\Intent\CustodyCasConflictException;
-use FlexCMS\Outbox\Intent\IntentRepository;
-use FlexCMS\Outbox\Intent\IntentState;
-use FlexCMS\Outbox\Intent\IntentWorker;
-use FlexCMS\Outbox\Schema\OutboxSchemaConfig;
-use FlexCMS\Outbox\Schema\PartitionMaintainer;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Outbox\Consumer\WorkerLeaseManager;
+use Flex\Outbox\Contracts\RemoteCustodyRequest;
+use Flex\Outbox\Contracts\RemoteCustodyTransportInterface;
+use Flex\Outbox\DirtySet\DirtySetClaim;
+use Flex\Outbox\DirtySet\DirtySetKeySchema;
+use Flex\Outbox\DirtySet\DirtySetRedisInterface;
+use Flex\Outbox\DirtySet\FaultIsolatedWorkerLoop;
+use Flex\Outbox\DirtySet\PhpRedisDirtySetClient;
+use Flex\Outbox\DirtySet\RedisDirtySetCoordinator;
+use Flex\Outbox\DirtySet\TenantQuarantinePolicy;
+use Flex\Outbox\DirtySet\TenantSliceResult;
+use Flex\Outbox\Intent\CustodyCasConflictException;
+use Flex\Outbox\Intent\IntentRepository;
+use Flex\Outbox\Intent\IntentState;
+use Flex\Outbox\Intent\IntentWorker;
+use Flex\Outbox\Schema\OutboxSchemaConfig;
+use Flex\Outbox\Schema\PartitionMaintainer;
 use FlexCrm\Tools\Testing\OutboxPgAndRedisTestSupport;
-use FlexCMS\Outbox\Writer\OutboxWriter;
-use FlexCMS\Runtime\Database\DatabaseConfigFactory;
-use FlexCMS\Runtime\Http\ProblemProjector;
-use FlexCMS\Runtime\Http\ProblemProjectorConfig;
-use FlexCMS\Wire\Client\WireReceipt;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\JcsDigest;
-use FlexCMS\Wire\Server\AuthorizerInterface;
-use FlexCMS\Wire\Server\AuthzSnapshot;
-use FlexCMS\Wire\Server\EpochFenceReaderInterface;
-use FlexCMS\Wire\Server\WireCommandStore;
-use FlexCMS\Wire\Server\WireKernel;
-use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
-use FlexCMS\Wire\Signing\KeyRingInterface;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\Signing\WireKey;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireOutcome;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireRequest;
-use FlexCMS\Wire\WireResponse;
-use FlexCMS\Wire\WireResult;
+use Flex\Outbox\Writer\OutboxWriter;
+use Flex\Runtime\Database\DatabaseConfigFactory;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
+use Flex\Wire\Client\WireReceipt;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Wire\Server\AuthorizerInterface;
+use Flex\Wire\Server\AuthzSnapshot;
+use Flex\Wire\Server\EpochFenceReaderInterface;
+use Flex\Wire\Server\WireCommandStore;
+use Flex\Wire\Server\WireKernel;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\Signing\WireKey;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\OfficeAiBridge\Application\Services\ProjectOfficeStream;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreaker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisStreamsReverbBroker;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseTransactionsManager;
@@ -898,7 +898,7 @@ final class ProductionFaultInjectionTest extends TestCase
             new WireCommandStore('integration', 'test_wire_commands', false),
             $authz,
             $fence,
-            static fn (\FlexCMS\Wire\Server\WireCall $call): ScopeContext => new ScopeContext(
+            static fn (\Flex\Wire\Server\WireCall $call): ScopeContext => new ScopeContext(
                 gucPrefix: 'flexcrm',
                 accountId: $call->context->accountId,
                 incarnation: $call->context->incarnation,
@@ -968,7 +968,7 @@ final class ProductionFaultInjectionTest extends TestCase
         $otherReq = $sender->request($op, $ctx, UuidV7::generate(), null, '{"id":"d2"}', 500, self::TRACE);
         $signedForOther = $projector->toSignedWireRejection(
             new DomainProblem(
-                \FlexCMS\Kernel\Problem\ProblemCategory::Validation,
+                \Flex\Kernel\Problem\ProblemCategory::Validation,
                 'sales.invalid_id',
                 'Invalid ID.',
             ),

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Infrastructure\Repositories;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\JcsDigest;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\Workflows\Application\Dtos\PersonnelCasePreviewInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\PreparePersonnelCaseInput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;

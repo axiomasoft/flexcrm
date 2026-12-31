@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 
 use Closure;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Scope\ScopeContext;
 use Generator;
 use Illuminate\Database\Connection;
 use Illuminate\Database\PostgresConnection;

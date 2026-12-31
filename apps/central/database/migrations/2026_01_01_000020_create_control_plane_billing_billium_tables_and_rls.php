@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Billium\Core\Database\BilliumSchema;
-use FlexCMS\Kernel\Database\MigrationDownGuard;
+use Flex\Kernel\Database\MigrationDownGuard;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumRlsSessionBridge;
 use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
 use Illuminate\Database\Connection;

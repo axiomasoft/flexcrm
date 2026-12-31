@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Application\Services;
 
-use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
-use FlexCMS\Kernel\Json\StreamingJsonLexer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\FieldViolation;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\DuplicateJsonKeyException;
+use Flex\Kernel\Json\StreamingJsonLexer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\FieldViolation;
+use Flex\Kernel\Problem\ProblemCategory;
 use JsonException;
 
 /**

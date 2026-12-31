@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Tests\Fault;
 
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\ExternalEgress\Application\ExecuteExternalSubmissionHandler;
 use FlexCrm\Modules\ExternalEgress\Contracts\GovernedEgress;
 use FlexCrm\Modules\ExternalEgress\Domain\UnknownReconcileGuard;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Outbox;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;
 use Illuminate\Database\ConnectionInterface;

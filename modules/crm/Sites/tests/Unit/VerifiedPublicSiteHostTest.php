@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sites\Presentation\Http\VerifiedPublicSiteHost;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;

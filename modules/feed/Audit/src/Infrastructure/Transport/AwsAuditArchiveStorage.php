@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
 use DateTimeImmutable;
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Audit\Contracts\AuditArchiveStorage;
 use FlexCrm\Modules\Audit\Domain\AuditSignedHead;
 use RuntimeException;

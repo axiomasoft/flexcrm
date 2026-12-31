@@ -17,7 +17,7 @@ use FlexCrm\Modules\Notifications\Application\Queries\{
 use FlexCrm\Modules\Notifications\Domain\NotificationsPermissionCatalogContributor;
 use FlexCrm\Modules\Notifications\Infrastructure\NotificationsServiceProvider;
 use FlexCrm\Modules\Notifications\Infrastructure\Outbox\CommsEventConsumer;
-use FlexCMS\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
 
 final readonly class NotificationsModuleManifest implements CellModuleManifest

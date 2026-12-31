@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering;
 
-use FlexCMS\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireContext;
 
 interface DispatchGuardStore
 {

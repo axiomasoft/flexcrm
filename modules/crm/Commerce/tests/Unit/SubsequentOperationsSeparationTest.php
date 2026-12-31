@@ -7,11 +7,11 @@ namespace FlexCrm\Modules\Commerce\Tests\Unit;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\JcsDigest;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Application\Actions\GenerateInvoicePdfAction;
 use FlexCrm\Modules\Commerce\Application\Actions\GenerateInvoicePdfInput;
 use FlexCrm\Modules\Commerce\Domain\Contracts\InvoiceDocumentExporter;
@@ -26,8 +26,8 @@ use FlexCrm\Modules\Commerce\Infrastructure\AiFina\AuthoritativeInvoiceSnapshotS
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceDraftBasisResolver;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\FinanceDocumentEventAdapter;
 use FlexCrm\Modules\Commerce\Infrastructure\Outbox\CommerceOutboxPublisher;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 

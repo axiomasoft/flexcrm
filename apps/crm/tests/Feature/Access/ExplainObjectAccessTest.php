@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Access;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\VerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Tests\CrmCore\Feature\AccessControl\AccessHttpPostgresTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;

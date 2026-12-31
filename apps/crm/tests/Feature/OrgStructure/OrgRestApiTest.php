@@ -5,24 +5,24 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Testing\GuardedPostgresProvisioner;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestRunJournal;
-use FlexCMS\Wire\Client\WireClient;
-use FlexCMS\Wire\Client\WireTransportInterface;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireTransportInterface;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\WireHeaderConfig;
 use FlexCrm\Tools\Testing\WireFixture;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireRequest;
-use FlexCMS\Wire\WireResponse;
-use FlexCMS\Wire\WireResult;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
@@ -491,7 +491,7 @@ final class OrgRestApiTest extends OrgHttpPostgresTestCase
     public function test_org_routes_write_read_and_remove_memberships_with_documented_responses(): void
     {
         $allocation = UuidV7::generate();
-        $this->controlPlane(static fn (string $operation, \FlexCMS\Wire\Server\WireCall $call): array => match ($operation) {
+        $this->controlPlane(static fn (string $operation, \Flex\Wire\Server\WireCall $call): array => match ($operation) {
             'acquire-capacity' => ['allocation_ref' => $allocation, 'resource_id' => $call->payload()->resource_id],
         });
         $companies = '/api/v1/org/companies';

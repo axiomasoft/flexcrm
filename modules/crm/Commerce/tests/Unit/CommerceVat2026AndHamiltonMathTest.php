@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealAction;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealInput;
 use FlexCrm\Modules\Commerce\Application\Actions\QuoteLineInput;
@@ -17,8 +17,8 @@ use FlexCrm\Modules\Commerce\Domain\Contracts\QuoteRepository;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialQuote;
 use FlexCrm\Modules\Commerce\Domain\ValueObjects\MoneyLineTotals;
 use FlexCrm\Modules\Commerce\Domain\ValueObjects\RationalVatRate;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

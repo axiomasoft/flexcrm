@@ -6,15 +6,15 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaEntityAuthorityAdapter;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
-use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
-use FlexCMS\Sdk\Entity\EntityRef;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Entity\EntityAccessRequestItem;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 

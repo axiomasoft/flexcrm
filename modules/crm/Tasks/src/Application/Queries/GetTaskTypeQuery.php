@@ -8,13 +8,13 @@ use FlexCrm\Modules\Tasks\Application\Dtos\GetPlanningRecordInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningRecordService;
 use FlexCrm\Modules\Tasks\Domain\Project\PlanningResource;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\FromRoute;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.task_type.get', mutation: false, summary: 'Get a task type by ID')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/tasks/task-types/{id}')]

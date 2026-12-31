@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Presentation\Console;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Audit\Application\Actions\ArchiveExpiredAuditPartitionJob;
-use FlexCMS\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Tenancy\CellProcessScope;
 use Illuminate\Console\Command;
 use RuntimeException;
 

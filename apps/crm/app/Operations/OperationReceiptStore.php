@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexCMS\Kernel\Json\JcsDigest;
-use FlexCMS\Runtime\Operations\OperationPipeline;
-use FlexCMS\Runtime\Operations\OperationResultEnvelope;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Runtime\Operations\OperationPipeline;
+use Flex\Runtime\Operations\OperationResultEnvelope;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 

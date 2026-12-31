@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Kpi\Actions;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Services\TaskPerformanceProjector;

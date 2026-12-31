@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Billing\Tests\Feature;
 
 use BilliumRlsPolicies;
 use BilliumRuntimeGrants;
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Testing\PostgresCatalog;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestResourceGuard;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\PostgresCatalog;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestResourceGuard;
 use Illuminate\Database\Connection;
 use Illuminate\Database\PostgresConnection;
 use PDO;

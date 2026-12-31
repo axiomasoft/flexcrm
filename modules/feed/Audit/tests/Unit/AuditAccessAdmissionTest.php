@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexCrm\Tools\Testing\WireFixture as F;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureJobs;
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;

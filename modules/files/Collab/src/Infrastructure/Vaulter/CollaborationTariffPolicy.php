@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
 use DateTimeImmutable;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Collab\Domain\Revocation\FourVector;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
 use Illuminate\Contracts\Redis\Factory;

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Wire\MountedWireKeys;
-use FlexCMS\Testing\ServiceComponentTestCase;
-use FlexCMS\Wire\Client\{WireClient, WireTransportInterface};
-use FlexCMS\Wire\Signing\{InMemoryRingNonceStore, WireHeaderConfig};
-use FlexCMS\Wire\{WireOperation, WireProtocol, WireRequest, WireResponse, WireResult};
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Testing\ServiceComponentTestCase;
+use Flex\Wire\Client\{WireClient, WireTransportInterface};
+use Flex\Wire\Signing\{InMemoryRingNonceStore, WireHeaderConfig};
+use Flex\Wire\{WireOperation, WireProtocol, WireRequest, WireResponse, WireResult};
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedDatabase;

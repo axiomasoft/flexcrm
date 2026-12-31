@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AiMetering\Tests\Integration;
 
-use FlexCMS\Testing\GuardedPostgresProvisioner;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestRunJournal;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Migrations\Migrator;

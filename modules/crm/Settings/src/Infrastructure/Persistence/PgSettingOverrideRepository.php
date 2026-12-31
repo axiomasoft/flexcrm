@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure\Persistence;
 
 use Closure;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingOverrideRepository;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 

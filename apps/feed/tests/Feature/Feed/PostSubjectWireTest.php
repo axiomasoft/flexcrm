@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexCMS\Testing\ServiceComponentTestCase;
-use FlexCMS\Wire\Client\{WireClient, WireTransportInterface};
-use FlexCMS\Wire\Signing\{InMemoryRingNonceStore, KeyRingInterface, WireHeaderConfig, WireKey};
-use FlexCMS\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
+use Flex\Testing\ServiceComponentTestCase;
+use Flex\Wire\Client\{WireClient, WireTransportInterface};
+use Flex\Wire\Signing\{InMemoryRingNonceStore, KeyRingInterface, WireHeaderConfig, WireKey};
+use Flex\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
 use FlexCrm\Modules\Feed\Infrastructure\Wire\{
     EnsurePostChannelClient,
     FeedWireClient,
@@ -25,7 +25,7 @@ final class PostSubjectWireTest extends ServiceComponentTestCase
     {
         $db = $this->runtimeConnection();
         $base = FeedPostgresFixture::access($db, ['soc.post.publish_company']);
-        $scope = new \FlexCMS\Kernel\Scope\ScopeContext(
+        $scope = new \Flex\Kernel\Scope\ScopeContext(
             gucPrefix: $base->scope->gucPrefix,
             accountId: $base->scope->accountId,
             binding: $base->scope->binding,

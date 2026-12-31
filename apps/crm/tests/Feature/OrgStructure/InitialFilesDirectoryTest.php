@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Organization\Infrastructure\Outbox\InitialFilesDirectoryPublisher;
 use FlexCrm\Modules\Tasks\Tests\Integration\CanonicalTaskHttpTestCase;
 use PHPUnit\Framework\Attributes\Group;

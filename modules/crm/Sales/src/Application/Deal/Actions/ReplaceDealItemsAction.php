@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Deal\Actions;
 
 use Brick\Math\Exception\MathException;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Deal\Ports\DealItemsRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Money\DealTotalsCalculator;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;

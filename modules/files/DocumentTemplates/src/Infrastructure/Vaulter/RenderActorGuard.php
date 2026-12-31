@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateActorGuard;
 
 final class RenderActorGuard implements TemplateActorGuard

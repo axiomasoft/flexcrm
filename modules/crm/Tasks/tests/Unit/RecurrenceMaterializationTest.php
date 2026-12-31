@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Actions\MaterializeRecurrenceAction;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceDateExpander;
 use FlexCrm\Modules\Tasks\Application\Recurrence\Ports\RecurrenceInstancePublisher;

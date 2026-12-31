@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 
 require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalManifestValidator;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
 use InvalidArgumentException;

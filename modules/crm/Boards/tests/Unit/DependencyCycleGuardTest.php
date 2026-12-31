@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Boards\Domain\Contracts\WorkCalendarReader;
 use FlexCrm\Modules\Boards\Domain\Entities\EntityDependency;
 use FlexCrm\Modules\Boards\Domain\Services\DependencyCycleGuard;

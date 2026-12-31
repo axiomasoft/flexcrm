@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Projects;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireRequest;
-use FlexCMS\Wire\WireResponse;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\ProjectsWireAdmission;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;

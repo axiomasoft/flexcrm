@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
-use FlexCMS\Kernel\Database\MigrationDownGuard;
-use FlexCMS\Kernel\Database\UnsafeMigrationDownException;
+use Flex\Kernel\Database\MigrationDownGuard;
+use Flex\Kernel\Database\UnsafeMigrationDownException;
 use Illuminate\Database\ConnectionInterface;
 use PDO;
 use Pdo\Pgsql;

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Presentation\Wire;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
-use FlexCMS\Runtime\Wire\MountedWireKeys;
-use FlexCMS\Wire\Server\{WireCall, WireCommandStore, WireKernel};
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Wire\Server\{WireCall, WireCommandStore, WireKernel};
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
 use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchHandler;
 use FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope;
 use FlexCrm\Modules\Notifications\Infrastructure\Realtime\NotificationWireAdmission;

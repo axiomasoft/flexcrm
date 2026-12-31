@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\AiMetering\Infrastructure\Repositories;
 
 use Closure;
 use Brick\Math\BigInteger;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Outbox\Writer\OutboxWriter;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Outbox\Writer\OutboxWriter;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;

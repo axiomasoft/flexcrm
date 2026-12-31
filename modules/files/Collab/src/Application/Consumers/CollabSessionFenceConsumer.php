@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Application\Consumers;
 
 use Closure;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionVersionRunner;

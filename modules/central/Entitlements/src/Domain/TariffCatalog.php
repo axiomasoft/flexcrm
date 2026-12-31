@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Domain;
 
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use InvalidArgumentException;
 
 final readonly class TariffCatalog

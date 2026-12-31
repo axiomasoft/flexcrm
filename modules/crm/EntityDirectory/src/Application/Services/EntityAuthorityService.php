@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Application\Services;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityAccessAdapter;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityAccessAdapterRegistry;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\RegisteredEntityType;
 use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Entity\EntityAccessDecision;
-use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
-use FlexCMS\Sdk\Entity\EntityRef;
-use FlexCMS\Sdk\Entity\EntitySummaryItem;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Entity\EntityAccessDecision;
+use Flex\Sdk\Entity\EntityAccessRequestItem;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntitySummaryItem;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use InvalidArgumentException;
 
 /**

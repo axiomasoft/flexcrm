@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Testing\ModuleTestCase;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Testing\ModuleTestCase;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Actions\ArchiveExpiredAuditPartitionJob;
 use FlexCrm\Modules\Audit\Application\Ports\AuditArchiveCopy;
 use FlexCrm\Modules\Audit\Application\Ports\AuditArchives;

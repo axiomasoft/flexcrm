@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Tests\Integration;
 
 use Closure;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Kernel\Scope\TenantBindingExpectation;
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Organization\Infrastructure\OrganizationModuleManifest;
 use FlexCrm\Modules\Settings\Application\Actions\ResetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Actions\ResetSettingOverrideInput;
@@ -36,11 +36,11 @@ use FlexCrm\Modules\Settings\Infrastructure\Organization\OrganizationDepartmentH
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepository;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingOverrideRepository;
 use FlexCrm\Modules\Settings\Infrastructure\SettingsModuleManifest;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
-use FlexCMS\Sdk\Settings\SettingDefinition;
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
@@ -225,7 +225,7 @@ final class SettingsModuleIntegrationTest extends TestCase
             try {
                 $this->applyGucs($runtimePdo, $accountA, $companyA1, [$companyA1], $actorA);
                 $savedA = $runtimeRepo->upsertWithOcc([
-                    'id' => \FlexCMS\Kernel\Identifiers\UuidV7::generate(),
+                    'id' => \Flex\Kernel\Identifiers\UuidV7::generate(),
                     'account_id' => $accountA,
                     'company_id' => $companyA1,
                     'setting_key' => 'org.locale.default',
@@ -285,7 +285,7 @@ final class SettingsModuleIntegrationTest extends TestCase
         $rlsIsolatedRepo = $this->createRlsEnforcingOverrideRepository($gucState);
 
         $savedRow = $rlsIsolatedRepo->upsertWithOcc([
-            'id' => \FlexCMS\Kernel\Identifiers\UuidV7::generate(),
+            'id' => \Flex\Kernel\Identifiers\UuidV7::generate(),
             'account_id' => $accountA,
             'company_id' => $companyA1,
             'setting_key' => 'org.locale.default',
@@ -832,7 +832,7 @@ final class SettingsModuleIntegrationTest extends TestCase
                     $this->warmup->bumpAccountEpoch($this->accountId);
 
                     return [[
-                        'id' => \FlexCMS\Kernel\Identifiers\UuidV7::generate(),
+                        'id' => \Flex\Kernel\Identifiers\UuidV7::generate(),
                         'account_id' => $this->accountId,
                         'company_id' => $this->companyId,
                         'setting_key' => $key,
@@ -848,7 +848,7 @@ final class SettingsModuleIntegrationTest extends TestCase
                 }
 
                 return [[
-                    'id' => \FlexCMS\Kernel\Identifiers\UuidV7::generate(),
+                    'id' => \Flex\Kernel\Identifiers\UuidV7::generate(),
                     'account_id' => $this->accountId,
                     'company_id' => $this->companyId,
                     'setting_key' => $key,
@@ -995,7 +995,7 @@ final class SettingsModuleIntegrationTest extends TestCase
             scopePath: 'hq.sales.enterprise',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
-            operationId: UuidV7::fromString(\FlexCMS\Kernel\Identifiers\UuidV7::generate()),
+            operationId: UuidV7::fromString(\Flex\Kernel\Identifiers\UuidV7::generate()),
             idempotencyKey: 'idem-'.bin2hex(random_bytes(6)),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
             deadline: hrtime(true) + 5_000_000_000,
@@ -1095,7 +1095,7 @@ final class SettingsModuleIntegrationTest extends TestCase
                 $existing = $this->rows[$composite] ?? null;
                 if ($existing === null) {
                     if ($expectedVersion !== null && $expectedVersion > 0) {
-                        throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Missing row.');
+                        throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Missing row.');
                     }
                     $override['version'] = 1;
                     $this->rows[$composite] = $override;
@@ -1104,7 +1104,7 @@ final class SettingsModuleIntegrationTest extends TestCase
                 }
 
                 if ($expectedVersion !== null && $existing['version'] !== $expectedVersion) {
-                    throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Version mismatch.');
+                    throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Version mismatch.');
                 }
 
                 $override['id'] = (string) $existing['id'];
@@ -1129,7 +1129,7 @@ final class SettingsModuleIntegrationTest extends TestCase
                     return false;
                 }
                 if ($existing['version'] !== $expectedVersion) {
-                    throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Delete version mismatch.');
+                    throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Delete version mismatch.');
                 }
                 unset($this->rows[$composite]);
 

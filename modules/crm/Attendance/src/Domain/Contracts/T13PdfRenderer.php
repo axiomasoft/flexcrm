@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Attendance\Domain\Contracts;
 
 use FlexCrm\Modules\Attendance\Domain\ValueObjects\T13FormColumns;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Renders unified Form № Т-13 (`t-13.typ`) to PDF/A-2b via `apps/files` (`files.templates.render_to_folder`).

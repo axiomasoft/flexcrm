@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Tasks\Presentation\Http\Controllers;
 use FlexCrm\Modules\Tasks\Application\Dtos\CreateTaskInput;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\CreateTaskAction;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskInputMapper;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class CreateTaskController
 {

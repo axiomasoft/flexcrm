@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Queries;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Audit\Application\Dto\{VerifyMerkleProofInput, VerifyMerkleProofOutput};
 use FlexCrm\Modules\Audit\Application\Ports\{AuditLogRepository, AuditSeals};
 use FlexCrm\Modules\Audit\Application\Services\AuditMerkleVerifier;
@@ -12,8 +12,8 @@ use FlexCrm\Modules\Audit\Application\Support\AuditOperationScope;
 use FlexCrm\Modules\Audit\Contracts\AuditSigner;
 use FlexCrm\Modules\Audit\Domain\AuditCanonicalRow;
 use FlexCrm\Modules\Audit\Infrastructure\Security\JcsAuditCanonicalizer;
-use FlexCMS\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
 use UnexpectedValueException;
 

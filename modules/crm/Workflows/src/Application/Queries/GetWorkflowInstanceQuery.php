@@ -7,12 +7,12 @@ namespace FlexCrm\Modules\Workflows\Application\Queries;
 use FlexCrm\Modules\Workflows\Application\Dtos\GetWorkflowInstanceInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Contracts\WorkflowRuntime;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\FromRoute;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'workflows.instance.get',

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\BasisLink;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;

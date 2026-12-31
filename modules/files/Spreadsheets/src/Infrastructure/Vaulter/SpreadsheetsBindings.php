@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter;
 
 use Closure;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\AclReadConnection;
 use FlexCrm\Modules\Spreadsheets\Application\Projection\Actions\ReadSheetProjectionAction;
 use FlexCrm\Modules\Spreadsheets\Application\Token\SheetEntitlementReader;

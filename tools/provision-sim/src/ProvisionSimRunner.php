@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\ProvisionSim;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Testing\TestGuardConfig;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Contracts\SigningKeys;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;

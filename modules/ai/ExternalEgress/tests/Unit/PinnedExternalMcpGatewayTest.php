@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\ExternalEgress\Tests\Unit;
 
 
 require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\ExternalEgress\Application\Services\PinnedExternalMcpGateway;
 use FlexCrm\Modules\ExternalEgress\Domain\ValueObjects\ExternalMcpPinnedTool;
 use FlexCrm\Modules\ExternalEgress\Domain\ValueObjects\ExternalTrustTaintMark;

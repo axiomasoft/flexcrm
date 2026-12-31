@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Integration;
 
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Scope\TenantBindingExpectation;
-use FlexCMS\Outbox\Consumer\FencedConsumer;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Writer\OutboxWriter;
-use FlexCMS\Testing\ServiceComponentTestCase;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Outbox\Consumer\FencedConsumer;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Writer\OutboxWriter;
+use Flex\Testing\ServiceComponentTestCase;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
 use FlexCrm\Modules\Audit\Domain\AuditCanonicalRow;
 use FlexCrm\Modules\Audit\Domain\AuditCursor;

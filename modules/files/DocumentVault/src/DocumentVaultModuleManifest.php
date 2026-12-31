@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault;
 
 use FlexCrm\Modules\DocumentVault\Infrastructure\Consumers\InitialFilesDirectoryConsumer;
-use FlexCMS\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Events\ConsumerRegistration;
 
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CopyNodeToEntityDriveAction;
@@ -29,12 +29,12 @@ use FlexCrm\Modules\DocumentVault\Application\Queries\ResolveFilesAccessBatchQue
 use FlexCrm\Modules\DocumentVault\Application\Queries\SearchNodesQuery;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultServiceProvider;
 use FlexCrm\Sdk\CellModuleManifest;
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Access\PermissionDefinition;
-use FlexCMS\Sdk\Access\RolePresetGrant;
-use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
-use FlexCMS\Sdk\Placements\PlacementSlot;
-use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;

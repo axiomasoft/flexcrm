@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Infrastructure\Wire;
 
-use FlexCMS\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\McpHub\Contracts\McpDeadline;
 use FlexCrm\Modules\McpHub\Contracts\McpFailure;
 

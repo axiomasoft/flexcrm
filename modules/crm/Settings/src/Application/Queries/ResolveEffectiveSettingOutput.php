@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Application\Queries;
 
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 
 final readonly class ResolveEffectiveSettingOutput
 {

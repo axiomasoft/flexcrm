@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Application\Actions;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\CreateDocumentTemplateInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DocumentTemplatesPayloadOutput;
 use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
@@ -12,13 +12,13 @@ use FlexCrm\Modules\DocumentTemplates\Application\Template\Actions\SaveDocumentT
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateActorGuard;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateDefinition;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'files.templates.store', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Create a document template')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/templates', successStatus: 201)]

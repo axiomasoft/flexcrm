@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Messenger;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\TenantSqlGuard;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
@@ -41,7 +41,7 @@ final readonly class MessengerAdmissionProof
 
     public static function fingerprint(Request $request): array
     {
-        return \FlexCMS\Runtime\Tenancy\CellAdmissionExchange::fingerprint($request);
+        return \Flex\Runtime\Tenancy\CellAdmissionExchange::fingerprint($request);
     }
 
     private function current(): bool

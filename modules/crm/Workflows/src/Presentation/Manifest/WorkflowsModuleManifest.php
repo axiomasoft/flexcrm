@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Workflows\Presentation\Manifest;
 use FlexCrm\Modules\Workflows\Application\Actions\{CancelSigningAttemptAction, CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DecidePersonnelDraftAction, DispatchAutomationEventAction, PreparePersonnelCaseAction, ReconcileSigningAttemptAction, RegisterSigningEnvelopeAction, SavePersonnelDraftAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartSigningAttemptAction, StartWorkflowAction, StopPersonnelBatchAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
 use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, ExportSigningRegistryQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListPersonnelCasesQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery, ReadPersonnelBatchQuery, ReadPersonnelCaseQuery, ReadSigningAttemptQuery, ReadSigningEnvelopeQuery, ReadSigningRegistryQuery};
 use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
-use FlexCMS\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
-use FlexCMS\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
+use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
 
 /**

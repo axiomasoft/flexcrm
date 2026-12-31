@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Workflows\Domain\Graph;
 
 use FlexCrm\Modules\Workflows\Domain\Approval\ApprovalSpec;
 use FlexCrm\Modules\Workflows\Domain\Expression\SafeExprAst;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 
 final class GraphValidator

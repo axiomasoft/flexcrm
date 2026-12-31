@@ -7,9 +7,9 @@ namespace FlexCrm\Modules\AgentRuntime;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunAction;
 use FlexCrm\Modules\AgentRuntime\Application\Queries\GetAgentRunStatusQuery;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentRuntimeServiceProvider;
-use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
-use FlexCMS\Sdk\Placements\PlacementSlot;
-use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Sdk\CellModuleManifest;
 
 /**

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Contract;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Gate\Tests\FeatureContractsBaseline;
 use FlexCrm\Modules\Sales\Presentation\Wire\CrmWireOperationCatalog;
 use Illuminate\Contracts\Console\Kernel;

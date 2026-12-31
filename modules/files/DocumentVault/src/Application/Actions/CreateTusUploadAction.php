@@ -12,13 +12,13 @@ use FlexCrm\Modules\DocumentVault\Contracts\TusUploadOptions;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScopeFactory;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'files.uploads.tus.create', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Create a resumable TUS 1.0.0 upload session')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/files/uploads/tus', successStatus: 201)]

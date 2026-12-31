@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Application\Queries;
 
-use FlexCMS\Sdk\Attributes\FromQuery;
-use FlexCMS\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\FromQuery;
+use Flex\Sdk\Attributes\FromRoute;
 
 final readonly class GetBoardCardsInput
 {

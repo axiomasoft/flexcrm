@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Application\Actions;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Application\Ports\StorageGaugeRepository;
 use FlexCrm\Modules\Entitlements\Application\Quotas\QuotaCommandResult;

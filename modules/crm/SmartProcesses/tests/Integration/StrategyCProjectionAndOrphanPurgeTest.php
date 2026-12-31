@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\SmartProcesses\Application\Wakeups\Services\IndexBackfillHandler;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupOutcome;

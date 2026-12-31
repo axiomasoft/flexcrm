@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure\Database;
 
 use Closure;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCMS\Runtime\SafeTenantRuntime;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use Illuminate\Database\{DatabaseManager, PostgresConnection};
 use Illuminate\Support\Str;

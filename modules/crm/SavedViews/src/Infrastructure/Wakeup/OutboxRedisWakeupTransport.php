@@ -7,10 +7,10 @@ namespace FlexCrm\Modules\SavedViews\Infrastructure\Wakeup;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Database\ExternalIoGuard;
+use Flex\Kernel\Database\ExternalIoGuard;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupTransport;
-use FlexCMS\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityRef;
 use Illuminate\Database\ConnectionInterface;
 
 /**

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Recurrence\Ports;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Tasks\Domain\Recurrence\RecurrenceRule;
 use Illuminate\Database\ConnectionInterface;
 

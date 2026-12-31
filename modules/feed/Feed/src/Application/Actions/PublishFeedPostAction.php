@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
 use Brick\Math\BigInteger;
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Application\Ports\FeedPublication;
@@ -59,7 +59,7 @@ final readonly class PublishFeedPostAction
         }
         if ($post->surface === 'holding.feed') {
             $access->require('soc.post.publish_holding');
-            if ($post->target !== $access->scope->accountId || $access->scope->scopeMode !== \FlexCMS\Kernel\Scope\ScopeMode::HoldingAll) {
+            if ($post->target !== $access->scope->accountId || $access->scope->scopeMode !== \Flex\Kernel\Scope\ScopeMode::HoldingAll) {
                 throw new DomainProblem(ProblemCategory::Authorization, 'feed.access_denied', 'Holding feed access denied.');
             }
         }

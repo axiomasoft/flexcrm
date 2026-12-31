@@ -11,8 +11,8 @@ use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewEntityExecutor;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 

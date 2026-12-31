@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
 use Illuminate\Database\Connection;

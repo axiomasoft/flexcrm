@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzCatalogGateway;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzOrderBillingGateway;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzPricingGateway;

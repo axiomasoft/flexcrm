@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Testing\ServiceComponentTestCase;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedTransaction, PollKeyCipher, Polls};
 use FlexCrm\Modules\Feed\Application\Services\PollService;
 use FlexCrm\Modules\Feed\Contracts\{FeedPost, PollDefinition};

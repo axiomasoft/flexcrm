@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\Collab;
 
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Collab\Infrastructure\Ai\FlexCrmDocumentChatService;
 use FlexCrm\Modules\Collab\Infrastructure\Ai\LocalDocumentChatLlm;
 use Illuminate\Database\PostgresConnection;

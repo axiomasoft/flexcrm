@@ -11,9 +11,9 @@ use FlexCrm\Modules\AiMetering\Application\Actions\SettleAiUsageAction;
 use FlexCrm\Modules\AiMetering\Application\Queries\GetAiCreditBalanceQuery;
 use FlexCrm\Modules\AiMetering\Application\Queries\ListRateCardsQuery;
 use FlexCrm\Modules\AiMetering\Infrastructure\AiMeteringServiceProvider;
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Access\PermissionDefinition;
-use FlexCMS\Sdk\Access\RolePresetGrant;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
 use FlexCrm\Sdk\CellModuleManifest;
 
 /**

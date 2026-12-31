@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tenancy;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexCMS\Runtime\Tenancy\TenantBindingAdapter;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\Tenancy\TenantBindingAdapter;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
 use Illuminate\Cache\CacheManager;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Infrastructure\Wire;
 
-use FlexCMS\Wire\Client\WireTransportException;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireOutcome;
+use Flex\Wire\Client\WireTransportException;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use FlexCrm\Modules\McpHub\Contracts\OperationInvoker;

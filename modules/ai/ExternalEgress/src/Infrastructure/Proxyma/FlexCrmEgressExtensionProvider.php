@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgress, SubmissionReconciler};
 use FlexCrm\Modules\ExternalEgress\Domain\UnknownReconcileGuard;
 use Illuminate\Database\Connection;

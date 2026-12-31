@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Http\OperationRouteRegistrar;
-use FlexCMS\Runtime\Http\ProblemProjector;
-use FlexCMS\Runtime\Http\ProblemProjectorConfig;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\OperationRouteRegistrar;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
 use FlexCrm\Modules\Collab\Contracts\PermissionVersionReader;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\CommitSheetCommandsAction;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\IssueSheetCollabTokenAction;
@@ -31,8 +31,8 @@ use Vaulter\Documents\DocumentsManager;
 use Vaulter\Sheets\Types\SpreadsheetDocumentType;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\VaulterSheetProjectionPublisher;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\SheetScopeContext;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

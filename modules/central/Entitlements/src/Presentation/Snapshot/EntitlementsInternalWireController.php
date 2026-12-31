@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Presentation\Snapshot;
 
-use FlexCMS\Wire\Server\WireRouteRegistrar;
+use Flex\Wire\Server\WireRouteRegistrar;
 use FlexCrm\Modules\Entitlements\Infrastructure\Wire\EntitlementsWireEndpoint;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;

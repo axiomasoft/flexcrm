@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\DocumentVault\Domain\Guards;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\ErasureJobRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use LogicException;
 
 /**

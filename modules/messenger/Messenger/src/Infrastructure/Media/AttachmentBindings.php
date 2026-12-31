@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
-use FlexCMS\Runtime\ConnectionHygiene;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\QueueRegistry;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\QueueRegistry;
 use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ContentAddressedStorage;
 use FlexCrm\Modules\Messenger\Application\Ports\MalwareScanner;

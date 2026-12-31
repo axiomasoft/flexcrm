@@ -3,12 +3,12 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Testing\GuardedPostgresProvisioner;
-use FlexCMS\Testing\LaravelDestructiveGuard;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestRunJournal;
-use FlexCMS\Testing\UnsafeDatabaseTargetException;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\LaravelDestructiveGuard;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
+use Flex\Testing\UnsafeDatabaseTargetException;
 
 require_once dirname(__DIR__, 2).'/tools/testing/autoload-platform.php';
 

@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Wire\Client\{WireClient, WireTransportInterface};
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\Signing\{InMemoryRingNonceStore, WireContext, WireHeaderConfig};
-use FlexCMS\Wire\Testing\{ContractDouble, DoubleServer};
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\FileSecrets;
+use Flex\Wire\Client\{WireClient, WireTransportInterface};
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\{InMemoryRingNonceStore, WireContext, WireHeaderConfig};
+use Flex\Wire\Testing\{ContractDouble, DoubleServer};
 use FlexCrm\Tools\Testing\WireFixture as F;
-use FlexCMS\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
+use Flex\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\{ErasureJobs, FinalizeErasure};
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;

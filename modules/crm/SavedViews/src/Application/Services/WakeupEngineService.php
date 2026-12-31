@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Application\Services;
 
 use Closure;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\TransactionBoundaryGuard;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupDispatcher;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntent;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupIntentHandler;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\WakeupTransport;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Universal platform WakeupEngine extracted from Tasks (`S04`, `CF-13`, `ADR-N29`).

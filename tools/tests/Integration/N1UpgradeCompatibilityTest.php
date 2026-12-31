@@ -7,28 +7,28 @@ namespace FlexCrm\Tools\Tests\Integration;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Outbox\Intent\IntentRepository;
-use FlexCMS\Outbox\Intent\IntentState;
-use FlexCMS\Outbox\Intent\IntentWorker;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Outbox\Intent\IntentRepository;
+use Flex\Outbox\Intent\IntentState;
+use Flex\Outbox\Intent\IntentWorker;
 use FlexCrm\Tools\Testing\OutboxPgAndRedisTestSupport;
-use FlexCMS\Runtime\Http\ProblemProjector;
-use FlexCMS\Runtime\Http\ProblemProjectorConfig;
-use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
-use FlexCMS\Wire\Signing\KeyRingInterface;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\Signing\WireKey;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireOutcome;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireRequest;
-use FlexCMS\Wire\WireResponse;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\Signing\WireKey;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
 use FlexCrm\DbVerify\CatalogVerifier;
 use FlexCrm\DbVerify\GrantsApplier;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
@@ -487,13 +487,13 @@ final class N1UpgradeCompatibilityTest extends TestCase
                 workerRoles: ['feed_worker', 'crm_core_worker'],
                 operatorRoles: ['feed_maintenance'],
             );
-            $intentWorker = new IntentWorker(new class implements \FlexCMS\Outbox\Contracts\RemoteCustodyTransportInterface {
-                public function dispatch(\FlexCMS\Outbox\Contracts\RemoteCustodyRequest $request): \FlexCMS\Wire\Client\WireReceipt
+            $intentWorker = new IntentWorker(new class implements \Flex\Outbox\Contracts\RemoteCustodyTransportInterface {
+                public function dispatch(\Flex\Outbox\Contracts\RemoteCustodyRequest $request): \Flex\Wire\Client\WireReceipt
                 {
-                    return new \FlexCMS\Wire\Client\WireReceipt(
+                    return new \Flex\Wire\Client\WireReceipt(
                         $request->operationId,
-                        new \FlexCMS\Kernel\Json\JcsDigest($request->inputDigest),
-                        \FlexCMS\Wire\WireResult::applied((object) ['ok' => true], 200, 1),
+                        new \Flex\Kernel\Json\JcsDigest($request->inputDigest),
+                        \Flex\Wire\WireResult::applied((object) ['ok' => true], 200, 1),
                     );
                 }
             });

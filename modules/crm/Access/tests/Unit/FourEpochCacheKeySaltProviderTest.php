@@ -9,14 +9,14 @@ use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\ActorRef;
 use AzGuard\Kernel\Identity\AssignmentScopeRef;
 use AzGuard\Kernel\Identity\TenantRef;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Wire\Client\WireClient;
-use FlexCMS\Wire\Testing\ContractDouble;
-use FlexCMS\Wire\Testing\DoubleServer;
-use FlexCMS\Wire\Testing\FaultMode;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Testing\ContractDouble;
+use Flex\Wire\Testing\DoubleServer;
+use Flex\Wire\Testing\FaultMode;
 use FlexCrm\Tools\Testing\WireFixture;
-use FlexCMS\Wire\WireOperation;
+use Flex\Wire\WireOperation;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
@@ -216,7 +216,7 @@ final class FourEpochCacheKeySaltProviderTest extends TestCase
         $cacheWithWireClient = new RedisAuthzEpochCache(
             redis: $failingRedis,
             wireClient: $wireClient,
-            wireContextResolver: static fn (): \FlexCMS\Wire\Signing\WireContext => $fixture->context([
+            wireContextResolver: static fn (): \Flex\Wire\Signing\WireContext => $fixture->context([
                 'account_id' => self::ACCOUNT_ID,
                 'actor_id' => self::ACTOR_ID,
             ]),
@@ -240,7 +240,7 @@ final class FourEpochCacheKeySaltProviderTest extends TestCase
         $cacheWithFailingWire = new RedisAuthzEpochCache(
             redis: $failingRedis,
             wireClient: $unavailableWireClient,
-            wireContextResolver: static fn (): \FlexCMS\Wire\Signing\WireContext => $fixture->context(),
+            wireContextResolver: static fn (): \Flex\Wire\Signing\WireContext => $fixture->context(),
         );
         try {
             $cacheWithFailingWire->resolveOrEvaluateBatchFallback(

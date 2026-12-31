@@ -8,7 +8,7 @@ use Billium\Execution\Contracts\CallbackPayloadArchive;
 use Billium\Execution\Data\ExecutionScope;
 use Billium\Execution\Data\ProviderEvidence;
 use Billium\Execution\Internal\Storage\ExecutionCodec;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use FlexCrm\Modules\Billing\Infrastructure\Documents\VaulterBillingDocumentStoreAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\Fiscal\Ffd12CloudKktFiscalDriver;

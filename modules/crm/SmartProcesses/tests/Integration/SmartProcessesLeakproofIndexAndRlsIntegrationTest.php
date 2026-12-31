@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\SmartProcesses\Tests\Integration;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateBlueprintAction;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateBlueprintInput;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateSmartRecordAction;
@@ -29,8 +29,8 @@ use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessRecordRepository
 use FlexCrm\Modules\SmartProcesses\Domain\Contracts\SmartProcessTypeRepository;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\PgCustomFieldIndexRepository;
 use FlexCrm\Modules\SmartProcesses\Infrastructure\SmartProcessesModuleManifest;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;

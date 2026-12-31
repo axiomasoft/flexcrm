@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Application\Services;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardPositionRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\StageTransitionGateway;
 use FlexCrm\Modules\Boards\Domain\Entities\Board;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardCardPosition;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardColumn;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Coordinates atomic `stage_backed` card moves (`StageGateValidator` + `AzGuard` via `StageTransitionGateway`

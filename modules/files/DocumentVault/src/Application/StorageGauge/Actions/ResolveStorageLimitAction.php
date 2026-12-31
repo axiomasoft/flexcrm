@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\StorageGauge\Actions;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 
 final readonly class ResolveStorageLimitAction
@@ -18,7 +18,7 @@ final readonly class ResolveStorageLimitAction
         }
         try {
             $limit = $this->tariffs->limitFor($accountId, 'storage.gb.max', write: true, minimumEpoch: $minimumEpoch);
-        } catch (\FlexCMS\Outbox\DirtySet\RuntimePoisonedException $failure) {
+        } catch (\Flex\Outbox\DirtySet\RuntimePoisonedException $failure) {
             throw $failure;
         } catch (\Throwable) {
             throw DocumentVaultProblems::fromCode('storage_quota_unavailable', 503, true);

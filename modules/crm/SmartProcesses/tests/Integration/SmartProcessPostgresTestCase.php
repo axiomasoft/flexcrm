@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Tests\Integration;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Entitlements\EntitlementDecision;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Entitlements\EntitlementDecision;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer as FieldPolicyEnforcerApi;

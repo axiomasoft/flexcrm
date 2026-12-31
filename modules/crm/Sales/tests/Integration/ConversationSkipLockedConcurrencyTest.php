@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Conversation\ConversationChannel;
 use FlexCrm\Modules\Sales\Domain\Conversation\InboundConversation;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;

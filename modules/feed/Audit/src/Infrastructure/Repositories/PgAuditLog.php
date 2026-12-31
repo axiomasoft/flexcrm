@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Repositories;
 
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Audit\Application\Ports\AuditLogRepository;
 use FlexCrm\Modules\Audit\Domain\AuditCanonicalRow;
 use FlexCrm\Modules\Audit\Domain\AuditCursor;

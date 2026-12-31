@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Tests\Unit;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Sites\Application\Actions\ActivateSiteReleaseAction;
 use FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort;
 use FlexCrm\Modules\Sites\Infrastructure\Publishing\NullPublicSitePublisher;
@@ -123,7 +123,7 @@ final class PublicSitePublisherPortTest extends TestCase
     public function portInterfaceContainsZeroFlexCmsImports(): void
     {
         $source = (string) file_get_contents(dirname(__DIR__, 2).'/src/Application/Ports/PublicSitePublisherPort.php');
-        self::assertDoesNotMatchRegularExpression('/\buse\s+FlexCMS\\\\/', $source);
-        self::assertDoesNotMatchRegularExpression('/\\\\FlexCMS\\\\/', $source);
+        self::assertDoesNotMatchRegularExpression('/\buse\s+Flex\\\\/', $source);
+        self::assertDoesNotMatchRegularExpression('/\\\\Flex\\\\/', $source);
     }
 }

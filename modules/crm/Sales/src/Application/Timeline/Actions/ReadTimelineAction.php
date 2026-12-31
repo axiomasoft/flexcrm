@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Timeline\Actions;
 
 use DateTimeImmutable;
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineReader;
 use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecords;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineCursor;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 

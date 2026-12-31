@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\SafeTenantRuntime;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;

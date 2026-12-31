@@ -6,7 +6,7 @@ namespace FlexCrm\Verticals\Construction\Tests\Unit;
 
 
 require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
 use FlexCrm\Verticals\Construction\Domain\Entities\EstimateItem;
 use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;

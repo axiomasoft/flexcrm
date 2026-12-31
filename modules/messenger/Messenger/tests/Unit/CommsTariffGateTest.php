@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
 use PHPUnit\Framework\TestCase;
 

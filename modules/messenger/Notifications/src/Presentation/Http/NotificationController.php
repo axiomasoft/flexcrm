@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Presentation\Http;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Messenger\MessengerAdmissionProof;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Notifications\Application\Actions\{ReadActionInboxAction, UpdateNotificationPreferenceAction, PreviewDeliveryPolicyAction, SendNotificationTestAction};

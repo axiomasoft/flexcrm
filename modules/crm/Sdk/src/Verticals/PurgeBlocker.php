@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Sdk\Verticals;
 
 use DateTimeImmutable;
-use FlexCMS\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityRef;
 use InvalidArgumentException;
 
 final readonly class PurgeBlocker

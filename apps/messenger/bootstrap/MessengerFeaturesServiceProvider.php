@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Messenger;
 
 use Chatom\Messages\Contracts\Messages;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Runtime\Bootstrap\CellRuntimeBindings;
-use FlexCMS\Runtime\QueueRegistry;
-use FlexCMS\Runtime\Tenancy\CellProcessScope;
-use FlexCMS\Runtime\Tenancy\ScopeBindingValidator;
-use FlexCMS\Wire\Server\PgAccessEpochFence;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Runtime\Bootstrap\CellRuntimeBindings;
+use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Tenancy\ScopeBindingValidator;
+use Flex\Wire\Server\PgAccessEpochFence;
 use FlexCrm\Modules\Messenger\Infrastructure\Erasure\MessengerSubjectErasureHandler;
 use FlexCrm\Modules\Messenger\Presentation\Wire\MessengerErasureWireController;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;

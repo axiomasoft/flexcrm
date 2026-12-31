@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionVersionService;
 use FlexCrm\Modules\Collab\Domain\Revocation\StalePermissionVersion;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;

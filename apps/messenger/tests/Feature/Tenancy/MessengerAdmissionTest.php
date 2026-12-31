@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Messenger\Feature\Tenancy;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestResourceGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestResourceGuard;
 use FlexCrm\Messenger\MessengerAdmission;
 use FlexCrm\Messenger\MessengerAdmissionProof;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;

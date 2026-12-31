@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Attendance\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexCrm\Modules\Attendance\Application\Services\DeviationTimesheetService;
 use FlexCrm\Modules\Attendance\Application\Services\TkRfHolidayRuleService;
 use FlexCrm\Modules\Attendance\Domain\Entities\AbsenceRequest;
@@ -15,8 +15,8 @@ use FlexCrm\Modules\Attendance\Domain\ValueObjects\T13FormColumns;
 use FlexCrm\Modules\Attendance\Domain\ValueObjects\WorkMinutes;
 use FlexCrm\Modules\Attendance\Infrastructure\Calendar\CalendarModuleAdapter;
 use FlexCrm\Modules\Calendar\Domain\ValueObjects\ProductionDayClassification;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 5).'/tools/testing/bootstrap.php';

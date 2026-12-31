@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Presentation;
 
-use FlexCMS\Runtime\PostgresIdentity;
+use Flex\Runtime\PostgresIdentity;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\Database\AnnQuery;
 use Illuminate\Console\Command;
 use Illuminate\Database\DatabaseManager;

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\Providers;
 
-use FlexCMS\Operations\Bus\BusInTransactionGuard;
-use FlexCMS\Operations\Bus\OperationRouteResolver;
-use FlexCMS\Runtime\Enums\RuntimeTopology;
-use FlexCMS\Runtime\Topology\CompiledTopology;
-use FlexCMS\Runtime\Topology\TopologyCompiler;
+use Flex\Operations\Bus\BusInTransactionGuard;
+use Flex\Operations\Bus\OperationRouteResolver;
+use Flex\Runtime\Enums\RuntimeTopology;
+use Flex\Runtime\Topology\CompiledTopology;
+use Flex\Runtime\Topology\TopologyCompiler;
 use FlexCrm\Box\ControlPlane\BoxControlPlane;
 use FlexCrm\Box\ControlPlane\BoxLicenseConfig;
 use FlexCrm\Box\ControlPlane\BoxLocalOperationExecutor;

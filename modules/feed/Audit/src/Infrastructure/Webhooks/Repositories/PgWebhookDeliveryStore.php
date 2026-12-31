@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories;
 
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Audit\Application\Webhooks\DeliveryResult;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\WebhookDeliveryStore;
 use Illuminate\Database\ConnectionInterface;

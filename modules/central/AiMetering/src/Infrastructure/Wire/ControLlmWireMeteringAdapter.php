@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AiMetering\Infrastructure\Wire;
 
 use Closure;
-use FlexCMS\Wire\Client\WireClient;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
-use FlexCMS\Wire\Client\WireDeadlineClass;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\WireOperation;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineClass;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
 use FlexCrm\Modules\AiMetering\Application\Services\ControLlmMeteringService;
 use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use Illuminate\Database\ConnectionInterface;

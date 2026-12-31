@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Webhook\Actions;
 
-use FlexCMS\Kernel\Database\TenantBindingMismatchException;
+use Flex\Kernel\Database\TenantBindingMismatchException;
 use FlexCrm\Modules\Collab\Domain\Revocation\StalePermissionVersion;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\FilesRoomCredentials;
 use Illuminate\Auth\AuthenticationException;

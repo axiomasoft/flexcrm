@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Kernel\Database\FlexTenantMigration;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
 use Vaulter\Schema\SchemaHelpers;
 use Vaulter\Sheets\Schema\SheetsSchema;

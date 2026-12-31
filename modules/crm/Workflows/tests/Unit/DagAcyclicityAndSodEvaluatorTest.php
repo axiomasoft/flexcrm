@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\SubmitApprovalDecisionAction;
 use FlexCrm\Modules\Workflows\Application\Actions\SubmitApprovalDecisionInput;
 use FlexCrm\Modules\Workflows\Application\Services\DagAcyclicityValidator;
@@ -18,8 +18,8 @@ use FlexCrm\Modules\Workflows\Domain\Entities\ApprovalBallot;
 use FlexCrm\Modules\Workflows\Domain\Entities\OooDelegation;
 use FlexCrm\Modules\Workflows\Domain\Entities\StepToken;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowExecution;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';

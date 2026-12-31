@@ -235,8 +235,8 @@ function jcsCanonicalize(mixed $value): string
     } elseif (is_file('/opt/flexcrm-tools/vendor/autoload.php')) {
         require_once '/opt/flexcrm-tools/vendor/autoload.php';
     }
-    if (class_exists(\FlexCMS\Kernel\Json\JcsCanonicalizer::class)) {
-        return (new \FlexCMS\Kernel\Json\JcsCanonicalizer())->canonicalizeValue($value);
+    if (class_exists(\Flex\Kernel\Json\JcsCanonicalizer::class)) {
+        return (new \Flex\Kernel\Json\JcsCanonicalizer())->canonicalizeValue($value);
     }
 
     $sortRecursive = static function (mixed $v) use (&$sortRecursive): mixed {
@@ -770,7 +770,7 @@ deptrac:
         - { type: classLike, value: '^FlexCrm\\Modules\\Sites\\Application\\Ports\\' }
     - name: PlatformAndFramework
       collectors:
-        - { type: classLike, value: '^(?:FlexCMS\\|FlexCrm\\Sdk\\|Illuminate\\|Symfony\\|Tenant\\|AzGuard\\|Packman\\|Psr\\|PDO|PDOStatement|Closure|InvalidArgumentException|RuntimeException)' }
+        - { type: classLike, value: '^(?:Flex\\|FlexCrm\\Sdk\\|Illuminate\\|Symfony\\|Tenant\\|AzGuard\\|Packman\\|Psr\\|PDO|PDOStatement|Closure|InvalidArgumentException|RuntimeException)' }
   ruleset:
     CentralModules: []
     BoxControlPlane: [PlatformAndFramework]
@@ -835,10 +835,10 @@ function deptracConfig(string $cell): string
         }
     }
     $hasCmsIsolation = $cell === 'crm';
-    $cmsVerticalPattern = '^FlexCMS\\\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\\\)';
+    $cmsVerticalPattern = '^Flex\\\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\\\)';
     if ($hasCmsIsolation) {
         $yaml .= "    - name: FlexCmsCmsVertical\n      collectors:\n        - { type: classLike, value: '$cmsVerticalPattern' }\n";
-        $cellPrefixes[] = 'FlexCMS\\\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\\\)';
+        $cellPrefixes[] = 'Flex\\\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\\\)';
     }
     $externalPattern = '^(?!(?:'.implode('|', $cellPrefixes).'))';
     $yaml .= "    - name: External\n      collectors:\n        - { type: classLike, value: '$externalPattern' }\n";

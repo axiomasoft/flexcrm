@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Analysis;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;

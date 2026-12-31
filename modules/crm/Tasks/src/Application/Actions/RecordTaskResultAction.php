@@ -11,7 +11,7 @@ use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use FlexCrm\Modules\Tasks\Domain\Contracts\ChecklistRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\RecordTaskResultRepository;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /** Shared by the existing submit, accept, reject and cancel endpoints. */
 final readonly class RecordTaskResultAction

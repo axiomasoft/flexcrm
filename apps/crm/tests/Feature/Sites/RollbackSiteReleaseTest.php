@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Sites;
 
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sites\Application\Actions\ActivateSiteReleaseAction;
 use FlexCrm\Modules\Sites\Application\Actions\BindSiteDomainAction;
 use FlexCrm\Modules\Sites\Application\Actions\PublishSiteAction;

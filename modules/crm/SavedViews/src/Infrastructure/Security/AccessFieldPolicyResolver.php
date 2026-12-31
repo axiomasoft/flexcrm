@@ -8,9 +8,9 @@ use Closure;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FieldPolicyResolver;
-use FlexCMS\Sdk\Access\FieldAccessMode;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Access\FieldAccessMode;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Bridges `AccessPipeline` / `ResolvedFieldPolicy` to `SavedViews` `FieldAccessMode` map.

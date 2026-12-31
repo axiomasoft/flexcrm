@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Calendar\Infrastructure;
 use DateTimeImmutable;
 use DateTimeZone;
 use FlexCrm\Modules\Calendar\Contracts\CaldavCodec;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Domain\RecurrenceEngine;
 use FlexCrm\Modules\Calendar\Domain\RruleFirewall;

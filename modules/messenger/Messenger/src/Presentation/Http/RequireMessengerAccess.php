@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Presentation\Http;
 
 use Closure;
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;

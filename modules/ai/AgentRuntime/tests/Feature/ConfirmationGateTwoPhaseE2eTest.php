@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Tests\Feature;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunAction;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunInput;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
@@ -19,8 +19,8 @@ use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
 use FlexCrm\Modules\McpHub\Application\Services\WireOperationMcpExecutor;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

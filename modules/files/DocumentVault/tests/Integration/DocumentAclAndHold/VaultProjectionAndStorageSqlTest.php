@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Events\EventEnvelope;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\EntityAclProjectionRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\EntityAclSnapshot;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\OrgProjectionRepository;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Wire;
 
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireOperation;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
 use Illuminate\Contracts\Foundation\Application;
 use LogicException;
 use Opis\JsonSchema\Validator;

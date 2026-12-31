@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Application\Runtime\Services;
 
 use Closure;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;

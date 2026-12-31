@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
 use App\Operations\CrmOperationIntentRepository;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Commerce\Infrastructure\Queue\OrderPaymentWorker;
 
 /**

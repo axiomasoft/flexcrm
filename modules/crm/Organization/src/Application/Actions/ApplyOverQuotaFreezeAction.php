@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Organization\Application\Actions;
 
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Application\Ports\OverQuotaFreezeRepository;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Presentation\Console;
 
-use FlexCMS\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Tenancy\CellProcessScope;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\AuditOutboxWorker;
 use Illuminate\Console\Command;
 

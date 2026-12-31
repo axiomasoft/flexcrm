@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Presentation\Wire;
 
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Wire\{WireError, WireOperation, WireOutcome, WireProtocol, WireRequest, WireResult};
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Wire\{WireError, WireOperation, WireOutcome, WireProtocol, WireRequest, WireResult};
 use FlexCrm\Modules\ExternalEgress\Application\{ExecuteExternalSubmissionHandler, QueryRouteHealthHandler, ReconcileSubmissionHandler};
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;

@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\Signing\WireContext;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\WireContext;
 use FlexCrm\Tools\Testing\WireFixture;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Identity\Contracts\SignedIdentityTokens;
 use FlexCrm\Modules\Identity\Contracts\SigningKeys;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Infrastructure\Ed25519TokenCodec;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityDatabase;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityEvents;

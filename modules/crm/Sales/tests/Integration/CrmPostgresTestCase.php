@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Testing\PostgresCatalog;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestResourceGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\PostgresCatalog;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestResourceGuard;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\TestCase;

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Outbox;
 
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Feed\Application\Ports\ActivityStream;
 use FlexCrm\Modules\Feed\Application\Ports\AnnouncementTargets;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;

@@ -2,8 +2,8 @@
 declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Inventory;
 use App\Operations\CrmOperationIntentHandler;
-use FlexCMS\Kernel\Json\{JcsCanonicalizer,JcsDigest};
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Json\{JcsCanonicalizer,JcsDigest};
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\PostStockDocumentRepository;
 readonly class StockOperationWorker implements CrmOperationIntentHandler {

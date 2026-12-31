@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Wire;
 
-use FlexCMS\Wire\Signing\NonceReplayStoreInterface;
+use Flex\Wire\Signing\NonceReplayStoreInterface;
 use Illuminate\Contracts\Cache\Factory;
 use InvalidArgumentException;
 

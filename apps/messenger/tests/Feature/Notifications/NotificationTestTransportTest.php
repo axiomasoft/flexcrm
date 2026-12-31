@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Messenger;
 
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCMS\Testing\ServiceComponentTestCase;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Notifications\Domain\RealtimePrincipal;
 use FlexCrm\Modules\Notifications\Infrastructure\IsolatedNotificationTestTransport;

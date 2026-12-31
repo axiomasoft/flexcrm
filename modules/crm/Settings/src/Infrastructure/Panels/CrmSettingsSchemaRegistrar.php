@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Infrastructure\Panels;
 
-use FlexCMS\Panels\Registries\SettingsSchemaRegistry;
-use FlexCMS\Sdk\Settings\CrmSettingsHierarchy;
-use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
-use FlexCMS\Sdk\Settings\SettingDefinition;
-use FlexCMS\Sdk\Settings\SettingsScopeHierarchy;
+use Flex\Panels\Registries\SettingsSchemaRegistry;
+use Flex\Sdk\Settings\CrmSettingsHierarchy;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingsScopeHierarchy;
 
 /**
  * Bridges FlexCRM declarative `ModuleSettingsContributor` / `SettingDefinition` objects
- * and the canonical 7-level `CrmSettingsHierarchy` (`global` root) into `FlexCMS\Panels\Registries\SettingsSchemaRegistry`.
+ * and the canonical 7-level `CrmSettingsHierarchy` (`global` root) into `Flex\Panels\Registries\SettingsSchemaRegistry`.
  */
 final readonly class CrmSettingsSchemaRegistrar
 {

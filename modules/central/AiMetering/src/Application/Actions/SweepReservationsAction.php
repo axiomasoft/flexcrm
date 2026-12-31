@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\AiMetering\Application\Actions;
 use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\SynchronizeReservation;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 

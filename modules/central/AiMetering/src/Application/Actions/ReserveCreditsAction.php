@@ -10,7 +10,7 @@ use FlexCrm\Modules\AiMetering\Application\Ports\CreditReservations;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Services\MeteringReservation;
 use FlexCrm\Modules\AiMetering\Application\Services\QuoteCredits;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringResult;

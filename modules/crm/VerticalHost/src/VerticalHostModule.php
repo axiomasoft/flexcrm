@@ -22,7 +22,7 @@ use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaOutboxDispatche
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaReconciliationConsumer;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\VerticalHostPermissionCatalog;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalHostServiceProvider;
-use FlexCMS\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
 
 final readonly class VerticalHostModule implements CellModuleManifest

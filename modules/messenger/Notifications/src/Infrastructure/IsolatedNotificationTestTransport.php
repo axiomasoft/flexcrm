@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Infrastructure;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\ConnectionHygiene;
 use Illuminate\Contracts\Redis\Factory;
 use LogicException;
 

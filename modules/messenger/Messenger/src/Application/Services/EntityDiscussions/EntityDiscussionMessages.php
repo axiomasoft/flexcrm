@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions;
 
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\EnsureEntityChannelHandler;
 use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussionSyncService;
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityDiscussionEvents;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;

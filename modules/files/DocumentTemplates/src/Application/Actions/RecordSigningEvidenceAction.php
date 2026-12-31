@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Application\Actions;
 
 use Closure;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\RecordSigningEvidenceInput;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Repositories\SigningEvidenceRepository;
 use Illuminate\Database\Connection;

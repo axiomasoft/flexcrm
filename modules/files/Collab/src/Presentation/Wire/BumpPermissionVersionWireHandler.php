@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Presentation\Wire;
 
-use FlexCMS\Wire\Server\AuthzSnapshot;
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\Server\WireKernel;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireRequest;
-use FlexCMS\Wire\WireResult;
+use Flex\Wire\Server\AuthzSnapshot;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Server\WireKernel;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\Collab\Contracts\PermissionVersionBumper;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
 use Illuminate\Contracts\Container\Container;

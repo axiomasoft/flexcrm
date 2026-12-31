@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories\EntityDiscussions;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;

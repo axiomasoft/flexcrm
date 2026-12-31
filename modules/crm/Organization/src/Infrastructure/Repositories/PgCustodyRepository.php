@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use Closure;
-use FlexCMS\Outbox\Contracts\RemoteCustodyTransportInterface;
-use FlexCMS\Outbox\Intent\CustodyDigestMismatchException;
-use FlexCMS\Outbox\Intent\IntentWorker;
-use FlexCMS\Outbox\Intent\RemoteCustodyEffectStore;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\JcsDigest;
-use FlexCMS\Wire\WireError;
+use Flex\Outbox\Contracts\RemoteCustodyTransportInterface;
+use Flex\Outbox\Intent\CustodyDigestMismatchException;
+use Flex\Outbox\Intent\IntentWorker;
+use Flex\Outbox\Intent\RemoteCustodyEffectStore;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;
 use FlexCrm\Modules\Organization\Application\Ports\CustodyIntentStore;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;

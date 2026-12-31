@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Application;
 
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\VerticalHost\Contracts\VerticalDescriptor;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase as Phase;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalLifecycleStore;

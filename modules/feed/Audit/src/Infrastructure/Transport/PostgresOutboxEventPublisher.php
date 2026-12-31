@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Outbox\Routing\OutboxConsumerNames;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Routing\OutboxConsumerNames;
 use FlexCrm\Modules\Audit\Application\Ports\AuditOutboxCarrier;
 use FlexCrm\Modules\Audit\Contracts\EventPublisher;
 use FlexCrm\Modules\Audit\Contracts\PublishedEventReceipt;

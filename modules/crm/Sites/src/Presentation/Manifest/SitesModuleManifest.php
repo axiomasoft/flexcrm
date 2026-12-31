@@ -3,8 +3,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Presentation\Manifest;
 use FlexCrm\Modules\Sites\Application\Actions\{AcceptFormSubmissionAction,ActivateSiteReleaseAction,BindSiteDomainAction,BindStoreToReleaseAction,CreateSiteAction,PreviewSiteReleaseAction,PublishSiteAction,SavePageRevisionAction,SaveSiteFormRevisionAction};
 use FlexCrm\Modules\Sites\Application\Queries\{ListSitePagesQuery,ListSitesQuery,PreviewPageRevisionQuery,ReadPublicFormReceiptQuery,ReadSiteReleaseOperationQuery,ResolvePublicSiteQuery};
-use FlexCMS\Sdk\Access\{PermissionCatalogContributor,PermissionDefinition};
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Sdk\Access\{PermissionCatalogContributor,PermissionDefinition};
+use Flex\Sdk\Attributes\Operation;
 use FlexCrm\Sdk\CellModuleManifest;
 final readonly class SitesModuleManifest implements CellModuleManifest,PermissionCatalogContributor
 {

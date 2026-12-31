@@ -24,7 +24,7 @@ use Billium\Usage\Data\SourceCompleteness;
 use Billium\Usage\Enums\CompletenessStatus;
 use Billium\Usage\Internal\DatabaseUsage;
 use Brick\Math\BigInteger;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
 use FlexCrm\Modules\Billing\Domain\UsageFactV2Mapper;
 use FlexCrm\Modules\Billing\Domain\WindowClosureAttestation;

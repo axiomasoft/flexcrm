@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitizer;
 use FlexCrm\Modules\KnowledgeRag\Application\Queries\DiscloseEvidenceInput;
 use FlexCrm\Modules\KnowledgeRag\Application\Queries\DiscloseEvidenceQuery;
@@ -13,8 +13,8 @@ use FlexCrm\Modules\KnowledgeRag\Application\Queries\SearchKnowledgeChunksQuery;
 use FlexCrm\Modules\KnowledgeRag\Application\Services\GroundedAnswerService;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\HalfvecHnswSearchRepository;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\WireAclBatchEvaluator;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Projects\Infrastructure\Outbox\ProjectOutboxWorker;
 use FlexCrm\Modules\Organization\Infrastructure\Outbox\InitialFilesDirectoryPublisher;
 use FlexCrm\Modules\Sales\Infrastructure\Consumers\CrmTenantSelection;

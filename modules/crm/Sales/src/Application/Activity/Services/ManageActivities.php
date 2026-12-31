@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Activity\Services;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollup;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\PairedCalendarEvent;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;

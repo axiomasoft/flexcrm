@@ -10,10 +10,10 @@ use FlexCrm\Modules\Collab\Application\Dtos\CollabPayloadOutput;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionVersionRunner;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
 
 #[Operation(id: 'files.acl.bump_permission_version', mutation: true, idempotency: IdempotencyPolicy::OPTIONAL, summary: 'Bump collaboration permission version fence')]

@@ -10,7 +10,7 @@ use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
 use FlexCrm\Modules\Calendar\Domain\CalSyncJcsHasher;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Contracts\CaldavCodec;
 use Illuminate\Database\Connection;

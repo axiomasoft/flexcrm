@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Tests\Feature;
 
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\CommitRenderedRevisionAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\CommitRenderedRevisionInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\RenderTemplateFromEntityAction;
@@ -20,9 +20,9 @@ use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Queries\ListTemplatesQuery;
 use FlexCrm\Modules\DocumentTemplates\Application\Services\FieldRedactor;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Sandbox\RendererSandbox;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Lint\NamingLintRunner;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
@@ -459,7 +459,7 @@ final class TemplatesRenderAndCellMcpCatalogTest extends TestCase
         }
         $compiler = new ManifestCompiler();
         $compiled = $compiler->compile(
-            [new \FlexCMS\Runtime\Operations\CompiledModuleSpec(
+            [new \Flex\Runtime\Operations\CompiledModuleSpec(
                 moduleSlug: 'document-templates',
                 cellId: 'files',
                 composerPackage: 'flexcrm/mod-document-templates',

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering;
 
-use FlexCMS\Wire\Client\WireReceipt;
-use FlexCMS\Wire\Signing\WireContext;
+use Flex\Wire\Client\WireReceipt;
+use Flex\Wire\Signing\WireContext;
 
 interface MeteringWireGateway
 {

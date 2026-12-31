@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Wire;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
-use FlexCMS\Wire\{WireError, WireOperation};
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\{WireError, WireOperation};
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class RetainRevisionClient
 {

@@ -9,7 +9,7 @@ namespace FlexCrm\Modules\Sites\Application\Ports;
  *
  * Implementations live outside `modules/crm/Sites` (e.g. `NullPublicSitePublisher` for cloud
  * CRM-local serving, or `flexcrm/bridge-sites-flexcms` in `ModularBox` deployments).
- * Zero `FlexCMS\*` imports are permitted in `modules/crm/Sites`.
+ * Zero `Flex\*` imports are permitted in `modules/crm/Sites`.
  */
 interface PublicSitePublisherPort
 {

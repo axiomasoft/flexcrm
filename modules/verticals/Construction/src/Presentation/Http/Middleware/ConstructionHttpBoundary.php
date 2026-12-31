@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Construction\Presentation\Http\Middleware;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Http\ProblemProjector;
-use FlexCMS\Runtime\Http\ProblemProjectorConfig;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
+use Flex\Wire\WireError;
 use FlexCrm\Verticals\Construction\Domain\Problems\ConstructionProblems;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;

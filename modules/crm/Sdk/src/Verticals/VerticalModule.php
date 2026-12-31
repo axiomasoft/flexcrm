@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Sdk\Verticals;
 
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
 
 /**
  * Pure Ring 1 composition role contract for first-party native vertical modules (zero inheritance).

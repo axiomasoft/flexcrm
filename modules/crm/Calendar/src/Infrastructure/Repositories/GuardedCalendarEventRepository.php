@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use Illuminate\Database\Connection;
 

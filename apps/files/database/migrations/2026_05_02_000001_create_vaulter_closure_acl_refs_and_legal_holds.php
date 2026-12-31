@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 
-use FlexCMS\Kernel\Database\FlexTenantMigration;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Schema\AclProjectionSchema;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Schema\LegalHoldSchema;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Schema\NodeClosureSchema;

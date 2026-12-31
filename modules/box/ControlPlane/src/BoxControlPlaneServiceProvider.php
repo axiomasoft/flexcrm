@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\ControlPlane;
 
-use FlexCMS\Operations\Bus\BusInTransactionGuard;
+use Flex\Operations\Bus\BusInTransactionGuard;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 

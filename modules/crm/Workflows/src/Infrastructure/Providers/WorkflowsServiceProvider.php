@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Infrastructure\Providers;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Runtime\TenantSqlGuard;
-use FlexCMS\Wire\Client\{CurlWireTransport, WireClient};
-use FlexCMS\Wire\WireProtocol;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Wire\Client\{CurlWireTransport, WireClient};
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Services\WakeupDispatcher;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry as Wakeup;

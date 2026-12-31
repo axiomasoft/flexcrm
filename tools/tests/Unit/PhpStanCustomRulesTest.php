@@ -154,7 +154,7 @@ final class PhpStanCustomRulesTest extends RuleTestCase
             <?php
             declare(strict_types=1);
             namespace FlexCrm\Modules\Sales\Domain;
-            use FlexCMS\Kernel\Problem\DomainProblem;
+            use Flex\Kernel\Problem\DomainProblem;
             final class DealNotFoundProblem extends DomainProblem {}
             PHP);
         self::assertSame([], $this->gatherAnalyserErrors([$clean]));
@@ -329,7 +329,7 @@ final class PhpStanCustomRulesTest extends RuleTestCase
         $clean = $this->writeFixture('packages/runtime/src/CleanNeutralService.php', <<<'PHP'
             <?php
             declare(strict_types=1);
-            namespace FlexCMS\Runtime;
+            namespace Flex\Runtime;
             final readonly class CleanNeutralService {
                 public function __construct(public string $scopeColumn = 'scope_id') {}
             }
@@ -339,7 +339,7 @@ final class PhpStanCustomRulesTest extends RuleTestCase
         $bad = $this->writeFixture('packages/runtime/src/LeakyChassisService.php', <<<'PHP'
             <?php
             declare(strict_types=1);
-            namespace FlexCMS\Runtime;
+            namespace Flex\Runtime;
             final readonly class LeakyChassisService {
                 public const string BAD_COLUMN = 'company_id';
             }
@@ -357,7 +357,7 @@ final class PhpStanCustomRulesTest extends RuleTestCase
             <?php
             declare(strict_types=1);
             namespace FlexCrm\Verticals\Construction\Application\Actions;
-            use FlexCMS\Sdk\Attributes\RequiresEntitlement;
+            use Flex\Sdk\Attributes\RequiresEntitlement;
             #[RequiresEntitlement(appSlot: 'app:construction', requiresUserSeat: true)]
             final readonly class CreateObjectAction {
                 public function execute(): void {}
@@ -385,7 +385,7 @@ final class PhpStanCustomRulesTest extends RuleTestCase
         $clean = $this->writeFixture('packages/kernel/tests/Unit/CleanPgFixtureTest.php', <<<'PHP'
             <?php
             declare(strict_types=1);
-            namespace FlexCMS\Kernel\Tests\Unit;
+            namespace Flex\Kernel\Tests\Unit;
             use PHPUnit\Framework\TestCase;
             final class CleanPgFixtureTest extends TestCase {
                 public function testPg(): void {
@@ -400,7 +400,7 @@ final class PhpStanCustomRulesTest extends RuleTestCase
         $bad = $this->writeFixture('packages/kernel/tests/Unit/BannedSkipAndSqliteTest.php', <<<'PHP'
             <?php
             declare(strict_types=1);
-            namespace FlexCMS\Kernel\Tests\Unit;
+            namespace Flex\Kernel\Tests\Unit;
             use PHPUnit\Framework\TestCase;
             final class BannedSkipAndSqliteTest extends TestCase {
                 public function testBad(): void {

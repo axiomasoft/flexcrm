@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Webhooks\Services;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Scope\ScopeContext;
 use Closure;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{WebhookControlStore, WebhookSecretCipher};
 use Ramsey\Uuid\Uuid;

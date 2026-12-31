@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\TenantSqlGuard;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineTarget;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineVisibility;

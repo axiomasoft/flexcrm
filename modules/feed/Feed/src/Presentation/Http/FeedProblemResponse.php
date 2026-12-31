@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Presentation\Http;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\{ProblemProjector, ProblemProjectorConfig};
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Http\Request;
 use Ramsey\Uuid\Uuid;

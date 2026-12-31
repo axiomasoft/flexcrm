@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
-use FlexCMS\Sdk\Access\FieldAccessMode;
+use Flex\Sdk\Access\FieldAccessMode;
 use PHPUnit\Framework\TestCase;
 
 final class ViewAstFlsSanitizerTest extends TestCase

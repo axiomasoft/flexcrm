@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Runtime;
 
 use Closure;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Contracts\ApprovalBallotRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowExecutionRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowRuntime;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\Workflows\Domain\Entities\StepToken;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowDefinitionVersion;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowExecution;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Native PostgreSQL 19 DAG workflow runtime driving `workflows.executions`,

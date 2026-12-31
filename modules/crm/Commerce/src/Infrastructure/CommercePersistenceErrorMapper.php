@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure;
 
 use Commerz\Errors\CommerzException;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Database\QueryException;
 use Throwable;

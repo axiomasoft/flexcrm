@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AiMetering\Domain;
 
 use DateTimeImmutable;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineBudget;
 use InvalidArgumentException;
 
 final readonly class MeteringRequest

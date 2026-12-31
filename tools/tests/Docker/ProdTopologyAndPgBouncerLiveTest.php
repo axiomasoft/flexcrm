@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Docker;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Database\DatabaseConfigFactory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Database\DatabaseConfigFactory;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreaker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisStreamsReverbBroker;
 use Illuminate\Console\Scheduling\Event;

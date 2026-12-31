@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\JcsDigest;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
 use FlexCrm\Modules\Commerce\Domain\Events\CommercialDocumentPostedEvent;
@@ -22,7 +22,7 @@ use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceDraftBasisResolver;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\EventResolutionResult;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\FinanceDocumentEventAdapter;
-use FlexCMS\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use PHPUnit\Framework\TestCase;
 

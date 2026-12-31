@@ -9,7 +9,7 @@ use FlexCrm\Modules\Attendance\Domain\Contracts\WorkCalendarReader;
 use FlexCrm\Modules\Calendar\Application\Queries\ResolveProductionCalendarRangeInput;
 use FlexCrm\Modules\Calendar\Application\Queries\ResolveProductionCalendarRangeQuery;
 use FlexCrm\Modules\Calendar\Domain\ValueObjects\ProductionDayClassification;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Depth 3 -> Depth 4 adapter consuming `Calendar`-owned RF production calendar

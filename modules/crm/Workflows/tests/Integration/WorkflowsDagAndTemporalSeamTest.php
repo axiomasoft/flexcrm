@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateAutomationRuleAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateAutomationRuleInput;
 use FlexCrm\Modules\Workflows\Application\Actions\StartWorkflowAction;
@@ -39,8 +39,8 @@ use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgAutomationRunRepos
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgWorkflowExecutionRepository;
 use FlexCrm\Modules\Workflows\Infrastructure\Runtime\PgDagWorkflowRuntime;
 use FlexCrm\Modules\Workflows\Infrastructure\Runtime\TemporalWorkflowRuntime;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\DataProvider;

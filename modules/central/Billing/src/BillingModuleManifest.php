@@ -13,9 +13,9 @@ use FlexCrm\Modules\Billing\Application\Queries\GetAccountBalanceQuery;
 use FlexCrm\Modules\Billing\Application\Queries\ListInvoicesQuery;
 use FlexCrm\Modules\Billing\Infrastructure\AiFina\AiFinaFederatedManifest;
 use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Access\PermissionDefinition;
-use FlexCMS\Sdk\Access\RolePresetGrant;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
 use FlexCrm\Sdk\CellModuleManifest;
 
 /**

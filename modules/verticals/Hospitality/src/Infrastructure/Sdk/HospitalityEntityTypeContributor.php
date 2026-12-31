@@ -6,9 +6,9 @@ namespace FlexCrm\Verticals\Hospitality\Infrastructure\Sdk;
 
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCMS\Sdk\Entity\EntityTypeDescriptor;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
-use FlexCMS\Sdk\Entity\RetentionProfile;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\RetentionProfile;
 use FlexCrm\Sdk\Verticals\VerticalEntityTypeContributor;
 
 /**

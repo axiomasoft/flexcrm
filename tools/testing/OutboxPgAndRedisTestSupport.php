@@ -6,10 +6,10 @@ namespace FlexCrm\Tools\Testing;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Outbox\DirtySet\PhpRedisDirtySetClient;
-use FlexCMS\Outbox\Schema\OutboxRoleMap;
-use FlexCMS\Outbox\Schema\OutboxSchemaConfig;
-use FlexCMS\Outbox\Schema\SchemaDdlBuilder;
+use Flex\Outbox\DirtySet\PhpRedisDirtySetClient;
+use Flex\Outbox\Schema\OutboxRoleMap;
+use Flex\Outbox\Schema\OutboxSchemaConfig;
+use Flex\Outbox\Schema\SchemaDdlBuilder;
 use Illuminate\Database\DatabaseTransactionsManager;
 use Illuminate\Database\PostgresConnection;
 use PDO;

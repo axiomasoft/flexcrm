@@ -93,7 +93,7 @@ namespace Illuminate\Support {
 namespace FlexCrm\Tools\Bin {
 
 use Composer\Autoload\ClassLoader;
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -239,13 +239,13 @@ $repoRoot = dirname(__DIR__, 2);
                             : ($uses[$firstSeg] ?? ($ns !== '' ? $ns.'\\'.$name : $name));
                         if (str_contains($resolved, '\\')
                             && ! str_starts_with($resolved, 'FlexCrm\\')
-                            && ! str_starts_with($resolved, 'FlexCMS\\')
+                            && ! str_starts_with($resolved, 'Flex\\')
                             && $resolved !== 'Illuminate\\Support\\ServiceProvider'
                             && ! class_exists($resolved, false)
                             && ! interface_exists($resolved, false)) {
                             return ['skip' => true, 'hard' => [], 'soft' => []];
                         }
-                        if (str_starts_with($resolved, 'FlexCrm\\') || str_starts_with($resolved, 'FlexCMS\\')) {
+                        if (str_starts_with($resolved, 'FlexCrm\\') || str_starts_with($resolved, 'Flex\\')) {
                             $hard[] = $resolved;
                         }
                     }
@@ -255,7 +255,7 @@ $repoRoot = dirname(__DIR__, 2);
 
         $soft = [];
         foreach ($uses as $fqcn) {
-            if (str_starts_with($fqcn, 'FlexCrm\\') || str_starts_with($fqcn, 'FlexCMS\\')) {
+            if (str_starts_with($fqcn, 'FlexCrm\\') || str_starts_with($fqcn, 'Flex\\')) {
                 $soft[] = $fqcn;
             }
         }

@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Sales\Presentation\Manifest;
 
 use FlexCrm\Modules\Sales\Application\Actions\{ConvertLeadAction, CreateDealAction, CreateLeadAction, CreateRequestAction, FinalizeDealWonAction, IngestOmnichannelConversationAction, LinkSalesEntitiesAction, LogActivityAction, MergeSalesEntitiesAction, MoveDealStageAction, QualifyRequestAction, ReceiveSiteRequestAction, RecordMarketingConsentAction, SyncDealQuoteSnapshotAction, UpdateDealAction, UpsertCompanyAction, UpsertContactAction};
 use FlexCrm\Modules\Sales\Application\Queries\{FindDuplicateCounterpartiesQuery, GetPipelineAnalyticsQuery, GetSalesEntityCardQuery, ListPipelinesQuery, ListTimelineQuery, SearchCounterpartiesQuery, SearchDealsQuery, SearchLeadsQuery, SearchRequestsQuery};
-use FlexCMS\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
-use FlexCMS\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
+use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
-use FlexCMS\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
+use Flex\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
 
 final readonly class SalesModuleManifest implements CellModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
 {

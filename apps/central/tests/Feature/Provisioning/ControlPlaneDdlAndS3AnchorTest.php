@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
-use FlexCMS\Outbox\DirtySet\RuntimePoisonedException;
-use FlexCMS\Runtime\ConnectionHygiene;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\ProvisioningScenarioTestCase;
-use FlexCMS\Testing\TestGuardConfig;
+use Flex\Outbox\DirtySet\RuntimePoisonedException;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\ProvisioningScenarioTestCase;
+use Flex\Testing\TestGuardConfig;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityEvents;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningServiceProvider;
 use FlexCrm\Modules\Provisioning\Infrastructure\Storage\S3ObjectStore;

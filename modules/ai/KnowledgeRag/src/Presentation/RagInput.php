@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Presentation;
 
-use FlexCMS\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireContext;
 use InvalidArgumentException;
 use stdClass;
 

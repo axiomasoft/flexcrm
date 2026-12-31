@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Application\Services\AutomationAntiLoopService;
 use FlexCrm\Modules\Workflows\Application\Services\RobotRegistryService;
 use FlexCrm\Modules\Workflows\Application\Services\TwoPhaseConditionEvaluator;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\Workflows\Domain\Contracts\AutomationRunRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\EntityStageController;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRunStatus;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class ResumeAutomationWakeupInput
 {

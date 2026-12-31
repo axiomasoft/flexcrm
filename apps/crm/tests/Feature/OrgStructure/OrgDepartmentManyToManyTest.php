@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use Closure;
-use FlexCMS\Kernel\Events\DomainEvent;
-use FlexCMS\Runtime\TenantSqlGuard;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Testing\GuardedPostgresProvisioner;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestRunJournal;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
 use FlexCrm\Modules\Organization\Application\Ports\DepartmentMemberRepository;
 use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;

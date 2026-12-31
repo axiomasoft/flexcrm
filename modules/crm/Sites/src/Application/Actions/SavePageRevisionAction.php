@@ -3,8 +3,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Application\Actions;
 use FlexCrm\Modules\Sites\Application\Dtos\SavePageRevisionInput;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\SavePageRevisionRepository;
-use FlexCMS\Sdk\Attributes\{ExposeRest, HttpMethod, IdempotencyPolicy, Operation, RequiresPermission};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeRest, HttpMethod, IdempotencyPolicy, Operation, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 final readonly class SavePageRevisionOutput { /** @param array<string,mixed> $revision */ public function __construct(public array $revision) {} }
 #[Operation(id:'sites.pages.save_revision', mutation:true, idempotency:IdempotencyPolicy::REQUIRED_JCS_24H, transactional:true, summary:'Save a versioned site page revision.')]
 #[ExposeRest(method:HttpMethod::POST,path:'/api/v1/sites/{site}/pages/{page}/revisions',successStatus:201)]

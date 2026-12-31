@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Tests\Feature;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use FlexCrm\Modules\KnowledgeRag\Application\Actions\PurgeSubjectKnowledgeAction;
 use FlexCrm\Modules\KnowledgeRag\Application\Actions\PurgeSubjectKnowledgeInput;
@@ -12,8 +12,8 @@ use FlexCrm\Modules\KnowledgeRag\Application\Queries\SearchCuratedCatalogsInput;
 use FlexCrm\Modules\KnowledgeRag\Application\Queries\SearchCuratedCatalogsQuery;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\HalfvecHnswSearchRepository;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\IngestQueueDispatcher;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

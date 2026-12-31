@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Application\Template\Actions;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Tasks\Application\Dependency\Actions\LinkTaskDependencyAction;

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
-use FlexCMS\Runtime\TenantSqlGuard;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\TimelineEntryDto;
 use FlexCrm\Modules\Sales\Contracts\TimelineWriter as TimelineWriterApi;

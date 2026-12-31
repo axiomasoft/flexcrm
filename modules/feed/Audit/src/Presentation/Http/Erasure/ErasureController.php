@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Http\Erasure;
 
 use Closure;
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureRequest;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureJobs;
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;

@@ -8,7 +8,7 @@ use Closure;
 use FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
 use FlexCrm\Modules\Sites\Infrastructure\Vaulter\PublicReleaseMediaClient;
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.releases.activate', transactional: false, summary: 'Activate or roll back to a previously published READY site release.')]

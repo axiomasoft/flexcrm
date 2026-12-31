@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Infrastructure\Outbox;
 
 use Closure;
-use FlexCMS\Outbox\Consumer\FencedConsumer;
+use Flex\Outbox\Consumer\FencedConsumer;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
 

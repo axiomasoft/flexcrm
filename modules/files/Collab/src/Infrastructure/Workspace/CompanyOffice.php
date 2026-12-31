@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Workspace;
 
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Workspace\DriveOffice;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;

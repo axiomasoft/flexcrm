@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Runtime\Operations\CompiledOperationSpec;
-use FlexCMS\Runtime\Operations\OperationChannel;
-use FlexCMS\Runtime\Operations\OperationPipeline;
-use FlexCMS\Runtime\Operations\OperationRequestEnvelope;
-use FlexCMS\Runtime\Operations\OperationResultEnvelope;
-use FlexCMS\Runtime\Operations\PipelineHooks;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\OperationChannel;
+use Flex\Runtime\Operations\OperationPipeline;
+use Flex\Runtime\Operations\OperationRequestEnvelope;
+use Flex\Runtime\Operations\OperationResultEnvelope;
+use Flex\Runtime\Operations\PipelineHooks;
 use FlexCrm\Modules\Sales\Application\Queries\GetSalesEntityCardInput;
 use FlexCrm\Modules\Sales\Application\Queries\GetSalesEntityCardQuery;
 use FlexCrm\Modules\Sales\Domain\Contracts\CompanyRepository;
@@ -23,8 +23,8 @@ use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\LeadRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\LeadRequestRepository;
 use FlexCrm\Modules\Sales\Presentation\Manifest\SalesModuleManifest;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
 use PDO;
@@ -388,7 +388,7 @@ final class SingleDealRepo implements DealRepository
     public function saveWithVersion(string $companyId, string $dealId, int $expectedVersion, array $changes): array { return []; }
     public function saveStageTransition(string $companyId, string $dealId, int $expectedVersion, array $changes): array { return []; }
     public function saveQuoteSnapshot(array $snapshot): array { return []; }
-    public function publishEvent(\FlexCMS\Kernel\Events\DomainEvent $event, OperationContext $ctx): void {}
+    public function publishEvent(\Flex\Kernel\Events\DomainEvent $event, OperationContext $ctx): void {}
     public function search(string $companyId, ?string $query = null, ?string $pipelineId = null, ?string $stageId = null, int $limit = 25, ?string $after = null): array { return []; }
     public function pipelineAnalytics(string $companyId, ?string $pipelineId = null): array { return []; }
 }

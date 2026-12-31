@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Outbox\EntityLifecycleOutboxPublisher;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskStatusEvents;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
-use FlexCMS\Sdk\Entity\EntityRef;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Operations\OperationContext;
 use LogicException;
 
 final readonly class TaskCreationEvents implements TaskStatusEvents

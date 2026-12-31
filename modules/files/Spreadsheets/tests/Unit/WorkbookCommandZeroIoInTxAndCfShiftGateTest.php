@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Spreadsheets\Application\Command\Actions\CommitSheetCommandAction;
 use FlexCrm\Modules\Spreadsheets\Application\Command\Services\CalculateSheetCommandService;
 use FlexCrm\Modules\Spreadsheets\Application\Token\SheetEntitlementReader;

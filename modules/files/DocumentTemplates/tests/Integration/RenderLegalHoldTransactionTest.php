@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Tests;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\RenderQueue;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\CommitRenderedRevision;

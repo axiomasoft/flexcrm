@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Http\Requests;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -100,7 +100,7 @@ final class MessengerRequest extends FormRequest
             throw $invalid;
         }
         try {
-            (new \FlexCMS\Kernel\Json\JcsCanonicalizer())->canonicalize($request->getContent());
+            (new \Flex\Kernel\Json\JcsCanonicalizer())->canonicalize($request->getContent());
         } catch (\Throwable) {
             throw $invalid;
         }

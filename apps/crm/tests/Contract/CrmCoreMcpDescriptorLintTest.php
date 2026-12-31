@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Contract;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Runtime\Operations\RecursiveBoundarySchemaValidator;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\Operations\RecursiveBoundarySchemaValidator;
 use FlexCrm\Modules\Sales\Presentation\Mcp\CrmToolPermissions;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use InvalidArgumentException;

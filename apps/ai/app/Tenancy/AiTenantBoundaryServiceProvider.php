@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Ai\Tenancy;
 
-use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexCMS\Runtime\Tenancy\CellTenantRuntimeFactory;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Runtime\Tenancy\CellTenantRuntimeFactory;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;

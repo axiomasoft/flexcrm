@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
 use FlexCrm\Modules\EntityDirectory\Application\Dto\EntityExistsItemDto;
 use FlexCrm\Modules\EntityDirectory\Application\Services\EntityAuthorityService;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Attributes\HitlPolicy;
-use FlexCMS\Sdk\Attributes\IdempotencyPolicy;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Entity\EntityRef;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * EntityAuthority #3 (S01 §3): existence probe reserved for system integrity workers and the 152-FZ erasure

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Contracts;
 
-use FlexCMS\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireContext;
 
 interface KsActSigner
 {

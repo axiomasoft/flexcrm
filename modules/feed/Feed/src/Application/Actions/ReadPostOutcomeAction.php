@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dtos\ReadPostOutcomeInput;
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedTransaction};
 use FlexCrm\Modules\Feed\Contracts\FeedUuid;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\ReadPostOutcomeRepository;
-use FlexCMS\Sdk\Attributes\{ExposeRest, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement};
+use Flex\Sdk\Attributes\{ExposeRest, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement};
 
 #[Operation(
     id: 'feed.posts.read_outcome',

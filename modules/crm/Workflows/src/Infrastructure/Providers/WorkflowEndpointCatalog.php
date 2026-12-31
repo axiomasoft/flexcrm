@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Infrastructure\Providers;
 
-use FlexCMS\Runtime\Http\OperationRouteRegistrar;
+use Flex\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\Workflows\Application\Actions\CancelSigningAttemptAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CancelSigningAttemptInput;
 use FlexCrm\Modules\Workflows\Application\Actions\CancelWorkflowInstanceAction;
@@ -74,8 +74,8 @@ use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBounda
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
 use FlexCrm\Modules\Workflows\Presentation\Wire\CheckSigningSafeAccessWireHandler;
 use FlexCrm\Modules\Workflows\Presentation\Wire\ReceiveSimulatedSigningReceiptWireHandler;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;

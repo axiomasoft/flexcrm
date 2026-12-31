@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Unit;
 
-use FlexCMS\Kernel\Events\DomainEvent;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Application\Actions\MergeSalesEntitiesAction;
 use FlexCrm\Modules\Sales\Application\Actions\MergeSalesEntitiesInput;
 use FlexCrm\Modules\Sales\Application\Services\DeduplicationMergeService;
 use FlexCrm\Modules\Sales\Domain\Contracts\DuplicateFinder;
 use FlexCrm\Modules\Sales\Domain\Events\EntityMergedEvent;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Pg\PgDuplicateFinder;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 

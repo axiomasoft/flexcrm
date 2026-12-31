@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
 
-use FlexCMS\Outbox\Consumer\FencedConsumer;
+use Flex\Outbox\Consumer\FencedConsumer;
 use Illuminate\Database\DatabaseManager;
 use LogicException;
 

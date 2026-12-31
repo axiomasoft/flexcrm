@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Database\TenantSqlTransaction;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Crypto\FlexCrmKeyManagement;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;

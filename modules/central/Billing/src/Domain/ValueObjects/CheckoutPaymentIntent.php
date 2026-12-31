@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Domain\ValueObjects;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use InvalidArgumentException;
 
 /** Server-side snapshot of one payer's accepted order. Never hydrate from a browser payment callback. */

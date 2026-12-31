@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Hospitality\Infrastructure\Sdk;
 
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Access\PermissionDefinition;
-use FlexCMS\Sdk\Access\RolePresetGrant;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
 
 /**
  * Declares Hospitality PMS permissions (`hospitality.{availability,bookings,rooms,folios,rates}.*`)

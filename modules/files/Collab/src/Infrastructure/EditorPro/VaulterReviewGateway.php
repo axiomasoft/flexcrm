@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Collab\Application\Review\Actions\CreateAnchoredCommentAction;
 use FlexCrm\Modules\Collab\Application\Review\Actions\ProposeSuggestionAction;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;

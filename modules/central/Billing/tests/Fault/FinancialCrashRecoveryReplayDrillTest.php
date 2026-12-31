@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Billing\Tests\Fault;
 use Billium\Core\Data\Runtime\Caller;
 use Billium\Core\Database\RlsSessionContext;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Application\RelayBillableFeedHandler;
 use FlexCrm\Modules\Billing\Contracts\UsageRelay;
 use FlexCrm\Modules\Billing\Infrastructure\Usage\Ed25519WindowClosureVerifier;

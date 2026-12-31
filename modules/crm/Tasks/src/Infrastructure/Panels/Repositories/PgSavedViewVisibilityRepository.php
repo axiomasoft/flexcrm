@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Panels\Repositories;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Application\Ports\ResourceAclRepository;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;

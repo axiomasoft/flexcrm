@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks\Repositories;
 
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{WebhookEventProjection, WebhookFanoutStore};
 use Illuminate\Database\ConnectionInterface;
 

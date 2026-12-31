@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewRowScope;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskRepository;

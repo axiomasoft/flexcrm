@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Tests\Feature;
 
-use FlexCMS\Kernel\Database\FlexTenantMigration;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Modules\AgentRuntime\Application\Services\PiiVaultGateway;
 use FlexCrm\Modules\AgentRuntime\Domain\PiiCategory;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;

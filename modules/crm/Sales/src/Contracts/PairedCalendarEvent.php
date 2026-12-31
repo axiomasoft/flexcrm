@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Contracts;
 
-use FlexCMS\Kernel\Database\InTransactionPort;
+use Flex\Kernel\Database\InTransactionPort;
 use Illuminate\Database\Connection;
 
 #[InTransactionPort('Serialize the calendar event before locking its paired CRM activity.')]

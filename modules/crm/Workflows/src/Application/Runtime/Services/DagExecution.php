@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Workflows\Application\Runtime\Services;
 
 use FlexCrm\Modules\Workflows\Domain\Graph\WorkflowGraph;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;

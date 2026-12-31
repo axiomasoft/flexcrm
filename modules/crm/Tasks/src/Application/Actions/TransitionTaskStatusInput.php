@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
-use FlexCMS\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\FromRoute;
 
 final readonly class TransitionTaskStatusInput
 {

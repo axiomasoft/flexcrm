@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Feed\Infrastructure\Repositories;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Outbox\Routing\OutboxConsumerNames;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Routing\OutboxConsumerNames;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Feed\Application\Ports\FeedEvents;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\AckReminder;

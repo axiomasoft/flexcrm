@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Outbox\Consumer\FencedConsumer;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Contracts\ConsumerHandlerInterface;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Outbox\Consumer\FencedConsumer;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Outbox\Writer\OutboxWriter;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\QueryException;
 use PHPUnit\Framework\Attributes\Group;

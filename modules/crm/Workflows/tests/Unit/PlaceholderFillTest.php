@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Contracts\ExternalEgressGateway;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
@@ -13,8 +13,8 @@ use FlexCrm\Modules\Workflows\Domain\Enums\StepOutcomeState;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\CreateTaskRobot;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\HttpRequestProxymaRobot;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\SendChatMessageRobot;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';

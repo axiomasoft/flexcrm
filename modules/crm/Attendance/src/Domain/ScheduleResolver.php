@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Attendance\Domain;
 
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 
 final readonly class ScheduleResolver
 {

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
 use FlexCrm\Modules\Spreadsheets\Presentation\Console\SyncSpreadsheetsTariffCommand;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Collab\Application\Revocation\Services\FourVectorPermissionVersionService;
 use FlexCrm\Modules\Collab\Domain\Revocation\ControlPublisher;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionChanged;

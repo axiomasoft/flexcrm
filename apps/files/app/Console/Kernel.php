@@ -7,7 +7,7 @@ namespace App\Console;
 use App\Console\Commands\ConsumeFilesOwnerOperations;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Consumers\InitialFilesDirectoryConsumer;
 use Illuminate\Console\Application as Artisan;
-use FlexCMS\Outbox\DirtySet\ReconciliationSweeper;
+use Flex\Outbox\DirtySet\ReconciliationSweeper;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;

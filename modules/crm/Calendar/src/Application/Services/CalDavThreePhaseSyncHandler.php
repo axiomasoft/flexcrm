@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Application\Services;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Calendar\Application\Actions\ReconcileCalDavPullAction;
 use FlexCrm\Modules\Calendar\Contracts\CalDavTransport;
 use FlexCrm\Modules\Calendar\Contracts\CalendarSyncStore;
 use FlexCrm\Modules\Calendar\Domain\CalSyncJcsHasher;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use FlexCrm\Modules\Calendar\Contracts\CaldavCodec;
 use FlexCrm\Modules\Calendar\Contracts\SyncKeyRing;

@@ -60,7 +60,7 @@ final class NamingLintRunnerTest extends TestCase
         $this->writeFixture('packages/kernel/src/Ports/AuditPort.php', <<<'PHP'
             <?php
             declare(strict_types=1);
-            namespace FlexCMS\Kernel\Ports;
+            namespace Flex\Kernel\Ports;
             interface AuditPort {}
             PHP);
 
@@ -92,7 +92,7 @@ final class NamingLintRunnerTest extends TestCase
             declare(strict_types=1);
             namespace FlexCrm\Modules\Sales\Application\Actions;
 
-            use FlexCMS\Sdk\Attributes\ExposeMcp;
+            use Flex\Sdk\Attributes\ExposeMcp;
 
             #[ExposeMcp(name: 'sales_move_deal_stage', description: 'Move deal stage')]
             final readonly class MoveDealStageAction
@@ -143,7 +143,7 @@ final class NamingLintRunnerTest extends TestCase
             declare(strict_types=1);
             namespace FlexCrm\Modules\Sales\Infrastructure;
 
-            use FlexCMS\Sdk\Attributes\ExposeMcp;
+            use Flex\Sdk\Attributes\ExposeMcp;
 
             #[ExposeMcp(name: 'sales.move_stage', description: 'Bad dotted MCP tool')]
             final class WireClient
@@ -224,7 +224,7 @@ final class NamingLintRunnerTest extends TestCase
         $this->writeFixture('packages/kernel/src/TenantHelper.php', <<<'PHP'
             <?php
             declare(strict_types=1);
-            namespace FlexCMS\Kernel;
+            namespace Flex\Kernel;
             final class TenantHelper {
                 public const string BANNED = 'app.tenant_id';
             }

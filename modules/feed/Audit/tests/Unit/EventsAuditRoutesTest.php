@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Wire\MountedWireKeys;
-use FlexCMS\Testing\ModuleTestCase;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Testing\ModuleTestCase;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Audit\Application\Ports\AuditEncryptionIntents;
 use FlexCrm\Modules\Audit\Application\Ports\AuditLogRepository;
 use FlexCrm\Modules\Audit\Application\Ports\AuditSeals;
@@ -303,7 +303,7 @@ final class EventsAuditRoutesTest extends ModuleTestCase
             return true;
         });
         $app->instance('config', new \Illuminate\Config\Repository([]));
-        $app->instance(\FlexCMS\Outbox\Contracts\DirtySetSignalInterface::class, $this->createStub(\FlexCMS\Outbox\Contracts\DirtySetSignalInterface::class));
+        $app->instance(\Flex\Outbox\Contracts\DirtySetSignalInterface::class, $this->createStub(\Flex\Outbox\Contracts\DirtySetSignalInterface::class));
         $app->instance('db.connection', $db);
         $app->instance('db', new class($db) {
             public function __construct(private ConnectionInterface $db) {}

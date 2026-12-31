@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Tasks;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Projects\Application\Services\AclEpochDeltaPublisher;
 use FlexCrm\Tests\CrmCore\Feature\Projects\ProjectScopeTestCase;
 use PHPUnit\Framework\Attributes\Group;
@@ -25,7 +25,7 @@ final class ProjectWriteAccessTest extends ProjectScopeTestCase
             self::assertFalse($this->decision($input, 'messenger')['writable']);
             self::assertSame(409, $this->send($this->signed($input + ['expectedEpoch' => 999], 'messenger'))->status);
         }
-        $input = ['action' => 'project.channel.membership', 'targetActorId' => \FlexCMS\Kernel\Identifiers\UuidV7::generate(), 'targetRole' => 'participant'] + $base;
+        $input = ['action' => 'project.channel.membership', 'targetActorId' => \Flex\Kernel\Identifiers\UuidV7::generate(), 'targetRole' => 'participant'] + $base;
         self::assertFalse($this->decision($input, 'messenger')['writable']);
         self::assertSame(403, $this->send($this->signed($input, 'files'))->status);
     }

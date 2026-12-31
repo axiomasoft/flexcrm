@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Workflows\Domain\Expression;
 
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 
 final readonly class SafeExprAst

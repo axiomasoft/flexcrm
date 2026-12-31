@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Wire;
 
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireOutcome;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\Feed\Application\Ports\FeedActivityAccess;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Ramsey\Uuid\Uuid;

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
-use FlexCMS\Wire\Client\WireClient;
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexCMS\Wire\Testing\{ContractDouble, DoubleServer, FaultMode};
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\{WireContext, WireHeaderConfig};
+use Flex\Wire\Testing\{ContractDouble, DoubleServer, FaultMode};
 use FlexCrm\Tools\Testing\WireFixture as F;
-use FlexCMS\Wire\{WireOperation, WireProtocol, WireResult};
+use Flex\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureCellReceipt;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\{ErasureJobs, ErasureParticipants, FinalizeErasure};
 use FlexCrm\Modules\Audit\Application\Erasure\Services\SubjectErasureOrchestrator;

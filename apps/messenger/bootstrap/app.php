@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Runtime\Bootstrap\AppBootstrap;
-use FlexCMS\Runtime\Bootstrap\AppBootstrapConfig;
-use FlexCMS\Runtime\Enums\RuntimeTopology;
-use FlexCMS\Testing\TestGuardConfig;
+use Flex\Runtime\Bootstrap\AppBootstrap;
+use Flex\Runtime\Bootstrap\AppBootstrapConfig;
+use Flex\Runtime\Enums\RuntimeTopology;
+use Flex\Testing\TestGuardConfig;
 
 return AppBootstrap::create(new AppBootstrapConfig(
     basePath: dirname(__DIR__),

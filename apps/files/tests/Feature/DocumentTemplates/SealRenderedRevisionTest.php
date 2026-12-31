@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentTemplates;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\SealRenderedRevisionAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\SealRenderedRevisionInput;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\PgRenderJobs;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Repositories\SealRenderedRevisionRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
@@ -73,7 +73,7 @@ final class SealRenderedRevisionTest extends TestCase
         $db = $this->createStub(DatabaseManager::class);
         $tx = (new \ReflectionClass(OfficeFilesTransactionContext::class))->newInstanceWithoutConstructor();
         $access = (new \ReflectionClass(OperationGuard::class))->newInstanceWithoutConstructor();
-        $jobs = new PgRenderJobs($db, $tx, new \FlexCMS\Kernel\Json\JcsCanonicalizer());
+        $jobs = new PgRenderJobs($db, $tx, new \Flex\Kernel\Json\JcsCanonicalizer());
         $repo = new SealRenderedRevisionRepository($db, $tx, $jobs, new JcsCanonicalizer(), $access);
         $entitlements = $this->createMock(RenderEntitlements::class);
         $entitlements->expects(self::once())->method('storageLimit')->willReturn(null);
@@ -142,7 +142,7 @@ final class SealRenderedRevisionTest extends TestCase
         $db = $this->createStub(DatabaseManager::class);
         $tx = (new \ReflectionClass(OfficeFilesTransactionContext::class))->newInstanceWithoutConstructor();
         $access = (new \ReflectionClass(OperationGuard::class))->newInstanceWithoutConstructor();
-        $jobs = new PgRenderJobs($db, $tx, new \FlexCMS\Kernel\Json\JcsCanonicalizer());
+        $jobs = new PgRenderJobs($db, $tx, new \Flex\Kernel\Json\JcsCanonicalizer());
         $repo = new SealRenderedRevisionRepository($db, $tx, $jobs, new JcsCanonicalizer(), $access);
         $entitlements = $this->createMock(RenderEntitlements::class);
         $entitlements->expects(self::never())->method('storageLimit');

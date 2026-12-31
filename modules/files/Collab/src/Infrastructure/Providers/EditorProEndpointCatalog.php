@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Providers;
 
-use FlexCMS\Runtime\Http\OperationRouteRegistrar;
+use Flex\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\Collab\Application\Actions\AddDocumentCommentAction;
 use FlexCrm\Modules\Collab\Application\Actions\ArchiveDocumentCommentAction;
@@ -42,8 +42,8 @@ use FlexCrm\Modules\Collab\Presentation\Http\DocumentAiChatController;
 use FlexCrm\Modules\Collab\Presentation\Streaming\DocxStreamingRoutes;
 use FlexCrm\Modules\Collab\Presentation\Streaming\DownloadSceneExportController;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

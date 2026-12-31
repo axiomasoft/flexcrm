@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
 use FlexCrm\Modules\Sales\Application\Analytics\Ports\ActivityRollup;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use Illuminate\Database\ConnectionInterface;
 

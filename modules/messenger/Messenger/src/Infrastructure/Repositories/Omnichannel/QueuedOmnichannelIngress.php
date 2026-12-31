@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories\Omnichannel;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCMS\Runtime\ConnectionHygiene;
-use FlexCMS\Runtime\QueueRegistry;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\QueueRegistry;
 use FlexCrm\Modules\Messenger\Application\Ports\Omnichannel\OmnichannelIngressQueue;
 use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\LockProvider;

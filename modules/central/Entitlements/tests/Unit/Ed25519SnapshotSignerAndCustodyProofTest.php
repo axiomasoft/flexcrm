@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Entitlements\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Wire\Client\WireClient;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\Client\WireClient;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Application\Services\TenantSeatCustodyCoordinator;
 use FlexCrm\Modules\Access\Domain\Contracts\AppSeatProjectionRepository;

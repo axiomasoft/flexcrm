@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Providers;
 
-use FlexCMS\Kernel\Identifiers\UuidV7 as OperationId;
-use FlexCMS\Runtime\Http\OperationRouteRegistrar;
+use Flex\Kernel\Identifiers\UuidV7 as OperationId;
+use Flex\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateSceneAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CreateTusUploadAction;
@@ -43,8 +43,8 @@ use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnforceAppSeat;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
 use FlexCrm\Modules\DocumentVault\Presentation\Streaming\FilesStreamingRoutes;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Routes\FilesApiServiceProvider;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Organization\Application\Ports\OrgCache;
 use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepository;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;

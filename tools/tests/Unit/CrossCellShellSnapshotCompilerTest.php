@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Tests\Unit;
 
-use FlexCMS\Panels\Registries\AppPlacementRegistry;
+use Flex\Panels\Registries\AppPlacementRegistry;
 use FlexCrm\Tools\Manifest\CrossCellShellSnapshotCompiler;
 use PHPUnit\Framework\TestCase;
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use DateInterval;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Entitlements\Application\Ports\CatalogRepository;
 use FlexCrm\Modules\Entitlements\Domain\CatalogVersion;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobUploadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultBlob;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScope;

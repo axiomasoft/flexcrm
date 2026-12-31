@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Tests\Feature;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Outbox\Contracts\ConsumedDelivery;
 use FlexCrm\Modules\Collab\Application\Actions\AddDocumentCommentAction;
 use FlexCrm\Modules\Collab\Application\Actions\AddMcpDocumentCommentInput;
 use FlexCrm\Modules\Collab\Application\Actions\ApplyDocumentProposalAction;
@@ -43,8 +43,8 @@ use FlexCrm\Modules\DocumentVault\Application\Queries\EvaluateFilesAclBatchInput
 use FlexCrm\Modules\DocumentVault\Application\Queries\EvaluateFilesAclBatchQuery;
 use FlexCrm\Modules\DocumentVault\Application\Services\FourVectorPermissionVersionService;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class HybridAclSyncAndCollabWireTest extends TestCase

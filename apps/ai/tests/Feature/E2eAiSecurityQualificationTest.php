@@ -6,8 +6,8 @@ namespace FlexCrm\Tests\Ai\Feature;
 
 use AgenToolsPlatform\Laravel\Plugins\Phase;
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\StreamingJsonLexer;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\StreamingJsonLexer;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\ReconcileMeteredDispatchAction;
 use FlexCrm\Modules\AgentRuntime\Application\Services\AgentRunLoopService;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
@@ -48,8 +48,8 @@ use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreak
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisStreamsReverbBroker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\VaulterAiWireClient;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitizer;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

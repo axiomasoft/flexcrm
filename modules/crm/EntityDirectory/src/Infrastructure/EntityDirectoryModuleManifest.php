@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Infrastructure;
 
 use Closure;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\LinkEntitiesAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\UnlinkEntitiesAction;
@@ -35,9 +35,9 @@ use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityTypeCatal
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgIdempotencyKeyStore;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgSearchReadProjector;
 use FlexCrm\Modules\EntityDirectory\Presentation\Projection\EntitySummaryProjector;
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Access\PermissionDefinition;
-use FlexCMS\Sdk\Entity\EntityTypeContributor;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Entity\EntityTypeContributor;
 use FlexCrm\Sdk\CellModuleManifest;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;

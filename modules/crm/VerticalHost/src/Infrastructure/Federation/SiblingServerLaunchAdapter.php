@@ -7,14 +7,14 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenInput;
 use FlexCrm\Modules\VerticalHost\Application\Services\SiblingSsoDelegationService;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\ParitoneSiblingConfirmationV1;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 

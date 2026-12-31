@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Kernel\Database\FlexTenantMigration;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionPolicies;
 use Illuminate\Database\ConnectionInterface;
 

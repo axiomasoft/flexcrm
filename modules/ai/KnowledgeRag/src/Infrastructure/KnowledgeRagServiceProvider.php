@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure;
 
-use FlexCMS\Runtime\QueueRegistry;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\QueueRegistry;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\KnowledgeRag\Application\{BatchAcl, Candidates, Snippets};
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\Database\PostgresCandidates;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\Ingestion\ConsumeRagEvents;

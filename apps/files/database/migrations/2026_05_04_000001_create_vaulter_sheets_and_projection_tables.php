@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 
-use FlexCMS\Kernel\Database\FlexTenantMigration;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Schema\SheetProjectionReadyTrigger;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Schema\SheetTables;
 use Illuminate\Database\Connection;

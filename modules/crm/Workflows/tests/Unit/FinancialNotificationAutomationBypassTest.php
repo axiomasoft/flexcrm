@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaReconciliationConsumer;
@@ -29,8 +29,8 @@ use FlexCrm\Modules\Workflows\Infrastructure\Automation\RedisEntitySlidingWindow
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\CreateTaskRobot;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\TarifflerQuotaPacer;
 use FlexCrm\Modules\Workflows\Presentation\Manifest\WorkflowsModuleManifest;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 

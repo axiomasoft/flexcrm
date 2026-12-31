@@ -1994,7 +1994,7 @@
             "dist": {
                 "type": "zip",
                 "url": "../../.private-platform/flexcms/dist/flexcms-foundation-3.0.0.zip",
-                "shasum": "7cf76c1099b2cce20a4c78a32586a4d69828a9f5"
+                "shasum": "5851e946f7f245f299734bc20f081ed1f611bd09"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -2059,7 +2059,7 @@
                 },
                 "laravel": {
                     "providers": [
-                        "FlexCMS\\Foundation\\CoreServiceProvider"
+                        "Flex\\Foundation\\CoreServiceProvider"
                     ]
                 },
                 "packman": {
@@ -2096,7 +2096,7 @@
             },
             "autoload": {
                 "psr-4": {
-                    "FlexCMS\\Foundation\\": "src/"
+                    "Flex\\Foundation\\": "src/"
                 }
             },
             "autoload-dev": {
@@ -2105,7 +2105,7 @@
                     "tests/Release/octane-consumer/LifecycleServiceProvider.php"
                 ],
                 "psr-4": {
-                    "FlexCMS\\Foundation\\Testing\\": "tests/Support/"
+                    "Flex\\Foundation\\Testing\\": "tests/Support/"
                 }
             },
             "license": [
@@ -2134,7 +2134,7 @@
             "dist": {
                 "type": "zip",
                 "url": "../../.private-platform/flexcms/dist/flexcms-kernel-3.0.0.zip",
-                "shasum": "a04ce96c2bb61db5844fd9c68e12069214282897"
+                "shasum": "1d07a52dce2b17696ac2a5ae4611b6c0024a60a2"
             },
             "require": {
                 "brick/math": "^1.0",
@@ -2156,7 +2156,7 @@
             },
             "autoload": {
                 "psr-4": {
-                    "FlexCMS\\Kernel\\": "src/"
+                    "Flex\\Kernel\\": "src/"
                 }
             },
             "license": [
@@ -2170,7 +2170,7 @@
             "dist": {
                 "type": "zip",
                 "url": "../../.private-platform/flexcms/dist/flexcms-operations-3.0.0.zip",
-                "shasum": "365e93419860734446e4c0d26e664be2b735c53d"
+                "shasum": "994b2b9c085b5be934f51b644437775ac4f198d2"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -2246,12 +2246,12 @@
             },
             "autoload": {
                 "psr-4": {
-                    "FlexCMS\\Operations\\": "src/"
+                    "Flex\\Operations\\": "src/"
                 }
             },
             "autoload-dev": {
                 "psr-4": {
-                    "FlexCMS\\Operations\\Tests\\": "tests/"
+                    "Flex\\Operations\\Tests\\": "tests/"
                 }
             },
             "scripts": {
@@ -2270,7 +2270,7 @@
             "dist": {
                 "type": "zip",
                 "url": "../../.private-platform/flexcms/dist/flexcms-outbox-3.0.0.zip",
-                "shasum": "0e44b18defb37fccab2745793228441677516143"
+                "shasum": "999fc3f17939131b8212321dd28f2835a45dd560"
             },
             "require": {
                 "ext-hash": "*",
@@ -2292,7 +2292,7 @@
             },
             "autoload": {
                 "psr-4": {
-                    "FlexCMS\\Outbox\\": "src/"
+                    "Flex\\Outbox\\": "src/"
                 }
             },
             "license": [
@@ -2306,7 +2306,7 @@
             "dist": {
                 "type": "zip",
                 "url": "../../.private-platform/flexcms/dist/flexcms-runtime-3.0.0.zip",
-                "shasum": "89c0a995fb337c0d3bb43225f17819e184a0cf5a"
+                "shasum": "faf73bc817842e6e228fcacb2fc5a165caa18e51"
             },
             "require": {
                 "axiomasoft/packman-schema": "^0.1",
@@ -2340,13 +2340,13 @@
                 },
                 "laravel": {
                     "providers": [
-                        "FlexCMS\\Runtime\\RuntimeServiceProvider"
+                        "Flex\\Runtime\\RuntimeServiceProvider"
                     ]
                 }
             },
             "autoload": {
                 "psr-4": {
-                    "FlexCMS\\Runtime\\": "src/"
+                    "Flex\\Runtime\\": "src/"
                 }
             },
             "license": [
@@ -2360,7 +2360,7 @@
             "dist": {
                 "type": "zip",
                 "url": "../../.private-platform/flexcms/dist/flexcms-sdk-3.0.0.zip",
-                "shasum": "b745a9069cff481096dc763d6a3372eabb0a3c54"
+                "shasum": "45ad75895caa2e40363ef9bd8a2a13962bf75c2b"
             },
             "require": {
                 "ext-json": "*",
@@ -2374,7 +2374,7 @@
             },
             "autoload": {
                 "psr-4": {
-                    "FlexCMS\\Sdk\\": "src/"
+                    "Flex\\Sdk\\": "src/"
                 }
             },
             "license": [
@@ -2388,7 +2388,7 @@
             "dist": {
                 "type": "zip",
                 "url": "../../.private-platform/flexcms/dist/flexcms-wire-3.0.0.zip",
-                "shasum": "9dcdd7bf618d8973eec598256464e7700a18dd95"
+                "shasum": "9597cf6a106d8ffe87a09836812624be76cc5fa3"
             },
             "require": {
                 "ext-curl": "*",
@@ -2413,7 +2413,7 @@
             },
             "autoload": {
                 "psr-4": {
-                    "FlexCMS\\Wire\\": "src/"
+                    "Flex\\Wire\\": "src/"
                 }
             },
             "license": [
@@ -8243,7 +8243,7 @@
             "dist": {
                 "type": "zip",
                 "url": "../../.private-platform/flexcms/dist/flexcms-testing-3.0.0.zip",
-                "shasum": "aa943083734335926ecb3bcacb22cbbd0e4db1f9"
+                "shasum": "afa708365f3362c7e4e5cd62bfe5a803450038ee"
             },
             "require": {
                 "ext-json": "*",
@@ -8267,7 +8267,7 @@
             },
             "autoload": {
                 "psr-4": {
-                    "FlexCMS\\Testing\\": "src/"
+                    "Flex\\Testing\\": "src/"
                 }
             },
             "license": [

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
-use FlexCMS\Wire\Server\PolicyEpochDriftException;
-use FlexCMS\Wire\WireError;
+use Flex\Wire\Server\PolicyEpochDriftException;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use Illuminate\Database\ConnectionInterface;

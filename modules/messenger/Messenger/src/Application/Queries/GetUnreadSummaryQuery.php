@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Queries;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\GetEntityDiscussionBadgesAction;
 use FlexCrm\Modules\Messenger\Application\Dto\{GetUnreadSummaryInput, GetUnreadSummaryOutput};
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntitySubscriptions;
 use FlexCrm\Modules\Messenger\Application\Ports\MessageIndex;
 use FlexCrm\Modules\Messenger\Application\Support\MessengerOperationScope;
-use FlexCMS\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'messenger.channels.get_unread_summary',

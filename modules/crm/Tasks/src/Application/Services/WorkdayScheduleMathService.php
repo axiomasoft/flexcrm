@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Tasks\Application\Services;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Runtime\Operations\OperationPipeline;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Runtime\Operations\OperationPipeline;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
 use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\LagWorkMinutes;

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Attendance\Application;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Attendance\Contracts\AttendanceQuery;
 use FlexCrm\Modules\Attendance\Domain\ComplianceLnaGuard;
 use FlexCrm\Modules\Attendance\Domain\DaySessionStateMachine;

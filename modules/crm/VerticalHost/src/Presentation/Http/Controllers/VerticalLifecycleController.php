@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Presentation\Http\Controllers;
 
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\VerticalHost\Application\DisableVerticalHandler;
 use FlexCrm\Modules\VerticalHost\Application\EnableVerticalHandler;
 use FlexCrm\Modules\VerticalHost\Application\ExportVerticalDataHandler;

@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure\Packman;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\PlacementResolver;
 use FlexCrm\Modules\VerticalHost\Application\Services\ThreeWaySeedSynchronizer;
 use FlexCrm\Modules\VerticalHost\Application\Services\VerticalCoreWiringOrchestrator;

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Outbox;
 
 use Closure;
-use FlexCMS\Kernel\Events\DomainEvent;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Outbox\Contracts\OutboxPublishReceipt;
-use FlexCMS\Outbox\Writer\OutboxWriter;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Outbox\Contracts\OutboxPublishReceipt;
+use Flex\Outbox\Writer\OutboxWriter;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 /**

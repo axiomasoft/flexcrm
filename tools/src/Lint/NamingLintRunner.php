@@ -61,7 +61,7 @@ final readonly class NamingLintRunner
     private const array ALLOWED_SDK_CONTRACT_INTERFACES = [
         'modules/crm/Sdk/src/VerticalModuleContract.php' => true,
         'modules/crm/Sdk/src/FederatedModuleContract.php' => true,
-        // Canonical K12/P12 bridge port isolating Sites from FlexCMS\Site (ModularBox adapter in P13).
+        // Canonical K12/P12 bridge port isolating Sites from Flex\Site (ModularBox adapter in P13).
         'modules/crm/Sites/src/Application/Ports/PublicSitePublisherPort.php' => true,
     ];
 

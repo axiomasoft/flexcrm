@@ -7,12 +7,12 @@ namespace FlexCrm\Modules\Tasks\Application\Queries;
 use FlexCrm\Modules\Tasks\Application\Dtos\GetTaskKpiPerformanceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Kpi\Actions\ReadTaskPerformanceAction;
-use FlexCMS\Sdk\Attributes\ExposeRest;
-use FlexCMS\Sdk\Attributes\HttpMethod;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Attributes\RequiresEntitlement;
-use FlexCMS\Sdk\Attributes\RequiresPermission;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.kpi.performance', mutation: false, summary: 'Read daily task KPI performance series')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/tasks/kpi/performance')]

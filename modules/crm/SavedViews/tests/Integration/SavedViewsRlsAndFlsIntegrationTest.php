@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Tests\Integration;
 
 use Closure;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\SavedViews\Application\Actions\CreateSavedViewAction;
 use FlexCrm\Modules\SavedViews\Application\Actions\CreateSavedViewInput;
 use FlexCrm\Modules\SavedViews\Application\Actions\DeleteSavedViewAction;
@@ -41,10 +41,10 @@ use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemorySavedViewExecu
 use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
 use FlexCrm\Modules\SavedViews\Infrastructure\Sql\PgFilterAstCompiler;
 use FlexCrm\Modules\SavedViews\Presentation\Http\SavedViewResponseProjector;
-use FlexCMS\Sdk\Access\FieldAccessMode;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Access\FieldAccessMode;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
@@ -429,7 +429,7 @@ final class SavedViewsRlsAndFlsIntegrationTest extends TestCase
                 $current = $this->store[$entity->id] ?? null;
                 if ($current === null || $current->version !== $expectedVersion) {
                     throw new DomainProblem(
-                        category: \FlexCMS\Kernel\Problem\ProblemCategory::Conflict,
+                        category: \Flex\Kernel\Problem\ProblemCategory::Conflict,
                         errorCode: 'views.version_conflict',
                         detail: 'Version conflict.',
                     );

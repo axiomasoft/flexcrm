@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Infrastructure\Outbox;
 
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Outbox\Contracts\EventPublisherInterface;
-use FlexCMS\Outbox\Contracts\OutboxPublishReceipt;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Outbox\Contracts\EventPublisherInterface;
+use Flex\Outbox\Contracts\OutboxPublishReceipt;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Billing\Contracts\AiFinaExporter;
 use FlexCrm\Modules\Billing\Domain\Events\SubledgerJournalReadyV1;
 use Illuminate\Database\ConnectionInterface;

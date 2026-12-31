@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Application\Queries;
 
-use FlexCMS\Sdk\Attributes\FromQuery;
+use Flex\Sdk\Attributes\FromQuery;
 
 final readonly class ListProjectsInput
 {

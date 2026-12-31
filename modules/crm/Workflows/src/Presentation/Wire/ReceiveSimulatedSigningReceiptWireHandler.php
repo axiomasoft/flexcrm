@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Presentation\Wire;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireResult;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\Workflows\Application\Actions\ReceiveSimulatedSigningReceiptAction;
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
 use Illuminate\Http\Request;

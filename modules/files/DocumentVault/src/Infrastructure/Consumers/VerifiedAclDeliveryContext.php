@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Consumers;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Wire\Signing\WireContext;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Wire\Signing\WireContext;
 
 interface VerifiedAclDeliveryContext
 {

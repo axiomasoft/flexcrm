@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Security;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Organization\Application\Ports\SettingsCipher;
 use InvalidArgumentException;
 use RuntimeException;

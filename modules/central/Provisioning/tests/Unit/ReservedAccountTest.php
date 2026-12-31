@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Tests\Unit;
 
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Provisioning\Contracts\ReservedAccount;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningWireCodec;
 use FlexCrm\Modules\Provisioning\Infrastructure\Repositories\PostgresAccountReservations;

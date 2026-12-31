@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Construction\Application;
 
 use Closure;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Verticals\Construction\Infrastructure\Egress\AiGatewayProxymaClient;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionRepository;

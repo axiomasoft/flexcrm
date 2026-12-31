@@ -6,16 +6,16 @@ namespace FlexCrm\Modules\SavedViews\Infrastructure\Persistence;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewType;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewVisibility;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Entity\EntityTypeKey;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Panels;
 
-use FlexCMS\Panels\Data\NavGroupContribution;
-use FlexCMS\Panels\Data\NavItemContribution;
-use FlexCMS\Panels\Registries\AppPlacementRegistry;
-use FlexCMS\Panels\Registries\NavigationRegistry;
+use Flex\Panels\Data\NavGroupContribution;
+use Flex\Panels\Data\NavItemContribution;
+use Flex\Panels\Registries\AppPlacementRegistry;
+use Flex\Panels\Registries\NavigationRegistry;
 use Throwable;
 
 /**

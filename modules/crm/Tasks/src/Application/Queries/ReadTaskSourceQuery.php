@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Queries;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Tasks\Application\Dtos\ReadTaskSourceInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\Task\{TaskRuleViolation, TaskSnapshot};
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\CreateTaskFromSourceRepository;
-use FlexCMS\Sdk\Attributes\{ExposeRest, FromRoute, HttpMethod, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeRest, FromRoute, HttpMethod, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.task.read_source', mutation: false, summary: 'Read an authorized task origin')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/tasks/tasks/{id}/source')]

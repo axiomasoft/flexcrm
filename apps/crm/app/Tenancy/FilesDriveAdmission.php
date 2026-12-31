@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tenancy;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Wire\Signing\WireSignatureVerifier;
-use FlexCMS\Wire\Signing\WireSigner;
-use FlexCMS\Wire\Signing\WireContextHeader;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\FileSecrets;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\WireSignatureVerifier;
+use Flex\Wire\Signing\WireSigner;
+use Flex\Wire\Signing\WireContextHeader;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Application\Workspace\WorkspaceAccess;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;

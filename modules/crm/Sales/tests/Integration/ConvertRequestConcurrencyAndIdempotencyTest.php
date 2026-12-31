@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexCMS\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Entitlements\LocalEntityCapPort;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
@@ -16,7 +16,7 @@ use FlexCrm\Modules\Sales\Application\Lead\Actions\ConvertLeadAction;
 use FlexCrm\Modules\Sales\Application\Request\Services\ConvertRequestService;
 use FlexCrm\Modules\Sales\Application\Request\Services\PrepareConversionCounterparties;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgConversionRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\PgCrmRecordRepository;

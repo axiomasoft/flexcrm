@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
-use FlexCMS\Kernel\Events\EventEnvelope;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\AuthoritativeInvoiceLine;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\AuthoritativeInvoiceSnapshot;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\AuthoritativeInvoiceSnapshotSource;

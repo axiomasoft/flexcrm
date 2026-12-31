@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use Composer\Autoload\ClassLoader;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Testing\TestGuardConfig;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Testing\TestGuardConfig;
 use FlexCrm\Modules\Access\Infrastructure\Cache\RedisEntitlementSeatCache;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;

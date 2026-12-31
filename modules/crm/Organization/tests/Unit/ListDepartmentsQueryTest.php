@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
 use FlexCrm\Modules\Organization\Application\Queries\ListDepartmentsInput;
 use FlexCrm\Modules\Organization\Application\Queries\ListDepartmentsQuery;
 use FlexCrm\Modules\Organization\Contracts\Data\DepartmentNode;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgDepartmentRepository;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\Connection;
 use LogicException;
 use PHPUnit\Framework\TestCase;

@@ -9,9 +9,9 @@ use AzGuard\Contracts\Scopes\ResourceScopeResolver;
 use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\AssignmentScopeRef;
 use AzGuard\Kernel\Identity\TenantRef;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Sdk\Entity\EntityRef;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Entity\EntityRef;
 
 /**
  * Live `AzGuard\Contracts\Scopes\ResourceScopeResolver` converting `EntityRef` or domain entities

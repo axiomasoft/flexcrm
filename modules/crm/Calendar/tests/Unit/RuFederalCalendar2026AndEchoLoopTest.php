@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Calendar\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexCrm\Modules\Calendar\Application\Queries\ResolveProductionCalendarRangeInput;
 use FlexCrm\Modules\Calendar\Application\Queries\ResolveProductionCalendarRangeQuery;
 use FlexCrm\Modules\Calendar\Application\Services\EchoLoopSuppressionService;
@@ -14,8 +14,8 @@ use FlexCrm\Modules\Calendar\Domain\ValueObjects\TimeSlotRange;
 use FlexCrm\Modules\Calendar\Infrastructure\CalDav\SabreDavCalendarGateway;
 use FlexCrm\Modules\Calendar\Infrastructure\Persistence\Pg\PgWorkCalendarRepository;
 use FlexCrm\Modules\Calendar\Infrastructure\Recurrence\RlanvinCalendarRruleExpander;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 

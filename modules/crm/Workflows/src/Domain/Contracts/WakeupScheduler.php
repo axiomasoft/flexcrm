@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Domain\Contracts;
 
 use DateTimeImmutable;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Delayed wakeup scheduler bridging `Automation` timers to `WakeupDriver` using `dedupe_key`.

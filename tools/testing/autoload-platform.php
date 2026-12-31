@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Load platform FlexCMS\* and ecosystem classes strictly through Composer autoloading (zero spl_autoload_register).
+// Load platform Flex\* and ecosystem classes strictly through Composer autoloading (zero spl_autoload_register).
 (static function (): void {
     $root = dirname(__DIR__, 2);
     $candidates = [];

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Files;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexCMS\Runtime\Tenancy\CellProcessScope;
-use FlexCMS\Runtime\Tenancy\CellTenantBinding;
-use FlexCMS\Runtime\Tenancy\CellTenantRuntimeFactory;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Tenancy\CellTenantBinding;
+use Flex\Runtime\Tenancy\CellTenantRuntimeFactory;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesAclBindings;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\GrantSiteReleaseMediaWireHandler;

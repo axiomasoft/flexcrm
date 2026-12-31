@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Domain\Contracts;
 
 use FlexCrm\Modules\Boards\Domain\Entities\Board;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Resolves server-side FLS read permission and anti-inference policy for board column aggregates

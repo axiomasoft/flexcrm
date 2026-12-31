@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
-use FlexCMS\Kernel\Database\LocalPortTransactionGuard;
+use Flex\Kernel\Database\LocalPortTransactionGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\StagedUpload as VaultStagedUpload;
 use FlexCrm\Modules\DocumentVault\Contracts\TusPartStorage;
 use FlexCrm\Modules\DocumentVault\Contracts\TusSession;

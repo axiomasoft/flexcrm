@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Sales\Application\Actions\ReadPipelineViewAction;
 use FlexCrm\Modules\Sales\Application\Actions\ReadQualificationAction;
 use FlexCrm\Modules\Sales\Application\Deal\Actions\ReplaceDealItemsAction;

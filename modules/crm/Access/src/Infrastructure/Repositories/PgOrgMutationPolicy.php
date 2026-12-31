@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Organization\Contracts\OrgMutationPolicy;
 
 final readonly class PgOrgMutationPolicy implements OrgMutationPolicy

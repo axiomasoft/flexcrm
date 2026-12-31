@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Domain\Services;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityAccessAdapter;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityAccessAdapterRegistry;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityTypeCatalogRepository;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\RegisteredEntityType;
-use FlexCMS\Sdk\Entity\EntityTypeContributor;
-use FlexCMS\Sdk\Entity\EntityTypeDescriptor;
-use FlexCMS\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\EntityTypeContributor;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
 use InvalidArgumentException;
 
 /**

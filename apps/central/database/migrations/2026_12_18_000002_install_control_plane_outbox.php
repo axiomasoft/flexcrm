@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Outbox\Schema\OutboxRoleMap;
-use FlexCMS\Outbox\Schema\OutboxSchemaConfig;
-use FlexCMS\Outbox\Schema\SchemaDdlBuilder;
+use Flex\Outbox\Schema\OutboxRoleMap;
+use Flex\Outbox\Schema\OutboxSchemaConfig;
+use Flex\Outbox\Schema\SchemaDdlBuilder;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;

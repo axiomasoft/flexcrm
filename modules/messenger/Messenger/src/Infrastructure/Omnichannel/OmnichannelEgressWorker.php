@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Infrastructure\Omnichannel;
 
 use Closure;
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Services\Omnichannel\ExternalMessageGuard;
 use Illuminate\Database\ConnectionInterface;
 use Ramsey\Uuid\Uuid;

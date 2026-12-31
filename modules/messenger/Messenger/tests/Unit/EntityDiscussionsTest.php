@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\MentionFanOutJob;
 use FlexCrm\Modules\Messenger\Application\Actions\EntityDiscussions\SearchMessagesHandler;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority;

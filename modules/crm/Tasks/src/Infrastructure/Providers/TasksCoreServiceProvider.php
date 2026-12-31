@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
-use FlexCMS\Runtime\SqlGuardChain;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Runtime\SqlGuardChain;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Tasks\Application\Checklist\Ports\ChecklistRepository;
 use FlexCrm\Modules\Tasks\Application\Kpi\Ports\PerformanceRepository;
 use FlexCrm\Modules\Tasks\Application\Project\Actions\RegisterVerticalTaskTypeAction;

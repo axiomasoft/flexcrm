@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
 use FlexCrm\Modules\Commerce\Infrastructure\Payment\PaymentAdapter;
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Infrastructure\Payment\SimulatedPaymentGateway;
 use FlexCrm\Modules\Commerce\Infrastructure\Repositories\ApplyPaymentReceiptRepository;

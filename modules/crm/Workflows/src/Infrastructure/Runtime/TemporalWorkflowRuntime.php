@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Runtime;
 
 use Closure;
-use FlexCMS\Kernel\Database\ExternalIoGuard;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\ExternalIoGuard;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowExecutionRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowRuntime;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowDefinitionVersion;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowExecution;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 

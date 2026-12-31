@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Application\Services\AutomationAntiLoopService;
 use FlexCrm\Modules\Workflows\Application\Services\RobotRegistryService;
 use FlexCrm\Modules\Workflows\Application\Services\TwoPhaseConditionEvaluator;
@@ -20,7 +20,7 @@ use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRuleKind;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRunStatus;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class DispatchAutomationEventInput
 {

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Kernel\Scope\TenantBindingExpectation;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Files\FilesHttpTenantResolver;
 use FlexCrm\Modules\Collab\Application\Webhook\Actions\RunFencedHubRequestAction;
 use FlexCrm\Modules\Collab\Domain\Collaboration\DocumentDriveRepository;
@@ -204,7 +204,7 @@ final readonly class HubCollaborationDispatch
         );
     }
 
-    private static function hasCompleteDeployedBinding(?\FlexCMS\Runtime\Tenancy\CellTenantBinding $deployed): bool
+    private static function hasCompleteDeployedBinding(?\Flex\Runtime\Tenancy\CellTenantBinding $deployed): bool
     {
         return $deployed !== null
             && $deployed->accountId !== ''
@@ -213,7 +213,7 @@ final readonly class HubCollaborationDispatch
             && $deployed->recoveryGeneration !== '';
     }
 
-    private static function journalKey(\FlexCMS\Runtime\Tenancy\CellTenantBinding $deployed, string $id): string
+    private static function journalKey(\Flex\Runtime\Tenancy\CellTenantBinding $deployed, string $id): string
     {
         return 'files:collab:journal:'.hash('sha256', json_encode([
             $deployed->accountId,
@@ -405,7 +405,7 @@ final readonly class HubCollaborationDispatch
         return $response;
     }
 
-    private static function backgroundScope(\FlexCMS\Runtime\Tenancy\CellTenantBinding $deployed, string $company): ScopeContext
+    private static function backgroundScope(\Flex\Runtime\Tenancy\CellTenantBinding $deployed, string $company): ScopeContext
     {
         return new ScopeContext(
             gucPrefix: 'flexcrm',

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Infrastructure;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Calendar\Application\Actions\MaterializeOccurrencesAction;
 use FlexCrm\Modules\Calendar\Application\Actions\RecordCalendarChangeAction;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarWakeupScheduler;
@@ -13,7 +13,7 @@ use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
 use FlexCrm\Modules\Calendar\Contracts\CaldavObjectStore;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver as Acl;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 use Sabre\CalDAV\Backend\AbstractBackend;

@@ -3,8 +3,8 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Testing\LaravelDestructiveGuard;
-use FlexCMS\Testing\UnsafeDatabaseTargetException;
+use Flex\Testing\LaravelDestructiveGuard;
+use Flex\Testing\UnsafeDatabaseTargetException;
 use FlexCrm\Tools\ProvisionSim\PresetProjectionGenerator;
 use FlexCrm\Tools\ProvisionSim\PresetRegistry;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimRunner;
@@ -20,11 +20,11 @@ if (is_file($toolsAutoload)) {
 
 spl_autoload_register(static function (string $class) use ($root): void {
     $prefixes = [
-        'FlexCMS\\Kernel\\' => '/apps/central/vendor/flexcms/kernel/src/',
-        'FlexCMS\\Outbox\\' => '/apps/central/vendor/flexcms/outbox/src/',
-        'FlexCMS\\Runtime\\' => '/apps/central/vendor/flexcms/runtime/src/',
-        'FlexCMS\\Testing\\' => '/apps/central/vendor/flexcms/testing/src/',
-        'FlexCMS\\Wire\\' => '/apps/central/vendor/flexcms/wire/src/',
+        'Flex\\Kernel\\' => '/apps/central/vendor/flexcms/kernel/src/',
+        'Flex\\Outbox\\' => '/apps/central/vendor/flexcms/outbox/src/',
+        'Flex\\Runtime\\' => '/apps/central/vendor/flexcms/runtime/src/',
+        'Flex\\Testing\\' => '/apps/central/vendor/flexcms/testing/src/',
+        'Flex\\Wire\\' => '/apps/central/vendor/flexcms/wire/src/',
         'FlexCrm\\Sdk\\' => '/modules/crm/Sdk/src/',
         'FlexCrm\\Tools\\ProvisionSim\\' => '/tools/provision-sim/src/',
         'FlexCrm\\DbVerify\\' => '/tools/db-verify/src/',

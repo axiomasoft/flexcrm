@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Files;
 
 use Closure;
-use FlexCMS\Kernel\Database\ExternalIoGuard;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ExternalIoGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Domain\Contracts\InvoiceDocumentExporter;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialOrder;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Panels\Repositories;
 
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Packman\Panels\Exceptions\SavedViews\SavedViewException;

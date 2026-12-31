@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Qualification;
 
-use FlexCMS\Runtime\Fpm\FpmChildHygieneGuard;
-use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\Fpm\FpmChildHygieneGuard;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Illuminate\Container\Container;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

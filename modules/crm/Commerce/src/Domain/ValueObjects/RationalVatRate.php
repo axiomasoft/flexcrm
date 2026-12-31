@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\Commerce\Domain\ValueObjects;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 
 /**
  * Immutable rational VAT rate `(vat_rate_num, vat_rate_den)` pinned to `shipment_tax_date`.

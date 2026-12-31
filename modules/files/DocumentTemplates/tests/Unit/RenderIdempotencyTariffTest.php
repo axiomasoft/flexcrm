@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Tests;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\ConnectionHygiene;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Contracts\LegalHoldPolicyDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;
 use FlexCrm\Modules\DocumentTemplates\Domain\Template\TemplateEngine;

@@ -10,7 +10,7 @@ use FlexCrm\Modules\Tasks\Application\Recurrence\Services\RecurrenceRuleService;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Application\Template\Services\TaskTemplateService;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use Illuminate\Database\Connection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

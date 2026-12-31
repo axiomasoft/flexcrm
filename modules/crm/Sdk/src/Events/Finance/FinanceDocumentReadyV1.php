@@ -6,9 +6,9 @@ namespace FlexCrm\Sdk\Events\Finance;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Sdk\Entity\EntityRef;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Entity\EntityRef;
 
 final readonly class FinanceDocumentReadyV1
 {

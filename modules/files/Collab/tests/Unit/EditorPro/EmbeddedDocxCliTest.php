@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Tests\EditorPro;
 
-use FlexCMS\Outbox\DirtySet\RuntimePoisonedException;
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Outbox\DirtySet\RuntimePoisonedException;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\EmbeddedDocxCli;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\GuardDocxArchive;
 use Illuminate\Database\DatabaseManager;

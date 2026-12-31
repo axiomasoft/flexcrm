@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Commerce\Tests\Unit;
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use FlexCrm\Modules\Commerce\Domain\FxSnapshotPolicy;
 use FlexCrm\Modules\Commerce\Domain\StockModePolicy;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

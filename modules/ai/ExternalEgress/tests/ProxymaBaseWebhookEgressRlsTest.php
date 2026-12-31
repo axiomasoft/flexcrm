@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Tests;
 
-use FlexCMS\Testing\ServiceComponentTestCase;
+use Flex\Testing\ServiceComponentTestCase;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\Group;

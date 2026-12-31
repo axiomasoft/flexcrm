@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\Server\WireCommandStore;
-use FlexCMS\Wire\Server\WireReplayRace;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireResult;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Server\WireCommandStore;
+use Flex\Wire\Server\WireReplayRace;
+use Flex\Wire\WireError;
+use Flex\Wire\WireResult;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Repositories\ReadDrivePageRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Repositories\ReadNodeInspectorRepository;

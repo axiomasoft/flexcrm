@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Feed\Application\Ports\{ActivityStream, AnnouncementTargets, FeedEvents, FeedTransaction};
 use FlexCrm\Modules\Feed\Domain\AckReminder;
 use FlexCrm\Modules\Feed\Infrastructure\FeedWorkerScope;

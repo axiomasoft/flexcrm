@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Projects\Infrastructure\Http;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\WireError;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

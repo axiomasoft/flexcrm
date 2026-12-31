@@ -10,7 +10,7 @@ use FlexCrm\Modules\Audit\Domain\AuditPermissionCatalogContributor;
 use FlexCrm\Modules\Audit\Infrastructure\EventsAuditServiceProvider;
 use FlexCrm\Modules\Audit\Infrastructure\Transport\AuditIngestor;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookOutboxConsumer;
-use FlexCMS\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
 
 final readonly class AuditModuleManifest implements CellModuleManifest

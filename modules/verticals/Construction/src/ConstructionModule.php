@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction;
 
-use FlexCMS\Sdk\Access\PermissionCatalogContributor;
-use FlexCMS\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\Verticals\VerticalEntityTypeContributor;
 use FlexCrm\Sdk\Verticals\VerticalLifecycleHook;
 use FlexCrm\Sdk\Verticals\VerticalModule;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\Tests\Unit;
 
-use FlexCMS\Operations\Bus\OperationRouteResolver;
-use FlexCMS\Runtime\Enums\RuntimeTopology;
-use FlexCMS\Runtime\Topology\CompiledTopology;
+use Flex\Operations\Bus\OperationRouteResolver;
+use Flex\Runtime\Enums\RuntimeTopology;
+use Flex\Runtime\Topology\CompiledTopology;
 use FlexCrm\Box\BridgeSitesFlexCms\FlexCmsSiteAdapter;
 use FlexCrm\Box\ControlPlane\BoxControlPlane;
 use FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort;
@@ -40,7 +40,7 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 $config = $app->make(Illuminate\Contracts\Config\Repository::class);
 $publisher = $app->make(FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort::class);
 $cp = $app->make(FlexCrm\Box\ControlPlane\BoxControlPlane::class);
-$routes = $app->make(FlexCMS\Operations\Bus\OperationRouteResolver::class);
+$routes = $app->make(Flex\Operations\Bus\OperationRouteResolver::class);
 echo json_encode([
     'topology' => $config->get('runtime.topology'),
     'pm_max_requests' => $config->get('runtime.pm_max_requests'),
@@ -49,7 +49,7 @@ echo json_encode([
     'control_plane' => $cp::class,
     'crm_route' => $routes->resolve('crm.leads.create'),
     'cms_route' => $routes->resolve('cms.publication.publish_release'),
-    'compiled_topology' => $app->make(FlexCMS\Runtime\Topology\CompiledTopology::class)->topology->value,
+    'compiled_topology' => $app->make(Flex\Runtime\Topology\CompiledTopology::class)->topology->value,
 ], JSON_THROW_ON_ERROR);
 PHP;
 

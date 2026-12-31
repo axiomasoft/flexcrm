@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Construction\Infrastructure\Smeta;
 
 use Closure;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\WireError;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
 
 final class UniverCfSafeWorktreeAdapter
 {

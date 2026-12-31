@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Tests\Unit;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
-use FlexCMS\Sdk\Settings\SettingDefinition;
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use PHPUnit\Framework\TestCase;
 
 final class SettingsCascadeResolverTest extends TestCase

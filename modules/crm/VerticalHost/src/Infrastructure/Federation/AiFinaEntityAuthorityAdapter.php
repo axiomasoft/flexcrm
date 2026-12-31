@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
-use FlexCMS\Sdk\Entity\EntityAccessDecision;
-use FlexCMS\Sdk\Entity\EntityAccessRequestItem;
-use FlexCMS\Sdk\Entity\EntityRef;
-use FlexCMS\Sdk\Entity\EntitySummaryItem;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Entity\EntityAccessDecision;
+use Flex\Sdk\Entity\EntityAccessRequestItem;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntitySummaryItem;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\Placements\PlacementSlot;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 
 /**

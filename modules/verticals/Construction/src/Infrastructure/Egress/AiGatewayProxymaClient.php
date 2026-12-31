@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Infrastructure\Egress;
 
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Wire\Client\{CurlWireTransport, WireClient, WireDeadlineClass, WireTransportInterface};
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\{WireError, WireOperation, WireOutcome, WireProtocol};
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Wire\Client\{CurlWireTransport, WireClient, WireDeadlineClass, WireTransportInterface};
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\{WireError, WireOperation, WireOutcome, WireProtocol};
 use Illuminate\Database\DatabaseManager;
 
 final readonly class AiGatewayProxymaClient

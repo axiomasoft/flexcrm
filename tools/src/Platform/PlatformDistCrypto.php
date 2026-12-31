@@ -7,7 +7,7 @@ namespace FlexCrm\Tools\Platform;
 use DateTimeImmutable;
 use DateTimeZone;
 use FilesystemIterator;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RuntimeException;

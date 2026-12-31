@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Infrastructure\Outbox;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Scope\{ScopeContext, ScopeMode};
+use Flex\Kernel\Scope\{ScopeContext, ScopeMode};
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEvents, FeedPublication, FeedTransaction};
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;

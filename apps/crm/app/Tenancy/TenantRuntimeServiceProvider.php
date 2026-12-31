@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tenancy;
 
-use FlexCMS\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexCMS\Runtime\QueueRegistry;
-use FlexCMS\Runtime\Tenancy\QueueBoundaryFactory;
-use FlexCMS\Runtime\Tenancy\TenantBindingAdapter;
-use FlexCMS\Runtime\Tenancy\TenantSelectionMode;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\QueueBoundaryFactory;
+use Flex\Runtime\Tenancy\TenantBindingAdapter;
+use Flex\Runtime\Tenancy\TenantSelectionMode;
 use FlexCrm\Modules\Projects\Infrastructure\Wire\ProjectsWireAdmission;
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
 use FlexCrm\Modules\Calendar\Contracts\CalendarCredentialRouting;

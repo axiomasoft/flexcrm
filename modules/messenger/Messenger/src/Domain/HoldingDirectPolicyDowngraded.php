@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Domain;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 
 /** Dispatched by the verified account settings consumer on a true-to-false transition. */
 final readonly class HoldingDirectPolicyDowngraded

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Presentation\Http;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Entitlements\RequiresEntitlement;
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Entitlements\RequiresEntitlement;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Actions\AcknowledgeAnnouncementAction;
 use FlexCrm\Modules\Feed\Application\Actions\CreateFeedGroupAction;
 use FlexCrm\Modules\Feed\Application\Actions\PreviewPostAudienceAction;

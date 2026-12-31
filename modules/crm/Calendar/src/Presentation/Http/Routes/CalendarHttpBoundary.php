@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Presentation\Http\Routes;
 
 use Closure;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;

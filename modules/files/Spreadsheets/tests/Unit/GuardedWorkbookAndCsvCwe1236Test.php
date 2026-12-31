@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\ApplySheetProposalAction;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\ApplySheetProposalInput;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\CreateUniverSheetAction;
@@ -19,8 +19,8 @@ use FlexCrm\Modules\Spreadsheets\Application\Services\GuardedWorkbookRuntime;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\IdleTransaction;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Providers\SpreadsheetsScopeServiceProvider;
 use FlexCrm\Modules\Spreadsheets\Presentation\Console\SyncSpreadsheetsTariffCommand;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class GuardedWorkbookAndCsvCwe1236Test extends TestCase

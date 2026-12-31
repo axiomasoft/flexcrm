@@ -6,10 +6,10 @@ namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use App\Tenancy\SpaAssertionHttpAdmission;
 use Closure;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Runtime\Tenancy\TenantBindingAdapter;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\Tenancy\TenantBindingAdapter;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\OrgScopeResourceMatcher;

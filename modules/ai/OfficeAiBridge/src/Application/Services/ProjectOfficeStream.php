@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OfficeAiBridge\Application\Services;
 
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\StreamingPiiDemasker;
 use FlexCrm\Modules\OfficeAiBridge\Domain\Contracts\RealtimeBroker;
-use FlexCMS\Sdk\Attributes\Operation;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Outbox-cursor-backed Office AI stream projector combining `StreamingPiiDemasker`

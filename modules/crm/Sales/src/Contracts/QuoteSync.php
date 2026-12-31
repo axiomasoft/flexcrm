@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Contracts;
 
-use FlexCMS\Kernel\Database\InTransactionPort;
+use Flex\Kernel\Database\InTransactionPort;
 use FlexCrm\Modules\Sales\Domain\Deal\SyncedQuote;
 
 interface QuoteSync

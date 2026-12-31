@@ -10,8 +10,8 @@ use FlexCrm\Modules\Projects\Domain\Entities\ProjectEntityLink;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
 use FlexCrm\Modules\Projects\Domain\Services\ProjectAccessEvaluator;
 use FlexCrm\Modules\Projects\Domain\ValueObjects\DeterministicSpaceIds;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class ProjectAccessEvaluatorTest extends TestCase

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Entitlements\Application\Ports\JsonCanonicalizer;
 
 final readonly class JcsCanonicalizerAdapter implements JsonCanonicalizer

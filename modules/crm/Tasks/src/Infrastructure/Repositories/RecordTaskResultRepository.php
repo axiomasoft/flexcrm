@@ -6,17 +6,17 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Repositories;
 
 use App\Operations\OperationReceiptStore;
 use Closure;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Json\{JcsCanonicalizer, JcsDigest};
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Runtime\Operations\OperationResultEnvelope;
-use FlexCMS\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Json\{JcsCanonicalizer, JcsDigest};
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\Operations\OperationResultEnvelope;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
 use FlexCrm\Modules\Tasks\Domain\Task\{TaskRuleViolation, TaskSnapshot, TaskTransition};
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\Query\Builder;
 
 final readonly class RecordTaskResultRepository

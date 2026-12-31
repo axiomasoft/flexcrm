@@ -3,11 +3,11 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Database\TenantSqlTransaction;
 use FlexCrm\Box\ControlPlane\BoxLocalOperationExecutor;
 use FlexCrm\Box\ControlPlane\BoxOperationRoleResolver;
 use FlexCrm\Box\ControlPlane\TenantBindingRecord;

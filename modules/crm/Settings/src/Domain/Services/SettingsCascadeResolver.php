@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Domain\Services;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Settings\Domain\Entities\CascadeResolutionStep;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
-use FlexCMS\Sdk\Settings\CascadeEvaluator;
-use FlexCMS\Sdk\Settings\CrmSettingsHierarchy;
-use FlexCMS\Sdk\Settings\SettingDefinition;
-use FlexCMS\Sdk\Settings\SettingOverrideLayer;
-use FlexCMS\Sdk\Settings\SettingsScopeHierarchy;
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Settings\CascadeEvaluator;
+use Flex\Sdk\Settings\CrmSettingsHierarchy;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingOverrideLayer;
+use Flex\Sdk\Settings\SettingsScopeHierarchy;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 
 final readonly class SettingsCascadeResolver
 {
@@ -31,7 +31,7 @@ final readonly class SettingsCascadeResolver
 
     /**
      * Evaluates the 7-level cascade (`global -> plan_app -> account -> company -> department(ltree) -> active_role -> user`)
-     * delegating top-level precedence to `FlexCMS\Sdk\Settings\CascadeEvaluator`.
+     * delegating top-level precedence to `Flex\Sdk\Settings\CascadeEvaluator`.
      *
      * @param list<SettingOverride> $overrides
      * @return array{

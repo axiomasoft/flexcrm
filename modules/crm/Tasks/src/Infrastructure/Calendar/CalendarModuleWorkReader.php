@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Calendar;
 
 use Closure;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use ReflectionMethod;
 use ReflectionNamedType;
 

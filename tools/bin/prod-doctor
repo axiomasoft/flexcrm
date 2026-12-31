@@ -10,7 +10,7 @@ declare(strict_types=1);
 $repoRoot = dirname(__DIR__, 2);
 require_once $repoRoot.'/tools/testing/autoload-platform.php';
 
-use FlexCMS\Runtime\FileSecrets;
+use Flex\Runtime\FileSecrets;
 
 $verifySecretRotation = false;
 $secretsDir = null;

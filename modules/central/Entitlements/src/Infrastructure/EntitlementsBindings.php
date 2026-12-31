@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure;
 
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Entitlements\Application\Actions\AssignVerticalSlotAction;
 use FlexCrm\Modules\Entitlements\Application\Actions\ExportSnapshotAction;
 use FlexCrm\Modules\Entitlements\Application\Actions\SyncSnapshotAction;

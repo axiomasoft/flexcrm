@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\BasisLink;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Domain\Entities;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 
 /**
  * Lightweight tenant projection of an external `iFina` accounting EntityRef stored in

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Wire\Client\CurlWireTransport;
-use FlexCMS\Wire\Client\WireClient;
-use FlexCMS\Wire\WireProtocol;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Wire\Client\CurlWireTransport;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Projects\Infrastructure\Repositories\ProjectWorkspaceRepository;
 use FlexCrm\Modules\Tasks\Application\Actions\CreateTaskFromSourceAction;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\CreateTaskFromSourceRepository;
@@ -19,10 +19,10 @@ use FlexCrm\Modules\Tasks\Application\Actions\{ApplyTaskScheduleAction, Configur
 use FlexCrm\Modules\Tasks\Application\Queries\{GetMemberKpiQuery, GetTaskCardQuery, GetTaskDependencyGraphQuery, ReadTaskCalendarWindowQuery, SearchTasksQuery};
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
-use FlexCMS\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition, RolePresetGrant};
-use FlexCMS\Sdk\Entity\{EntityTypeContributor, EntityTypeDescriptor, EntityTypeKey, RetentionProfile};
+use Flex\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition, RolePresetGrant};
+use Flex\Sdk\Entity\{EntityTypeContributor, EntityTypeDescriptor, EntityTypeKey, RetentionProfile};
 use FlexCrm\Sdk\Entity\{DiscussionProfile, DriveProfile};
-use FlexCMS\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -60,7 +60,7 @@ final class TasksModuleManifest extends ServiceProvider implements CellModuleMan
     public function boot(): void
     {
         PgTaskRepository::bootModule($this->app);
-        $guard = $this->app->make(\FlexCMS\Runtime\TenantSqlGuard::class);
+        $guard = $this->app->make(\Flex\Runtime\TenantSqlGuard::class);
         $guard->register('tenant', 'tasks', 'result_attempts', 'company_id');
         $guard->register('tenant', 'tasks', 'result_files', 'company_id');
         foreach ([TaskTable::TaskWatchers, TaskTable::Dependencies, TaskTable::Timers, TaskTable::TimeLogs] as $physical) {

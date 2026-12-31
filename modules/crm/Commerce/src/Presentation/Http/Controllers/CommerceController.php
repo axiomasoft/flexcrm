@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Commerce\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use Closure;
-use FlexCMS\Kernel\Entitlements\RequiresEntitlement;
+use Flex\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Commerce\Presentation\Http\Requests\CommerceOperationAccess;
@@ -19,7 +19,7 @@ use FlexCrm\Modules\Commerce\Application\Actions\PrepareDealQuoteAction;
 use FlexCrm\Modules\Commerce\Application\Dtos\PrepareDealQuoteInput;
 use FlexCrm\Modules\Commerce\Application\Services\B2bQuoteWorkflowHandler;
 use FlexCrm\Modules\Commerce\Domain\StoreScopeGuard;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Presentation\Http\Requests\CommerceRequest;
 use FlexCrm\Modules\Commerce\Presentation\Http\Resources\CommerceResource;

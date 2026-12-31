@@ -7,12 +7,12 @@ namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
 use Brick\Math\BigInteger;
 use Brick\Math\RoundingMode;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotStore;
 use FlexCrm\Modules\Sales\Contracts\QuoteSync;
 use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class CrmQuoteDealSyncRepository implements QuoteDealSync

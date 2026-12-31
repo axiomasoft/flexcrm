@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Tests\Integration;
 
-use FlexCMS\Testing\ServiceComponentTestCase;
+use Flex\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Messenger\Tests\Support\AccessFixture as Fixture;
 use PDOException;
 use PHPUnit\Framework\Attributes\Group;

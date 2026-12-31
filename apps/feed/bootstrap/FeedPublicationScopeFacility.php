@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Feed;
 
 use Closure;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Runtime\ConnectionHygiene;
-use FlexCMS\Runtime\Tenancy\{ActiveScopeFrame, CellTenantBinding, ScopeFacility, TenantBindingAdapter};
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\Tenancy\{ActiveScopeFrame, CellTenantBinding, ScopeFacility, TenantBindingAdapter};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedPanelProvider, SocKitActor, SocKitGate};
 use Illuminate\Foundation\Application;

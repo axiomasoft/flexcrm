@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Integration;
 
 use Composer\Autoload\ClassLoader;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Runtime\Wire\MountedWireKeys;
-use FlexCMS\Testing\ServiceComponentTestCase;
-use FlexCMS\Wire\Client\WireClient;
-use FlexCMS\Wire\Client\WireTransportInterface;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireRequest;
-use FlexCMS\Wire\WireResponse;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Testing\ServiceComponentTestCase;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireTransportInterface;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
 use FlexCrm\Modules\AgentRuntime\Application\Services\AgentRunLoopService;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\ChatomWireBridgeAdapter;
 use FlexCrm\Modules\Messenger\Presentation\Wire\AppendStructuredBlocksWireController;
@@ -311,7 +311,7 @@ final class AiToMessengerStructuredBlocksWireTest extends ServiceComponentTestCa
                 'run_id' => $runId,
             ], 10_000_000_000);
             self::fail('Expected DomainProblem for missing run->channel binding.');
-        } catch (\FlexCMS\Kernel\Problem\DomainProblem $problem) {
+        } catch (\Flex\Kernel\Problem\DomainProblem $problem) {
             self::assertSame('ai.unverified_run_channel_binding', $problem->errorCode);
         }
     }
@@ -429,7 +429,7 @@ final class AiToMessengerStructuredBlocksWireTest extends ServiceComponentTestCa
     }
 
     /** @param array<string, mixed> $payload */
-    private function postSigned(string $issuer, string $companyId, string $actorId, array $payload): \FlexCMS\Wire\WireResult
+    private function postSigned(string $issuer, string $companyId, string $actorId, array $payload): \Flex\Wire\WireResult
     {
         $sender = $this->sender($issuer);
         $op = new WireOperation(AppendStructuredBlocksWireController::OPERATION, 'POST', AppendStructuredBlocksWireController::PATH, mutation: true);

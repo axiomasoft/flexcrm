@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Domain;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Money\MoneyAmount;
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Money\MoneyAmount;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use InvalidArgumentException;
 
 final class FxSnapshotPolicy

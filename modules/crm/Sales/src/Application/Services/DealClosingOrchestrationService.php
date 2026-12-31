@@ -6,14 +6,14 @@ namespace FlexCrm\Modules\Sales\Application\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Events\DomainEvent;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Kernel\StateMachine\InvalidTransitionException;
-use FlexCMS\Kernel\StateMachine\StateMachine;
-use FlexCMS\Kernel\StateMachine\TransitionGraph;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\StateMachine\InvalidTransitionException;
+use Flex\Kernel\StateMachine\StateMachine;
+use Flex\Kernel\StateMachine\TransitionGraph;
 use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\PipelineRepository;
 use FlexCrm\Modules\Sales\Domain\Entities\Deal;
@@ -21,7 +21,7 @@ use FlexCrm\Modules\Sales\Domain\Entities\Stage;
 use FlexCrm\Modules\Sales\Domain\Enums\DealClosingStatus;
 use FlexCrm\Modules\Sales\Domain\Events\DealWonFinalized;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Orchestrates guarded deal stage transitions and two-phase `closing_approval_pending -> won` closing.

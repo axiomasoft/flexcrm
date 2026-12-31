@@ -23,7 +23,7 @@ deptrac:
         - { type: classLike, value: '^FlexCrm\\Modules\\Sites\\Application\\Ports\\' }
     - name: PlatformAndFramework
       collectors:
-        - { type: classLike, value: '^(?:FlexCMS\\|FlexCrm\\Sdk\\|Illuminate\\|Symfony\\|Tenant\\|AzGuard\\|Packman\\|Psr\\|PDO|PDOStatement|Closure|InvalidArgumentException|RuntimeException)' }
+        - { type: classLike, value: '^(?:Flex\\|FlexCrm\\Sdk\\|Illuminate\\|Symfony\\|Tenant\\|AzGuard\\|Packman\\|Psr\\|PDO|PDOStatement|Closure|InvalidArgumentException|RuntimeException)' }
   ruleset:
     CentralModules: []
     BoxControlPlane: [PlatformAndFramework]

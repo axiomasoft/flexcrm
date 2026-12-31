@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\DispatchAutomationEventAction;
 use FlexCrm\Modules\Workflows\Application\Actions\DispatchAutomationEventInput;
 use FlexCrm\Modules\Workflows\Application\Actions\HandleRobotCallbackAction;
@@ -41,8 +41,8 @@ use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\PartnerAppRobotAd
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\SendChatMessageRobot;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\TarifflerQuotaPacer;
 use FlexCrm\Modules\Workflows\Presentation\Manifest\WorkflowsModuleManifest;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Tools\Lint\NamingLintRunner;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use PHPUnit\Framework\TestCase;

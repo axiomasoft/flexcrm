@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Wire;
 
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCMS\Wire\Client\WireDeadlineBudget;
-use FlexCMS\Wire\{WireOperation, WireOutcome};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Ramsey\Uuid\Uuid;
 

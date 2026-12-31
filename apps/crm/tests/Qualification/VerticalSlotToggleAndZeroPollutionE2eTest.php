@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Qualification;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\VerticalHost\Domain\Problems\VerticalHostProblems;
 use FlexCrm\Modules\VerticalHost\Domain\VerticalLifecyclePhase;
 use FlexCrm\Modules\VerticalHost\Infrastructure\VerticalSlotTariffMiddleware;

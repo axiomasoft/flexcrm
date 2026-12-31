@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Application\Queries;
 
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.releases.status', transactional: false, summary: 'Read status of a site release publish operation.')]

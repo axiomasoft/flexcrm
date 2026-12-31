@@ -9,7 +9,7 @@ use Billium\Platform\Data\Accounting\AccountingFactKind;
 use Billium\Platform\Data\Accounting\AccountingSourceRecord;
 use Billium\Platform\Internal\Accounting\AccountingFactMapper;
 use DateTimeImmutable;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Infrastructure\Accounting\BilliumAccountingMapperAdapter;
 use FlexCrm\Modules\Billing\Domain\Accounting\SourceFactRefGenerator;
 use Opis\JsonSchema\Validator;

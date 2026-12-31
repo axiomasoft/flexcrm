@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\McpHub\Tests\Feature;
 
 
 require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
 use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
@@ -636,7 +636,7 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
     public function publishedToolCatalogVerifiesV2Ed25519SignaturesAndFailsClosedOnTampering(): void
     {
         $root = dirname(__DIR__, 5);
-        $jcs = new \FlexCMS\Kernel\Json\JcsCanonicalizer();
+        $jcs = new \Flex\Kernel\Json\JcsCanonicalizer();
 
         $validCatalog = new PublishedToolCatalog($root.'/contracts/ai/mcp-tools.json', $jcs);
         $descriptors = iterator_to_array($validCatalog->descriptors());

@@ -9,7 +9,7 @@ require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use DateTimeImmutable;
 use DateTimeZone;
 use DOMDocument;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
 use FlexCrm\Verticals\Construction\Domain\Contracts\Fns691XmlBuilder;
 use FlexCrm\Verticals\Construction\Domain\Entities\ConstructionSite;

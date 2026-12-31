@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Application\Ports;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Notifications\Application\Dtos\ReadActionInboxInput;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 use stdClass;

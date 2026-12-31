@@ -16,10 +16,10 @@ spl_autoload_register(static function (string $class): void {
 }, true, true);
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Identifiers\UuidV7 as OperationId;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7 as OperationId;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Actions\ApplyTaskScheduleAction;
 use FlexCrm\Modules\Tasks\Application\Actions\PreviewTaskScheduleAction;
 use FlexCrm\Modules\Tasks\Application\Actions\ReadTaskScheduleWindowAction;
@@ -27,8 +27,8 @@ use FlexCrm\Modules\Tasks\Application\Dtos\ApplyTaskScheduleInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\PreviewTaskScheduleInput;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories\PgRecurrenceRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\PreviewTaskScheduleRepository;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\PostgresConnection;
 use PDO;
@@ -420,9 +420,9 @@ final class PreviewTaskScheduleTest extends TestCase
                 return true;
             }
 
-            public function scope(): \FlexCMS\Kernel\Scope\ScopeContext
+            public function scope(): \Flex\Kernel\Scope\ScopeContext
             {
-                return \FlexCMS\Kernel\Scope\ScopeContext::forCompany(
+                return \Flex\Kernel\Scope\ScopeContext::forCompany(
                     $this->accountId,
                     $this->companyId,
                     $this->actorId,

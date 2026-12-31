@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Workspace;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Organization\Application\InvitationService;
 use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepository;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;

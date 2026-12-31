@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Http;
 
 use Closure;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\ExternalEgress\Domain\Contracts\ExternalMcpTransport;
 use FlexCrm\Modules\ExternalEgress\Infrastructure\Security\AntiSsrfProfileValidator;
 use Illuminate\Database\ConnectionInterface;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Tests\Unit;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideInput;
 use FlexCrm\Modules\Settings\Application\Services\SettingsWarmupService;
@@ -15,10 +15,10 @@ use FlexCrm\Modules\Settings\Domain\Contracts\SettingOverrideRepository;
 use FlexCrm\Modules\Settings\Domain\Services\JsonSchemaValueValidator;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Crypto\SodiumSettingSecretCipher;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\Settings\SettingDefinition;
-use FlexCMS\Sdk\Settings\SettingsScopeLevel;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class JsonSchemaValueValidatorTest extends TestCase
@@ -212,7 +212,7 @@ final class JsonSchemaValueValidatorTest extends TestCase
                 $existing = $this->rows[$k] ?? null;
                 if ($existing === null) {
                     if ($expectedVersion !== null && $expectedVersion > 0) {
-                        throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Missing row for OCC.');
+                        throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Missing row for OCC.');
                     }
                     $override['version'] = 1;
                     $this->rows[$k] = $override;
@@ -220,7 +220,7 @@ final class JsonSchemaValueValidatorTest extends TestCase
                     return $override;
                 }
                 if ($expectedVersion !== null && $existing['version'] !== $expectedVersion) {
-                    throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Version mismatch.');
+                    throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::Conflict, 'settings.version_conflict', 'Version mismatch.');
                 }
                 $override['version'] = (int) $existing['version'] + 1;
                 $this->rows[$k] = $override;

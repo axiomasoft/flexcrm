@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\BridgeSitesFlexCms\Tests\Unit;
 
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Operations\Bus\BusInTransactionGuard;
-use FlexCMS\Operations\Exceptions\BusInTransactionException;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Operations\Bus\BusInTransactionGuard;
+use Flex\Operations\Exceptions\BusInTransactionException;
 use FlexCrm\Box\BridgeSitesFlexCms\FlexCmsSiteAdapter;
 use FlexCrm\Box\ControlPlane\BoxLocalOperationExecutor;
 use FlexCrm\Box\ControlPlane\BoxOperationRoleResolver;

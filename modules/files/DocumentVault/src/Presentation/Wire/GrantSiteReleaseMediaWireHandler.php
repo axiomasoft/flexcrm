@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Presentation\Wire;
 
 use Closure;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireProtocol;
-use FlexCMS\Wire\WireRequest;
-use FlexCMS\Wire\WireResult;
-use FlexCMS\Sdk\Attributes\ExposeWire;
-use FlexCMS\Sdk\Attributes\Operation;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResult;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 

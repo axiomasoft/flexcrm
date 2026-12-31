@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Application\Actions\ReserveCreditsAction;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\MeteringDatabase;

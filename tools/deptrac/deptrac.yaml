@@ -29,11 +29,11 @@ deptrac:
   - name: ChassisKernel
     collectors:
     - type: classLike
-      value: ^FlexCMS\\Kernel\\
+      value: ^Flex\\Kernel\\
   - name: FlexCmsSdk
     collectors:
     - type: classLike
-      value: ^FlexCMS\\Sdk\\
+      value: ^Flex\\Sdk\\
   - name: FlexCrmSdk
     collectors:
     - type: classLike

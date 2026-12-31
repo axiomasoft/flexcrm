@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use AzGuard\Contracts\Authorization\EvaluationContext;
 use Closure;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
 use Illuminate\Contracts\Container\Container;

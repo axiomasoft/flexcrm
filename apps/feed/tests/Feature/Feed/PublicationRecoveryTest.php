@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Testing\ServiceComponentTestCase;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Feed\Application\Queries\ReadPostPublishStatusQuery;
 use FlexCrm\Modules\Feed\Application\Services\PostPublishCoordinator;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;

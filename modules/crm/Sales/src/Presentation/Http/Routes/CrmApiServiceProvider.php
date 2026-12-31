@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Presentation\Http\Routes;
 use FlexCrm\Modules\Sales\Application\Actions\PreviewDealCloseAction;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\MarketingConsentStore;
 use FlexCrm\Modules\Sales\Application\Consent\Ports\UnsubscribeTokenResolver;
-use FlexCMS\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sales\Contracts\QuoteSnapshotStore;
 use FlexCrm\Modules\Sales\Infrastructure\Access\CrmHttpBoundary;
 use FlexCrm\Modules\Sales\Infrastructure\Consent\EncryptedUnsubscribeTokens;

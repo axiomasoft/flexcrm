@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Wire\{WireOperation, WireOutcome};
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use FlexCrm\Modules\McpHub\Infrastructure\Wire\McpWireClient;
 use RuntimeException;

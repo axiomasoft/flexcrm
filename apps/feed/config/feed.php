@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 
 $surfaceReadKeys = json_decode(
     (new JcsCanonicalizer())->canonicalize(env('FEED_SURFACE_READ_PUBLIC_KEYS', '{}'), zeroFloat: true),

@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Billing\Infrastructure\Persistence;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use FlexCrm\Modules\Billing\Domain\Contracts\PricingQuoteRepository;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;

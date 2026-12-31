@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\VerticalHost\VerticalHostModule;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Foundation\Application;

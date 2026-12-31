@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Billing\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Application\Services\StorefrontPricing;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TaxRegime;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\CatalogRepository;

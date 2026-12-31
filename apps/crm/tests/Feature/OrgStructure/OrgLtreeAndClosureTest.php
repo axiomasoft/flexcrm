@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexCMS\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use Closure;
 use LogicException;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Events\DomainEvent;
-use FlexCMS\Kernel\Hierarchy\LtreePathCodec;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Runtime\TenantSqlGuard;
-use FlexCMS\Outbox\Contracts\ConsumedDelivery;
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Runtime\PostgresIdentity;
-use FlexCMS\Testing\GuardedPostgresProvisioner;
-use FlexCMS\Testing\PostgresAdmin;
-use FlexCMS\Testing\TestGuardConfig;
-use FlexCMS\Testing\TestRunJournal;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Hierarchy\LtreePathCodec;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use FlexCrm\Modules\Organization\Application\CompanyTreeService;
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
 use FlexCrm\Modules\Organization\Application\OrgUserSyncService;
@@ -267,7 +267,7 @@ final class OrgLtreeAndClosureTest extends TestCase
         $consumer = new OrgUserSyncConsumer($service);
         $identityId = '0194f3a0-0001-7000-8000-000000000099';
 
-        $staleEnvelope = new \FlexCMS\Kernel\Events\EventEnvelope(
+        $staleEnvelope = new \Flex\Kernel\Events\EventEnvelope(
             eventId: UuidV7::generate(),
             eventType: 'identity.profile.synced',
             schemaVersion: 1,
@@ -293,7 +293,7 @@ final class OrgLtreeAndClosureTest extends TestCase
         $consumer->handle(new ConsumedDelivery('d1', '2026-01-01', $staleEnvelope->eventId, '2026-01-01', 'l1', 1, 1, 0, $staleEnvelope));
         self::assertSame('Initial', $userRepo->storedName);
 
-        $newerEnvelope = new \FlexCMS\Kernel\Events\EventEnvelope(
+        $newerEnvelope = new \Flex\Kernel\Events\EventEnvelope(
             eventId: UuidV7::generate(),
             eventType: 'identity.profile.synced',
             schemaVersion: 1,

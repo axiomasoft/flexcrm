@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Attendance\Infrastructure\Persistence\Pg;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Attendance\Domain\Contracts\TimesheetRepository;
 use FlexCrm\Modules\Attendance\Domain\Entities\TimesheetPeriod;
 use FlexCrm\Modules\Attendance\Domain\Entities\TimesheetRow;

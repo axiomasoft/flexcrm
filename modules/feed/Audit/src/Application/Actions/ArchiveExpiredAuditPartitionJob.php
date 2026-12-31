@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Audit\Application\Actions;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Ports\AuditArchiveCopy;
 use FlexCrm\Modules\Audit\Application\Ports\AuditArchives;
 use FlexCrm\Modules\Audit\Application\Ports\AuditPartitions;

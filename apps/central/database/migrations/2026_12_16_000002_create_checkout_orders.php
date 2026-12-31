@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexCMS\Kernel\Database\MigrationDownGuard;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\MigrationDownGuard;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\MigrationSession;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;

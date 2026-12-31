@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Tests\Unit;
 
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Services\Omnichannel\ExternalMessageGuard;
 use FlexCrm\Modules\Messenger\Infrastructure\Omnichannel\OmnichannelEgressWorker;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\{FlexCrmChannelNamer, ResilientReverbRealtimePublisher};

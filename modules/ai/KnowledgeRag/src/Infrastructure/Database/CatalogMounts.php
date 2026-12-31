@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure\Database;
 
 use Closure;
-use FlexCMS\Runtime\PostgresIdentity;
+use Flex\Runtime\PostgresIdentity;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use Illuminate\Database\{ConnectionInterface, DatabaseManager, PostgresConnection};
 use RuntimeException;

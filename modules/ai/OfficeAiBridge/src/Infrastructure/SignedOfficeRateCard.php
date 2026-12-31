@@ -7,8 +7,8 @@ namespace FlexCrm\Modules\OfficeAiBridge\Infrastructure;
 use ControLLM\Contracts\Data\{ModelSpec, RateCardSnapshot, SignedRateCardSnapshot};
 use ControLLM\Contracts\Signing\Ed25519SnapshotVerifier;
 use DateTimeImmutable;
-use FlexCMS\Runtime\FileSecrets;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentVault\Infrastructure\AiBridge\{OfficePrincipal, OfficeRateCard};
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 

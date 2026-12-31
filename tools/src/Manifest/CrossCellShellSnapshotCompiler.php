@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Manifest;
 
-use FlexCMS\Panels\Data\NavGroupContribution;
-use FlexCMS\Panels\Data\NavItemContribution;
-use FlexCMS\Panels\Data\NavTarget;
-use FlexCMS\Panels\Registries\AppPlacementRegistry;
-use FlexCMS\Panels\Registries\NavigationRegistry;
-use FlexCMS\Sdk\Placements\PlacementSlot;
-use FlexCMS\Sdk\Settings\CrmSettingsHierarchy;
+use Flex\Panels\Data\NavGroupContribution;
+use Flex\Panels\Data\NavItemContribution;
+use Flex\Panels\Data\NavTarget;
+use Flex\Panels\Registries\AppPlacementRegistry;
+use Flex\Panels\Registries\NavigationRegistry;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Settings\CrmSettingsHierarchy;
 use FlexCrm\Sdk\CellModuleManifest;
 use ReflectionClass;
 use RuntimeException;

@@ -16,7 +16,7 @@ use FlexCrm\Modules\Audit\Domain\AuditPartition;
 use FlexCrm\Modules\Audit\Domain\AuditRedactor;
 use FlexCrm\Modules\Audit\Infrastructure\Security\JcsAuditCanonicalizer;
 use FlexCrm\Modules\Audit\Tests\Support\AuditFixture as Fixture;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use PHPUnit\Framework\TestCase;
 
 final class AuditMerkleSealerScanTest extends TestCase

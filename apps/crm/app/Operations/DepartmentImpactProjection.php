@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Data\DepartmentImpactEvidence;
 use FlexCrm\Modules\Access\Application\Queries\DepartmentImpactQuery;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;

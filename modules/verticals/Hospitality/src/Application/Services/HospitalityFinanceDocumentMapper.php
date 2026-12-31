@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Hospitality\Application\Services;
 
 use DateTimeImmutable;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Kernel\Problem\ProblemCategory;
-use FlexCMS\Sdk\Entity\EntityRef;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentLineV1;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;

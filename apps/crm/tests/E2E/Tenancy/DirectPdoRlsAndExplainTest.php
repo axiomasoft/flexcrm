@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\E2E\Tenancy;
 
-use FlexCMS\Testing\TestGuardConfig;
+use Flex\Testing\TestGuardConfig;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use FlexCrm\Tools\ProvisionSim\DirectPdoRlsProbe;
 use FlexCrm\Tools\ProvisionSim\PresetRegistry;

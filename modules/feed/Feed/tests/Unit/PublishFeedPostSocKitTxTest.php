@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexCMS\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
-use FlexCMS\Wire\Client\WireClient;
-use FlexCMS\Wire\Server\{AuthzSnapshot, WireCall};
-use FlexCMS\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexCMS\Wire\Testing\{ContractDouble, DoubleServer};
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\{ConnectionHygiene, SafeTenantRuntime, TenantSqlGuard};
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Server\{AuthzSnapshot, WireCall};
+use Flex\Wire\Signing\{WireContext, WireHeaderConfig};
+use Flex\Wire\Testing\{ContractDouble, DoubleServer};
 use FlexCrm\Tools\Testing\WireFixture as F;
-use FlexCMS\Wire\{WireOperation, WireProtocol, WireResult};
+use Flex\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Feed\Application\Actions\PublishFeedPostAction;
 use FlexCrm\Modules\Feed\Application\Ports\{FeedEntitlements, FeedEvents, FeedPublication, FeedTransaction};
 use FlexCrm\Modules\Feed\Application\Services\AnnouncementReminders;
@@ -449,7 +449,7 @@ final class PublishFeedPostSocKitTxTest extends TestCase
         self::assertSame(120, $total);
         self::assertSame([50, 50, 20], $chunkSizes);
 
-        $event = (new \FlexCMS\Outbox\Writer\OutboxWriter())->buildEnvelope(
+        $event = (new \Flex\Outbox\Writer\OutboxWriter())->buildEnvelope(
             eventId: $sourceEventId,
             eventType: 'soc.post.published',
             producerCell: 'feed',
@@ -493,7 +493,7 @@ final class PublishFeedPostSocKitTxTest extends TestCase
             putenv($k.'='.$v);
         }
         try {
-            $consumer->handle(new \FlexCMS\Outbox\Contracts\ConsumedDelivery(
+            $consumer->handle(new \Flex\Outbox\Contracts\ConsumedDelivery(
                 Uuid::uuid7()->toString(), '', $sourceEventId, '', 'test', null, 1, 0, $event,
             ));
         } finally {

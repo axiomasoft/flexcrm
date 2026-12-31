@@ -6,7 +6,7 @@ namespace FlexCrm\Verticals\Construction\Infrastructure\Persistence;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
 use FlexCrm\Verticals\Construction\Domain\Contracts\EstimateRepository;
 use FlexCrm\Verticals\Construction\Domain\Entities\Estimate;

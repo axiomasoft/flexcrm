@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Review\Actions;
 
-use FlexCMS\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewComments;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Vaulter\EditorPro\Review\Data\AddAnchoredCommentInput;

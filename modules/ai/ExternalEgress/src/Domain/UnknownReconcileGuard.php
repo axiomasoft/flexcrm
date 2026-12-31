@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Domain;
 
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 
 final class UnknownReconcileGuard
 {

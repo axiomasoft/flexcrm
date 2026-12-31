@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Queries;
 
-use FlexCMS\Kernel\Identifiers\UuidV7;
-use FlexCMS\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexCMS\Wire\{WireOperation, WireOutcome};
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Messenger\Application\Actions\ReadMessageReferenceAction;
 use FlexCrm\Modules\Messenger\Application\Dtos\ReadMessageReferenceInput;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;

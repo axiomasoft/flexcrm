@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
 use DateTimeImmutable;
-use FlexCMS\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityRef;
 use InvalidArgumentException;
 
 /**

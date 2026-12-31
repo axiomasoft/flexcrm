@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 
-use FlexCMS\Kernel\Database\FlexTenantMigration;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
-use FlexCMS\Wire\Server\WireCommandStore;
+use Flex\Wire\Server\WireCommandStore;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;

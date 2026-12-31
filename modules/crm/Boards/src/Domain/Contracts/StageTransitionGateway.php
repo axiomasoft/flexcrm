@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Domain\Contracts;
 
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Delegates `stage_backed` column transitions to the owning entity domain (`Sales`, `Tasks`, `SmartProcesses`)

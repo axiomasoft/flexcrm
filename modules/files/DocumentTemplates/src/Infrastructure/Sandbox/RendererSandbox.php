@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Sandbox;
 
 use Closure;
-use FlexCMS\Kernel\Database\TransactionState;
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\DocumentTemplates\Application\Services\FieldRedactor;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use Illuminate\Database\ConnectionInterface;

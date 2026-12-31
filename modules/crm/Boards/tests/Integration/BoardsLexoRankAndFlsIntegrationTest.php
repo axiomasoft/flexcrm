@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Tests\Integration;
 
 use Closure;
-use FlexCMS\Kernel\Database\RlsPolicyBuilder;
-use FlexCMS\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexCMS\Kernel\Problem\DomainProblem;
-use FlexCMS\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Boards\Application\Actions\ConfigureBoardColumnsAction;
 use FlexCrm\Modules\Boards\Application\Actions\ConfigureBoardColumnsInput;
 use FlexCrm\Modules\Boards\Application\Actions\MoveBoardCardAction;
@@ -39,8 +39,8 @@ use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardCardPositionReposit
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardColumnRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgColumnAggregateQuery;
-use FlexCMS\Sdk\Operations\OperationContext;
-use FlexCMS\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
@@ -400,7 +400,7 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
 
             public function upsertPosition(BoardCardPosition $position, ?callable $beforeUpsertInTx = null): BoardCardPosition
             {
-                throw new DomainProblem(\FlexCMS\Kernel\Problem\ProblemCategory::Conflict, 'boards.simulated_tx_failure', 'Simulated DB failure.');
+                throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::Conflict, 'boards.simulated_tx_failure', 'Simulated DB failure.');
             }
 
             public function assignSprintBatch(string $boardId, string $companyId, string $columnId, string $sprintId, array $cards): int

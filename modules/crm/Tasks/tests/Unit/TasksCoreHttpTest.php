@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Unit;
 
 use Closure;
-use FlexCMS\Kernel\Database\ScopedDatabasePort;
-use FlexCMS\Kernel\Database\StateMachineSqlGuard;
-use FlexCMS\Kernel\Entitlements\LocalEntityCapPort;
-use FlexCMS\Kernel\Entitlements\TariffGatePort;
-use FlexCMS\Kernel\Scope\SchemaSearchPath;
-use FlexCMS\Kernel\Scope\ScopeContext;
-use FlexCMS\Kernel\Scope\ScopeMode;
-use FlexCMS\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Entitlements\LocalEntityCapPort;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Application\SixStageAccessPipeline;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
@@ -101,7 +101,7 @@ final class TasksCoreHttpTest extends TestCase
         $builder->method('get')->willReturn(collect([(object) ['id' => self::PROJECT, 'status' => 'active']]));
         $connection->method('table')->willReturn($builder);
         $connection->method('scalar')->willReturnCallback(static fn ($sql, $bindings) => $bindings[0]);
-        $this->app->instance(\FlexCMS\Wire\WireProtocol::class, (new \FlexCrm\Tools\Testing\WireFixture())->protocol());
+        $this->app->instance(\Flex\Wire\WireProtocol::class, (new \FlexCrm\Tools\Testing\WireFixture())->protocol());
         $this->app->instance(\Illuminate\Database\DatabaseManager::class, $this->createStub(\Illuminate\Database\DatabaseManager::class));
         $db = $this->createStub(ScopedDatabasePort::class);
         $db->method('run')->willReturnCallback(static function (callable $work) use (&$level): mixed {
@@ -116,7 +116,7 @@ final class TasksCoreHttpTest extends TestCase
         $db->method('scope')->willReturn(new ScopeContext(
             'flexcrm', self::ACCOUNT, 'incarnation', self::COMPANY, ScopeMode::Scoped, [self::COMPANY], self::ACTOR, self::ROLE,
             SchemaSearchPath::from(['tasks']), activeRoleSlug: 'owner', scopeGucNoun: 'company',
-            binding: new \FlexCMS\Kernel\Scope\TenantBindingExpectation('account:'.self::ACCOUNT, 'incarnation', 'generation'),
+            binding: new \Flex\Kernel\Scope\TenantBindingExpectation('account:'.self::ACCOUNT, 'incarnation', 'generation'),
         ));
         $db->method('isActive')->willReturnCallback(static fn (): bool => $connection->transactionLevel() > 0);
         $fields = new FieldPolicyEnforcer(new AntiOracleQueryAstGuard());
@@ -407,11 +407,11 @@ final class TasksCoreHttpTest extends TestCase
             ['method' => 'PATCH', 'path' => 'projects/{id}', 'handler' => \FlexCrm\Modules\Projects\Application\Actions\UpdateTaskProjectAction::class, 'input' => \FlexCrm\Modules\Projects\Application\Dtos\UpdateProjectInput::class, 'operation_id' => 'projects.project.update', 'success_status' => 204, 'where_uuid' => ['id']],
             ['method' => 'DELETE', 'path' => 'projects/{id}', 'handler' => \FlexCrm\Modules\Projects\Application\Actions\DeleteProjectAction::class, 'input' => \FlexCrm\Modules\Projects\Application\Dtos\DeleteProjectInput::class, 'operation_id' => 'projects.project.delete', 'success_status' => 204, 'where_uuid' => ['id']],
         ];
-        $contextFactory = static function (Request $request): \FlexCMS\Sdk\Operations\OperationContext {
+        $contextFactory = static function (Request $request): \Flex\Sdk\Operations\OperationContext {
             $key = $request->header('Idempotency-Key');
-            $zero = \FlexCMS\Sdk\ValueObjects\UuidV7::fromString('00000000-0000-7000-8000-000000000000');
+            $zero = \Flex\Sdk\ValueObjects\UuidV7::fromString('00000000-0000-7000-8000-000000000000');
 
-            return new \FlexCMS\Sdk\Operations\OperationContext(
+            return new \Flex\Sdk\Operations\OperationContext(
                 appId: 'crm',
                 accountId: $zero,
                 activeScopeId: $zero,
@@ -434,10 +434,10 @@ final class TasksCoreHttpTest extends TestCase
             ->middleware(['api', \FlexCrm\Modules\Projects\Infrastructure\Http\ProjectsHttpBoundary::class])
             ->group(static function (Router $group) use ($app, $readSpecs, $writeSpecs, $contextFactory): void {
                 $group->middleware('throttle:api-read')->group(static function (Router $readGroup) use ($app, $readSpecs, $contextFactory): void {
-                    \FlexCMS\Runtime\Http\OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
+                    \Flex\Runtime\Http\OperationRouteRegistrar::registerRoutes($readGroup, $app, $readSpecs, $contextFactory);
                 });
                 $group->middleware('throttle:api-write')->group(static function (Router $writeGroup) use ($app, $writeSpecs, $contextFactory): void {
-                    \FlexCMS\Runtime\Http\OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
+                    \Flex\Runtime\Http\OperationRouteRegistrar::registerRoutes($writeGroup, $app, $writeSpecs, $contextFactory);
                 });
             });
     }

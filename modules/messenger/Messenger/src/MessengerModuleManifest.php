@@ -29,10 +29,10 @@ use FlexCrm\Modules\Messenger\Application\Queries\{
 use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussionSyncService;
 use FlexCrm\Modules\Messenger\Domain\MessengerPermissionCatalogContributor;
 use FlexCrm\Modules\Messenger\Presentation\Wire\ApplyProjectFenceHandler;
-use FlexCMS\Sdk\Events\ConsumerRegistration;
-use FlexCMS\Sdk\Placements\AppPlacementDescriptor;
-use FlexCMS\Sdk\Placements\PlacementSlot;
-use FlexCMS\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Sdk\CellModuleManifest;
 
 final readonly class MessengerModuleManifest implements CellModuleManifest

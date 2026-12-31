@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexCMS\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use Illuminate\Contracts\Config\Repository;
 use Tariffler\Core\Data\Ref;
 use Tariffler\Quotas\Contracts\BillingRouteSupport;

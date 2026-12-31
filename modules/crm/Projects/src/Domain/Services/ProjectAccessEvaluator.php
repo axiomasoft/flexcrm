@@ -9,7 +9,7 @@ use FlexCrm\Modules\Projects\Domain\Entities\ProjectDepartmentBinding;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectEntityLink;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
 use FlexCrm\Modules\Projects\Domain\ValueObjects\ProjectPrincipalUrn;
-use FlexCMS\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Evaluates 7-contour project workspace access (`ADR-N16`, `domains/03` §5.1):

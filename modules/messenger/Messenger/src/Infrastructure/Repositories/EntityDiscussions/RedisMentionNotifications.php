@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories\EntityDiscussions;
 
-use FlexCMS\Runtime\ConnectionHygiene;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\MentionNotifications;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use Illuminate\Contracts\Broadcasting\Factory as BroadcastFactory;

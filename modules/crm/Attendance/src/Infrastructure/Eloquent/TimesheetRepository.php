@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Attendance\Infrastructure\Eloquent;
 
 use DateTimeImmutable;
-use FlexCMS\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Attendance\Domain\T13TimesheetAggregator;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
