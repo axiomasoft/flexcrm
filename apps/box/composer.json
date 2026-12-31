@@ -1,6 +1,6 @@
 {
     "name": "flexcrm/app-box",
-    "description": "FlexCRM ModularBox single-database runtime composition root (no modules/central, no tenant-postgres)",
+    "description": "FlexCRM ModularBox single-database runtime composition root (no cloud central cell, no tenant-postgres)",
     "type": "project",
     "license": "proprietary",
     "require": {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Box\ControlPlane;
 
 /**
- * Local license and quota configuration for ModularBox deployments (replaces modules/central/*).
+ * Local license and quota configuration for ModularBox deployments (replaces the cloud central cell).
  */
 final readonly class BoxLicenseConfig
 {

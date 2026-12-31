@@ -10,7 +10,7 @@ use RuntimeException;
 
 /**
  * Local control plane for ModularBox deployments.
- * Replaces `modules/central/*` with in-process `entitlements.*`, `quotas.*`, and `ai-metering.*`.
+ * Replaces the cloud central cell with in-process `entitlements.*`, `quotas.*`, and `ai-metering.*`.
  */
 final class BoxControlPlane
 {

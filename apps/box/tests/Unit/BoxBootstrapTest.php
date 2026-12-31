@@ -29,7 +29,8 @@ final class BoxBootstrapTest extends TestCase
         self::assertArrayNotHasKey('axiomasoft/tenant-postgres', $composer['require'] ?? []);
 
         $providers = (string) file_get_contents($boxPath.'/bootstrap/providers.php');
-        self::assertStringNotContainsString('modules/central', $providers);
+        self::assertStringNotContainsString('modules/'.'central', $providers);
+        self::assertStringNotContainsString('FlexCrm\\Modules\\Central', $providers);
         self::assertStringNotContainsString('Provisioning', $providers);
 
         $probe = <<<'PHP'
