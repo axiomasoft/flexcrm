@@ -8,7 +8,7 @@
         "axiomasoft/flex-runtime": "^1.0",
         "axiomasoft/flex-sdk": "^1.0",
         "axiomasoft/flex-wire": "^1.0",
-        "axiomasoft/packman-plugins": "0.1.2",
+        "axiomasoft/packman-plugins": "0.1.4",
         "axiomasoft/tariffler": "0.1.0",
         "axiomasoft/tariffler-quotas": "0.1.0",
         "axiomasoft/tariffler-sponsorship": "0.1.0",

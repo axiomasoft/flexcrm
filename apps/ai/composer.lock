@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "653681651f817136ac77d60ef80f54b4",
+    "content-hash": "4b08a335dc1115925bb8b708030f9c57",
     "packages": [
         {
             "name": "agentools/platform-core",
@@ -934,11 +934,11 @@
         },
         {
             "name": "axiomasoft/packman",
-            "version": "0.1.2",
+            "version": "0.1.4",
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/core",
-                "reference": "14c9a8019686a23a5385b9c0ed865aba093bcc4b"
+                "reference": "167660eb98558c0213788db086acb5cea9d9346c"
             },
             "require": {
                 "php": ">=8.5 <8.7",
@@ -1022,11 +1022,11 @@
         },
         {
             "name": "axiomasoft/packman-panels",
-            "version": "0.1.2",
+            "version": "0.1.4",
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/panels",
-                "reference": "6991d45707a510c21d9a84e155be067db013726d"
+                "reference": "a571280253fa9093b97ce1ecedc7589f10701831"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1088,11 +1088,11 @@
         },
         {
             "name": "axiomasoft/packman-plugins",
-            "version": "0.1.2",
+            "version": "0.1.4",
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/plugins",
-                "reference": "6c92e86de25f6eb81eaaf2c756078591741156be"
+                "reference": "b5f13a0df74b6c5b187f80ef5a509bdd77952298"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.1",
@@ -1155,11 +1155,11 @@
         },
         {
             "name": "axiomasoft/packman-schema",
-            "version": "0.1.2",
+            "version": "0.1.4",
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/packman/packages/schema",
-                "reference": "f208a982db90d5cb4ecf93ffe88c90a17934a70a"
+                "reference": "6bf42085368ad9a8b035da9a1e40934d6f1bad20"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1221,13 +1221,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/proxyma/packages/core",
-                "reference": "b3c28c010671c13bbb3cc4fdfcfc9c5bb5a66977"
+                "reference": "f95f18839f9cfc5b5357cc5b23480c2faeb966f4"
             },
             "require": {
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
+                "axiomasoft/packman": "^0.1",
+                "axiomasoft/packman-panels": "^0.1",
                 "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
+                "axiomasoft/packman-schema": "^0.1",
                 "ext-curl": "*",
                 "ext-mbstring": "*",
                 "ext-openssl": "*",
@@ -1239,10 +1239,13 @@
                 "illuminate/encryption": "^13.0",
                 "illuminate/events": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/log": "^3.0",
                 "symfony/http-foundation": "^7.4 || ^8.0",
                 "symfony/process": "^7.4 || ^8.0"
+            },
+            "replace": {
+                "axiomasoft/proxyma": "self.version"
             },
             "type": "library",
             "extra": {
@@ -1274,7 +1277,10 @@
             "autoload": {
                 "psr-4": {
                     "Proxyma\\": "src/"
-                }
+                },
+                "files": [
+                    "src/aliases.php"
+                ]
             },
             "license": [
                 "proprietary"
@@ -1290,13 +1296,13 @@
             "version": "1.0.0",
             "dist": {
                 "type": "path",
-                "url": "../../.private-vendor/tenant/packages/core",
-                "reference": "b2fa852bbc5d5c9c1476483e4d5c8820820e09fd"
+                "url": "../../.private-vendor/tenant/php/core",
+                "reference": "26440939d586f7cdf17448d0c65829299804ead3"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "ext-intl": "*",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1338,8 +1344,8 @@
             "version": "1.0.0",
             "dist": {
                 "type": "path",
-                "url": "../../.private-vendor/tenant/packages/laravel",
-                "reference": "dd43101a52b6174005758cd8a413e539cda7f439"
+                "url": "../../.private-vendor/tenant/php/laravel",
+                "reference": "16b76b20f1d92e4ed9873c6d16d8f9ef9f007327"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
@@ -1356,7 +1362,7 @@
                 "illuminate/support": "^12.0 || ^13.0",
                 "laravel/framework": "^12.0 || ^13.0",
                 "league/flysystem-local": "^3.0",
-                "php": ">=8.4 <8.7"
+                "php": ">=8.5 <8.7"
             },
             "suggest": {
                 "axiomasoft/tenant-postgres": "Provides SchemaSearchPath and PostgreSQL physical isolation ownership (^1.0)."
@@ -1379,6 +1385,7 @@
                         "Contracts",
                         "Data",
                         "Diagnostics",
+                        "Enums",
                         "Http",
                         "Internal",
                         "Laravel",
@@ -1407,14 +1414,14 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/agentools",
-                "reference": "ff4eef299e6b2d8501d58a85415002ef8d4383ee"
+                "reference": "2fff7357ac17253c06aed7cf68949318ce43fbdf"
             },
             "require": {
                 "agentools/sdk": "^1.0",
-                "axiomasoft/vaulter-ai-core": "^1.0",
+                "axiomasoft/vaulter-ai-core": "self.version",
                 "illuminate/contracts": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.5 <8.7"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1459,7 +1466,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/core",
-                "reference": "07db78c6e17d36abdaa5719826128cb7c7fd15ad"
+                "reference": "a07216ed72e4e8cd63964a4ed1016e45da2ea93a"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -1473,7 +1480,7 @@
                 "illuminate/support": "^13.0",
                 "illuminate/validation": "^13.0",
                 "opis/json-schema": "^2.4",
-                "php": ">=8.5 <8.7"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -1518,17 +1525,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/vaulter-ai/packages/laravel-ai",
-                "reference": "c356c7c509747342e715a948d74ef08355250d13"
+                "reference": "72b2a6a612dc0d2cd92c807978526a3dbdc2f211"
             },
             "require": {
-                "axiomasoft/vaulter-ai-core": "^1.0",
+                "axiomasoft/vaulter-ai-core": "self.version",
                 "illuminate/bus": "^13.0",
                 "illuminate/contracts": "^13.0",
                 "illuminate/json-schema": "^13.15",
                 "illuminate/queue": "^13.0",
                 "illuminate/support": "^13.0",
                 "laravel/ai": "^1.3",
-                "php": ">=8.5 <8.7"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -4950,8 +4957,7 @@
                 "issues": "https://github.com/php-fig/clock/issues",
                 "source": "https://github.com/php-fig/clock/tree/1.0.0"
             },
-            "time": "2022-11-25T14:36:26+00:00",
-            "published-time": "2022-11-25T14:59:22+00:00"
+            "time": "2022-11-25T14:36:26+00:00"
         },
         {
             "name": "psr/container",
@@ -8626,6 +8632,24 @@
             "version": "1.0.0.0",
             "alias": "0.1.0",
             "alias_normalized": "0.1.0.0"
+        },
+        {
+            "package": "axiomasoft/packman",
+            "version": "0.1.4.0",
+            "alias": "0.1.2",
+            "alias_normalized": "0.1.2.0"
+        },
+        {
+            "package": "axiomasoft/packman-plugins",
+            "version": "0.1.4.0",
+            "alias": "0.1.2",
+            "alias_normalized": "0.1.2.0"
+        },
+        {
+            "package": "axiomasoft/packman-schema",
+            "version": "0.1.4.0",
+            "alias": "0.1.2",
+            "alias_normalized": "0.1.2.0"
         }
     ],
     "minimum-stability": "stable",
@@ -8648,5 +8672,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.6.0"
 }

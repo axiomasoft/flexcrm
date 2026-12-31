@@ -13,11 +13,12 @@
     "php_floors": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["cells", "php86_only_packages", "shared_axioma_packages"],
+      "required": ["cells", "php86_only_packages", "shared_axioma_packages", "flexcms_platform_packages"],
       "properties": {
         "cells": { "const": "^8.6" },
         "php86_only_packages": { "const": "^8.6" },
-        "shared_axioma_packages": { "const": ">=8.4 <8.7" }
+        "shared_axioma_packages": { "const": ">=8.4 <8.7" },
+        "flexcms_platform_packages": { "const": ">=8.5 <8.7" }
       }
     },
     "exceptions": {

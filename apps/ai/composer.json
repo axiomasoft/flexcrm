@@ -14,9 +14,9 @@
         "axiomasoft/controllm-contracts": "0.1.0",
         "axiomasoft/flex-sdk": "1.0.0",
         "axiomasoft/flex-wire": "^1.0",
-        "axiomasoft/packman": "0.1.2",
-        "axiomasoft/packman-plugins": "0.1.2",
-        "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/packman": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-plugins": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-schema": "0.1.4 as 0.1.2",
         "axiomasoft/proxyma-core": "0.1.0",
         "axiomasoft/tenant": "1.0.0",
         "axiomasoft/tenant-laravel": "1.0.0",
@@ -47,9 +47,6 @@
         "php": "^8.6",
         "wapmorgan/morphos": "3.2.30"
     },
-    "conflict": {
-        "axiomasoft/corex": "*"
-    },
     "extra": {
         "laravel": {
             "dont-discover": [
@@ -58,6 +55,10 @@
         }
     },
     "repositories": [
+        {
+            "type": "artifact",
+            "url": "../../.private-platform/flexcms/dist"
+        },
         {
             "type": "path",
             "url": "../../packages/*",
@@ -195,7 +196,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman": "0.1.2"
+                    "axiomasoft/packman": "0.1.4"
                 }
             }
         },
@@ -206,7 +207,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-panels": "0.1.2"
+                    "axiomasoft/packman-panels": "0.1.4"
                 }
             }
         },
@@ -217,7 +218,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-plugins": "0.1.2"
+                    "axiomasoft/packman-plugins": "0.1.4"
                 }
             }
         },
@@ -228,7 +229,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-schema": "0.1.2"
+                    "axiomasoft/packman-schema": "0.1.4"
                 }
             }
         },
@@ -245,7 +246,7 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/core",
+            "url": "../../.private-vendor/tenant/php/core",
             "options": {
                 "symlink": true,
                 "reference": "config",
@@ -256,7 +257,7 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/laravel",
+            "url": "../../.private-vendor/tenant/php/laravel",
             "options": {
                 "symlink": true,
                 "reference": "config",

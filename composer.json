@@ -13,10 +13,13 @@
     "phpunit/phpunit": "^11.5"
   },
   "conflict": {
-    "laravel/framework": "*",
-    "axiomasoft/corex": "*"
+    "laravel/framework": "*"
   },
   "repositories": [
+    {
+      "type": "artifact",
+      "url": ".private-platform/flexcms/dist"
+    },
     {
       "type": "path",
       "url": "packages/*",

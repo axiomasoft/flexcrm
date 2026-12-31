@@ -528,12 +528,11 @@ function checkWorkspace(): void
         validateSchema('service', json_decode(file_get_contents($path.'/service.json'), false, 512, JSON_THROW_ON_ERROR));
         cellRoots($cell);
         requireThat(!is_dir($path.'/app/Modules'), "W1 obsolete module path in $cell");
-        requireThat(($manifest['conflict']['axiomasoft/corex'] ?? null) === '*', "W1 explicit corex conflict required in $cell");
+        requireThat(!array_key_exists('axiomasoft/corex', $manifest['conflict'] ?? []), "W1 legacy corex conflict must be removed in $cell");
         foreach ($manifest as $section => $entries) {
             if (in_array($section, ['require', 'require-dev', 'replace', 'provide', 'conflict'], true)) {
                 foreach ($entries as $name => $version) {
-                    $allowedConflict = $section === 'conflict' && in_array($name, ['axiomasoft/corex', 'axiomasoft/commerz-subscriptions'], true) && $version === '*';
-                    requireThat($allowedConflict || !str_starts_with($name, 'axiomasoft/corex'), "W1 forbidden package $name");
+                    requireThat(!str_starts_with($name, 'axiomasoft/corex'), "W1 forbidden package $name");
                     if ($section === 'require' || $section === 'require-dev') {
                         $isLocalModule = (str_starts_with($name, 'flexcrm/mod-') || str_starts_with($name, 'flexcrm/vertical-')) && $version === '*@dev';
                         requireThat($isLocalModule || (!str_starts_with((string) $version, 'dev-') && !str_contains((string) $version, '@dev')), "W1 unstable dependency $name:$version in $cell");

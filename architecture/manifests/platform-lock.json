@@ -1,0 +1,49 @@
+{
+  "$schema": "../schemas/platform-lock.schema.json",
+  "format": "flexcrm.platform-lock.v1",
+  "platform": "flexcms",
+  "version": "3.0.0",
+  "source_commit": "3b588902fa1b40c8b7e34f0bc9ca7d05e051465b",
+  "manifest_sha256": "8e56b62ccd23d3c2f4eeaf4d368471b0bfdccaa624936d3b4055c7a1da9293f7",
+  "sig_key_id": "pipeline-2026-01",
+  "dest": ".private-platform/flexcms/dist",
+  "packages": [
+    "flexcms/sdk",
+    "flexcms/kernel",
+    "flexcms/wire",
+    "flexcms/outbox",
+    "flexcms/runtime",
+    "flexcms/panels",
+    "flexcms/testing"
+  ],
+  "vendors": {
+    "packman": {
+      "commit": "909b7472e57af20eb65e85bbc7434a2c912655bb",
+      "version": "0.1.4",
+      "dist_commit": "22c62dbbd6155af390f79e336a3594fdf91254af",
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors packman@22c62dbb; workspace pinned to upstream origin/main packman@909b7472 (both 0.1.4, zero vendor zips synced into .private-platform/flexcms/dist)"
+    },
+    "azguard": {
+      "commit": "098d2fc66831b326a1dc481503beb439d559a060",
+      "version": "2.0.0",
+      "dist_commit": "f8357d260fd29e36f56be419b4360eeacdc3e75b",
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors azguard@f8357d26; workspace pinned to upstream origin/main azguard@098d2fc6 (both 2.0.0)"
+    },
+    "tenant": {
+      "commit": "6f29e3f6d51c0c31b6046cedb8321281c1f30f25",
+      "version": "1.0.0"
+    },
+    "vaulter": {
+      "commit": "cab9863a02b4f8b1ea80287fb214e3b92511d332",
+      "version": "1.0.0",
+      "dist_commit": "5fac0d6345374e6c22193b69c08a2bf67da0eff2",
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors vaulter@5fac0d63; workspace pinned to upstream origin/main vaulter@cab9863a (both 1.0.0)"
+    },
+    "chatom": {
+      "commit": "569323ba78e75b9a2b89dfab624d830659fa6c5b",
+      "version": "1.0.0",
+      "dist_commit": "1c2b8683c5615abc02d233c62c744be8ec956e67",
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors chatom@1c2b8683; workspace pinned to upstream origin/main chatom@569323ba (both 1.0.0)"
+    }
+  }
+}

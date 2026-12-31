@@ -246,6 +246,14 @@ fi
 if [[ -x tools/bin/sync-cells ]]; then
   "$PHP_BIN" tools/bin/sync-cells --check
 fi
+if [[ -x tools/bin/sync-platform ]]; then
+  platform_profile="${FLEXCRM_PLATFORM_TRUST_PROFILE:-pipeline}"
+  if [[ -n "${ECO_ARTIFACTS_DIR:-}" && -d "$ECO_ARTIFACTS_DIR/P09/build/platform-dist" ]]; then
+    "$PHP_BIN" tools/bin/sync-platform --from "$ECO_ARTIFACTS_DIR/P09/build/platform-dist" "--profile=$platform_profile" --verify
+  else
+    "$PHP_BIN" tools/bin/sync-platform "--profile=$platform_profile" --verify
+  fi
+fi
 update '.s21_vendor_migration_paths = 0'
 pass
 
