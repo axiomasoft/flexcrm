@@ -116,6 +116,44 @@ jobs:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: ${{ runner.os }}-php-${{ matrix.php }}-tools-${{ hashFiles('tools/composer.lock') }}
           restore-keys: ${{ runner.os }}-php-${{ matrix.php }}-tools-
+      - &setup-flexcms
+        name: Checkout pinned public FlexCMS core for autoload
+        run: |
+          FLEXCMS_SHA="7a901b084d7afd62eb646353442ef8e066a8c025"
+          FLEXCMS_DIR="$RUNNER_TEMP/flexcms"
+          mkdir -p "$FLEXCMS_DIR"
+          git -C "$FLEXCMS_DIR" init --quiet
+          git -C "$FLEXCMS_DIR" remote add origin https://github.com/axiomasoft/flexcms.git
+          git -C "$FLEXCMS_DIR" fetch --quiet --depth=1 origin "$FLEXCMS_SHA"
+          git -C "$FLEXCMS_DIR" checkout --quiet --detach "$FLEXCMS_SHA"
+          cat > "$RUNNER_TEMP/flexcms-autoload.php" <<PHP
+          <?php
+          declare(strict_types=1);
+          spl_autoload_register(static function (string \$class): void {
+              \$map = [
+                  'Flex\\\\Foundation\\\\' => '$FLEXCMS_DIR/core/foundation/src/',
+                  'Flex\\\\Kernel\\\\' => '$FLEXCMS_DIR/core/kernel/src/',
+                  'Flex\\\\Operations\\\\' => '$FLEXCMS_DIR/core/operations/src/',
+                  'Flex\\\\Outbox\\\\' => '$FLEXCMS_DIR/core/outbox/src/',
+                  'Flex\\\\Panels\\\\' => '$FLEXCMS_DIR/core/panels/src/',
+                  'Flex\\\\Runtime\\\\' => '$FLEXCMS_DIR/core/runtime/src/',
+                  'Flex\\\\Sdk\\\\' => '$FLEXCMS_DIR/core/sdk/src/',
+                  'Flex\\\\Testing\\\\' => '$FLEXCMS_DIR/core/testing/src/',
+                  'Flex\\\\Wire\\\\' => '$FLEXCMS_DIR/core/wire/src/',
+              ];
+              foreach (\$map as \$prefix => \$dir) {
+                  if (str_starts_with(\$class, \$prefix)) {
+                      \$path = \$dir.str_replace('\\\\', '/', substr(\$class, strlen(\$prefix))).'.php';
+                      if (is_file(\$path)) {
+                          require_once \$path;
+                          return;
+                      }
+                  }
+              }
+          });
+          PHP
+          echo "FLEXCMS_DIR=$FLEXCMS_DIR" >> "$GITHUB_ENV"
+          echo "TEST_FRAMEWORK_AUTOLOAD=$RUNNER_TEMP/flexcms-autoload.php" >> "$GITHUB_ENV"
       - &install-tools
         name: Install locked analysis and test tools
         run: |
@@ -157,6 +195,7 @@ jobs:
       - *php-with-test-extensions
       - *composer-cache-dir
       - *composer-cache
+      - *setup-flexcms
       - *install-tools
       - name: Analyze SDK types at level 9
         run: tools/vendor/bin/phpstan analyse --configuration=tools/phpstan/phpstan-l9.neon --no-progress modules/crm/Sdk/src
@@ -180,6 +219,7 @@ jobs:
       - *php-with-test-extensions
       - *composer-cache-dir
       - *composer-cache
+      - *setup-flexcms
       - *install-tools
       - name: Run package tests without private mirrors
         run: |
@@ -205,6 +245,7 @@ jobs:
       - *php-with-test-extensions
       - *composer-cache-dir
       - *composer-cache
+      - *setup-flexcms
       - *install-tools
       - name: Test task planning and document outbox contracts
         run: |
@@ -246,6 +287,7 @@ jobs:
       - *php-with-test-extensions
       - *composer-cache-dir
       - *composer-cache
+      - *setup-flexcms
       - *install-tools
       - name: Test tenant transactions against PostgreSQL
         env:

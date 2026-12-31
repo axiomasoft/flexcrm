@@ -170,7 +170,7 @@ importers:
 packages:
 
   '@axiomasoft/chatom@file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz':
-    resolution: {integrity: sha512-RNBPHbIqYYw1dwW3s3f1R1MQyYEeFtulBzOPHPLKqwHMt6HizgKIxwhyb7ZeHjodmF7eqimpSq2IkSYvRV4+bA==, tarball: file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz}
+    resolution: {integrity: sha512-jnbTnCaNEY1Z2rVacFctO6MftyLuvN/RBthD5xPqqDCJ3/i+EgbhZLWVDAUsKnF/HfyIqKGb3EmbSVf66YprFA==, tarball: file:local-packages/chatom/axiomasoft-chatom-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=26'}
     peerDependencies:

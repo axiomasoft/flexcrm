@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Sdk\Tests\Integration;
 
-use FlexCMS\Kernel\Json\DuplicateJsonKeyException;
-use FlexCMS\Kernel\Json\JcsCanonicalizer;
-use FlexCMS\Kernel\Json\JcsDigest;
-use FlexCMS\Wire\Server\WireCall;
-use FlexCMS\Wire\Server\WireCommandStore;
-use FlexCMS\Wire\Server\WireReplayRace;
-use FlexCMS\Wire\Signing\WireContext;
-use FlexCMS\Wire\Signing\WireHeaderConfig;
-use FlexCMS\Wire\WireError;
-use FlexCMS\Wire\WireOperation;
-use FlexCMS\Wire\WireResult;
+use Flex\Kernel\Json\DuplicateJsonKeyException;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Server\WireCommandStore;
+use Flex\Wire\Server\WireReplayRace;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireResult;
 use Illuminate\Database\PostgresConnection;
 use PDO;
 use PHPUnit\Framework\TestCase;
@@ -33,10 +33,10 @@ final class WireCommandStorePg19ParityTest extends TestCase
 
     protected function setUp(): void
     {
-        $host = getenv('DB_HOST') ?: '127.0.0.1';
-        $port = getenv('DB_PORT') ?: '5432';
+        $host = getenv('DB_HOST') ?: getenv('PG_TEST_HOST') ?: '127.0.0.1';
+        $port = getenv('DB_PORT') ?: getenv('PG_TEST_PORT') ?: '5432';
         $database = getenv('DB_DATABASE') ?: 'postgres';
-        $username = getenv('DB_USERNAME') ?: 'postgres';
+        $username = getenv('DB_USERNAME') ?: getenv('PG_TEST_ADMIN_USER') ?: 'postgres';
         $password = getenv('DB_PASSWORD') ?: '';
         if ($password === '' && getenv('PG_TEST_ADMIN_PASSWORD')) {
             $password = (string) getenv('PG_TEST_ADMIN_PASSWORD');
@@ -107,7 +107,7 @@ final class WireCommandStorePg19ParityTest extends TestCase
                 context: $ctx,
                 inputHash: JcsDigest::ofCanonical($canonical),
                 admittedBudgetMs: 5000,
-                deadline: \FlexCMS\Wire\Client\WireDeadlineBudget::start(5000),
+                deadline: \Flex\Wire\Client\WireDeadlineBudget::start(5000),
                 traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
                 signatureHmacSha256: hash_hmac('sha256', $canonical, 'j06-secret'),
                 canonicalPayload: $canonical,
