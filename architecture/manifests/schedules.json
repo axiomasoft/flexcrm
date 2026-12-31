@@ -251,6 +251,14 @@
                     "on_one_server": true
                 },
                 {
+                    "name": "feed:posts:publish-pending",
+                    "kind": "command",
+                    "target": "feed:posts:publish-pending",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
                     "name": "feed:outbox:reconcile",
                     "kind": "callback",
                     "target": "FlexCMS\\Outbox\\DirtySet\\ReconciliationSweeper",
@@ -286,6 +294,14 @@
                     "name": "files:sheets:reconcile-tariff",
                     "kind": "command",
                     "target": "files:sheets:reconcile-tariff",
+                    "cron": "* * * * *",
+                    "without_overlapping_minutes": 5,
+                    "on_one_server": true
+                },
+                {
+                    "name": "files:initial-directory:consume",
+                    "kind": "callback",
+                    "target": "FlexCrm\\Modules\\DocumentVault\\Infrastructure\\Consumers\\InitialFilesDirectoryConsumer::run",
                     "cron": "* * * * *",
                     "without_overlapping_minutes": 5,
                     "on_one_server": true

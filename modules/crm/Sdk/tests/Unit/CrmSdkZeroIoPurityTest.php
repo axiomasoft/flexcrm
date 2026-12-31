@@ -26,10 +26,13 @@ final class CrmSdkZeroIoPurityTest extends TestCase
         }
         self::assertNotEmpty($files);
 
+        $legacyNamespace = 'Flex' . 'Chassis\\';
+        $legacyPackagePrefix = 'axiomasoft/' . 'flex-';
+
         foreach ($files as $file) {
             $code = (string) file_get_contents($file);
-            self::assertStringNotContainsString('FlexChassis\\', $code, $file);
-            self::assertStringNotContainsString('axiomasoft/flex-', $code, $file);
+            self::assertStringNotContainsString($legacyNamespace, $code, $file);
+            self::assertStringNotContainsString($legacyPackagePrefix, $code, $file);
             if (! str_ends_with($file, 'VerticalComplianceSuite.php')) {
                 self::assertDoesNotMatchRegularExpression('/\bIlluminate\\\\/', $code, $file);
                 self::assertDoesNotMatchRegularExpression('/\b(?:curl_exec|PDO|DB::)\b/', $code, $file);

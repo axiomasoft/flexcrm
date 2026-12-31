@@ -300,7 +300,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/sockit/packages/core",
-                "reference": "3e0801186dafc45c94c6b795b12599295a2b4fc7"
+                "reference": "bb7be30739929c36325b0ff46dca9f90f1268635"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -311,7 +311,7 @@
                 "illuminate/contracts": "^13.0",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4",
+                "php": ">=8.4 <8.7",
                 "ramsey/uuid": "^4.9"
             },
             "type": "library",
@@ -404,7 +404,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/sockit/packages/groups",
-                "reference": "d8d2a41d51b48ac779fa14a71b2db9bd08253889"
+                "reference": "6adf39774a14d294885d3e265be26bdeca45a5b2"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -412,7 +412,7 @@
                 "axiomasoft/sockit": "^0.1@dev",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -471,7 +471,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/sockit/packages/posts",
-                "reference": "f19f7872e83a2dc312992063e93327fe784f4fd1"
+                "reference": "21129186234035132e5ec3417990be99b2cf338c"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -479,7 +479,7 @@
                 "axiomasoft/sockit": "^0.1@dev",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
@@ -538,7 +538,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/sockit/packages/reactions",
-                "reference": "20a948257d9083888b959d9779a52c04496f9d4d"
+                "reference": "91615d0d5e2353ac3959600fdcb18fadc2265342"
             },
             "require": {
                 "axiomasoft/packman": "^0.1",
@@ -546,7 +546,7 @@
                 "axiomasoft/sockit": "^0.1@dev",
                 "illuminate/database": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": "^8.4"
+                "php": ">=8.4 <8.7"
             },
             "type": "library",
             "extra": {
