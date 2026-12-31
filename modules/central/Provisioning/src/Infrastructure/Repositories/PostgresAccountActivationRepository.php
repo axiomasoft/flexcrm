@@ -100,7 +100,7 @@ final readonly class PostgresAccountActivationRepository
     private function publishActivation(Connection $db, ProvisioningSaga $saga): void
     {
         $payload = $saga->payload['receipt'];
-        $writer = new OutboxWriter(rejectFloats: true);
+        $writer = new OutboxWriter(schema: 'cp_integration', rejectFloats: true);
         $event = $writer->buildEnvelope(
             eventId: $saga->id, eventType: 'tenancy.account.activated', producerCell: 'central',
             routingScope: 'cross_plane', accountId: $saga->accountId, scopeId: null, originScopeType: 'control_plane',

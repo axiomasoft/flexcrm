@@ -30,7 +30,7 @@ use FlexCMS\Outbox\Intent\IntentState;
 use FlexCMS\Outbox\Intent\IntentWorker;
 use FlexCMS\Outbox\Schema\OutboxSchemaConfig;
 use FlexCMS\Outbox\Schema\PartitionMaintainer;
-use FlexCMS\Outbox\Tests\Integration\OutboxPgAndRedisTestSupport;
+use FlexCrm\Tools\Testing\OutboxPgAndRedisTestSupport;
 use FlexCMS\Outbox\Writer\OutboxWriter;
 use FlexCMS\Runtime\Database\DatabaseConfigFactory;
 use FlexCMS\Runtime\Http\ProblemProjector;

@@ -60,7 +60,7 @@ final readonly class CentralDatabase
                     AND pg_catalog.current_setting('server_version_num')::int / 10000 = 19
                     AND pg_catalog.to_regclass('public.tenant_binding') IS NULL
                     AND pg_catalog.current_setting('search_path') =
-                        'provisioning, identity, entitlements, billing, ai_metering, integration, ext, pg_temp'
+                        'provisioning, identity, entitlements, billing, ai_metering, cp_integration, ext, pg_temp'
                     AND pg_catalog.to_regclass('trf_spaces') = pg_catalog.to_regclass('entitlements.trf_spaces')
                     AND pg_catalog.to_regclass('trf_plan_versions') = pg_catalog.to_regclass('entitlements.trf_plan_versions')
                     AND pg_catalog.to_regclass('trf_stream_windows') = pg_catalog.to_regclass('entitlements.trf_stream_windows')

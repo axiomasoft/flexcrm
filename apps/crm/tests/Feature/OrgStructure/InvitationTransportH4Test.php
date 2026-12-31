@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexCMS\Outbox\Database\Migrations\IntegrationSchemaInstaller;
 use FlexCMS\Kernel\Identifiers\UuidV7;
 use FlexCMS\Kernel\Json\JcsCanonicalizer;
 use FlexCMS\Wire\Server\WireCall;
@@ -53,12 +52,12 @@ final class InvitationTransportH4Test extends OrgHttpPostgresTestCase
         $migrations = [
             $root.'/apps/central/database/migrations/2026_01_01_000001_create_control_plane_provisioning_and_identity_tables.php',
             $root.'/apps/central/database/migrations/2026_01_01_000003_add_global_identity_auth_state.php',
+            $root.'/apps/central/database/migrations/2026_12_18_000002_install_control_plane_outbox.php',
         ];
         foreach ($migrations as $path) {
             $migration = require $path;
             $this->app['db']->connection('control_plane')->transaction($migration->up(...));
         }
-        (new IntegrationSchemaInstaller())->install($central, ownerRole: 'cp_owner', executeRoles: ['cp_runtime'], daysBefore: 0, daysAhead: 0);
         $this->app['db']->purge('control_plane');
         $this->app['config']->set('database.connections.control_plane', array_replace($config, [
             'username' => 'cp_runtime', 'password' => self::liveValue('FLEXCRM_DB_PASSWORD_CP_RUNTIME'),

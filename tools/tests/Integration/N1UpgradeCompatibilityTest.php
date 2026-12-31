@@ -15,7 +15,7 @@ use FlexCMS\Kernel\Scope\ScopeMode;
 use FlexCMS\Outbox\Intent\IntentRepository;
 use FlexCMS\Outbox\Intent\IntentState;
 use FlexCMS\Outbox\Intent\IntentWorker;
-use FlexCMS\Outbox\Tests\Integration\OutboxPgAndRedisTestSupport;
+use FlexCrm\Tools\Testing\OutboxPgAndRedisTestSupport;
 use FlexCMS\Runtime\Http\ProblemProjector;
 use FlexCMS\Runtime\Http\ProblemProjectorConfig;
 use FlexCMS\Wire\Signing\InMemoryRingNonceStore;
