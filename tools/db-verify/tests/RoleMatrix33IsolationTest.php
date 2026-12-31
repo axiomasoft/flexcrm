@@ -44,6 +44,8 @@ final class RoleMatrix33IsolationTest extends TestCase
         self::assertSame('feed', ClusterRoleCatalog::TENANT_SCHEMA_OWNERS['feed']);
         self::assertSame('feed', ClusterRoleCatalog::TENANT_SCHEMA_OWNERS['audit']);
         self::assertSame('feed', ClusterRoleCatalog::TENANT_SCHEMA_OWNERS['integration']);
+        self::assertSame('cp', ClusterRoleCatalog::CONTROL_SCHEMA_OWNERS['cp_integration']);
+        self::assertArrayNotHasKey('integration', ClusterRoleCatalog::CONTROL_SCHEMA_OWNERS);
         self::assertArrayHasKey('notifications.can_subscribe_realtime_scope_v1(text,uuid)', ClusterRoleCatalog::DEFINER_POLICIES);
     }
 

@@ -454,7 +454,7 @@ final class ReleaseTransactionQ16cPostgresTest extends TestCase
     /** @return array<string, mixed> */
     private function databaseConfig(string $host, string $port, string $dbName): array
     {
-        $searchPath = ['provisioning', 'identity', 'entitlements', 'billing', 'ai_metering', 'integration', 'ext', 'pg_temp'];
+        $searchPath = ['provisioning', 'identity', 'entitlements', 'billing', 'ai_metering', 'cp_integration', 'ext', 'pg_temp'];
         $base = static fn (string $role, string $password): array => [
             'driver' => 'pgsql',
             'host' => $host,

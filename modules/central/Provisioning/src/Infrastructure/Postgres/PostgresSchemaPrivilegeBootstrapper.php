@@ -56,7 +56,7 @@ final class PostgresSchemaPrivilegeBootstrapper
 
                     if ($schema === 'identity') {
                         GrantsApplier::restrictIdentityDefaults($dbaPdo, $creator);
-                    } elseif ($schema !== 'integration') {
+                    } elseif (!in_array($schema, ['integration', 'cp_integration'], true)) {
                         $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$runtime}, {$worker}, {$maintenance}");
                         $dbaPdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$runtime}, {$worker}, {$maintenance}");
                     } else {
