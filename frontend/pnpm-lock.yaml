@@ -1597,7 +1597,7 @@ packages:
       yjs: ^13.6.33
 
   '@vaulter/vue@file:local-packages/vaulter/vaulter-vue-1.0.0.tgz':
-    resolution: {integrity: sha512-wRxZW42sTE4ERYdzJ4NHzc/zpvqYFedCbCpmjIX+VB9mCCM3/cQWhHIaDo6Cuo0aKfw1mFr4I6ZQrpj5WWmYtQ==, tarball: file:local-packages/vaulter/vaulter-vue-1.0.0.tgz}
+    resolution: {integrity: sha512-EzOL7ASKSfccN6kT7bUecnWRMhGi33C0Lsi22A+eaeW+rEaHOQY98J5zfsxUgojG2poyg9EF3xau2JaE65eZkQ==, tarball: file:local-packages/vaulter/vaulter-vue-1.0.0.tgz}
     version: 1.0.0
     engines: {node: '>=26.13.1'}
     peerDependencies:
