@@ -11,12 +11,15 @@ use FlexCMS\Kernel\Scope\ScopeMode;
 use FlexCMS\Operations\Bus\BusInTransactionGuard;
 use FlexCMS\Operations\Exceptions\BusInTransactionException;
 use FlexCrm\Box\ControlPlane\BoxControlPlane;
+use FlexCrm\Box\ControlPlane\BoxControlPlaneServiceProvider;
 use FlexCrm\Box\ControlPlane\BoxLicenseConfig;
 use FlexCrm\Box\ControlPlane\BoxLocalOperationExecutor;
 use FlexCrm\Box\ControlPlane\BoxOperationRoleResolver;
 use FlexCrm\Box\ControlPlane\TenantBindingRecord;
 use FlexCrm\Box\ControlPlane\TenantBindingVerifier;
+use Illuminate\Config\Repository;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Foundation\Application;
 use InvalidArgumentException;
 use PDO;
 use PDOStatement;
@@ -218,6 +221,79 @@ final class BoxControlPlaneTest extends TestCase
 
         try {
             $executor->execute($connection, 'crm.leads.create', $scope, static fn (): array => []);
+            self::fail('Expected BusInTransactionException.');
+        } catch (BusInTransactionException $e) {
+            self::assertSame(409, $e->status);
+            self::assertStringContainsString('bus_in_transaction', $e->errorCode);
+        }
+    }
+
+    public function testLocalOperationExecutorRejectsDispatchInsideOpenTransactionWithDefaultConstructor(): void
+    {
+        $log = [];
+        $pdo = new FakeBoxPdo($log);
+        $pdo->beginTransaction();
+        $connection = new FakeBoxConnection($pdo, $log, txLevel: 1);
+
+        $executor = new BoxLocalOperationExecutor(new BoxOperationRoleResolver());
+        $scope = new ScopeContext(
+            gucPrefix: 'flexcrm',
+            accountId: self::ACCOUNT_ID,
+            incarnation: '1',
+            scopeId: self::ACCOUNT_ID,
+            scopeMode: ScopeMode::Scoped,
+            visibleScopeIds: [self::ACCOUNT_ID],
+            actorId: null,
+            activeRoleId: null,
+            searchPath: SchemaSearchPath::from(['crm']),
+        );
+
+        try {
+            $executor->execute($connection, 'crm.leads.create', $scope, static fn (): array => []);
+            self::fail('Expected BusInTransactionException.');
+        } catch (BusInTransactionException $e) {
+            self::assertSame(409, $e->status);
+            self::assertStringContainsString('bus_in_transaction', $e->errorCode);
+            self::assertSame('modular-box', $e->topology);
+            self::assertSame('crm.leads.create', $e->operationId);
+            self::assertSame('local', $e->route);
+        }
+    }
+
+    public function testControlPlaneServiceProviderWiresBoundBusInTransactionGuard(): void
+    {
+        $app = new Application(dirname(__DIR__, 4));
+        $app->instance('config', new Repository(['box' => ['cms_enabled' => false]]));
+
+        $log = [];
+        $openPdo = new FakeBoxPdo($log);
+        $openPdo->beginTransaction();
+        $openConn = new FakeBoxConnection($openPdo, $log, txLevel: 1);
+        $app->instance(
+            BusInTransactionGuard::class,
+            new BusInTransactionGuard(static fn (): array => [$openConn], topology: 'modular-box'),
+        );
+
+        (new BoxControlPlaneServiceProvider($app))->register();
+        $executor = $app->make(BoxLocalOperationExecutor::class);
+
+        $cleanLog = [];
+        $cleanPdo = new FakeBoxPdo($cleanLog);
+        $cleanConn = new FakeBoxConnection($cleanPdo, $cleanLog, txLevel: 0);
+        $scope = new ScopeContext(
+            gucPrefix: 'flexcrm',
+            accountId: self::ACCOUNT_ID,
+            incarnation: '1',
+            scopeId: self::ACCOUNT_ID,
+            scopeMode: ScopeMode::Scoped,
+            visibleScopeIds: [self::ACCOUNT_ID],
+            actorId: null,
+            activeRoleId: null,
+            searchPath: SchemaSearchPath::from(['crm']),
+        );
+
+        try {
+            $executor->execute($cleanConn, 'crm.leads.create', $scope, static fn (): array => []);
             self::fail('Expected BusInTransactionException.');
         } catch (BusInTransactionException $e) {
             self::assertSame(409, $e->status);

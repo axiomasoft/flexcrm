@@ -55,6 +55,16 @@ final class BoxLocalOperationExecutor
             allowInTransaction: $allowInTransaction,
         );
 
+        (new BusInTransactionGuard(
+            static fn (): array => [$connection],
+            topology: 'modular-box',
+        ))->assertDispatchAllowed(
+            operationId: $operationId,
+            route: 'local',
+            isMutation: $isMutation,
+            allowInTransaction: $allowInTransaction,
+        );
+
         $role = $this->roleResolver->resolveRole($operationId);
         $searchPath = $this->roleResolver->resolveSearchPath($role);
         $tx1Statements = [];

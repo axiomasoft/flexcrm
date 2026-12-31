@@ -348,6 +348,7 @@ deptrac:
       - FlexCmsPlatform
       - FlexCrmSdk
       - ModuleApplication
+      - VendorDomainPackages
       - FrameworkAndVendor
     BoxAppCompositionRoot:
       - PhpInternal
