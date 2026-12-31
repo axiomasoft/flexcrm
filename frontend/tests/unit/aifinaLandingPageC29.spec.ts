@@ -434,6 +434,7 @@ describe('C29: aifina_main_nav landing page via C28 (Z274, Z281-Z283)', () => {
     expect(wrapper.find('[data-testid="aifina-landing-empty"]').exists()).toBe(false)
 
     // Simulate bfcache Back wakeup (pageshow with persisted=true).
+    vi.spyOn(session, 'revalidateAfterResume').mockResolvedValue('verified')
     const prevSignal = signals[signals.length - 1]
     const pageShow = new Event('pageshow') as PageTransitionEvent
     Object.defineProperty(pageShow, 'persisted', { value: true })

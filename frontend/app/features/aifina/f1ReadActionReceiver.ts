@@ -1,17 +1,29 @@
-import type { F1InvoiceOpenTarget } from '~/core/navigation/verticals'
+import {
+  F1_ALLOWED_LIST_FALLBACK_ROUTE,
+  F1_ALLOWED_READ_OPERATIONS,
+  type F1AllowedReadOperation,
+  type F1OrdinaryReadRequest,
+  type F1OrdinaryReadResponse,
+  type F1ReadActionHandler,
+  type F1ReadActionHost,
+  type F1ReadDispatchOptions,
+  type F1ReadRegistrationOptions,
+  type F1ReadRejectReason,
+} from '~/core/navigation/verticals'
 import { F1_FORBIDDEN_COMMAND_NAMES, type F1ReadTransportPort } from './f1HostContract'
 
-export const F1_ALLOWED_LIST_FALLBACK_ROUTE = '/sales/deals' as const
-
-export const F1_ALLOWED_READ_OPERATIONS = [
-  'invoice.view',
-  'invoice.list',
-  'invoice.screen',
-  'invoice.grid_window',
-  'invoice.form_preview',
-] as const
-
-export type F1AllowedReadOperation = (typeof F1_ALLOWED_READ_OPERATIONS)[number]
+export {
+  F1_ALLOWED_LIST_FALLBACK_ROUTE,
+  F1_ALLOWED_READ_OPERATIONS,
+  type F1AllowedReadOperation,
+  type F1OrdinaryReadRequest,
+  type F1OrdinaryReadResponse,
+  type F1ReadActionHandler,
+  type F1ReadActionHost,
+  type F1ReadDispatchOptions,
+  type F1ReadRegistrationOptions,
+  type F1ReadRejectReason,
+}
 
 const ALLOWED_OPERATION_SET: ReadonlySet<string> = new Set(F1_ALLOWED_READ_OPERATIONS)
 
@@ -43,102 +55,6 @@ const FORBIDDEN_REQUEST_KEYS: ReadonlySet<string> = new Set([
 const CALL_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/
 const UUIDV7_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const INVOICE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
-
-export interface F1OrdinaryReadRequest {
-  readonly callId: string
-  readonly generation: number
-  readonly scopeKey: string
-  readonly receiver: 'form' | string
-  readonly operation: F1AllowedReadOperation | string
-  readonly target?: F1InvoiceOpenTarget | null
-  readonly dealUuid?: string
-  readonly cursor?: string
-  readonly limit?: number
-  readonly fields?: readonly string[]
-}
-
-export type F1ReadRejectReason =
-  | 'command_forbidden'
-  | 'plugin_action_forbidden'
-  | 'receiver_forbidden'
-  | 'unknown_operation'
-  | 'invalid_request'
-  | 'scope_mismatch'
-  | 'generation_mismatch'
-  | 'duplicate_call_id'
-
-export type F1OrdinaryReadResponse =
-  | {
-      readonly status: 'ok'
-      readonly callId: string
-      readonly generation: number
-      readonly receiver: 'form'
-      readonly operation: F1AllowedReadOperation
-      readonly data: unknown
-    }
-  | {
-      readonly status: 'rejected'
-      readonly callId: string
-      readonly generation: number
-      readonly receiver: 'form'
-      readonly reason: F1ReadRejectReason
-      readonly message: string
-    }
-  | {
-      readonly status: 'receiver_unavailable'
-      readonly callId: string
-      readonly generation: number
-      readonly receiver: 'form'
-      readonly fallbackRoute: typeof F1_ALLOWED_LIST_FALLBACK_ROUTE
-      readonly message: string
-    }
-  | {
-      readonly status: 'cancelled'
-      readonly callId: string
-      readonly generation: number
-      readonly receiver: 'form'
-      readonly message: string
-    }
-  | {
-      readonly status: 'error'
-      readonly callId: string
-      readonly generation: number
-      readonly receiver: 'form'
-      readonly code: string
-      readonly httpStatus?: number
-      readonly message: string
-    }
-
-export type F1ReadActionHandler = (
-  request: F1OrdinaryReadRequest & {
-    readonly receiver: 'form'
-    readonly operation: F1AllowedReadOperation
-  },
-  signal: AbortSignal,
-) => Promise<unknown>
-
-export interface F1ReadRegistrationOptions {
-  readonly scopeKey: string
-  readonly generation: number
-}
-
-export interface F1ReadDispatchOptions {
-  readonly signal?: AbortSignal
-  readonly onDeliver?: (response: F1OrdinaryReadResponse) => void
-  readonly onReceiverUnavailable?: (response: Extract<F1OrdinaryReadResponse, { status: 'receiver_unavailable' }>) => void
-}
-
-export interface F1ReadActionHost {
-  register(handler: F1ReadActionHandler, options: F1ReadRegistrationOptions): () => void
-  disconnect(reason?: string): void
-  hasActiveReceiver(): boolean
-  activeReceiverCount(): number
-  pendingCallCount(): number
-  dispatch(
-    request: F1OrdinaryReadRequest,
-    options?: F1ReadDispatchOptions,
-  ): Promise<F1OrdinaryReadResponse | null>
-}
 
 interface ActiveRegistration {
   readonly token: symbol
