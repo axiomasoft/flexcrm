@@ -12,7 +12,7 @@
 | Feed | 32 | `CompanyFeedServiceProvider` → `FeedRoutes`; в том же приложении Audit и erasure/webhook API. `FeedPrincipal` получает допущенный `FeedAccess`. |
 | AI | 30 | MCP, agent runs и confirmation gates из `routes/api.php`, включая корневые алиасы, и отдельные внутренние Wire-маршруты. `Workspace.document-ai` вызывает локальный DocumentAssistant и не подтверждает вызов AgentRuntime из Files. |
 
-Источники регистрации. [Central providers](../../../apps/central/bootstrap/providers.php) · [CRM providers](../../../apps/crm/bootstrap/providers.php) · [Files providers](../../../apps/files/bootstrap/providers.php) · [Messenger providers](../../../apps/messenger/bootstrap/providers.php) · [Feed providers](../../../apps/feed/bootstrap/providers.php) · [AI providers](../../../apps/ai/bootstrap/providers.php) · [Единый CellBootstrap](../../../packages/runtime/src/Http/CellBootstrap.php).
+Источники регистрации. [Central providers](../../../apps/central/bootstrap/providers.php) · [CRM providers](../../../apps/crm/bootstrap/providers.php) · [Files providers](../../../apps/files/bootstrap/providers.php) · [Messenger providers](../../../apps/messenger/bootstrap/providers.php) · [Feed providers](../../../apps/feed/bootstrap/providers.php) · [AI providers](../../../apps/ai/bootstrap/providers.php) · Единый `FlexCMS\Runtime\Bootstrap\AppBootstrap` (`flexcms/runtime`).
 
 ## Выбор пути при расхождении
 
