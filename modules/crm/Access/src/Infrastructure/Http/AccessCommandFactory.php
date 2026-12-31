@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Http;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Data\RoleMutationCommand;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;

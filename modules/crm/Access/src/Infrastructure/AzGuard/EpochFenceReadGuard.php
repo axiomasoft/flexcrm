@@ -9,8 +9,8 @@ use AzGuard\Kernel\Decision\StateToken;
 use AzGuard\Kernel\Identity\TenantRef;
 use AzGuard\Panels\Panel;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 
 /**

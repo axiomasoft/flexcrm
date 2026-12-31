@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclCache;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityCapabilityVerifier;

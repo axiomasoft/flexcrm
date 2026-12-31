@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Consumer\ConsumerDiagnosticsReader;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Consumer\ConsumerDiagnosticsReader;
 use FlexCrm\Modules\Audit\Application\Ports\AuditOutboxLoad;
 use Illuminate\Database\ConnectionInterface;
 

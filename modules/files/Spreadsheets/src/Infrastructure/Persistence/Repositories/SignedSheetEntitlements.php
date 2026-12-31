@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Spreadsheets\Application\Token\SheetEntitlementReader;
 use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;
 use Illuminate\Contracts\Redis\Factory;

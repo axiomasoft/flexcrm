@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Attendance\Domain\Contracts;
 
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Places statutory 402-FZ / Rosarchiv № 236 Legal Hold via `apps/files` (`files.legal_hold.place`).

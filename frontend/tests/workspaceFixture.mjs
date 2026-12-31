@@ -44,7 +44,7 @@ const workspace = {
   ],
 }
 export const responses = {
-  'runtime-config.json': { apiMode: 'live' },
+  'runtime-config.json': { apiMode: 'live', localWorkspace: true },
   'api/v1/auth/me': { identity_id: 'u', account_id: 'a', company_id: 'c', active_role_id: 'r' },
   'api/v1/auth/accounts': { accounts: [account] },
   'api/v1/auth/switch-account': {

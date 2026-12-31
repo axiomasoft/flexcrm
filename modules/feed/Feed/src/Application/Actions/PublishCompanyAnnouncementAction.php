@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{PublishCompanyAnnouncementInput, PublishCompanyAnnouncementOutput};
 use FlexCrm\Modules\Feed\Application\Ports\{AnnouncementTargets, FeedIdGenerator};
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'feed.announcements.publish_company',

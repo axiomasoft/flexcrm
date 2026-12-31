@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Collab\Application\Bridge\Services\PublishReviewBridge;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewComments;
 use Illuminate\Contracts\Auth\Access\Authorizable;

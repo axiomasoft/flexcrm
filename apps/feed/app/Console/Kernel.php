@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
-use FlexChassis\Outbox\DirtySet\ReconciliationSweeper;
+use Flex\Outbox\DirtySet\ReconciliationSweeper;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedWorker;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;

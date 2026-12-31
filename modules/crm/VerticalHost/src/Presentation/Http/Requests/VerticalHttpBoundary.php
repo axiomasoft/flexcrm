@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Presentation\Http\Requests;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\VerticalHost\Domain\Problems\VerticalHostProblems;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;

@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
-use FlexChassis\Kernel\Database\DirectStateMutationException;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\PostgresCatalog;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
+use Flex\Kernel\Database\DirectStateMutationException;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\PostgresCatalog;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\Provisioning\Application\SagaStepExecutor;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
@@ -47,7 +47,7 @@ use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Tenant\Postgres\Contracts\Lifecycle\RecoveryAnchor;
 use Tenant\Postgres\FileRecoveryAnchor;
 
-require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 
 spl_autoload_register(static function (string $class): void {
     $prefix = 'FlexCrm\\Modules\\Provisioning\\';
@@ -727,8 +727,8 @@ final class ProvisioningPgFixture
         $this->controlCatalog = (new PostgresAdmin($host, $port, $name, $admin, $password))->catalog();
         $target = $this->controlCatalog->pdo();
         $target->exec('ALTER DATABASE "'.$name.'" OWNER TO cp_owner');
-        $target->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
-        $target->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+        $target->exec('CREATE SCHEMA cp_integration AUTHORIZATION cp_owner');
+        $target->exec('GRANT USAGE, CREATE ON SCHEMA cp_integration TO cp_migrator');
         $target->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
         $target->exec('GRANT USAGE, CREATE ON SCHEMA provisioning TO cp_migrator');
 
@@ -895,7 +895,7 @@ final class ProvisioningPgFixture
     public function activationEventCount(): int
     {
         return (int) $this->controlCatalog->pdo()->query(
-            "SELECT count(*) FROM integration.events WHERE event_type = 'tenancy.account.activated'",
+            "SELECT count(*) FROM cp_integration.events WHERE event_type = 'tenancy.account.activated'",
         )->fetchColumn();
     }
 

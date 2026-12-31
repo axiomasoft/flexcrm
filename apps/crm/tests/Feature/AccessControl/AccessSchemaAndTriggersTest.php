@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use FlexCrm\Modules\Access\Domain\DataScope;
 use FlexCrm\Modules\Access\Infrastructure\AccessControlServiceProvider;
 use FlexCrm\Modules\Access\Infrastructure\Repositories\PgActiveRoleSessionRepository;

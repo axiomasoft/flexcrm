@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Providers;
 
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\QueueRegistry;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuard;
 use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;

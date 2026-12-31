@@ -830,6 +830,17 @@
             "owns_prefixes": [
                 "sites_"
             ]
+        },
+        {
+            "id": "Sdk",
+            "cell": "crm",
+            "kind": "library",
+            "path": "modules/crm/Sdk",
+            "composer_package": "flexcrm/crm-sdk",
+            "namespace": "FlexCrm\\Sdk",
+            "depends_on": [],
+            "owns_schemas": [],
+            "owns_prefixes": []
         }
     ]
 }

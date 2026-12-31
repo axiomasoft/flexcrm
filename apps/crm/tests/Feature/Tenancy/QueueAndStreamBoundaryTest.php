@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Tenancy;
 
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexChassis\Runtime\QueueContextBoundary;
-use FlexChassis\Runtime\QueueRegistry;
-use FlexChassis\Runtime\Tenancy\QueueBoundaryFactory;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\QueueContextBoundary;
+use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\QueueBoundaryFactory;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Eloquent\Model;

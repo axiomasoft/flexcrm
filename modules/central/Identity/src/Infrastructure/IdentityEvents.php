@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use Illuminate\Database\Connection;
 
@@ -26,7 +26,7 @@ final class IdentityEvents
             throw IdentityProblems::forCode('identity_proof_unavailable', 503);
         }
         $seq = (int) $sequence->identity_event_sequence;
-        $writer = new OutboxWriter(rejectFloats: true);
+        $writer = new OutboxWriter(schema: 'cp_integration', rejectFloats: true);
         $event = $writer->buildEnvelope(
             eventId: UuidV7::generate(),
             eventType: $type,

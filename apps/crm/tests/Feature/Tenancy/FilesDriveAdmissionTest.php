@@ -6,13 +6,13 @@ namespace FlexCrm\Tests\CrmCore\Feature\Tenancy;
 
 use App\Tenancy\FilesDriveAdmission;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Signing\WireSignatureVerifier;
-use FlexChassis\Wire\Signing\WireSigner;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\WireSignatureVerifier;
+use Flex\Wire\Signing\WireSigner;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Infrastructure\Cache\RedisEntitlementSeatCache;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner as SeatSigner;
@@ -541,7 +541,7 @@ final class FilesDriveAdmissionTest extends OrgHttpPostgresTestCase
             $pair = sodium_crypto_sign_keypair();
             $secret = sodium_crypto_sign_secretkey($pair);
             $kid = 'files-quota-fixture';
-            $jcs = new \FlexChassis\Wire\Jcs\JcsCanonicalizer();
+            $jcs = new \Flex\Kernel\Json\JcsCanonicalizer();
             $redis = $app['redis']->connection('central');
             try {
                 $quota = (new \FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner($jcs))->sign(

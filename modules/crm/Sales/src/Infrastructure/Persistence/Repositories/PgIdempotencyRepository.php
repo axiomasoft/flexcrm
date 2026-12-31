@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\IdempotencyRepository;
 

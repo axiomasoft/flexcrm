@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Application\Services;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\AgentRuntime\Contracts\{RunContext, RuntimeFailure, ToolDefinition};
 use JsonException;
 use stdClass;

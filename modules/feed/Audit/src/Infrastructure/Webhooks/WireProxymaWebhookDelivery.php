@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
 
-use FlexChassis\Wire\Client\{WireClient, WireDeadlineBudget};
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\{WireOperation, WireOutcome};
+use Flex\Wire\Client\{WireClient, WireDeadlineBudget};
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Audit\Application\Webhooks\DeliveryResult;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\ProxymaWebhookDelivery;
 

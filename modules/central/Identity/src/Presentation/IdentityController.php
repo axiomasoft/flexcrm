@@ -21,7 +21,7 @@ use FlexCrm\Modules\Identity\Application\Ports\PersonalAccessTokenRepository;
 use FlexCrm\Modules\Identity\Contracts\PatAuthorization;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
 use FlexCrm\Modules\Identity\Domain\Identifier;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;
 use FlexCrm\Modules\Identity\Infrastructure\FlexCrmPersonalAccessToken;

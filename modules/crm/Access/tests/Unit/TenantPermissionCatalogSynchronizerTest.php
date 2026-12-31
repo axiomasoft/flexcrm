@@ -10,9 +10,9 @@ use FlexCrm\Modules\Access\Domain\Contracts\RolePresetLineageRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 use FlexCrm\Modules\Access\Infrastructure\Catalog\AccessControlPermissionContributor;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
 use PHPUnit\Framework\TestCase;
 
 final class TenantPermissionCatalogSynchronizerTest extends TestCase

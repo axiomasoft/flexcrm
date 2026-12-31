@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\SmartProcesses\Presentation\Api;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Actions\ChangeSmartProcessIndexAction;
 use FlexCrm\Modules\SmartProcesses\Contracts\SmartProcessRegistry;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\CustomFieldValidator;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests\SmartProcessRequest;
 use FlexCrm\Modules\SmartProcesses\Presentation\Api\Resources\SmartProcessResource;

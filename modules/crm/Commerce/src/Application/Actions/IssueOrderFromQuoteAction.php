@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzOrderBillingGateway;
 use FlexCrm\Modules\Commerce\Domain\Contracts\OrderRepository;
 use FlexCrm\Modules\Commerce\Domain\Contracts\QuoteRepository;
@@ -15,16 +15,16 @@ use FlexCrm\Modules\Commerce\Domain\Entities\CommercialOrder;
 use FlexCrm\Modules\Commerce\Domain\Events\CommercialDocumentPostedEvent;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Infrastructure\Outbox\CommerceOutboxPublisher;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class IssueOrderFromQuoteInput
 {
@@ -94,7 +94,7 @@ final readonly class IssueOrderFromQuoteAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'commerce.active_company_required',
             detail: 'Issuing an order requires an active company scope.',

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Workspace;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Support\Facades\Crypt;
 use Vaulter\Database\VaulterDatabase;

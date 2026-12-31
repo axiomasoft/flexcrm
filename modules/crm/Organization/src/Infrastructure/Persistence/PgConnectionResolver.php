@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Persistence;
 
 use Closure;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use Illuminate\Database\Connection;
 
 final readonly class PgConnectionResolver

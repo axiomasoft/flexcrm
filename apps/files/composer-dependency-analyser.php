@@ -14,9 +14,9 @@ return (new Configuration())
         __DIR__.'/routes',
     ], false)
     ->ignoreUnknownClasses([
-        'FlexChassis\Testing\TestGuardConfig',
         'Vaulter\Webhooks\VaulterWebhooksServiceProvider',
     ])
+    ->ignoreErrorsOnPackage('flexcms/testing', [ErrorType::DEV_DEPENDENCY_IN_PROD])
     ->ignoreErrorsOnPackages([
         'symfony/http-foundation',
     ], [ErrorType::SHADOW_DEPENDENCY])
@@ -35,4 +35,5 @@ return (new Configuration())
         'axiomasoft/vaulter-ai-sheets',
         'axiomasoft/vaulter-editor-pro-exchange',
         'brick/math',
+        'flexcrm/crm-sdk',
     ], [ErrorType::UNUSED_DEPENDENCY]);

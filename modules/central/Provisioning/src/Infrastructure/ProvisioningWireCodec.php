@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;
 use JsonException;
 

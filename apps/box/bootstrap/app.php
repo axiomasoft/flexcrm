@@ -1,0 +1,16 @@
+<?php
+
+declare(strict_types=1);
+
+use Flex\Runtime\Bootstrap\AppBootstrap;
+use Flex\Runtime\Bootstrap\AppBootstrapConfig;
+use Flex\Runtime\Enums\RuntimeTopology;
+use Flex\Testing\TestGuardConfig;
+
+return AppBootstrap::create(new AppBootstrapConfig(
+    basePath: dirname(__DIR__),
+    appId: 'box',
+    topology: RuntimeTopology::ModularBox,
+    errorUrnPrefix: 'urn:flexcrm:error:',
+    testGuardPrefix: class_exists(TestGuardConfig::class) ? 'flexcrm' : null,
+));

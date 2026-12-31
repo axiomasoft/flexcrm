@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Tasks\Application\Template\Ports\TaskTemplateRepository;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Template\TaskTemplateTree;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Domain\Entities;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 
 /**
  * Reversible 4-state lifecycle of a per-user entity discussion binding (ADR-N28, CF-15), replacing the former

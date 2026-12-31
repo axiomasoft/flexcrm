@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Domain\Contracts;
 
-use FlexCrm\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityRef;
 
 /**
  * Persistence port of the polymorphic relation graph `entities.entity_relations` (ADR-N12).

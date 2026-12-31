@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Operations;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use Illuminate\Database\QueryException;
 use LogicException;
 

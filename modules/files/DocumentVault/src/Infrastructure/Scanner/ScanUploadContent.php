@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Scanner;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\LocalPortTransactionGuard;
+use Flex\Kernel\Database\LocalPortTransactionGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\StagedUpload;
 use FlexCrm\Modules\DocumentVault\Contracts\UploadScanner;
 use FlexCrm\Modules\DocumentVault\Contracts\UploadScanVerdict;

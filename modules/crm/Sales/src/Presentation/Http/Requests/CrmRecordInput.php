@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Http\Requests;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use FlexCrm\Modules\Sales\Domain\Contact\ChannelNormalizer;

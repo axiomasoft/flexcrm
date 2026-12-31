@@ -7,12 +7,15 @@ namespace FlexCrm\Modules\AgentRuntime;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\CancelAgentRunAction;
 use FlexCrm\Modules\AgentRuntime\Application\Queries\GetAgentRunStatusQuery;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentRuntimeServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `AgentRuntime` module manifest for the `ai` cell (2 native MCP tools).
  */
-final readonly class AgentRuntimeModuleManifest implements ModuleManifest
+final readonly class AgentRuntimeModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -69,6 +72,20 @@ final readonly class AgentRuntimeModuleManifest implements ModuleManifest
 
     public function placements(): array
     {
-        return [];
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'ai.nav.assistant',
+                appSlug: 'ai',
+                slot: PlacementSlot::LEFT_NAV_APPS,
+                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
+                title: 'AI Ассистент',
+                entrypoint: '/ai/assistant',
+                sortOrder: 80,
+            ),
+        ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

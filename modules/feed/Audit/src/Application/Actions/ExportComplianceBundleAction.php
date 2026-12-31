@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Application\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Audit\Application\Dto\{ExportComplianceBundleInput, ExportComplianceBundleOutput};
 use FlexCrm\Modules\Audit\Application\Ports\AuditLogRepository;
 use FlexCrm\Modules\Audit\Application\Support\AuditOperationScope;
 use FlexCrm\Modules\Audit\Domain\AuditCursor;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use Throwable;
 
 #[Operation(

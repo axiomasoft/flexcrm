@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Domain\Contracts;
 
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Pure role contract for duplicate detection, ascending-UUID `FOR NO KEY UPDATE` locking,

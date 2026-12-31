@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Infrastructure\StateMachine;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\StateMachine\StateMachine;
-use FlexChassis\Kernel\StateMachine\TransitionGraph;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\StateMachine\StateMachine;
+use Flex\Kernel\StateMachine\TransitionGraph;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowTransitions;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord;

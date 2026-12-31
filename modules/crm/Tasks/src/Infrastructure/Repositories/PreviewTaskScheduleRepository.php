@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Tasks\Infrastructure\Repositories;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Domain\Dependency\DependencyCycle;
 use Illuminate\Database\ConnectionInterface;
 

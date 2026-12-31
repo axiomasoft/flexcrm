@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Dtos\ReadDealActivityInput;

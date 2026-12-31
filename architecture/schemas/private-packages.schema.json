@@ -18,7 +18,7 @@
         "forbid_branch_versions": { "const": true },
         "options_reference": { "const": "config" },
         "laravel_floor": { "const": "^13.44" },
-        "packman_version": { "const": "0.1.2" },
+        "packman_version": { "const": "0.1.4" },
         "brick_math_version": { "const": "^1.0" },
         "s21_auto_load_migrations": { "const": false }
       }

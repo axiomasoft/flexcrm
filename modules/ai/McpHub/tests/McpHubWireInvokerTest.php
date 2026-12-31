@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Tests;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Signing\WireKey;
-use FlexChassis\Wire\Testing\ContractDouble;
-use FlexChassis\Wire\Testing\DoubleServer;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireResult;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\Signing\WireKey;
+use Flex\Wire\Testing\ContractDouble;
+use Flex\Wire\Testing\DoubleServer;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use FlexCrm\Modules\McpHub\Contracts\McpDeadline;

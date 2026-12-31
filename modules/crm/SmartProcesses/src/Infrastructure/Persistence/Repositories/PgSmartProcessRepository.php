@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\Repositories
 
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRepository;
 use FlexCrm\Modules\SmartProcesses\Domain\Schema\FieldDefinition;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Str;

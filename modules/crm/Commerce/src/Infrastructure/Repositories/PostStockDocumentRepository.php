@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class PostStockDocumentRepository

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\DeleteTaskInput;
 use FlexCrm\Modules\Tasks\Application\Actions\ScheduleWakeupAction;
@@ -18,8 +18,8 @@ use FlexCrm\Modules\Tasks\Application\Queries\SearchTasksInput;
 use FlexCrm\Modules\Tasks\Application\Queries\SearchTasksQuery;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -219,21 +219,22 @@ final class TasksMcpAndFlsSecurityTest extends TestCase
         ?string $callerCell = null,
     ): OperationContext {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString($accountId),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString($actorId),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString($actorId),
             activeRoleId: null,
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: $channel,
-            callerCell: $callerCell,
+            callerApp: $callerCell,
         );
     }
 }

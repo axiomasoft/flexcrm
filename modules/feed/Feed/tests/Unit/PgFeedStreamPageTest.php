@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Tests\Unit;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\SafeTenantRuntime;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\SafeTenantRuntime;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Feed\Contracts\FeedContext;
 use FlexCrm\Modules\Feed\Domain\FeedCursor;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\FeedDatabase;

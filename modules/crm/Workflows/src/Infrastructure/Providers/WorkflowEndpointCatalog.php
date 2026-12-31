@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Infrastructure\Providers;
 
-use FlexChassis\Runtime\Http\OperationRouteRegistrar;
+use Flex\Runtime\Http\OperationRouteRegistrar;
 use FlexCrm\Modules\Workflows\Application\Actions\CancelSigningAttemptAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CancelSigningAttemptInput;
 use FlexCrm\Modules\Workflows\Application\Actions\CancelWorkflowInstanceAction;
@@ -74,8 +74,8 @@ use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBounda
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\SigningWireAdmission;
 use FlexCrm\Modules\Workflows\Presentation\Wire\CheckSigningSafeAccessWireHandler;
 use FlexCrm\Modules\Workflows\Presentation\Wire\ReceiveSimulatedSigningReceiptWireHandler;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
@@ -170,19 +170,20 @@ final class WorkflowEndpointCatalog
             $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
 
             return new OperationContext(
+                appId: 'crm',
                 accountId: $zero,
-                activeCompanyId: $zero,
-                companyMode: 'company',
-                visibleCompanyIds: [],
-                actorUserId: $zero,
+                activeScopeId: $zero,
+                scopeMode: 'company',
+                visibleScopeIds: [],
+                actorId: $zero,
                 activeRoleId: null,
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: [],
                 policyEpoch: 1,
                 operationId: $zero,
                 idempotencyKey: is_string($key) ? $key : null,
                 traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),
-                deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                deadline: (int) hrtime(true) + 5_000_000_000,
                 channel: 'rest',
             );
         };

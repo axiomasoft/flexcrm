@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 

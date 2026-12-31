@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class PrepareDealQuoteRepository

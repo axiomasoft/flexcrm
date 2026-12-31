@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Wakeups\Services;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use FlexCrm\Modules\Tasks\Contracts\WakeupContext;
 use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;

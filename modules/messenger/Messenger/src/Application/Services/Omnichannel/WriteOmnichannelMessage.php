@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Application\Services\Omnichannel;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Application\Ports\Omnichannel\OmnichannelMessages;
 use FlexCrm\Modules\Messenger\Application\Ports\SpaceChatGateway;

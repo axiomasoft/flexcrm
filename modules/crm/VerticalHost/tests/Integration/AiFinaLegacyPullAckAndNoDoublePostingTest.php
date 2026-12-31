@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Integration;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
 use FlexCrm\Modules\Commerce\Domain\ValueObjects\RationalVatRate;
@@ -23,7 +25,7 @@ use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaReconciliationC
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\LegacyAiFinaExportFacade;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\ProxymaSiblingGateway;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Persistence\PgExternalEntityLinkRepository;
-use FlexCrm\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentLineV1;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
@@ -37,30 +39,10 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 
 $repoRoot = dirname(__DIR__, 5);
-if (is_file($repoRoot.'/packages/testing/tests/bootstrap.php')) {
-    require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
+if (is_file($repoRoot.'/tools/testing/bootstrap.php')) {
+    require_once $repoRoot.'/tools/testing/bootstrap.php';
 }
 foreach ([
-    '/packages/kernel/src/Identifiers/UuidV7.php',
-    '/packages/kernel/src/Money/ZeroFloatAssertion.php',
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Json/JcsDigest.php',
-    '/packages/kernel/src/Events/EventEnvelope.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/kernel/src/Database/RlsPolicyBuilder.php',
-    '/packages/kernel/src/Database/FlexTenantMigration.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Entity/EntityTypeKey.php',
-    '/packages/sdk/src/Entity/EntityRef.php',
-    '/packages/sdk/src/Events/Finance/VatRateCode.php',
-    '/packages/sdk/src/Events/Finance/FinanceDocumentKind.php',
-    '/packages/sdk/src/Events/Finance/FinanceDocumentLineV1.php',
-    '/packages/sdk/src/Events/Finance/FinanceDocumentReadyV1.php',
     '/modules/crm/Commerce/src/Domain/ValueObjects/RationalVatRate.php',
     '/modules/crm/Commerce/src/Domain/ValueObjects/MoneyLineTotals.php',
     '/modules/crm/Commerce/src/Domain/Entities/CommercialInvoice.php',

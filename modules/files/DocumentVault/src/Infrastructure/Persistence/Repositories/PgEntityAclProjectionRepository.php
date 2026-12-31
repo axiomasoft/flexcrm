@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Wire\WireError;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\ProjectDriveProfile;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\EntityAclProjectionRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\EntityAclSnapshot;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Infrastructure\Wire;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\McpHub\Contracts\CanonicalJson;
 
 final readonly class WireCanonicalJson implements CanonicalJson

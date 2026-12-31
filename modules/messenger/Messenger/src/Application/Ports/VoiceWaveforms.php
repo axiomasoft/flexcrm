@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Ports;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 
 interface VoiceWaveforms
 {

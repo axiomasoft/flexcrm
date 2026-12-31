@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Workflows;
 
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\ReceiveSimulatedSigningReceiptAction;
 use FlexCrm\Modules\Workflows\Application\Dtos\AdvanceSigningPartyInput;
 use FlexCrm\Modules\Workflows\Infrastructure\Repositories\AdvanceSigningPartyRepository;

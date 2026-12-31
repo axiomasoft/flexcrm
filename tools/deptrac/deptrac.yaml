@@ -29,7 +29,11 @@ deptrac:
   - name: ChassisKernel
     collectors:
     - type: classLike
-      value: ^FlexChassis\\Kernel\\
+      value: ^Flex\\Kernel\\
+  - name: FlexCmsSdk
+    collectors:
+    - type: classLike
+      value: ^Flex\\Sdk\\
   - name: FlexCrmSdk
     collectors:
     - type: classLike
@@ -89,12 +93,14 @@ deptrac:
     Vertical_Construction_Domain:
     - PhpInternal
     - ChassisKernel
+    - FlexCmsSdk
     - FlexCrmSdk
     - BrickMath
     - Vertical_Construction_Domain
     Vertical_Construction_Application:
     - PhpInternal
     - ChassisKernel
+    - FlexCmsSdk
     - FlexCrmSdk
     - BrickMath
     - FrameworkDb
@@ -104,6 +110,7 @@ deptrac:
     Vertical_Construction_Infrastructure:
     - PhpInternal
     - ChassisKernel
+    - FlexCmsSdk
     - FlexCrmSdk
     - BrickMath
     - FrameworkDb
@@ -119,12 +126,14 @@ deptrac:
     Vertical_Hospitality_Domain:
     - PhpInternal
     - ChassisKernel
+    - FlexCmsSdk
     - FlexCrmSdk
     - BrickMath
     - Vertical_Hospitality_Domain
     Vertical_Hospitality_Application:
     - PhpInternal
     - ChassisKernel
+    - FlexCmsSdk
     - FlexCrmSdk
     - BrickMath
     - FrameworkDb
@@ -133,6 +142,7 @@ deptrac:
     Vertical_Hospitality_Infrastructure:
     - PhpInternal
     - ChassisKernel
+    - FlexCmsSdk
     - FlexCrmSdk
     - BrickMath
     - FrameworkDb

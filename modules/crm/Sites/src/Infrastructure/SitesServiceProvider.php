@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Infrastructure;
 
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Sites\Application\Actions\CreateSiteAction;
 use FlexCrm\Modules\Sites\Application\Actions\SavePageRevisionAction;
+use FlexCrm\Modules\Sites\Application\Ports\PublicSitePublisherPort;
 use FlexCrm\Modules\Sites\Application\Queries\ListSitePagesQuery;
 use FlexCrm\Modules\Sites\Application\Queries\ListSitesQuery;
 use FlexCrm\Modules\Sites\Application\Queries\PreviewPageRevisionQuery;
+use FlexCrm\Modules\Sites\Infrastructure\Publishing\NullPublicSitePublisher;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\SavePageRevisionRepository;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\SiteDraftRepository;
 use FlexCrm\Modules\Sites\Presentation\Http\SitesRoutes;
@@ -45,6 +47,7 @@ final class SitesServiceProvider extends ServiceProvider
         }
 
         $this->app->scoped(SavePageRevisionAction::class);
+        $this->app->bindIf(PublicSitePublisherPort::class, NullPublicSitePublisher::class);
     }
 
     public function boot(TenantSqlGuard $guard): void

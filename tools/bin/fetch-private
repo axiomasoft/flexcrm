@@ -21,6 +21,7 @@ $targetDir = $repoRoot . '/.private-vendor';
 $checkOnly = false;
 $strictCleanSource = false;
 $allowRemoteFallback = false;
+$onlyIds = [];
 
 foreach (array_slice($argv, 1) as $arg) {
     if ($arg === '--check') {
@@ -29,12 +30,19 @@ foreach (array_slice($argv, 1) as $arg) {
         $strictCleanSource = true;
     } elseif ($arg === '--allow-remote-fallback') {
         $allowRemoteFallback = true;
+    } elseif (str_starts_with($arg, '--only=')) {
+        $rawOnly = substr($arg, strlen('--only='));
+        $onlyIds = array_values(array_filter(array_map('trim', explode(',', $rawOnly)), static fn (string $s): bool => $s !== ''));
+        if ($onlyIds === []) {
+            fwrite(STDERR, "Empty --only repository list.\n");
+            exit(2);
+        }
     } elseif (str_starts_with($arg, '--manifest=')) {
         $manifestPath = substr($arg, strlen('--manifest='));
     } elseif (str_starts_with($arg, '--target=')) {
         $targetDir = substr($arg, strlen('--target='));
     } elseif ($arg === '--help' || $arg === '-h') {
-        fwrite(STDOUT, "Usage: fetch-private [--manifest=PATH] [--target=DIR] [--check] [--strict-clean-source] [--allow-remote-fallback]\n");
+        fwrite(STDOUT, "Usage: fetch-private [--manifest=PATH] [--target=DIR] [--only=id1,id2] [--check] [--strict-clean-source] [--allow-remote-fallback]\n");
         exit(0);
     } else {
         fwrite(STDERR, "Unknown argument: {$arg}\n");
@@ -327,6 +335,18 @@ if ($realTarget === false) {
     fail("Unable to resolve target directory: {$targetDir}");
 }
 
+$knownIds = [];
+foreach ($manifest['repositories'] as $r) {
+    if (is_array($r) && is_string($r['id'] ?? null)) {
+        $knownIds[$r['id']] = true;
+    }
+}
+foreach ($onlyIds as $reqId) {
+    if (!isset($knownIds[$reqId])) {
+        fail("Unknown repository id in --only: '{$reqId}'.");
+    }
+}
+
 $processed = 0;
 foreach ($manifest['repositories'] as $repo) {
     if (!is_array($repo)) {
@@ -335,6 +355,9 @@ foreach ($manifest['repositories'] as $repo) {
     $id = (string) ($repo['id'] ?? '');
     if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', $id)) {
         fail("Unsafe repository id '{$id}'.");
+    }
+    if ($onlyIds !== [] && !in_array($id, $onlyIds, true)) {
+        continue;
     }
 
     // Validate all declared package subdirs upfront even for non-consumed repos

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Infrastructure\Outbox;
 
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowEvents;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowActor;
 use Illuminate\Database\ConnectionInterface;

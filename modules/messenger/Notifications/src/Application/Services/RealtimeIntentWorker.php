@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Application\Services;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeIntents;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeChannelNames;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Str;

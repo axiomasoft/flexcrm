@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\Access\Infrastructure\Fls;
 
 use AzGuard\Exceptions\Changes\UnknownPermissionException;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Server\PolicyEpochDriftException;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Wire\Server\PolicyEpochDriftException;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\AccessExplainService;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;

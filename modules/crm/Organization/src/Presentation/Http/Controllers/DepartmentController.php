@@ -9,8 +9,8 @@ use FlexCrm\Modules\Organization\Application\Actions\TransferDepartmentMemberAct
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
 use FlexCrm\Modules\Organization\Application\Dtos\DepartmentChangePreviewInput;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Entitlements\LocalEntityCapPort;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Application\Ports\SerializableOrgTransaction;
 

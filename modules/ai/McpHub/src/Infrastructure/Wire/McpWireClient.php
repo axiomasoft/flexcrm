@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Infrastructure\Wire;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireResult;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use Illuminate\Support\Str;
 use stdClass;

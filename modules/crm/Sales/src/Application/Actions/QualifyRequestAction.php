@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\CompanyRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\ContactRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
@@ -17,17 +17,17 @@ use FlexCrm\Modules\Sales\Domain\Entities\LeadRequest;
 use FlexCrm\Modules\Sales\Domain\Enums\DealClosingStatus;
 use FlexCrm\Modules\Sales\Domain\Enums\LeadMode;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class QualifyRequestInput
 {
@@ -86,7 +86,7 @@ final readonly class QualifyRequestAction
     #[\NoDiscard]
     public function execute(QualifyRequestInput $input, OperationContext $ctx): QualifyRequestOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'sales.active_company_required',
             detail: 'Qualifying a request requires an active company scope.',
@@ -138,8 +138,8 @@ final readonly class QualifyRequestAction
                 'company_id' => $companyId,
                 'pipeline_id' => $targetPipelineId,
                 'stage_id' => $stageId,
-                'owner_user_id' => $ctx->actorUserId->value,
-                'dept_path' => $ctx->orgScopeLtree ?? 'root',
+                'owner_user_id' => $ctx->actorId->value,
+                'dept_path' => $ctx->scopePath ?? 'root',
                 'title' => $request->title,
                 'status' => DealClosingStatus::Open->value,
                 'client_company_id' => $resolvedClientCompanyId,
@@ -151,7 +151,7 @@ final readonly class QualifyRequestAction
                 'converted_company_id' => $resolvedClientCompanyId,
                 'converted_contact_id' => $resolvedContactId,
                 'converted_deal_id' => $dealId,
-                'converted_by' => $ctx->actorUserId->value,
+                'converted_by' => $ctx->actorId->value,
             ]);
 
             return new QualifyRequestOutput(
@@ -172,8 +172,8 @@ final readonly class QualifyRequestAction
             'source_request_id' => $request->id,
             'client_company_id' => $resolvedClientCompanyId,
             'contact_id' => $resolvedContactId,
-            'owner_user_id' => $ctx->actorUserId->value,
-            'dept_path' => $ctx->orgScopeLtree ?? 'root',
+            'owner_user_id' => $ctx->actorId->value,
+            'dept_path' => $ctx->scopePath ?? 'root',
             'title' => $request->title,
             'status' => 'open',
             'estimated_amount_minor' => max(0, $input->amountMinor),
@@ -184,7 +184,7 @@ final readonly class QualifyRequestAction
             'converted_company_id' => $resolvedClientCompanyId,
             'converted_contact_id' => $resolvedContactId,
             'converted_lead_id' => $leadId,
-            'converted_by' => $ctx->actorUserId->value,
+            'converted_by' => $ctx->actorId->value,
         ]);
 
         return new QualifyRequestOutput(
@@ -213,13 +213,13 @@ final readonly class QualifyRequestAction
         $res = $this->companies->upsertByIdentifier(
             accountId: $accountId,
             companyId: $companyId,
-            ownerUserId: $ctx->actorUserId->value,
+            ownerUserId: $ctx->actorId->value,
             normalizedType: 'inn',
             normalizedValue: $inn,
             attributes: [
                 'title' => $title,
                 'inn' => $inn,
-                'dept_path' => $ctx->orgScopeLtree ?? 'root',
+                'dept_path' => $ctx->scopePath ?? 'root',
             ],
             ctx: $ctx,
         );
@@ -254,7 +254,7 @@ final readonly class QualifyRequestAction
         $res = $this->contacts->upsertByIdentifier(
             accountId: $accountId,
             companyId: $companyId,
-            ownerUserId: $ctx->actorUserId->value,
+            ownerUserId: $ctx->actorId->value,
             normalizedType: $type,
             normalizedValue: $value,
             attributes: [
@@ -262,7 +262,7 @@ final readonly class QualifyRequestAction
                 'email_norm' => $email !== '' ? strtolower($email) : null,
                 'phone_e164' => $phone !== '' ? $phone : null,
                 'client_company_id' => $clientCompanyId,
-                'dept_path' => $ctx->orgScopeLtree ?? 'root',
+                'dept_path' => $ctx->scopePath ?? 'root',
             ],
             ctx: $ctx,
         );

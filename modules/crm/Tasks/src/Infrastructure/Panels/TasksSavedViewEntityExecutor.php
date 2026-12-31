@@ -8,8 +8,8 @@ use Closure;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CompiledFilterQuery;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewEntityExecutor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 

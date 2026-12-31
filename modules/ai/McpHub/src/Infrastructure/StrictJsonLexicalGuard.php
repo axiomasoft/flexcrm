@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Infrastructure;
 
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JsonObject;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\DuplicateJsonKeyException;
+use Flex\Kernel\Json\JsonObject;
+use Flex\Kernel\Json\StreamingJsonLexer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use JsonException;
 
 /**

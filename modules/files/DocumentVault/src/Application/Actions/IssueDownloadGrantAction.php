@@ -11,14 +11,14 @@ use FlexCrm\Modules\DocumentVault\Application\Stream\Services\StreamGrant;
 use FlexCrm\Modules\DocumentVault\Contracts\DownloadRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\VaultScopeFactory;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromQuery;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\FromQuery;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'files.download.issue_grant', mutation: false, summary: 'Issue a short-lived download stream grant for a file node')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/files/{node}/stream')]

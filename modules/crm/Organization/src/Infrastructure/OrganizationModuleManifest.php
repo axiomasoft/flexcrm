@@ -16,13 +16,13 @@ use FlexCrm\Modules\Organization\Application\Queries\GetOrgTreeQuery;
 use FlexCrm\Modules\Organization\Application\Queries\ListDepartmentsQuery;
 use FlexCrm\Modules\Organization\Application\Queries\SearchMembersQuery;
 use FlexCrm\Modules\Organization\Infrastructure\Catalog\OrganizationPermissionContributor;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
+use FlexCrm\Sdk\CellModuleManifest;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,7 +30,7 @@ use Illuminate\Support\ServiceProvider;
  * Declarative `Organization` module manifest, settings contributor (`ADR-N13`),
  * and `ltree` department hierarchy path lookup bridge for cross-module consumers.
  */
-final class OrganizationModuleManifest extends ServiceProvider implements ModuleManifest, ModuleSettingsContributor, PermissionCatalogContributor
+final class OrganizationModuleManifest extends ServiceProvider implements CellModuleManifest, ModuleSettingsContributor, PermissionCatalogContributor
 {
     public const string DEPT_PATH_LOOKUP_BINDING = 'flexcrm.org.department_path_lookup';
 
@@ -263,4 +263,8 @@ final class OrganizationModuleManifest extends ServiceProvider implements Module
             ),
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

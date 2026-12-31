@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Services;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use Closure;
 use FlexCrm\Modules\Access\Application\AccessExplainService;

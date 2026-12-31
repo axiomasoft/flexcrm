@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Infrastructure\Wire;
 
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use FlexCrm\Modules\McpHub\Contracts\PrincipalAuthority;
 

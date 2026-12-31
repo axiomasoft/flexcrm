@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Zero-Lag Batch Wire ACL evaluator (`files.acl.evaluate_batch` & `entities.resolve_access_batch`).

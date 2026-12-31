@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Repositories;
 
-use FlexChassis\Wire\Server\WireCommandStore;
+use Flex\Wire\Server\WireCommandStore;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;

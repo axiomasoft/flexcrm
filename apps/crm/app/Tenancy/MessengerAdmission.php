@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tenancy;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Signing\WireSignatureVerifier;
-use FlexChassis\Wire\Signing\WireSigner;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\FileSecrets;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\WireSignatureVerifier;
+use Flex\Wire\Signing\WireSigner;
 use FlexCrm\Modules\Access\Application\Workspace\WorkspaceAccess;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;

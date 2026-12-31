@@ -8,16 +8,16 @@ use ArrayObject;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingTokenIssuer;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\Events\ExternalSessionRevokedV1;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Throwable;
 
 /**
@@ -152,7 +152,7 @@ final readonly class SiblingSsoDelegationService
         $appGrantEpoch = $this->readAppGrantEpoch($accountId, $app->id);
 
         // Require an explicit active company inside visibleCompanyIds; never fall back to visibleCompanyIds[0] or accountId.
-        if ($ctx->activeCompanyId === null || ! in_array($ctx->activeCompanyId->value, $ctx->visibleCompanyIds, true)) {
+        if ($ctx->activeScopeId === null || ! in_array($ctx->activeScopeId->value, $ctx->visibleScopeIds, true)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'vertical_host.active_company_required',
@@ -160,10 +160,10 @@ final readonly class SiblingSsoDelegationService
                 httpStatusOverride: 403,
             );
         }
-        $activeCompanyId = $ctx->activeCompanyId->value;
+        $activeCompanyId = $ctx->activeScopeId->value;
 
         // Require an explicit active role distinct from actorUserId; never substitute actorUserId.
-        if ($ctx->activeRoleId === null || hash_equals($ctx->actorUserId->value, $ctx->activeRoleId->value)) {
+        if ($ctx->activeRoleId === null || hash_equals($ctx->actorId->value, $ctx->activeRoleId->value)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'vertical_host.active_role_required',
@@ -175,7 +175,7 @@ final readonly class SiblingSsoDelegationService
 
         $launchClaims = [
             'iss' => 'https://identity.flex1.ru',
-            'sub' => $ctx->actorUserId->value,
+            'sub' => $ctx->actorId->value,
             'aud' => $audience,
             'jti' => $jti,
             'nonce' => $nonce,
@@ -188,8 +188,8 @@ final readonly class SiblingSsoDelegationService
                 'placement_code' => $placementCode,
                 'entity_ref' => $entityRef,
                 'active_company_id' => $activeCompanyId,
-                'visible_company_ids' => $ctx->visibleCompanyIds,
-                'company_mode' => $ctx->companyMode,
+                'visible_company_ids' => $ctx->visibleScopeIds,
+                'company_mode' => $ctx->scopeMode,
                 'active_role_id' => $activeRoleId,
                 'tariff_slot' => $app->tariffSlot,
                 'app_seat_allocation_id' => $seatAllocationId,

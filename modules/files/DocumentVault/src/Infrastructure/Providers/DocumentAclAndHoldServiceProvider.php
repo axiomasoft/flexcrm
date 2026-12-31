@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Providers;
 
 use FlexCrm\Modules\DocumentVault\Infrastructure\Consumers\InitialFilesDirectoryConsumer;
 
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\AccessibleNodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\AclCommitFence;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\EntityAclProjectionRepository;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;
 use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQuery;
 use FlexCrm\Modules\Access\Application\Ports\RoleRepository;

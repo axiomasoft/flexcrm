@@ -22,11 +22,6 @@
   },
   "autoload": {
     "psr-4": {
-      "FlexChassis\\Kernel\\": "../packages/kernel/src/",
-      "FlexChassis\\Outbox\\": "../packages/outbox/src/",
-      "FlexChassis\\Runtime\\": "../packages/runtime/src/",
-      "FlexChassis\\Testing\\": "../packages/testing/src/",
-      "FlexChassis\\Wire\\": "../packages/wire/src/",
       "FlexCrm\\Analysis\\": [
         "phpstan/Collectors/",
         "phpstan/Formatter/",
@@ -34,20 +29,16 @@
         "phpstan/Support/"
       ],
       "FlexCrm\\DbVerify\\": "db-verify/src/",
-      "FlexCrm\\Sdk\\": "../packages/sdk/src/",
+      "FlexCrm\\Sdk\\": "../modules/crm/Sdk/src/",
       "FlexCrm\\Tools\\": "src/",
       "FlexCrm\\Tools\\ProvisionSim\\": "provision-sim/src/"
     }
   },
   "autoload-dev": {
     "psr-4": {
-      "FlexChassis\\Kernel\\Tests\\": "../packages/kernel/tests/",
-      "FlexChassis\\Outbox\\Tests\\": "../packages/outbox/tests/",
-      "FlexChassis\\Runtime\\Tests\\": "../packages/runtime/tests/",
-      "FlexChassis\\Testing\\Tests\\": "../packages/testing/tests/",
-      "FlexChassis\\Wire\\Tests\\": "../packages/wire/tests/",
       "FlexCrm\\Gate\\Tests\\": "tests/Gate/",
-      "FlexCrm\\Sdk\\Tests\\": "../packages/sdk/tests/",
+      "FlexCrm\\Sdk\\Tests\\": "../modules/crm/Sdk/tests/",
+      "FlexCrm\\Tools\\Testing\\": "testing/",
       "FlexCrm\\Tools\\Tests\\": "tests/"
     }
   },

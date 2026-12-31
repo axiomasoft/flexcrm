@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use Closure;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use FlexCrm\Modules\Organization\Application\OrgSettingsCascadeService;
 use FlexCrm\Modules\Organization\Application\Ports\OrgSettingsRepository;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
@@ -36,7 +36,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
-require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 
 spl_autoload_register(static function (string $class): void {
     $roots = [

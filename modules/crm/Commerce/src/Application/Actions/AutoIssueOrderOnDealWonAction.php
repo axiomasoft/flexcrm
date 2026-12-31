@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Application\Actions;
 
 use Closure;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ExternalIoGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Application\Services\TaxRateResolverService;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzOrderBillingGateway;
 use FlexCrm\Modules\Commerce\Domain\Contracts\InvoiceDocumentExporter;
@@ -19,7 +19,7 @@ use FlexCrm\Modules\Commerce\Domain\Entities\CommercialOrder;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
 use FlexCrm\Modules\Commerce\Domain\Events\CommercialDocumentPostedEvent;
 use FlexCrm\Modules\Commerce\Infrastructure\Outbox\CommerceOutboxPublisher;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class AutoIssueOrderOnDealWonInput
@@ -86,7 +86,7 @@ final readonly class AutoIssueOrderOnDealWonAction
     #[\NoDiscard]
     public function execute(AutoIssueOrderOnDealWonInput $input, OperationContext $ctx): AutoIssueOrderOnDealWonOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'commerce.active_company_required',
             detail: 'Auto-issuing an order on deal won requires an active company scope.',

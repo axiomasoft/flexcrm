@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Queries;
 
-use FlexCrm\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\FromRoute;
 
 /**
  * `entities.relations.list` request (dual-end ACL: the anchor and every opposite end must be visible).

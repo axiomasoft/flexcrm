@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Billing\Application\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\BillingCycle;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\MoneyAmount;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteBreakdown;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Support;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexCrm\Modules\Audit\Domain\AuditScope;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
 
 /**
@@ -25,15 +25,15 @@ final class AuditOperationScope
         $generation = self::envOrDefault('AUDIT_TENANT_RECOVERY_GENERATION', '1');
 
         try {
-            $mode = $system ? ScopeMode::System : ScopeMode::from($ctx->companyMode);
+            $mode = $system ? ScopeMode::System : ScopeMode::from($ctx->scopeMode);
             $scope = new ScopeContext(
                 gucPrefix: 'flexcrm',
                 accountId: $ctx->accountId->value,
                 incarnation: $incarnation,
-                scopeId: $system ? null : $ctx->activeCompanyId?->value,
+                scopeId: $system ? null : $ctx->activeScopeId?->value,
                 scopeMode: $mode,
-                visibleScopeIds: $system ? [] : $ctx->visibleCompanyIds,
-                actorId: $ctx->actorUserId->value,
+                visibleScopeIds: $system ? [] : $ctx->visibleScopeIds,
+                actorId: $ctx->actorId->value,
                 activeRoleId: $ctx->activeRoleId?->value,
                 searchPath: SchemaSearchPath::from(self::SEARCH_PATH),
                 scopeGucNoun: 'company',

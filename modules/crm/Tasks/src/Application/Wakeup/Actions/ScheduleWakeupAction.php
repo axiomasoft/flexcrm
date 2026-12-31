@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Wakeup\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupSchedule;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry;

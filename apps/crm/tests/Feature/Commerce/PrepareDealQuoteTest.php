@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Commerce;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Commerce\Application\Actions\ConvertQuoteToOrderHandler;
 use FlexCrm\Modules\Commerce\Application\Actions\PrepareDealQuoteAction;
 use FlexCrm\Modules\Commerce\Application\Actions\SyncQuoteToDealHandler;

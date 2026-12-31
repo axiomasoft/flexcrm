@@ -6,15 +6,15 @@ namespace FlexCrm\Modules\Tasks\Application\Actions;
 
 use DateTimeImmutable;
 use Exception;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Services\WorkdayScheduleMathService;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class SpawnTaskSpecInput
 {
@@ -74,7 +74,7 @@ final readonly class SpawnTasksFromEventAction
     #[\NoDiscard]
     public function execute(SpawnTasksFromEventInput $in, OperationContext $ctx): SpawnTasksFromEventOutput
     {
-        $companyId = ($ctx->activeCompanyId ?? throw new DomainProblem(
+        $companyId = ($ctx->activeScopeId ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'tasks.active_company_required',
             detail: 'Spawning tasks from event requires an active company.',
@@ -105,7 +105,7 @@ final readonly class SpawnTasksFromEventAction
                     title: $in->eventType === 'sales.deal.won.v1'
                         ? 'Fulfill won deal onboarding'
                         : 'Process spawned task request',
-                    assigneeUserId: $in->defaultAssigneeUserId ?? $ctx->actorUserId->value,
+                    assigneeUserId: $in->defaultAssigneeUserId ?? $ctx->actorId->value,
                     relativeOffsetWorkdays: 1,
                     estimatedSeconds: 3600,
                     projectId: $in->projectId,
@@ -115,17 +115,17 @@ final readonly class SpawnTasksFromEventAction
 
         $toCreate = [];
         foreach ($specs as $spec) {
-            $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, max(0, $spec->relativeOffsetWorkdays), $ctx->deadlineMonotonicNs);
+            $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, max(0, $spec->relativeOffsetWorkdays), $ctx->deadline);
             $toCreate[] = new Task(
                 id: UuidV7::generate(),
                 companyId: $companyId,
-                creatorUserId: $ctx->actorUserId->value,
+                creatorUserId: $ctx->actorId->value,
                 title: trim($spec->title),
                 status: TaskStatus::Open,
                 priority: 2,
                 projectId: $spec->projectId ?? $in->projectId,
-                assigneeUserId: $spec->assigneeUserId ?? $in->defaultAssigneeUserId ?? $ctx->actorUserId->value,
-                deptPath: $ctx->orgScopeLtree ?? 'root',
+                assigneeUserId: $spec->assigneeUserId ?? $in->defaultAssigneeUserId ?? $ctx->actorId->value,
+                deptPath: $ctx->scopePath ?? 'root',
                 plannedStartAt: $anchor,
                 dueAt: $dueAt,
                 estimatedSeconds: DurationSeconds::fromInt(max(0, $spec->estimatedSeconds)),

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma;
 
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
 use Illuminate\Database\PostgresConnection;
 use RuntimeException;
 

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Repositories;
 
 use DateTimeImmutable;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingStore;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\Problems\CalendarProblems;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;

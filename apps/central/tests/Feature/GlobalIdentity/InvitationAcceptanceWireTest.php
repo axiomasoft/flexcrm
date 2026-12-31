@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Central\Providers\CrmTenantInvitationAcceptor;
 use FlexCrm\Modules\Identity\Contracts\RequiresInvitationIssuerContext;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;

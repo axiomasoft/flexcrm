@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Notifications\Tests\Unit;
 
 use Chatom\Spaces\Contracts\TenantContext;
 use Chatom\Spaces\Data\TenantKey;
-use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
-use FlexChassis\Runtime\ConnectionHygiene;
+use Flex\Outbox\DirtySet\RuntimePoisonedException;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\FlexCrmChannelNamer;
 use FlexCrm\Modules\Messenger\Infrastructure\Realtime\ResilientReverbRealtimePublisher;
 use FlexCrm\Modules\Notifications\Contracts\RealtimeBroker;

@@ -13,9 +13,9 @@ use FlexCrm\Modules\SavedViews\Domain\Contracts\SanitizedViewQuery;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Infrastructure\Sql\PgFilterAstCompiler;
 use FlexCrm\Modules\Tasks\Infrastructure\Panels\TasksSavedViewEntityExecutor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
@@ -163,19 +163,20 @@ final class TasksSavedViewEntityExecutorTest extends TestCase
         $companyId = '0194f3a0-0102-7000-8000-000000000002';
 
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString('0194f3a0-0101-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString('0194f3a0-0103-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString('0194f3a0-0103-7000-8000-000000000003'),
             activeRoleId: UuidV7::fromString('0194f3a0-0104-7000-8000-000000000004'),
-            orgScopeLtree: 'hq.tasks',
+            scopePath: 'hq.tasks',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-0105-7000-8000-000000000005'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

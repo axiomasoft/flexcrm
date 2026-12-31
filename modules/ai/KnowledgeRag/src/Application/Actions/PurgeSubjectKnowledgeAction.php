@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\KnowledgeRag\Application\Actions;
 
 use Closure;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\DuplicateJsonKeyException;
+use Flex\Kernel\Json\StreamingJsonLexer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use JsonException;
 
 final readonly class PurgeSubjectKnowledgeInput
@@ -137,7 +137,7 @@ final readonly class PurgeSubjectKnowledgeAction
             $reason = '152fz_subject_erasure_request';
         }
 
-        $companyId = $ctx->activeCompanyId?->value;
+        $companyId = $ctx->activeScopeId?->value;
         if ($companyId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
@@ -167,7 +167,7 @@ final readonly class PurgeSubjectKnowledgeAction
             $gate = ($this->confirmationGateCreator)(
                 $accountId,
                 $companyId,
-                $ctx->actorUserId->value,
+                $ctx->actorId->value,
                 self::MCP_TOOL_NAME,
                 $canonicalArgs,
                 $expectedAt1Hash,

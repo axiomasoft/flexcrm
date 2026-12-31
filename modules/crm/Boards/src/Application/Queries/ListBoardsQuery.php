@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Application\Queries;
 
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardRepository;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'boards.boards.list',
@@ -47,10 +47,10 @@ final readonly class ListBoardsQuery
 
         $items = [];
         foreach ($rows as $board) {
-            if (! in_array($board->companyId, $ctx->visibleCompanyIds, true)) {
+            if (! in_array($board->companyId, $ctx->visibleScopeIds, true)) {
                 continue;
             }
-            if ($board->isPersonalPlan() && $board->ownerUserId !== $ctx->actorUserId->value) {
+            if ($board->isPersonalPlan() && $board->ownerUserId !== $ctx->actorId->value) {
                 continue;
             }
             $items[] = [

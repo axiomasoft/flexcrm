@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{CreateFeedGroupInput, CreateFeedGroupOutput};
 use FlexCrm\Modules\Feed\Application\Ports\FeedEntitlements;
 use FlexCrm\Modules\Feed\Application\Ports\FeedIdGenerator;
@@ -12,8 +12,8 @@ use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'feed.groups.create',

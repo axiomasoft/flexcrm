@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgCompanyReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Models\OrgDepartmentReference;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
@@ -25,7 +25,7 @@ use Vaulter\Drive\Tenancy\TenancyBoundary;
 
 return static function (Closure $inspect): void {
     $root = dirname(__DIR__, 4);
-    require_once $root.'/packages/runtime/src/bootstrap.php';
+    require_once $root.'/tools/testing/autoload-platform.php';
     $guard = TestGuardConfig::forPrefix('flexcrm');
     $host = getenv('TEST_PGHOST');
     $guard->assertEnvironmentAndHost($host);

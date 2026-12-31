@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Presentation\Http\Requests;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
-use FlexChassis\Outbox\Intent\CustodyCasConflictException;
-use FlexChassis\Outbox\Intent\CustodyDigestMismatchException;
-use FlexChassis\Outbox\Intent\CustodyEffectRecord;
-use FlexChassis\Outbox\Intent\RemoteCustodyEffectStore;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Server\WireCommandStore;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireResult;
+use Flex\Outbox\Intent\CustodyCasConflictException;
+use Flex\Outbox\Intent\CustodyDigestMismatchException;
+use Flex\Outbox\Intent\CustodyEffectRecord;
+use Flex\Outbox\Intent\RemoteCustodyEffectStore;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Server\WireCommandStore;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Application\Ports\SerializableOrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\UuidGenerator;
@@ -242,7 +242,7 @@ final readonly class OrgCommand
             scopeIdClaim: 'company_id', scopeModeClaim: 'company_mode',
         ));
         $digest = JcsDigest::ofCanonical(
-            (new \FlexChassis\Wire\Jcs\JcsCanonicalizer())->canonicalize(json_encode([
+            (new \Flex\Kernel\Json\JcsCanonicalizer())->canonicalize(json_encode([
                 'path' => $request->getPathInfo(), 'if_match' => $request->header('If-Match'),
                 'body' => json_decode($payload, flags: JSON_THROW_ON_ERROR),
             ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION), true),

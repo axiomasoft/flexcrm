@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Media;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\Messenger\Application\Ports\VaulterMediaAuthority;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Domain\VaulterPointer;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Application\Ports\AuditLogRepository;
 use FlexCrm\Modules\Access\Application\Ports\RoleRepository;
 use FlexCrm\Modules\Access\Application\Services\ActiveRoleSelectionPolicy;

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Projects\Infrastructure\Persistence;
 
 use Closure;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;

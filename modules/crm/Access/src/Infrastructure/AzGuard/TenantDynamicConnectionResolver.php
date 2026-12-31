@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use AzGuard\Storage\Contracts\ConnectionResolverInterface;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Connection;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Analysis;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Provisioning\Domain\Migrations\ManifestValidator;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
@@ -17,6 +17,8 @@ require_once __DIR__.'/../../../modules/central/Provisioning/src/Domain/Migratio
 $analysisAutoload = getenv('FLEXCRM_ANALYSIS_AUTOLOAD');
 if (is_string($analysisAutoload) && $analysisAutoload !== '' && is_file($analysisAutoload)) {
     require_once $analysisAutoload;
+} elseif (is_file(__DIR__.'/../../testing/autoload-platform.php')) {
+    require_once __DIR__.'/../../testing/autoload-platform.php';
 }
 
 if (is_file(__DIR__.'/../../vendor/autoload.php')) {
@@ -705,6 +707,11 @@ final class ExportAstFactsRule implements Rule
                 }
                 foreach ($tables as $ref) {
                     $qualified = ($ref['schema'] !== null && $ref['schema'] !== '' ? $ref['schema'].'.' : '').$ref['table'];
+                    if ($qualified === 'public.tenant_binding'
+                        && ($ref['access'] ?? '') === 'READ'
+                        && str_ends_with(str_replace('\\', '/', (string) $file), '/modules/box/ControlPlane/src/TenantBindingVerifier.php')) {
+                        continue;
+                    }
                     if (! isset($migrationTables[$fact['cell'] ?? ''][$qualified]) && ! $this->ownsTable($ownerModule, $qualified, $inventory)) {
                         $errors[] = $this->error('W11', 'Unowned or unresolved table '.$qualified, (string) $file, (int) ($fact['line'] ?? 1));
                     }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Sales\Application\Consent\Services\MarketingConsentService;
 use FlexCrm\Modules\Sales\Application\Consent\SuppressionReason;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;

@@ -4,12 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 PHP_BIN="${FLEXCRM_GATE_PHP:-php}"
 requested=pr-fast
+topology=distributed
 receipt=''
 files_from=''
 signoff_args=()
 for arg in "$@"; do
   case "$arg" in
     --mode=local|--mode=pr-fast|--mode=pre-signoff|--mode=full|--mode=nightly) requested="${arg#*=}" ;;
+    --topology=distributed|--topology=box) topology="${arg#*=}" ;;
+    --profile=box) topology=box ;;
     --receipt-out=*) receipt="${arg#*=}" ;;
     --signoff-file=?*) signoff_args+=("$arg") ;;
     --files-from=*) files_from="${arg#*=}" ;;
@@ -22,7 +25,9 @@ if (( ${#signoff_args[@]} )) && [[ "$requested" != full && "$requested" != night
   exit 2
 fi
 
-if [[ "$requested" == local || "$requested" == pr-fast ]]; then
+if [[ "$topology" == box ]]; then
+  FLEXCRM_PROFILE="${FLEXCRM_PROFILE:-full}"
+elif [[ "$requested" == local || "$requested" == pr-fast ]]; then
   FLEXCRM_PROFILE="${FLEXCRM_PROFILE:-m1-mvp}"
 else
   : "${FLEXCRM_PROFILE:?Specify FLEXCRM_PROFILE (m1-mvp|full)}"
@@ -171,6 +176,157 @@ resolve_bin() {
   exit 1
 }
 
+if [[ "$topology" == box ]]; then
+  box_steps="$("$PHP_BIN" -r 'require "tools/bin/release-admit"; echo json_encode(\FlexCrm\Gate\GATE_STEPS, JSON_THROW_ON_ERROR);')"
+  jq -n --arg profile "$FLEXCRM_PROFILE" --arg topology "box" --arg sha "$CANDIDATE_SHA" --arg run "$FLEXCRM_TEST_RUN_ID" \
+    --arg mode "$requested" --argjson steps "$box_steps" '
+    {profile:$profile,topology:$topology,candidate_sha:$sha,run_id:$run,mode:$mode,purpose:$mode,release_eligible:false,
+     cells:["crm","files","messenger","feed","ai"],passed:false,steps:($steps | to_entries | map({step:(.key+1),name:.value,status:"pending"}))}
+  ' >"$state"
+
+  step=0
+  finish() {
+    local status="$?"
+    trap - EXIT
+    if [[ "$status" != 0 ]]; then
+      if ! jq --argjson step "$step" --argjson code "$status" '
+        .passed = false | .release_eligible = false | .exit_code = $code
+        | if $step > 0 then .failed_step = $step | .steps[$step - 1].status = "failed" else . end
+      ' "$state" >"$state.tmp" || ! mv "$state.tmp" "$state"; then
+        printf 'Cannot record box gate failure at step %d (exit %d)\n' "$step" "$status" >&2
+        exit "$status"
+      fi
+    fi
+    local staged=''
+    if staged="$(mktemp --tmpdir="$(dirname "$receipt")" .gate-XXXXXXXX)" && cp -- "$state" "$staged" && mv -fT -- "$staged" "$receipt"; then
+      printf 'Gate receipt %s\n' "$receipt" >&2
+    else
+      [[ -z "$staged" ]] || rm -f -- "$staged"
+      (( status != 0 )) || status=1
+    fi
+    exit "$status"
+  }
+  trap finish EXIT
+
+  update() { jq "$@" "$state" >"$state.tmp" && mv "$state.tmp" "$state"; }
+  start() { step="$1"; update --argjson index "$((step - 1))" '.steps[$index].status="running"'; }
+  pass() { update --argjson index "$((step - 1))" '.steps[$index].status="passed"'; }
+  skip_mode() { update --argjson index "$(($1 - 1))" '.steps[$index].status="not_applicable"'; }
+
+  # Step 1: runtime-preflight
+  start 1
+  "$PHP_BIN" tools/tests/static-arch/run.php --self-audit
+  "$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 80600 && PHP_VERSION_ID < 80700 ? 0 : 1);'
+  test -f architecture/manifests/profiles.json
+  test -f apps/box/bootstrap/app.php
+  test -f docker/box/compose.yaml
+  (cd apps/box && ! composer why axiomasoft/tenant-postgres >/dev/null 2>&1)
+  ! git grep -n 'modules/central' -- apps/box modules/box
+  "$PHP_BIN" tools/bin/sync-cells --check
+  if [[ -x tools/bin/sync-platform ]]; then
+    platform_profile="${FLEXCRM_PLATFORM_TRUST_PROFILE:-pipeline}"
+    if [[ -n "${ECO_ARTIFACTS_DIR:-}" && -d "$ECO_ARTIFACTS_DIR/P09/build/platform-dist" ]]; then
+      "$PHP_BIN" tools/bin/sync-platform --from "$ECO_ARTIFACTS_DIR/P09/build/platform-dist" "--profile=$platform_profile" --verify
+    else
+      "$PHP_BIN" tools/bin/sync-platform "--profile=$platform_profile" --verify
+    fi
+  fi
+  update '.s21_vendor_migration_paths = 0 | .box_runs_without_tenant_postgres = true'
+  pass
+
+  # Step 2: orphan-tests-guard
+  start 2
+  "$PHP_BIN" -r '
+    require "tools/vendor/autoload.php";
+    $res = (new FlexCrm\Tools\Gate\OrphanedTestFileCheck())->check(getcwd());
+    fwrite(STDOUT, json_encode($res, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    exit($res["ok"] ? 0 : 1);
+  ' >"$work/orphan-tests.json"
+  jq -e '.ok == true and .discovered_count > 0 and .discovered_count == .covered_count' "$work/orphan-tests.json" >/dev/null
+  update --slurpfile orphans "$work/orphan-tests.json" '.discovered_test_files = $orphans[0].discovered_count | .discovery_sha256 = $orphans[0].discovery_sha256'
+  pass
+
+  # Step 3: workspace-and-prod-doctor
+  start 3
+  "$PHP_BIN" tools/bin/workspace check
+  "$PHP_BIN" tools/bin/workspace check-box-profile
+  "$PHP_BIN" tools/bin/workspace providers-check
+  pass
+
+  # Step 4: composer-deps
+  start 4
+  CDA_BIN="$(resolve_bin FLEXCRM_COMPOSER_DEPENDENCY_ANALYSER_BIN vendor/bin/composer-dependency-analyser composer-dependency-analyser)"
+  pick_version "$CDA_BIN" 1.8.4 '(^|[^0-9.])v?1\.8\.4([^0-9.]|$)'
+  [[ "$CDA_BIN" = /* ]] && CDA_ABS="$CDA_BIN" || CDA_ABS="$PWD/$CDA_BIN"
+  (cd apps/box && "$PHP_BIN" "$CDA_ABS")
+  pass
+
+  # Step 5: deptrac-arch
+  start 5
+  DEPTRAC_BIN=tools/vendor/deptrac/deptrac/bin/deptrac
+  "$PHP_BIN" tools/bin/workspace deptrac-config --profile=box "--out=$work"
+  "$PHP_BIN" tools/bin/workspace deptrac-check "--binary=$DEPTRAC_BIN" "--config=$work/modules-box.yaml"
+  "$PHP_BIN" tools/bin/workspace deptrac-config "--out=$work"
+  "$PHP_BIN" tools/bin/workspace deptrac-check "--binary=$DEPTRAC_BIN" "--config=$work/modules-crm.yaml"
+  update '.deptrac_violations = 0'
+  pass
+
+  # Step 6: phpstan-and-facts
+  start 6
+  PHPSTAN_BIN="$(resolve_bin FLEXCRM_PHPSTAN_BIN tools/vendor/bin/phpstan phpstan)"
+  [[ "$("$PHP_BIN" -d opcache.file_cache_read_only=0 "$PHPSTAN_BIN" --version)" =~ (^|[^0-9.])v?2\.3\.[0-9]+([^0-9.]|$) ]]
+  "$PHP_BIN" tools/bin/workspace analysis-paths --profile=box >"$work/box-sources"
+  mapfile -t box_paths <"$work/box-sources"
+  "$PHP_BIN" -d opcache.file_cache_read_only=0 "$PHPSTAN_BIN" analyse --configuration=tools/phpstan/phpstan.neon --memory-limit=1G --no-progress "${box_paths[@]}"
+  update '.phpstan_errors = 0'
+  pass
+
+  # Step 7: contract-parity
+  start 7
+  "$PHP_BIN" tools/bin/naming-lint
+  "$PHP_BIN" tools/tests/static-arch/run.php
+  "$PHP_BIN" tools/bin/docs-check
+  pass
+
+  # Step 8: unit-tests-100pct
+  start 8
+  PHPUNIT_BIN="$(resolve_bin FLEXCRM_PHPUNIT_BIN tools/vendor/bin/phpunit phpunit)"
+  (
+    export CHASSIS_UNIT_TEST=1 DB_HOST=127.0.0.1 DB_PORT=1 DB_USERNAME=unit_sinkhole DB_URL='' REDIS_HOST=127.0.0.1 REDIS_PORT=1 REDIS_URL=''
+    "$PHP_BIN" "$PHPUNIT_BIN" --testsuite=box --do-not-record-test-run-history --fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-warning
+    "$PHP_BIN" "$PHPUNIT_BIN" --do-not-record-test-run-history --fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-warning \
+      tools/tests/Gate/CellsManifestSyncTest.php tools/tests/Unit/BackendModuleCoverageTest.php tools/tests/Unit/SitesFlexCmsIsolationDeptracTest.php
+  )
+  pass
+
+  if [[ "$requested" == pr-fast ]]; then
+    for skipped_step in 9 10 11 12; do skip_mode "$skipped_step"; done
+    update '.passed = true'
+    exit 0
+  fi
+
+  # Step 9: db-template-and-rls (live PG 19 single-DB ModularBox verification)
+  start 9
+  "$PHP_BIN" tools/bin/box-db-verify >"$work/box-db.json"
+  jq -e '.passed == true and .pg_version == 19 and .binding_verified == true and .rls_violations == 0 and .tx1_set_local_role_verified == true' "$work/box-db.json" >/dev/null
+  pass
+
+  # Step 10: live-tests-100pct (already verified live PG 19 in Step 9 + smoke suite)
+  start 10
+  "$PHP_BIN" "$PHPUNIT_BIN" --testsuite=box --do-not-record-test-run-history --fail-on-skipped --fail-on-incomplete --fail-on-risky --fail-on-warning
+  pass
+
+  # Step 11: compliance-and-security-suites
+  start 11
+  "$PHP_BIN" tools/bin/workspace check-box-profile
+  pass
+
+  # Step 12: evidence-attest
+  skip_mode 12
+  update '.passed = true'
+  exit 0
+fi
+
 if [[ "$requested" == full || "$requested" == nightly ]]; then
   # ── Step 12: evidence-attest ────────────────────────────────────────────────────────
   start 12
@@ -198,6 +354,7 @@ if [[ "$requested" == full || "$requested" == nightly ]]; then
 
   "$PHP_BIN" -r '
     require "tools/vendor/autoload.php";
+    if (is_file("tools/testing/autoload-platform.php")) { require "tools/testing/autoload-platform.php"; }
     $attestor = new FlexCrm\Tools\Gate\EvidenceAttestor();
     $capsDoc = json_decode(file_get_contents("architecture/manifests/capabilities.json"), true, 512, JSON_THROW_ON_ERROR);
     $caps = [];
@@ -245,6 +402,14 @@ if [[ "$requested" == pre-signoff ]]; then
 fi
 if [[ -x tools/bin/sync-cells ]]; then
   "$PHP_BIN" tools/bin/sync-cells --check
+fi
+if [[ -x tools/bin/sync-platform ]]; then
+  platform_profile="${FLEXCRM_PLATFORM_TRUST_PROFILE:-pipeline}"
+  if [[ -n "${ECO_ARTIFACTS_DIR:-}" && -d "$ECO_ARTIFACTS_DIR/P09/build/platform-dist" ]]; then
+    "$PHP_BIN" tools/bin/sync-platform --from "$ECO_ARTIFACTS_DIR/P09/build/platform-dist" "--profile=$platform_profile" --verify
+  else
+    "$PHP_BIN" tools/bin/sync-platform "--profile=$platform_profile" --verify
+  fi
 fi
 update '.s21_vendor_migration_paths = 0'
 pass

@@ -116,7 +116,7 @@
       "cell": "crm",
       "phase": "bootstrap_meta",
       "path": "apps/crm/database/migrations/2026_01_01_000001_create_tenant_meta_journal_and_binding.php",
-      "checksum_sha256": "fd8e66d220aab9cef633cc8b2713b7fc789b7f674a6502f8495d93ad026395e9",
+      "checksum_sha256": "587f0ba23d6da152a0e9193fb0de939efb121fc4c305a788ce585a1d6414b468",
       "target_schemas": [
         "meta",
         "public"
@@ -132,8 +132,8 @@
       "migration_id": "feed:2026_01_01_000002_integration_schema_installer",
       "cell": "feed",
       "phase": "kernel_infra",
-      "path": "packages/outbox/database/migrations/integration_schema_installer.php",
-      "checksum_sha256": "afeee9fa3342cc0fbd495e3e86406d3101cf681d220a83ca025251b730cab4cf",
+      "path": "apps/feed/database/migrations/2026_01_01_000002_integration_schema_installer.php",
+      "checksum_sha256": "08408c62b0945b45436372374067ae076a0bc9815f18136825c1fc10115290e7",
       "target_schemas": [
         "integration"
       ],
@@ -151,7 +151,7 @@
       "cell": "feed",
       "phase": "kernel_infra",
       "path": "apps/feed/database/migrations/2026_06_04_000001_create_audit_worm_partitioned_log_and_merkle_tables.php",
-      "checksum_sha256": "3b73246713e2207e5d63bdcfb44e6969919eac013d550bbbe23038f8f8d150a0",
+      "checksum_sha256": "60c868bba1e344c77e816e07fab1ab9aebb3303045d0f9ace5903e0350045429",
       "target_schemas": [
         "audit"
       ],
@@ -169,7 +169,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php",
-      "checksum_sha256": "593f57b959a3f47e1ecb2c35c0a6b4e935a001e7fa914508640f7bd27aa7bf6c",
+      "checksum_sha256": "8210a4a3fd083c2d85f1d1c5bc5026b1c155332d7e5080755fcb211d6c0f001b",
       "target_schemas": [
         "ext",
         "org"
@@ -188,7 +188,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000003_allow_runtime_entitlement_cache_refresh.php",
-      "checksum_sha256": "50e27ec198d47acb7097ecc31da3fdc070209398b6294780094a6c55328c6db7",
+      "checksum_sha256": "e700a6583fcff2be112db9f3a82dceb84975475c0b2e450b1bdb93d99b2efee0",
       "target_schemas": [
         "org"
       ],
@@ -206,7 +206,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000031_create_tenant_access_dynamic_roles_and_quotas.php",
-      "checksum_sha256": "7f972b27765004c826ece9998072c333628d881a4af551adf22782027178b520",
+      "checksum_sha256": "be2beccadbf8849d7e1184eceaefd62a8d7a2ef08628290048c7793ff91d1836",
       "target_schemas": [
         "access"
       ],
@@ -224,7 +224,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000004_create_tenant_entity_quota_counters.php",
-      "checksum_sha256": "f688af3e5313f5cdb15de3e6ebad889a31578cbe738ce1419c28789a819a3701",
+      "checksum_sha256": "9cc47bc900714318cb0ee49909083a8b195f1b9549c5dbafe10c9ec4a312d690",
       "target_schemas": [
         "access"
       ],
@@ -242,7 +242,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000041_wrap_azguard_access_tables.php",
-      "checksum_sha256": "26c6a9929a6314f50232d0e7bd55df9230941fb9cd747e716481958197fd2942",
+      "checksum_sha256": "454d7d6d11e440fa3417b327c5053d58ae8e929aa6bf47529b6b00fae812dac7",
       "target_schemas": [
         "access"
       ],
@@ -260,7 +260,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000005_wire_org_quota_custody.php",
-      "checksum_sha256": "08dc712456bad037a214fcba28d70a873e6e5cc87f08494cc4bdcd672e9f3682",
+      "checksum_sha256": "178d6c9ef44695915fa965dcbb316739a4511cfa03746b2b53f2fa0e2958b588",
       "target_schemas": [
         "org",
         "access"
@@ -279,7 +279,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000006_add_org_directory_search_columns.php",
-      "checksum_sha256": "98af6aac006dd5e76da5800b09488ec7cb0eba16314650380e1ccbf099e64980",
+      "checksum_sha256": "fe3c862fa1a9660d8040e4612f264c8def1a342ffe987f3b064fe0e9116020b4",
       "target_schemas": [
         "org"
       ],
@@ -297,7 +297,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000007_add_org_member_mutation_functions.php",
-      "checksum_sha256": "fff178ce91e73812f43a2dcdea8ad3128d334e838f53dd8043be44c46ecc5a0d",
+      "checksum_sha256": "e581cecde6f3cd59a41a4d460a8381880cb4b94717493888b8a7e4c59547e304",
       "target_schemas": [
         "org"
       ],
@@ -315,7 +315,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000008_create_tenant_office_ops_calendar_tables.php",
-      "checksum_sha256": "d38baa416be1d0bb3cf34421008642fdd522b09ee2f426f6e3c701d30bd7aba2",
+      "checksum_sha256": "bc12ed131524540e4f34df3fbbf854895aba358b50eb485f5bf68ee9aa4f928e",
       "target_schemas": [
         "office_ops"
       ],
@@ -333,7 +333,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000009_create_tenant_commerce_commerz_and_host_tables.php",
-      "checksum_sha256": "96566662fb63f51b287a027fd94cc0b44b8a3252406cce5d7d82f85fc621e701",
+      "checksum_sha256": "2e5a686cf3d5beab9332b97b6704b5a8ae7e9d88b0b79eae84befbb3fd137545",
       "target_schemas": [
         "commerce"
       ],
@@ -351,7 +351,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_01_01_000091_create_tenant_office_ops_attendance_tables.php",
-      "checksum_sha256": "497bf6e793662cbafa5eb282b7e4d84d325f690a997b1864cb27bd757e492e41",
+      "checksum_sha256": "2d5410732d2a1313c283bad16a745552aae6517b508c86b691e3e8be3dc180ac",
       "target_schemas": [
         "office_ops"
       ],
@@ -369,7 +369,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_02_01_000001_align_vertical_registry_with_packman.php",
-      "checksum_sha256": "f7d3f01c90d3157af15ecd3f65538400bc2f43170602669c0d69d91f73168f6c",
+      "checksum_sha256": "b7cd29896092046c9aa26d86c03070cfa2089501e2720dd14f095e1534bb4aca",
       "target_schemas": [
         "org"
       ],
@@ -387,7 +387,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_01_000001_create_crm_base_counterparties_and_pipelines.php",
-      "checksum_sha256": "cd5bf47a4ebc1e2c5ecc20dbf23017d9f53bdd76e2f35530412d50c9befb9029",
+      "checksum_sha256": "6387f84edee5258a314cf4b3543ed17d0a9e2a800bf453b8c27af51ac82ca9ad",
       "target_schemas": [
         "crm"
       ],
@@ -405,7 +405,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_02_000001_create_crm_requests_leads_deals_and_relations.php",
-      "checksum_sha256": "b6a80991a4b228b0bd232eb0ded24ff3529f9d3263bb384a6404bf736024280f",
+      "checksum_sha256": "ceaee91515e32f555cca6921e2c9475ab5eb5fe89276d07db208e381299b5ea2",
       "target_schemas": [
         "crm"
       ],
@@ -423,7 +423,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_03_000001_create_crm_partitioned_timeline_inbox_and_rollups.php",
-      "checksum_sha256": "0a382ddcaf7ccfbd234567d5ee0e791ac32d803cbfeab0b20aa2107960b6f3aa",
+      "checksum_sha256": "3291be8548a7d326aefc00b2fc2f3000114f15fc4599d42b3dbee196344f9819",
       "target_schemas": [
         "crm"
       ],
@@ -441,7 +441,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_04_000001_create_tasks_sys_wakeups_and_saved_views.php",
-      "checksum_sha256": "8f2895e9666c268d52d4b7d93c9bce6990d0f2e8eda87681f439693f415f4a17",
+      "checksum_sha256": "716f1b41de08b93bb43d7feaaaea9f4b9f4e9ac7705b6daf5ed9f68daa368fe4",
       "target_schemas": [
         "tasks"
       ],
@@ -459,7 +459,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_05_000001_create_tasks_core_projects_sprints_and_timelogs.php",
-      "checksum_sha256": "a90c00c10e809c8afd9a94e4aeb1a8dc18bfcb864f78c33ab0384e40bddabfee",
+      "checksum_sha256": "3a942f1904200aa4a4cd2814f0461da2c3a0aa7121defc39a8b865ceae39fa13",
       "target_schemas": [
         "tasks"
       ],
@@ -477,7 +477,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_06_000001_create_tasks_dag_templates_and_recurrence.php",
-      "checksum_sha256": "9799269ecf931f246117a3234e725e5ef35777ee4a416cec6304681eae69ff11",
+      "checksum_sha256": "83f27ba6da1c9e4a337c5abced1605aeafbd1eaf61634fd1da83be988edf3ac7",
       "target_schemas": [
         "tasks"
       ],
@@ -495,7 +495,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_07_000001_create_dynamic_processes_and_approvals.php",
-      "checksum_sha256": "d8b40b71bf7e551f38204505d7e909dbfa06cadb927e82c7df836405ff0653d2",
+      "checksum_sha256": "7b25b272204a77c77609ff9ee5e2dafc222937d8907c350892f24bd7316e8b62",
       "target_schemas": [
         "tasks"
       ],
@@ -513,7 +513,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_08_000001_create_smart_processes_strategy_c_and_projections.php",
-      "checksum_sha256": "89334adb2d8375104b48c834039794c25ee30ce671625297e4bb143e2ad5ca96",
+      "checksum_sha256": "de7bbcc5dcb3a8c4352539fa03589d2e22d1d6a672c17a655cbfbc512f523d99",
       "target_schemas": [
         "tasks"
       ],
@@ -531,7 +531,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_09_000001_create_crm_marketing_consent.php",
-      "checksum_sha256": "28a315c9e1b65fed9ba7abf427d93438a4358b95dc983c18952be5a01e23db35",
+      "checksum_sha256": "5dad649f3168c974804173ad341917ad7f56dd97e8cd8644a3abfc55a8a4d42b",
       "target_schemas": [
         "crm"
       ],
@@ -549,7 +549,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_09_000002_create_saved_view_commands.php",
-      "checksum_sha256": "f64b1017d7802f4a24979fcd6618c04809e8efb9c5dfb7eb6e1ab76773be24fa",
+      "checksum_sha256": "25d913c838c6aa741338b62bf8372bcb664636c208f8d9a68f3cfa497ae37a41",
       "target_schemas": [
         "tasks"
       ],
@@ -567,7 +567,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_04_09_000003_create_crm_quote_snapshots.php",
-      "checksum_sha256": "ae65f581407002b0d1ecc03c63dfeb3e87ab2f7401c190150ab494d7b56d067f",
+      "checksum_sha256": "b5bc59281e3efd1448c70b53f920f8da3a9544e420465766a9e35a912bc6a167",
       "target_schemas": [
         "crm"
       ],
@@ -585,7 +585,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_05_01_000001_create_vaulter_core_media_drive_documents_tables.php",
-      "checksum_sha256": "636d9d365457c13ee57fedc2d7afef0c97693a52c7ef28fa71d8d4cd8590caeb",
+      "checksum_sha256": "c2bd254ff75925185fe6961c05c122b8f40cb08974a6a129ee5848f4734e39ec",
       "target_schemas": [
         "files"
       ],
@@ -603,7 +603,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_05_01_000002_add_vaulter_core_concurrent_indexes.php",
-      "checksum_sha256": "d790700c6429bed3f52e3f915c0809b3dd60fb40e21963317920ebe39982768d",
+      "checksum_sha256": "e461a31bb3685c5af2c5761b2b8f0e3a094b94396b5f689a47922b60fae84045",
       "target_schemas": [
         "files"
       ],
@@ -621,7 +621,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_05_02_000001_create_vaulter_closure_acl_refs_and_legal_holds.php",
-      "checksum_sha256": "59d631eef92712db166a4942e1b6e8d7bb66db9b33ed9e895797431cc981e8b2",
+      "checksum_sha256": "c1b5a41dfc33db78600a23167c2e089f28ddb936cb0a967d158c4ba4c5c3b1fd",
       "target_schemas": [
         "files"
       ],
@@ -639,7 +639,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_05_03_000001_create_vaulter_collaboration_tables.php",
-      "checksum_sha256": "c61ef3cf75048594c716174aa9b9b93bd819ced4d1a09489ab367f88febc66cd",
+      "checksum_sha256": "eac249f07f8505234871838be1a806a660aab75fc7055c917a4fe5605100ecf1",
       "target_schemas": [
         "files"
       ],
@@ -657,7 +657,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_05_04_000001_create_vaulter_sheets_and_projection_tables.php",
-      "checksum_sha256": "cec32fef9470e29711ad827d0e9ad32dc56e19a407c6feb87c884f03b0342c6c",
+      "checksum_sha256": "de0fbdf774ff5cdabf28556c04ad95c77932c462bafc4846dad85a70e2b10919",
       "target_schemas": [
         "files"
       ],
@@ -675,7 +675,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_05_05_000001_create_vaulter_editor_pro_tables.php",
-      "checksum_sha256": "2c9fb0721dd41fb8835d36ec563b7f488358a931b15361b932610f6c9f0066ae",
+      "checksum_sha256": "679f0d41272610db6167a6ad2d51b5c271a355b53f72f39881962e99945b3b16",
       "target_schemas": [
         "files"
       ],
@@ -693,7 +693,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_05_06_000001_create_document_templates_and_render_jobs.php",
-      "checksum_sha256": "f0e3695459f3fa84f8c30308d32ff711cc0d798d2edc479a4daa94322c2877bb",
+      "checksum_sha256": "11ebabe621a5f52d4b413b734872d630a336d8d897b884c0fcb9ef1bbbeeb84b",
       "target_schemas": [
         "files"
       ],
@@ -711,7 +711,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_06_01_000001_create_comms_chatom_three_spaces_tables.php",
-      "checksum_sha256": "c0776e257563fcbe05aac6d6d94197d54d39270457abe3c53f653052453a388e",
+      "checksum_sha256": "4fed671d191f3ba2c4b8db0ae03ffdd8d50df7af8b53f6f6d74a06766a10a12c",
       "target_schemas": [
         "messenger"
       ],
@@ -729,7 +729,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_06_01_000002_create_comms_host_msg_tables_and_rls.php",
-      "checksum_sha256": "ef1093189b8bb48351c3dae68ccdd0c4537f4fba1f64aa3a6407942ee9c02aac",
+      "checksum_sha256": "62f05dcd9649822b1d7968e0a05070bc25f2505f0ea7ef054c0d13d714c717a3",
       "target_schemas": [
         "messenger"
       ],
@@ -747,7 +747,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_06_02_000001_create_comms_entity_discussions_tables.php",
-      "checksum_sha256": "c69b186a97ccdea7944ed23ec95b0a67827565c7400110ec3b444b59be66b991",
+      "checksum_sha256": "e146b4cdf357e1581f1015d19374cd8df8e4bcfc763c1c6d4fdec09415729744",
       "target_schemas": [
         "messenger"
       ],
@@ -765,7 +765,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_06_05_000001_create_notifications_and_realtime_intents_tables.php",
-      "checksum_sha256": "56fdcad203c4d51dd0d79fd71d60d617d75a0dab097c6aae623abe6f0415cdda",
+      "checksum_sha256": "6dee9e8b401f79e8c6da2d5b77aeb358ccd396329ab9ef7b53d7ee380f691e7f",
       "target_schemas": [
         "notifications"
       ],
@@ -783,7 +783,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_06_06_000001_create_messenger_erasure_executions_and_policies.php",
-      "checksum_sha256": "cad47b6de95269d30e5b02edc493f61f6ff7747bc0d8a9317793be154acf1a09",
+      "checksum_sha256": "00eb6f9102e89b927a3f900ecfb8016e54c15b5b473639a035d3fb83bd49ffaa",
       "target_schemas": [
         "messenger"
       ],
@@ -801,7 +801,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_06_03_000001_create_social_sockit_panel_tables.php",
-      "checksum_sha256": "f20da0a305a2e9a2c45ea8d9d086a090c13fe8e3863e253dc74b45f62aa83f0b",
+      "checksum_sha256": "bc636ff47b3c82b0c263cc1f0af3d3e31838e42fb0027b6bd487d3aac09c1409",
       "target_schemas": [
         "feed"
       ],
@@ -820,7 +820,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_06_03_000002_create_social_host_feed_polls_activity_and_rls.php",
-      "checksum_sha256": "5d58d41436a4087d761ea1ce8665cfc672083dd4ae3b71c15a71202b09bb996d",
+      "checksum_sha256": "a07f8abf4cedf77c53ca6c59644f36b2f98181b1cd86cc3a463fdc81efc9218f",
       "target_schemas": [
         "feed"
       ],
@@ -838,7 +838,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_06_06_000001_create_audit_erasure_jobs_and_receipts_tables.php",
-      "checksum_sha256": "92d3ff780fd5e1b63fb1d415a300fcb3da69a7a4766461e0a83fdb3d76981fb2",
+      "checksum_sha256": "efec7af96b0b90e479bc8f2f2d706e878f21f5c36a855c4c7091687f5809355c",
       "target_schemas": [
         "audit"
       ],
@@ -856,7 +856,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_06_06_000002_create_audit_outbound_webhooks_and_dlq_tables.php",
-      "checksum_sha256": "4c77a33774ae9470814f1c325d29bef2d22a02216c358df5c74592aa1fe254f6",
+      "checksum_sha256": "68533efcd967a33249b8c971b255012488853a0750bdfadfa55f3adc44b6f77f",
       "target_schemas": [
         "audit"
       ],
@@ -874,7 +874,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table.php",
-      "checksum_sha256": "fa2177f2053af66ad7b2b85dd84b446aab0fc31da0013b8968ba7ad4a7b11ebd",
+      "checksum_sha256": "f3e566658a33dfcbadd916375efd69cc3efbfa63912317f7ac1862c19b5fc364",
       "target_schemas": [
         "ai"
       ],
@@ -892,7 +892,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/revisions/v2/2026_07_01_000002_create_tenant_ai_pxm_base_egress_tables.php",
-      "checksum_sha256": "4da6560951a6cc4d8e97ec9c4e9ecffa38af880fae25ee4c770b7927b0cdfab7",
+      "checksum_sha256": "7e7c704699b53acae65dd259fa4146bb83fcbf4597a943a36936b189893ec346",
       "target_schemas": [
         "ai_pxm"
       ],
@@ -904,7 +904,7 @@
         "ai:2026_07_01_000001_create_tenant_ai_llm_dispatch_guards_table"
       ],
       "previous_checksums_sha256": [
-        "ad11d239c3818cf4fffdcca00dc33e38027d07b7619b7ddfd2f2424b401280f3"
+        "211db8b34c55e9fb12f8ad10d11bacdb67e81f17297ddd1f53476bc87f0d99c9"
       ]
     },
     {
@@ -913,7 +913,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_07_03_000001_create_tenant_ai_host_tables_and_rls.php",
-      "checksum_sha256": "82010c98cd2c456800366b6538f13709e7bf4a66e71163bebccad758b3c732c6",
+      "checksum_sha256": "f07035906c1d0d93fb3ec4798f45ab8057ef70f73280d9b9ac98f1e3edd3c2b1",
       "target_schemas": [
         "ai"
       ],
@@ -931,7 +931,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_07_03_000002_create_tenant_ai_agt_agentools_tables_and_rls.php",
-      "checksum_sha256": "930fa26b45b654881703c1fb1042a18b41a417983dee6046a5111520e1884b56",
+      "checksum_sha256": "fbc6d054fbbf4419d3335269364a56ea8c40a246472941b5094a41eb7024e444",
       "target_schemas": [
         "ai_agt"
       ],
@@ -949,7 +949,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_07_05_000001_create_tenant_ai_run_delegations_table.php",
-      "checksum_sha256": "d3ddb2612d78cf12ccddb8fb656a8e175da96b2ecf63e10bef36ac0b5c8e904a",
+      "checksum_sha256": "7babdee6a47bf9ef21a484f21bc79b03ac0e9aeef8ee8187a68074e0c4992fe3",
       "target_schemas": [
         "ai"
       ],
@@ -967,7 +967,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_07_06_000001_create_tenant_ai_knk_and_persistent_hnsw_tables.php",
-      "checksum_sha256": "12ee5d0110d37c1a0d17dd30bd1afdb643a5d79ef61ba37ec713f51635889c8c",
+      "checksum_sha256": "5933a63f8701747d19b3e87026e978918ec8b2afdb2f8262b7bc4e7907bacdd8",
       "target_schemas": [
         "ai_knk"
       ],
@@ -985,7 +985,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_07_06_000002_create_tenant_ai_rag_bindings_and_catalog_mounts.php",
-      "checksum_sha256": "4b53397e458ca3d37c8a6f7cc166e6ec83f1ec36b139d7e31472373a6d9220c6",
+      "checksum_sha256": "c2fd09e1b6a9f3f55e6f9685e6688eb4a692c92a1b791c1bff6288228f492e9b",
       "target_schemas": [
         "ai"
       ],
@@ -1003,7 +1003,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_09_06_000001_add_ai_pxm_construction_claim_send_locked_v1.php",
-      "checksum_sha256": "e6c5c8e9eea4d454fd026e9bd17166533dd1b27da3f6c53f6d4613e7793c0d7a",
+      "checksum_sha256": "bbaa9a1c3a6f76eb3f4225cd168a0a7649b71c5f87cab70cdb2b42795e800ed0",
       "target_schemas": [
         "ai_pxm"
       ],
@@ -1021,7 +1021,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views.php",
-      "checksum_sha256": "59121aefc96c2b73c7ef7cdfa838c04344cb386ff8b28c80a8aa0bf013f52deb",
+      "checksum_sha256": "046070eecb6463a0c583ab324270992a2dbdb7e9f9b76838fe68205d95c1a987",
       "target_schemas": [
         "org",
         "access",
@@ -1051,7 +1051,7 @@
         "crm:2026_04_09_000003_create_crm_quote_snapshots"
       ],
       "previous_checksums_sha256": [
-        "f677b04f4ec1ed8f7572dd5d09f81bd7d7d3113474885f08c6ae36e00de419c5"
+        "5e432a0add41b5cf38b08e1babacec8ad1e2a716f65aa064f957ddfa7131a4c8"
       ]
     },
     {
@@ -1060,7 +1060,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/revisions/v2/2026_12_02_000001_rename_files_tables_and_add_security_invoker_views.php",
-      "checksum_sha256": "a2c7983c2dd9bd6906872380a0cf5c9b8dabe6c5881db21529bed8dd87712226",
+      "checksum_sha256": "97ceed06cb6ba9c580869c415aba130569dea9542002714a3a95b5ace8cbbe1c",
       "target_schemas": [
         "files"
       ],
@@ -1072,7 +1072,7 @@
         "files:2026_05_06_000001_create_document_templates_and_render_jobs"
       ],
       "previous_checksums_sha256": [
-        "6dd6509f07e9ee8fcb328c2ba329c097434b14d581766b1b9a3723678288b74c"
+        "9b035661e3ef0153ab118a717e89e44cc70561654c8c25938e764c28929783ba"
       ]
     },
     {
@@ -1081,7 +1081,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_02_000001_rename_messenger_tables_and_add_security_invoker_views.php",
-      "checksum_sha256": "2b98c58f676d211cc5334de1f8986fd2b918303fef87c3232a239c01c5f8a3b5",
+      "checksum_sha256": "98b36b75e9c1e00e704106fd027314f32026c6db9005bcf03290baf8b0c192b3",
       "target_schemas": [
         "messenger",
         "notifications"
@@ -1100,7 +1100,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_12_02_000001_rename_feed_audit_tables_and_add_security_invoker_views.php",
-      "checksum_sha256": "fe1cba4aae54956e6df3e21971faa27a87a8b979524cf4f19d7246eea321e7ac",
+      "checksum_sha256": "9592b2626aebe21fd9e4fe4fd6aadd922a396e4c44cfdb33d6f8a885a7d54bdf",
       "target_schemas": [
         "feed",
         "audit"
@@ -1119,7 +1119,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_03_000001_create_settings_schema.php",
-      "checksum_sha256": "242528f559b5244560aa75f2a52d7a4de8487ce2f49b576133bad3c0f58f8431",
+      "checksum_sha256": "a8ad58556952eb1554d5a447c5fbae3e7909bab8d1613cf0480305e50d4008d3",
       "target_schemas": [
         "settings"
       ],
@@ -1131,7 +1131,7 @@
         "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
       ],
       "previous_checksums_sha256": [
-        "5fb3a03a698d497611d06498de6e0190d512b73ca48cca0be81ff6e3f98b5a70"
+        "8b879301a0eaf371d0714a79d2bb0b3cbc3dd5435747b79f6a194b12582c8ec5"
       ]
     },
     {
@@ -1140,7 +1140,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_03_000002_create_entities_schema.php",
-      "checksum_sha256": "da3d7f26845051c9f0417709d4bfbfe129c3f89205e7cd90d4d77069828139e2",
+      "checksum_sha256": "06d53cef489e2119cd509ae56f0ea6d3b03c911da1b5e7237e17b32e2b13f9f0",
       "target_schemas": [
         "entities"
       ],
@@ -1152,7 +1152,7 @@
         "crm:2026_12_03_000001_create_settings_schema"
       ],
       "previous_checksums_sha256": [
-        "addd0a678381c75dd584f82e2b05ff2cc4f03b374a8b0642f30e4f463ec665c3"
+        "90a880f053c8cf3093caf1e1424099a528610ed8b2a8d959d345bf65c09a0d50"
       ]
     },
     {
@@ -1161,7 +1161,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_03_000002_create_views_schema.php",
-      "checksum_sha256": "cc5add3ece1dde3f64e717e115474ea1c8cb58a99559a0f889ff8ddd5396762b",
+      "checksum_sha256": "a34dbd668955b59a2b83291956cbfdb78700d330e30d9594f44977e0d58a8d1a",
       "target_schemas": [
         "views"
       ],
@@ -1173,7 +1173,7 @@
         "crm:2026_12_03_000002_create_entities_schema"
       ],
       "previous_checksums_sha256": [
-        "d019b1ca7f9bb4e27f8716a1417a2bd8fd1b817c2748b6da915822f1704d18b6"
+        "f889a9729cae172ff5b2cebf65c00f1d1d612a6b89cf73897f723ce1fc21d7d9"
       ]
     },
     {
@@ -1182,7 +1182,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_03_000001_alter_messenger_discussion_bindings_4state.php",
-      "checksum_sha256": "04578cdce1dbdd9e1ba2f57ea0420afe48f72e5fed6dd3d00392b0f14d66460d",
+      "checksum_sha256": "40182646a0b0d9733c294f35dcfc76c7567c9494c0f4b5194d80c509cadc1936",
       "target_schemas": [
         "messenger"
       ],
@@ -1200,7 +1200,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_03_000003_create_smart_process_schema.php",
-      "checksum_sha256": "f479b5ceb69353ee1028ccf27e1bd7cac84ecaa7e963826077f9439b719c89ff",
+      "checksum_sha256": "38799cfd76d224ece4209a10c7d3dbe9ff3602f04c0d95a6f7538f95838cb7fb",
       "target_schemas": [
         "smart_process"
       ],
@@ -1212,7 +1212,7 @@
         "crm:2026_12_03_000002_create_entities_schema"
       ],
       "previous_checksums_sha256": [
-        "f98c6f1583d2f8261b202d9453f5dc0c315bca82682cbbec502095340a7e5a2a"
+        "b88784fa245a4549220646cfbf3c448d93f4e11b28b80e2c435467c4c3bb6b03"
       ]
     },
     {
@@ -1221,7 +1221,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_03_000004_create_projects_schema.php",
-      "checksum_sha256": "efcf615bd5a8ae8df65f75aca1b0f7f1bb2820a193988b611a4edcee1dd66dfa",
+      "checksum_sha256": "cbdbb49ae631ebb67b29280484ff0e8b5532e51a748f4b66ead1d7f1770fc5e9",
       "target_schemas": [
         "projects"
       ],
@@ -1233,7 +1233,7 @@
         "crm:2026_12_03_000001_create_settings_schema"
       ],
       "previous_checksums_sha256": [
-        "3658a614d4f0b979d2532c37f38b229051af36d93107799206261be9127003c1"
+        "df8b4b1add284dd9e99c38396cdd5eee5b0c624c501b0140842e46df18e7096a"
       ]
     },
     {
@@ -1242,7 +1242,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_03_000005_create_boards_schema.php",
-      "checksum_sha256": "735e1c7de204f9cd9dab4579a5d78e884459c13aeb98d81efb8dffecc759a46a",
+      "checksum_sha256": "9e7b14f6e987488f19041f4a65fa5dbe616bd131d5db77a85dbfb1204285d927",
       "target_schemas": [
         "boards"
       ],
@@ -1254,7 +1254,7 @@
         "crm:2026_12_03_000004_create_projects_schema"
       ],
       "previous_checksums_sha256": [
-        "f710b255a8d8800f5371ebfd57d5fc23e86cdcbfc52c872c2f0feb7f4e9b4a6d"
+        "323a0f572c544f435177428e29d54658eed9ed8cbfafeca646618f451dede21b"
       ]
     },
     {
@@ -1263,7 +1263,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_01_000601_create_access_role_preset_lineage_table.php",
-      "checksum_sha256": "c43a3726298ac65aac513c565f5fec26d7bcc34b4e29b0020df794436b1da0be",
+      "checksum_sha256": "34cff76061c9c4e503db495a83c69fab97e4ce737e9a99efff5488f7506a2efe",
       "target_schemas": [
         "access"
       ],
@@ -1281,7 +1281,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout.php",
-      "checksum_sha256": "400f2fa97dbf26da9448201d8c95dd5ef8fc896124d30422f64933c67f271576",
+      "checksum_sha256": "1fd0957e15864f0b47f54d7b4435fad6f9cf8160403469fc9a1bf7f6cf4b21bc",
       "target_schemas": [
         "access"
       ],
@@ -1299,7 +1299,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_01_000603_create_access_entity_field_search_index.php",
-      "checksum_sha256": "e023f0721a6b940b9bdbbd225d99cc385ed95676facccea4a0254f83c6909352",
+      "checksum_sha256": "03ff46ca619e075cbe0fd3f686e7ab5b7de285f21a79c7754f4ec26340a63c0c",
       "target_schemas": [
         "access"
       ],
@@ -1311,7 +1311,7 @@
         "crm:2026_12_01_000602_create_access_roles_scopes_epochs_and_antilockout"
       ],
       "previous_checksums_sha256": [
-        "2daf074ccaf09251d092ada55b599a5a489cb3497dcd8961d4ebf8dd49f5e1d0"
+        "8759ef2a400f39085c10b0f685cdc3fdea95148bd2cb638635b683b71e6a1d18"
       ]
     },
     {
@@ -1320,7 +1320,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_01_000604_create_access_app_seat_assignments_and_caps.php",
-      "checksum_sha256": "297c7827b5a5d9317b8254966a15a958ebbbe442f4ad6efc65e48fa0ea1b1069",
+      "checksum_sha256": "3ace9e00fa178d8936e6340323329f48f9592c3f9898914c235fe65fb37061ad",
       "target_schemas": [
         "access"
       ],
@@ -1338,7 +1338,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "modules/crm/Sales/src/Infrastructure/Migrations/revisions/v2/2026_12_01_000701_polish_sales_schema_and_partitions.php",
-      "checksum_sha256": "8193bf2aa3a8c0caaeeeb59e8a0113ee1c8c262b36f094259a33642c9cf707cd",
+      "checksum_sha256": "05c19d55f49ace978609992d749cc10ebe0c775b86ea2e92e2c520f33c09fb94",
       "target_schemas": [
         "sales"
       ],
@@ -1350,7 +1350,7 @@
         "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
       ],
       "previous_checksums_sha256": [
-        "0c01625ccbb8dfc2608c4c1b1cccf2327c868adc1cde423ac49e3b5f3245bbf6"
+        "a2ff6225d877ad8b0941308d17c47e849f68ba2b16220e203c51137ad5903cf3"
       ]
     },
     {
@@ -1359,7 +1359,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "modules/crm/Tasks/src/Infrastructure/Migrations/revisions/v2/2026_12_01_000702_polish_tasks_schema_no_kanban_rank.php",
-      "checksum_sha256": "e7551cef7d341705e3dcd41b7c1b7af67d59c35e7d68c6878d116164bc2af08f",
+      "checksum_sha256": "288f94d2df6c039d869a86a6cb71b208f657d3dde6ea2d54790daf834e0d0d22",
       "target_schemas": [
         "tasks"
       ],
@@ -1372,7 +1372,7 @@
         "crm:2026_04_09_000002_create_saved_view_commands"
       ],
       "previous_checksums_sha256": [
-        "c6815198f837eebe64539e3450e30aa29b0e136acec3dd4012159179691f0cf4"
+        "ac49661a4bd9c1d430cb760e2222b386b7ae303771dbed2b7eeb1fda7454b2ef"
       ]
     },
     {
@@ -1381,7 +1381,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "modules/crm/Calendar/src/Infrastructure/Migrations/2026_12_01_000704_polish_calendar_gist_and_ru_federal.php",
-      "checksum_sha256": "8d48cf6a435b8ed947117da8b423eead9c6d9bb45e67616c72d4887e33f59789",
+      "checksum_sha256": "d93df875919467a2831524d3e415c1b2a961103a5cbdfb5821de9c0018117609",
       "target_schemas": [
         "calendar"
       ],
@@ -1399,7 +1399,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "modules/crm/Attendance/src/Infrastructure/Migrations/2026_12_01_000705_polish_attendance_gist_and_t13_schema.php",
-      "checksum_sha256": "74cce73b5474180cf968f09d99e59095666d4359b763cc413fc382caa77d3047",
+      "checksum_sha256": "96f5bc3a4cc69dc5498d980d498ae323ce7ee25353d3e0227db44c5fdce65765",
       "target_schemas": [
         "attendance"
       ],
@@ -1417,7 +1417,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "modules/crm/Commerce/src/Infrastructure/Migrations/revisions/v2/2026_12_01_000706_polish_commerce_schema_and_vat_rational.php",
-      "checksum_sha256": "a91318ba59c47d544fac38401ace0d960b9c0377e6e431aa279404c8edbbbf95",
+      "checksum_sha256": "9c5a7f3a85754739766030fb7f09d8a38b168fcf82105c6a26eafd5e856ceef3",
       "target_schemas": [
         "commerce"
       ],
@@ -1429,7 +1429,7 @@
         "crm:2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views"
       ],
       "previous_checksums_sha256": [
-        "a0fbefe71d05d10860068ff2438e2dbad8ad5c23c054db318a06568f9638cdee"
+        "f925e58e758f350b0e3be692290932d7819f9336e6fadcfeb45069c3e88b2e10"
       ]
     },
     {
@@ -1438,7 +1438,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "modules/crm/Workflows/src/Infrastructure/Migrations/2026_12_01_000703_polish_workflows_and_automation_schema.php",
-      "checksum_sha256": "4e3f7d885fddb9344527f2fca9cd357bda3507eeaebcd49fd3fda1b430b7401a",
+      "checksum_sha256": "d14258ebed6ef5596448f2d56f9d143c1d2556bb876e0302207eb16c65adc0aa",
       "target_schemas": [
         "workflows"
       ],
@@ -1456,7 +1456,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/mod/revisions/v2/2026_09_01_000100_create_mod_schema_and_rls.php",
-      "checksum_sha256": "a3bf142e45280721d1b09a8626c6433ad2cb699ec0ffadcef677a994f03c0019",
+      "checksum_sha256": "bc2f479b112cf6b26f6384906d4ea18cd5a9d562b8a206e599e9a28086462a02",
       "target_schemas": [
         "mod",
         "access"
@@ -1469,7 +1469,7 @@
         "crm:2026_12_01_000604_create_access_app_seat_assignments_and_caps"
       ],
       "previous_checksums_sha256": [
-        "9fcb33ad3d418c6790fc0e21eb37acab19975695551f8252ab77de495f140874"
+        "4213e024f201aa3bc0564ba5f0ec14663d6ae3b3c30f287f95dca56bf4af392b"
       ]
     },
     {
@@ -1478,7 +1478,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/integration/revisions/v2/2026_09_04_000100_create_integration_aifina_tables_and_rls.php",
-      "checksum_sha256": "9463eb05f56b47fa2327b329eab21162debf1090427cfa7cf4b2a7bcf80c8ec4",
+      "checksum_sha256": "dccf29a5276fe1b4fe5555eff54b30b0067b3a4e603cace25662afea84567ca6",
       "target_schemas": [
         "integration"
       ],
@@ -1491,7 +1491,7 @@
         "crm:2026_09_01_000100_create_mod_schema_and_rls"
       ],
       "previous_checksums_sha256": [
-        "22f4bba503333f71d7e0305245144584306de5068219f495d9fa2c69fb1e85b7"
+        "f6c6cc5bb8b06b9cb6ccb4be06139d19623f18b467e21e5e153ba1e1e204b4e6"
       ]
     },
     {
@@ -1500,7 +1500,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_12_10_000100_create_ai_agt_schema_and_tables.php",
-      "checksum_sha256": "edecf494d812582c7a7b603f23e1022e8edf2ecd52fd28a630852f4063be0e30",
+      "checksum_sha256": "69318965c615fdf7d159ee0efcddd549a2c447e4eecb8a2d655bf9109d48533e",
       "target_schemas": [
         "ai_agt"
       ],
@@ -1518,7 +1518,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_12_10_000200_create_ai_llm_dispatch_guards_table.php",
-      "checksum_sha256": "ffdf5c126c25672726cecd78ea42cf9acc2cc5d166efee3f8ef8a9864207b0bf",
+      "checksum_sha256": "4be9c4b3ebea8f6c55ef4a89deec6348f51a248bdf1bbc1e6abb5a51bf285892",
       "target_schemas": [
         "ai"
       ],
@@ -1537,7 +1537,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_12_11_000100_create_ai_pii_map_and_erasure_journal_tables.php",
-      "checksum_sha256": "2a2b56d4e860497a356aff6d017b70c3b8a6544bd3338d128bf56342f009edc9",
+      "checksum_sha256": "0d5c9c4f1bff0394087c50faae428f9cda54dfa1db3a7134d197a9819ed2ea66",
       "target_schemas": [
         "ai"
       ],
@@ -1556,7 +1556,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_12_12_000100_create_ai_knk_halfvec_and_rag_bindings.php",
-      "checksum_sha256": "332e249c31e47682ee370ee927f04d056c2d60b9af87b746f68b3f7555815449",
+      "checksum_sha256": "6e3811a6a211a068ff0a22f5ea55929b50028abdc79d3623824fd782462bcb4e",
       "target_schemas": [
         "ai_knk",
         "ai"
@@ -1577,7 +1577,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_12_12_000200_create_ai_knk_hnsw_index_concurrently.php",
-      "checksum_sha256": "44b17c06b2c0bb4022ce7a2f11fd3ea282d83180c1be0ceac7f1bfaac9fc4d6a",
+      "checksum_sha256": "e2d61f608128c3fe766042bcf4c9133fc16db1bf5167d8f0acd6daea6011be7d",
       "target_schemas": [
         "ai_knk"
       ],
@@ -1595,7 +1595,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_12_12_000300_create_ai_run_delegations_table.php",
-      "checksum_sha256": "83e9033ea3dc78f128212f1dfcc93cebcc1428df29a5441502ec01fe92a3825f",
+      "checksum_sha256": "d024980b309a0b98cdd78a0a66fed7c5aa5e90868f53f59aef5f186ed3e7be9e",
       "target_schemas": [
         "ai"
       ],
@@ -1613,7 +1613,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/revisions/v2/2026_12_04_000001_create_files_legal_holds_erasure_and_blob_pointers.php",
-      "checksum_sha256": "8770cc5a1e26977493908036325cf3755e65795fdd14b6164e54e25905861084",
+      "checksum_sha256": "9989daf6c791cff24dd39823554cd03524cca0c0d3823e99654d2b2bf0404477",
       "target_schemas": [
         "files"
       ],
@@ -1625,7 +1625,7 @@
         "files:2026_12_02_000001_rename_files_tables_and_add_security_invoker_views"
       ],
       "previous_checksums_sha256": [
-        "2edd013f819a54e61ca5e2d7e1089d58db6be2f1db4258d1824ccd0035a7a6b7"
+        "6d47a04476ef2c5e26b87081c2f13ca5b0b190ddd37cc34052ef5819a46e5e49"
       ]
     },
     {
@@ -1635,7 +1635,7 @@
       "vertical_slug": "construction",
       "phase": "vertical_packs",
       "path": "modules/verticals/Construction/database/migrations/2026_01_01_000010_create_tenant_vert_construction_17_tables_and_triggers.php",
-      "checksum_sha256": "546c27c87487e53d3554a7c82e9b722800024f9bec28215c83e622d96b3799da",
+      "checksum_sha256": "ba942c7b1c0898b5ec5e14739b25f35ad5304de20b7001fbc7a0b64d34e43bab",
       "target_schemas": [
         "vert_construction"
       ],
@@ -1655,7 +1655,7 @@
       "vertical_slug": "construction",
       "phase": "vertical_packs",
       "path": "modules/verticals/Construction/database/migrations/2026_12_01_000001_add_construction_estimate_validation_intent.php",
-      "checksum_sha256": "591ca8ae25b1b05cd1e9efc826d7763386e6695e5163c9f6b8d88ba557054d8f",
+      "checksum_sha256": "21fa0c3160edabd9d75d7a03a973e2e50b62d931dec2cf27a1c8567b6cb7d7c8",
       "target_schemas": [
         "vert_construction"
       ],
@@ -1675,7 +1675,7 @@
       "vertical_slug": "construction",
       "phase": "vertical_packs",
       "path": "modules/verticals/Construction/migrations/vert-construction/revisions/v2/2026_01_01_000100_create_vert_construction_schema.php",
-      "checksum_sha256": "fa55ca3681d52e7d31d3e4df506eda7afe627915f86c4c3b9c59ff9eba067030",
+      "checksum_sha256": "d203d5c16836aa79034ec02903dd97d8fead595d5e416983240a79de14067295",
       "target_schemas": [
         "vert_construction"
       ],
@@ -1688,7 +1688,7 @@
         "vertical:2026_12_01_000001_add_construction_estimate_validation_intent"
       ],
       "previous_checksums_sha256": [
-        "a7aad2fbfb69317ea5198ffa831369dceba96733340860dd6063ba367952e2ce"
+        "b6794b77e81f7fdec7cba9cbcf0f312752f34f498782bca1ef905389114d2014"
       ]
     },
     {
@@ -1698,7 +1698,7 @@
       "vertical_slug": "construction",
       "phase": "vertical_packs",
       "path": "modules/verticals/Construction/migrations/vert-construction/revisions/v2/2026_01_01_000200_apply_vert_construction_rls.php",
-      "checksum_sha256": "fd0c33d10b67586cc945b3972b806ff07202a47aa874b2e28c260a416d52e6f4",
+      "checksum_sha256": "177aefb026c9ce5513d90a82a3ee96c9fa5e47ce90d61355492720f478fdfe31",
       "target_schemas": [
         "vert_construction"
       ],
@@ -1710,7 +1710,7 @@
         "vertical:2026_01_01_000100_create_vert_construction_schema"
       ],
       "previous_checksums_sha256": [
-        "aaf94bb0e0d68fd9aa1b34c145fe59137cbc89e7db57b17d228e9d3171d74ded"
+        "58232beef40a5cfa0818b37d156145e5c5158b22c1ccc4798cb4a6524529e8d2"
       ]
     },
     {
@@ -1720,7 +1720,7 @@
       "vertical_slug": "hospitality",
       "phase": "vertical_packs",
       "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000100_create_vert_hospitality_schema.php",
-      "checksum_sha256": "6fd70997d8ce37d64b3ec2118beb9da03d1173439252b7cc4c7f7fc0f5aef20f",
+      "checksum_sha256": "19b1cd9df51664645f37c41a4a5020a253ea17d2095599e1297764a4530ad1df",
       "target_schemas": [
         "vert_hospitality"
       ],
@@ -1739,7 +1739,7 @@
       "vertical_slug": "hospitality",
       "phase": "vertical_packs",
       "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_01_01_000200_apply_vert_hospitality_rls.php",
-      "checksum_sha256": "c5173865d39e74ae428746803806d7f2ec1fd83de52ca6f18f92490668d60c3b",
+      "checksum_sha256": "ca674eb75e2fbe04c676ac5c339a4f8fd20fe925a4bbdf78e8f9d5e632f86866",
       "target_schemas": [
         "vert_hospitality"
       ],
@@ -1758,7 +1758,7 @@
       "vertical_slug": "hospitality",
       "phase": "vertical_packs",
       "path": "modules/verticals/Hospitality/migrations/vert-hospitality/2026_12_05_000300_add_htl_folio_charges_folio_lines_index.php",
-      "checksum_sha256": "c9cf196ad82f7b6ed48a31f33e264195a6b9b3a5909b7fc7763f7f96ff2595ac",
+      "checksum_sha256": "e4b21044108e5464087c02ff44bd3e15cf17a72bfb0c5eb45bfbe4f8e8e6cf8f",
       "target_schemas": [
         "vert_hospitality"
       ],
@@ -1777,7 +1777,7 @@
       "cell": "feed",
       "phase": "kernel_infra",
       "path": "apps/feed/database/migrations/2026_12_08_000001_expand_outbox_event_origin_scopes.php",
-      "checksum_sha256": "f76a7109b7c530b4d5d54daec693e1aa1c1142b06fd53d6b2f8039f04001212d",
+      "checksum_sha256": "da4565fcf69a1ba0eedd47bc73b35dd81bdf25ef7d991ab0b04fe3a9739fe298",
       "target_schemas": [
         "integration"
       ],
@@ -1797,7 +1797,7 @@
       "cell": "feed",
       "phase": "kernel_infra",
       "path": "apps/feed/database/migrations/2026_12_08_000002_validate_outbox_event_origin_scopes.php",
-      "checksum_sha256": "2d746b33f1c1622526fae5ffea633414a36aa15909e177840d9229faa7d475e0",
+      "checksum_sha256": "41d5f04736745ccf764742a614e07390c2a1e7b73a4853069cd5b580625804a7",
       "target_schemas": [
         "integration"
       ],
@@ -1816,7 +1816,7 @@
       "cell": "feed",
       "phase": "kernel_infra",
       "path": "apps/feed/database/migrations/2026_12_08_000003_verify_current_crm_publication.php",
-      "checksum_sha256": "30f02bf169ed4c0900fec642833604855785486dcd96bd442657efd02d461a87",
+      "checksum_sha256": "85e7a162031663ddf3d4003a14a5fff08b67e7bec221e8b82fc61daebed4a9ac",
       "target_schemas": [
         "integration"
       ],
@@ -1835,7 +1835,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/revisions/v2/2026_12_08_000001_bind_task_transitions_to_publications.php",
-      "checksum_sha256": "6a867cbd11657995cff9022293ff558a931a1e65bfa4a0efb783a51c55d8a453",
+      "checksum_sha256": "5e44ddbb32a285d3cd96b13c062c70e030b262d07151971730d8a1fadf0095e7",
       "target_schemas": [
         "tasks"
       ],
@@ -1848,7 +1848,7 @@
         "feed:2026_12_08_000003_verify_current_crm_publication"
       ],
       "previous_checksums_sha256": [
-        "d14432180dd39846003810bd329438686c14e2f53c2826434ae69d6a8c00dee8"
+        "dff0bde86eb64c67f3eca3267d9444c1f6f35534cc275ec7609fc729743f35d7"
       ]
     },
     {
@@ -1858,7 +1858,7 @@
       "cell": "feed",
       "phase": "kernel_infra",
       "path": "apps/feed/database/migrations/2026_12_08_000005_create_operation_receipts.php",
-      "checksum_sha256": "ac48ddc36cba06cc4277d36db597aa35e1fa49fcb1ebd36fc48135689838f4a2",
+      "checksum_sha256": "f0c4b6ecd49cb4e223723bd9121e72cf425a75a54e3542ef4d3128d8ccc31441",
       "target_schemas": [
         "integration"
       ],
@@ -1877,7 +1877,7 @@
       "cell": "feed",
       "phase": "kernel_infra",
       "path": "apps/feed/database/migrations/2026_12_08_000006_publish_ordered_crm_events.php",
-      "checksum_sha256": "b8a32ea3061c1eba93393dc6eb459c06afe735c777e51cefb82c0c5b7ff6fa06",
+      "checksum_sha256": "641353c30dffd957b81a041c357b92016e883a0ccf57de84a3149556d198c3a1",
       "target_schemas": [
         "integration"
       ],
@@ -1897,7 +1897,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_08_000094_keep_workflow_reference_keys_local.php",
-      "checksum_sha256": "3e5752b6231f075ce7d872bc525410b447ffa631a77da9f93bf3e89f4006f9c8",
+      "checksum_sha256": "574463cfe915555f463a130f21c48fc590aaf7b11e7e75c35c45acd4534a9810",
       "target_schemas": [
         "smart_process",
         "workflows",
@@ -1920,7 +1920,7 @@
       "cell": "vertical",
       "phase": "vertical_packs",
       "path": "modules/verticals/Construction/migrations/vert-construction/2026_12_08_000095_reconcile_construction_site_grants.php",
-      "checksum_sha256": "49a65d7778f144b0d3129bc938fcdd219d5bd04aa35124f06a565d5d79a56254",
+      "checksum_sha256": "f5de37fab0a3bba74588c8522abc77ee90e26f2715e4657850c9b2f7f572a558",
       "target_schemas": [
         "vert_construction"
       ],
@@ -1941,7 +1941,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_12_08_000096_preserve_feed_and_receipt_policy_scope.php",
-      "checksum_sha256": "ada5f2ef9e4411217ff1c98961cfd380e7e1189a547558b977d6f7e900482d48",
+      "checksum_sha256": "4d63456ee292eab5ecc7627be4499c8673bf7aa65826159f28fb3da84db53eb0",
       "target_schemas": [
         "feed",
         "integration"
@@ -1963,7 +1963,7 @@
       "cell": "ai",
       "phase": "core_cells",
       "path": "apps/ai/database/migrations/2026_12_08_000097_enforce_retention_view_invoker.php",
-      "checksum_sha256": "4594e96bbe9197d1b39ae8ec7107760b965c6d903da458f7472a2582bf09e613",
+      "checksum_sha256": "0fa99f26c0efd2baea3df46300cbdcd82e8a3c2145b676fabf3c8b73380ae39f",
       "target_schemas": [
         "ai_agt"
       ],
@@ -1983,7 +1983,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_08_000098_grant_registered_chatom_operations.php",
-      "checksum_sha256": "0c841ee49f827bcdb6eaf5c02c6ec3e0dff8494609895f23a982e9c4f2919789",
+      "checksum_sha256": "23a7cdc1a55645105b8892116fd52d7195fbda4fa40786e59ffcdc2272a8ae88",
       "target_schemas": [
         "messenger"
       ],
@@ -2003,7 +2003,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_08_000099_lock_existing_reactions.php",
-      "checksum_sha256": "63a3af440b8f8d1dce1b3f1af9a4c8d021e83212d6660cfcb3322667900f9d64",
+      "checksum_sha256": "731cc4e1a2b3374c3a5a65ddbfdff284636a51c8d63446912530d8d347885eac",
       "target_schemas": [
         "messenger"
       ],
@@ -2022,7 +2022,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_08_000100_accept_registered_task_review_permission.php",
-      "checksum_sha256": "dba58c48c80202e83e272a4eff2f921cd202c7ec12cce72d1610599f5c2f1f9f",
+      "checksum_sha256": "c0e800a70115d5d120dfe0b67720bb966e4e54ebb585c28111dcd63b57f3562a",
       "target_schemas": [
         "tasks"
       ],
@@ -2043,7 +2043,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_08_000101_scope_task_review_owner_reads.php",
-      "checksum_sha256": "b8ed406ba6925f77b00addc9e471928fba5d82dc5ffb3ec0ac33741ded92bff3",
+      "checksum_sha256": "d2ab38bd209cca93113b42bbe2451f095a6997577830fa65e2eeb335bc5768bf",
       "target_schemas": [
         "access"
       ],
@@ -2062,7 +2062,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_08_000102_create_messenger_wire_commands.php",
-      "checksum_sha256": "d5e913d6a33eac14c977779c48fc2867ccb0a9f86bef4ab9af283202b2066d95",
+      "checksum_sha256": "b9facaeb6ed9823ffc3c5d4e63c0e39b97fcc208e4bcb4429dc33fdd6384bab8",
       "target_schemas": [
         "messenger"
       ],
@@ -2081,7 +2081,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_08_000103_scope_epoch_fence_owner_reads.php",
-      "checksum_sha256": "48fb172840e6064e64d5ef7b1526e62c6b4f450870a8f19e974dadfc909eaa53",
+      "checksum_sha256": "fb307d1b30969615eafdae40685d2ed220a6c45b66924f154e275285283f71d2",
       "target_schemas": [
         "access"
       ],
@@ -2100,7 +2100,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_16_000104_fix_revision_hold_target_lock.php",
-      "checksum_sha256": "3e2effb67c89aa32004898b5ac0d6ce7efa842594909c9f0a2baf2b72d3b5b66",
+      "checksum_sha256": "b867c8dc6574ffb7cf88347e877b75ef2ab2236e1c6cfc8be8ba1ca11a51cac9",
       "target_schemas": [
         "files"
       ],
@@ -2120,7 +2120,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001011_create_crm_operation_intents.php",
-      "checksum_sha256": "d225702ee3aaf3df7c4bd4a1207a36e65972e6cbd5a542b2b803c6882d1fdcba",
+      "checksum_sha256": "a050a580037b4191efc6ce9b82064ab19ec92397c62d608b9e84c3c290cead28",
       "target_schemas": [
         "crm"
       ],
@@ -2140,7 +2140,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001012_create_org_rest_wire_commands.php",
-      "checksum_sha256": "8223ff88314993554ac1a73c06b6a3a03e87b212910171f25535f70705631bba",
+      "checksum_sha256": "eed9dcc8bfff9e8a68ca3c6f9f3983e366f9a9e2bd2326dc5b983f1b324c8556",
       "target_schemas": [
         "org"
       ],
@@ -2159,7 +2159,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001013_verify_files_drive_read_v1.php",
-      "checksum_sha256": "ea2bd3b32df56a30b9351eb41d86aa25480a550e1d2b394c61840d3d312ebdf3",
+      "checksum_sha256": "b79732e53bca3c8ee3314daa2fdd2b76cb3ffff00cc38fcd69612789a022bedc",
       "target_schemas": [
         "access",
         "org"
@@ -2179,7 +2179,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_12_18_001058_verify_member_removal_receipts.php",
-      "checksum_sha256": "5c5d8c8464f55f06cc5063d6d5677a89ba9a6849a7451d86a72626bdc2203604",
+      "checksum_sha256": "926d6dc05e8d996fa91b877c4c728eefce7a0dd546368982d0e4d1c0b5324c67",
       "target_schemas": [
         "integration"
       ],
@@ -2198,7 +2198,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001059_scope_company_member_removal.php",
-      "checksum_sha256": "9ab400b2ea2d684d1ece679a3f2f2b70af54acf345ff26306c6dd46a9a18b5c6",
+      "checksum_sha256": "6a4f72355bc870f8d183033af666f2bf589f50b5557021d3a0d062069468b50c",
       "target_schemas": [
         "org",
         "access"
@@ -2218,7 +2218,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001060_verify_messenger_admission_v1.php",
-      "checksum_sha256": "1353bb719994c7d2368d05af475b8178f6c3869776f446c7c178c51f16369556",
+      "checksum_sha256": "7aea83470f3d88e397cd7313eff314c89659f5ae4dfaf647ae5b2eec4ace213c",
       "target_schemas": [
         "access",
         "org"
@@ -2238,7 +2238,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001061_verify_feed_surface_read_v1.php",
-      "checksum_sha256": "4432afee5736afb129fc54537c176289a460f291d469bf2b8d44dcfd8456a6b6",
+      "checksum_sha256": "888e1e149a7006848e8b1947870d8d15d2f86d15ef26d25423f01687b6cdcb72",
       "target_schemas": [
         "access",
         "org"
@@ -2258,7 +2258,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_18_001022_bind_project_channel.php",
-      "checksum_sha256": "47112e95b39a94528f4911318934f01db8ad5abe3c640432290172ec2b1e01cc",
+      "checksum_sha256": "0c5a964f46ccd9b1056a900f107ffb96bb0b2bca22f9d467df46170f5f6b6579",
       "target_schemas": [
         "messenger"
       ],
@@ -2277,7 +2277,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_12_18_001023_bind_project_feed_group.php",
-      "checksum_sha256": "6f064ac77a47c0d7fef0d203ecd916af0f2551487f8d3142e37d14f1b8ab1bd5",
+      "checksum_sha256": "688bd25aaaa4ea9473127098d462559eeca18bf532919addf0b5eabcff9675d8",
       "target_schemas": [
         "feed"
       ],
@@ -2296,7 +2296,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001098_create_files_directory_intents.php",
-      "checksum_sha256": "d8fbec870f6b47a890640aafcfc63f5e50a9698196372e10e68085f70571427e",
+      "checksum_sha256": "d196dae0889d84c54aaa9dd5d94d2200b409188a3b7a01817eca25d9541750b6",
       "target_schemas": [
         "org"
       ],
@@ -2315,7 +2315,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_18_001099_restrict_realtime_version_lookup.php",
-      "checksum_sha256": "c924bd10c677641e65e89234b8545b95fa25c1200bca317d541b464d1cb24b2a",
+      "checksum_sha256": "6a6ed33e40b1848313d452e30a257e333ec72ad38ec2be500fd00b44b10b7bde",
       "target_schemas": [
         "messenger"
       ],
@@ -2334,7 +2334,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_18_001100_fence_initial_directory_projection.php",
-      "checksum_sha256": "7e65d1341115585ce3f338fbc197a2794957f6b5d4ee98b652ff38566bdffa70",
+      "checksum_sha256": "637d258b23d62998786ace669b3a3dba8326295ea6cbb6e6b545046c45e52f72",
       "target_schemas": [
         "files"
       ],
@@ -2353,7 +2353,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_18_001025_extend_channel_actions.php",
-      "checksum_sha256": "b24594c48cf01ccd834636e45f79008368f2624d1fb56b12906808f46cb0bec1",
+      "checksum_sha256": "6c6cf633593e64a06f38ed3f779e1b6aee5e487ff4fa3a286565a41c3812fd0f",
       "target_schemas": [
         "messenger"
       ],
@@ -2372,7 +2372,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001097_extend_messenger_admission_v1.php",
-      "checksum_sha256": "21cc0b363ec400e9bd5bab3413b7666e6a8a2fde0c4911856f15cc9b125a68af",
+      "checksum_sha256": "53d68fd563d3c00aa1ebae361251a71db5316b062563c963f72390e4994e116f",
       "target_schemas": [
         "access"
       ],
@@ -2391,7 +2391,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001023_expand_task_origins.php",
-      "checksum_sha256": "1614dde111fa86b88c0c076ea2ca918c048f2ca1a0c6ddfe9a4e20a9b46b79d5",
+      "checksum_sha256": "56ad401c7b4bc4ad6ba4273efc226409b769be2647fbc2968c8d597e6b25241e",
       "target_schemas": [
         "tasks"
       ],
@@ -2410,7 +2410,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001024_expand_result_attempts.php",
-      "checksum_sha256": "f9b8cec7e85171f6a9653d9acdd2d757a9632fde38dbe773ca03bc28045c9ac4",
+      "checksum_sha256": "464737de45cff2f5431c5a98d84272592ad3c07b339a56df9282f2fa09c6eb92",
       "target_schemas": [
         "tasks"
       ],
@@ -2429,7 +2429,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001062_verify_notification_dispatch_v1.php",
-      "checksum_sha256": "75450abc5f85c6adb1009c35040a2602ba7bc0351bd28fcfb71eb882e09bc894",
+      "checksum_sha256": "7a99ec3756156b383a7c21904f221cf997bd18e73ebc7678f386b48e466b0ae8",
       "target_schemas": [
         "access",
         "org"
@@ -2449,7 +2449,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_18_001031_expand_recent_nodes.php",
-      "checksum_sha256": "3c82070f02f57ebf02e27d82613aeda077bc0a2a3987ef216cf73495fe795c4e",
+      "checksum_sha256": "36266e17cd512337c6c854dcee9e19934cd9f79acee81e9b0367d7af290a11e9",
       "target_schemas": [
         "files"
       ],
@@ -2468,7 +2468,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001063_expand_messenger_preferences_admission.php",
-      "checksum_sha256": "f476dc7e5087b5713e58d3f24fca24e5788feea4cc030c92ba1c8a9c1ea62774",
+      "checksum_sha256": "087ad6ba128b1800df9a95e7efed4318e1081a011f21b7f904c7818a07e3f82e",
       "target_schemas": [
         "access",
         "org"
@@ -2488,7 +2488,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_18_001036_expand_notification_channels.php",
-      "checksum_sha256": "a403141865f036893631b570eabd1f1e14999488d735c108f33c258b6f20058b",
+      "checksum_sha256": "bace92d55e4f565515c73db11beed4dc084f6beef60dd0a462cabb5ff10e7d30",
       "target_schemas": [
         "notifications"
       ],
@@ -2507,7 +2507,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_18_001101_expand_sheets_recovery.php",
-      "checksum_sha256": "ca06155833084acd9fcca3a6720303abd9639ae379d6141c427bb64b5d9b5194",
+      "checksum_sha256": "23b1b278b4f3957b4aeb348c53fbdb70715b5c7f942903d05823bc9f8048c994",
       "target_schemas": [
         "files"
       ],
@@ -2526,7 +2526,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001034_expand_result_files.php",
-      "checksum_sha256": "9b23d20889d23acde4063ef4319eb7a3da848ff99701436d96204be55cf4b095",
+      "checksum_sha256": "3df6e9f30f8a28d9670064c0189c42b2c6d1a13f0cae8f3d1708de335062331c",
       "target_schemas": [
         "tasks"
       ],
@@ -2545,7 +2545,7 @@
       "cell": "messenger",
       "phase": "core_cells",
       "path": "apps/messenger/database/migrations/2026_12_18_001035_expand_entity_attachment_intents.php",
-      "checksum_sha256": "2e59acdd61d1e9ea84ce542783c0c1bb463c3fc6d3903f418b4de1aa629fb97d",
+      "checksum_sha256": "ff78701701f9930a1d7fa8990423fd0c930f32d95eb4ecbf7b87fe146aeb58f5",
       "target_schemas": [
         "messenger"
       ],
@@ -2564,7 +2564,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001042_expand_personal_reminders.php",
-      "checksum_sha256": "4f114571b33bb4bb9a95c07f716b0f0e1ab449693be7845cd7913f79883e4544",
+      "checksum_sha256": "d65fd369f92171a840a03b169c1322bece88186c013e578316251e7c272c37a8",
       "target_schemas": [
         "calendar",
         "tasks"
@@ -2584,7 +2584,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_12_18_001051_expand_post_subjects.php",
-      "checksum_sha256": "3ed380a93850e772d8f68aaa9721b44eae50a5d30f0ba8c7c75bf2b9c90ebcee",
+      "checksum_sha256": "a6af41c49aa925ce0a8f1442605db6c3f188da1905681023a261ae36707eebbb",
       "target_schemas": [
         "feed"
       ],
@@ -2603,7 +2603,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001072_expand_stock_documents.php",
-      "checksum_sha256": "37722e135bbea7abdb7a2c2a96654d971d6e9105471e3cba7043979697bacaf3",
+      "checksum_sha256": "e5bbd0fd3d63674334a9321feb8555ea2ac0a9e95bca69224ad2145fdaffce1f",
       "target_schemas": [
         "commerce"
       ],
@@ -2622,7 +2622,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001074_expand_segments.php",
-      "checksum_sha256": "f81b1ede3ff245a286150752741bcbeb96d271b84e6773d36020608bceb27926",
+      "checksum_sha256": "463a1c1649984b32200f52ae1315f57ee866100ded24d2d8ed3496812b830d14",
       "target_schemas": [
         "sales"
       ],
@@ -2641,7 +2641,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001073_read_commerce_order_return.php",
-      "checksum_sha256": "10c6bfd2ef2f7eacc32d32ca0717a0370582d2beb91de77e61598f722524519c",
+      "checksum_sha256": "5ab38d8fb939680af200527dcb5f2c1b4f4b1875c5ee5cb9a721cd2bb6f6699a",
       "target_schemas": [
         "crm"
       ],
@@ -2660,7 +2660,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001075_expand_campaigns.php",
-      "checksum_sha256": "b285e5b1ec743c29e1c11d6099d84a76c8baf4cdd8860c892039c0b140da5928",
+      "checksum_sha256": "e085310ff7aecb025dfc2ff464012015e488d1506ec98570475601086d51f5bb",
       "target_schemas": [
         "sales"
       ],
@@ -2680,7 +2680,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001077_expand_campaign_attribution.php",
-      "checksum_sha256": "00d46ddfb23e25a0b5f18da7df18dbc1867bb0af653add6b4b327e1cd7378b96",
+      "checksum_sha256": "87037a02fe1c642bb30b1455653ac1178efe0905286618fb5ef1db14a05525f0",
       "target_schemas": [
         "sales"
       ],
@@ -2699,7 +2699,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001078_index_campaign_attribution.php",
-      "checksum_sha256": "266ac71eed1d7a225a186745ca19602bd3c6d7beacaa8cf29df785eec3aa1d90",
+      "checksum_sha256": "cbee4a2fad6bc359978031f6e739409f95dcb9284a1df1a928e8be375f35de87",
       "target_schemas": [
         "sales"
       ],
@@ -2718,7 +2718,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001079_validate_campaign_attribution.php",
-      "checksum_sha256": "2b12ecf3ec7a5e06d6b2d0a625049955f0c5637bd09950938226862bafc4e912",
+      "checksum_sha256": "46a18e2a85265979bd3e5c1b1d8d8e35ba3bc06cb12c59c75fc0eb70b6b46489",
       "target_schemas": [
         "sales"
       ],
@@ -2737,7 +2737,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001081_expand_sites.php",
-      "checksum_sha256": "145cfe400f54c534f098362ba1aad58819642b7c3ed22b2088849df4804b4d02",
+      "checksum_sha256": "5dde21889c173f2ec4dab641000170ba49b90d2f543de30379749bd7f9a456d3",
       "target_schemas": [
         "sites"
       ],
@@ -2756,7 +2756,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001082_expand_releases.php",
-      "checksum_sha256": "7b28465a0dd5c3ec90e5a25f0a48b9688dbb70e5b31f1b8f01f3692bb9052c60",
+      "checksum_sha256": "81ce753c7d60dcaf656502ebbcacf2822cd5fb5417998a3ab1ef6d281de4a559",
       "target_schemas": [
         "sites"
       ],
@@ -2775,7 +2775,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001083_expand_forms.php",
-      "checksum_sha256": "f7cce8e253f6dec9b3b9a4b14480b3ba0ae996d1821e47b8a7324cb04d94b72d",
+      "checksum_sha256": "f92015b0d05a0a72ef4f3e24702f39d6e440bababeab5cd1391efc3e7f1b9681",
       "target_schemas": [
         "sites"
       ],
@@ -2794,7 +2794,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001084_expand_store_bindings.php",
-      "checksum_sha256": "f9bf2e70074f8f88b3504296773ae2865e7eb7e9bf5d58eba4d2d62967651f2f",
+      "checksum_sha256": "3b6d703688ca858a434a6828d42dd2d01f4b2e3c4156531a7f43918fcc2c0625",
       "target_schemas": [
         "sites"
       ],
@@ -2813,7 +2813,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001091_expand_signing_envelopes.php",
-      "checksum_sha256": "8c4aacda3cb1206751043cbfeb37b1314ab6949f2943347bd7e62b2e6a807812",
+      "checksum_sha256": "17ffbbef5d9b0f834fae4ee78fb0d37355400c62b85b5d9454da921c29900ef3",
       "target_schemas": [
         "workflows"
       ],
@@ -2832,7 +2832,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001093_expand_personnel_batches.php",
-      "checksum_sha256": "c8f1f7e80fba0cbcb424fd84946119a1127f27806736de7bb7128eb5abe41b4b",
+      "checksum_sha256": "f31edc6d920ecf60b996c4d12672df28f097f9b765ee175dd82010d5a57829ea",
       "target_schemas": [
         "workflows"
       ],
@@ -2851,7 +2851,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001092_expand_signing_attempts.php",
-      "checksum_sha256": "0fd9c8f35414e7a381093481b1d345bafe66e95a29ed699d0a53c881d279b6c4",
+      "checksum_sha256": "5dc91c87c615467905c9ddf777094497d3c2604ad48a1c0566c0e85271791711",
       "target_schemas": [
         "workflows"
       ],
@@ -2870,7 +2870,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_18_001096_create_signing_register_view.php",
-      "checksum_sha256": "ee3f12a45b970d5c03480ee66ac0db50f585a1fdfadfef23f202032940dd0983",
+      "checksum_sha256": "facc066834f6b19450bdb2028efaef6e07a719a8bc399c307cfd9b680f26dd42",
       "target_schemas": [
         "workflows"
       ],
@@ -2889,7 +2889,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_23_001102_expand_document_edits.php",
-      "checksum_sha256": "e3e3414936bc2f12180b44bfb84b6ded2aada167e4ff1ab508c7607d65e87046",
+      "checksum_sha256": "dc8035875fc2b458d87396105f16c1f9ba11d49ebe717c2945efc6a57c292f4e",
       "target_schemas": [
         "files"
       ],
@@ -2908,7 +2908,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/revisions/v2/2026_12_23_001103_expand_document_history_seen_and_ai_edits.php",
-      "checksum_sha256": "f4ef9de4232a44b318b8f7a40f486b0e2150cd095b886bc5ca1c6dbcaec207c7",
+      "checksum_sha256": "31a3f564e38c582e7ccf3052c8da2a75fd2da6222221de281dc915836e13f089",
       "target_schemas": [
         "files"
       ],
@@ -2920,7 +2920,7 @@
         "files:2026_12_23_001102_expand_document_edits"
       ],
       "previous_checksums_sha256": [
-        "891ada5b5fc3babab06b9a18f3047826eefd115c53abe00e1391ee9f389dac32"
+        "2c49a4004bc6f1d4dd0eba5acf01e3f7dda64b7923a3edc8cd1719ad7e1d738c"
       ]
     },
     {
@@ -2930,7 +2930,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_23_001104_expand_vaulter_ai_document_chats.php",
-      "checksum_sha256": "f28a3fa62ece761db9830270e51335f35e27050fb4cf83b146105b7f43cb0880",
+      "checksum_sha256": "30e841e4ecb5fbdd8be8066709c157e4dacaf7a8e6fdf68021bf8eafada5c395",
       "target_schemas": [
         "files"
       ],
@@ -2949,7 +2949,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_23_001105_expand_document_chat_receipts.php",
-      "checksum_sha256": "a930eec4b75040fc24077c24ddf1de8b3699646eb889580fac4a31dbfc0d5b46",
+      "checksum_sha256": "b56d447b367b5cfb2fc6950ab5fee5b8f82316fff9ac7a35ed54f06f820d8359",
       "target_schemas": [
         "files"
       ],
@@ -2968,7 +2968,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_18_001091_expand_signing_evidence.php",
-      "checksum_sha256": "cde4a7cbf3fcccb16fa911b6482b56e0a2cfb050a456ad5e03b1cccb57338c87",
+      "checksum_sha256": "59e9f32aec0da730de65f217acbd685afde80fcc71a706094c766eaea7b3f9d4",
       "target_schemas": [
         "files"
       ],
@@ -2987,7 +2987,7 @@
       "cell": "crm",
       "phase": "core_cells",
       "path": "apps/crm/database/migrations/2026_12_24_001106_expand_stock_document_policies.php",
-      "checksum_sha256": "734d934499b294481bd282fd468b4ef5aac06a7c13e5b0e915ab661a3ddb8690",
+      "checksum_sha256": "50facb3ccbfed551052d1deb2f4d5e826528c0cacc3f42e234817056064a2c7a",
       "target_schemas": [
         "commerce"
       ],
@@ -3006,7 +3006,7 @@
       "cell": "files",
       "phase": "core_cells",
       "path": "apps/files/database/migrations/2026_12_24_001106_expand_document_chat_policies.php",
-      "checksum_sha256": "250d57b1e0da845a03b1b5c5f657154e967fd1770eff19cd3285b629d7dff9d6",
+      "checksum_sha256": "3f901db8c31f98f1b9873b3689fec5ffe232f33d96544b3e7a9d1e6bb58525b8",
       "target_schemas": [
         "files"
       ],
@@ -3025,7 +3025,7 @@
       "cell": "feed",
       "phase": "core_cells",
       "path": "apps/feed/database/migrations/2026_12_24_001107_expand_poll_close_receipt.php",
-      "checksum_sha256": "7e88e30d909d7e1b851a9828686add0a83b71decc7ac1de485f2affa7ba0c6ad",
+      "checksum_sha256": "0c14250e2e0f4bc89dac318b761f9df0ab72b2d69c8f99caf09c862737fcae09",
       "target_schemas": [
         "feed"
       ],
@@ -3035,6 +3035,159 @@
       "max_statement_timeout_ms": 60000,
       "depends_on": [
         "feed:2026_12_02_000001_rename_feed_audit_tables_and_add_security_invoker_views"
+      ]
+    },
+    {
+      "seq": 153,
+      "wave": 7,
+      "migration_id": "feed:2026_12_26_000200_create_integration_aifina_basis_links_v2",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_12_26_000200_create_integration_aifina_basis_links_v2.php",
+      "checksum_sha256": "e5653d5c6e25ee268297083ae368adc516e4a49c31364829fabe5a99de5f9520",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_24_001107_expand_poll_close_receipt",
+        "feed:2026_09_04_000100_create_integration_aifina_tables_and_rls"
+      ]
+    },
+    {
+      "seq": 154,
+      "wave": 7,
+      "migration_id": "feed:2026_12_26_000300_add_aifina_draft_v2_intent_reservation",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_12_26_000300_add_aifina_draft_v2_intent_reservation.php",
+      "checksum_sha256": "041bbb86b0a857fae4d07a9f7011e30e40cbd1a1541720fe628913cefce33f2a",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_26_000200_create_integration_aifina_basis_links_v2"
+      ]
+    },
+    {
+      "seq": 155,
+      "wave": 7,
+      "migration_id": "feed:2026_12_27_000400_add_aifina_draft_v2_fenced_delivery",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_12_27_000400_add_aifina_draft_v2_fenced_delivery.php",
+      "checksum_sha256": "c3a5ebe7da37f26ad89a68f2ae1d59de15a4e6b186d74f58759b327e00e3d979",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_26_000300_add_aifina_draft_v2_intent_reservation"
+      ]
+    },
+    {
+      "seq": 156,
+      "wave": 7,
+      "migration_id": "feed:2026_12_27_000500_add_aifina_draft_v2_reconcile_retry",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_12_27_000500_add_aifina_draft_v2_reconcile_retry.php",
+      "checksum_sha256": "4bae849320865d4cf05ccebe6add974ad794b8f3f85cb7c4ea0972eb02f26f94",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_27_000400_add_aifina_draft_v2_fenced_delivery"
+      ]
+    },
+    {
+      "seq": 157,
+      "wave": 7,
+      "migration_id": "feed:2026_12_27_000600_add_aifina_draft_v2_receipt_finalization",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_12_27_000600_add_aifina_draft_v2_receipt_finalization.php",
+      "checksum_sha256": "7daa4c26db9edeeaca411758c65c6bca591ed9f0deea9bf18e16161797c23e1d",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_27_000500_add_aifina_draft_v2_reconcile_retry"
+      ]
+    },
+    {
+      "seq": 158,
+      "wave": 7,
+      "migration_id": "feed:2026_12_27_000700_create_integration_aifina_deal_settlement_projections",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_12_27_000700_create_integration_aifina_deal_settlement_projections.php",
+      "checksum_sha256": "0f327bfaa9478eb98b915b0e8f58a998da5f7567cca5a6968c9af742a6f2638a",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_27_000600_add_aifina_draft_v2_receipt_finalization"
+      ]
+    },
+    {
+      "seq": 159,
+      "wave": 7,
+      "migration_id": "feed:2026_12_27_000800_add_aifina_projection_revocation_purge",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_12_27_000800_add_aifina_projection_revocation_purge.php",
+      "checksum_sha256": "d77a13d1e5e8a50d7942cabd6992ef6bfbaaaedb718e3c73d2cb2454b308619a",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_27_000700_create_integration_aifina_deal_settlement_projections"
+      ]
+    },
+    {
+      "seq": 160,
+      "wave": 7,
+      "migration_id": "feed:2026_12_27_000900_create_sibling_connection_status_projection",
+      "cell": "feed",
+      "phase": "core_cells",
+      "path": "apps/crm/database/migrations/integration/2026_12_27_000900_create_sibling_connection_status_projection.php",
+      "checksum_sha256": "61832932716ac2d839c3ffcb54cd574cabb4d23944cd2c53a84d710d469feea1",
+      "target_schemas": [
+        "integration"
+      ],
+      "ddl_phase": "expand",
+      "transactional": true,
+      "max_lock_timeout_ms": 2000,
+      "max_statement_timeout_ms": 60000,
+      "depends_on": [
+        "feed:2026_12_27_000800_add_aifina_projection_revocation_purge"
       ]
     }
   ]

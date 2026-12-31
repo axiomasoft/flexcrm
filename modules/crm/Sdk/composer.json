@@ -1,0 +1,28 @@
+{
+    "name": "flexcrm/crm-sdk",
+    "description": "FlexCRM Ring 1 product SDK library: CellModuleManifest, VerticalModuleContract, FederatedModuleContract, Finance document events, entity profiles, and VerticalComplianceSuite.",
+    "type": "library",
+    "license": "proprietary",
+    "version": "1.0.0",
+    "require": {
+        "php": "^8.5 || ^8.6",
+        "ext-json": "*",
+        "flexcms/kernel": "^3.0",
+        "flexcms/sdk": "^3.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "FlexCrm\\Sdk\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FlexCrm\\Sdk\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Stage\Services;
 
-use FlexChassis\Kernel\Money\MoneyAmount;
+use Flex\Kernel\Money\MoneyAmount;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesEventPublisher;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesStateMachine;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Domain\Stage\SalesEntity;
 use FlexCrm\Modules\Sales\Domain\Stage\StageTransitionRules;

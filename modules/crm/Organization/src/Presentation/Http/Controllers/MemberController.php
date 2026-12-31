@@ -13,7 +13,7 @@ use FlexCrm\Modules\Organization\Contracts\PreparedDepartmentAdmission;
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\DepartmentChangePreviewRepository;
 use FlexCrm\Modules\Organization\Presentation\Http\Support\OpaqueCursorCodec;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Organization\Application\MemberRemovalService;
 use FlexCrm\Modules\Organization\Application\Quotas\SeatReconciliationService;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\ControlPlaneClaims;

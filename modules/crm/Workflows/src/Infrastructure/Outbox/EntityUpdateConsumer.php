@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Outbox;
 
 use Closure;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Consumer\ConsumeBatchResult;
-use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Outbox\Consumer\ConsumeBatchResult;
+use Flex\Outbox\Consumer\FencedConsumer;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Workflows\Application\Actions\DispatchAutomationEventAction;
 use FlexCrm\Modules\Workflows\Application\Actions\DispatchAutomationEventInput;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\Connection;
 use UnexpectedValueException;
 
@@ -76,6 +76,7 @@ final readonly class EntityUpdateConsumer implements ConsumerHandlerInterface
         );
         $action = ($this->resolveHandler)($this->worker, $within);
         $ctx = new OperationContext(
+            'crm',
             UuidV7::fromString($event->accountId), UuidV7::fromString($company), $scope->scopeMode->value, [$company],
             UuidV7::fromString($actor), $role === null ? null : UuidV7::fromString($role), null, [], 0,
             UuidV7::fromString($event->eventId), $event->eventId,

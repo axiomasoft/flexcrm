@@ -11,8 +11,8 @@ use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewEntityExecutor;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
 
@@ -173,9 +173,9 @@ final readonly class SalesSavedViewEntityExecutor implements SavedViewEntityExec
             return '$'.count($bindings);
         };
 
-        $companies = array_values(array_intersect($authorization->companyScopeIds, $ctx->visibleCompanyIds));
-        if ($ctx->activeCompanyId !== null) {
-            $companies = array_values(array_intersect($companies, [$ctx->activeCompanyId->value]));
+        $companies = array_values(array_intersect($authorization->companyScopeIds, $ctx->visibleScopeIds));
+        if ($ctx->activeScopeId !== null) {
+            $companies = array_values(array_intersect($companies, [$ctx->activeScopeId->value]));
         }
         $predicate = self::companyPredicate($companies, $next);
         $scope = $authorization->dataScope;

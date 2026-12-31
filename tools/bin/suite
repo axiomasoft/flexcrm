@@ -5,8 +5,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Gate;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 
+if (is_file(dirname(__DIR__).'/testing/autoload-platform.php')) {
+    require_once dirname(__DIR__).'/testing/autoload-platform.php';
+}
 require_once __DIR__.'/workspace';
 
 function runPath(string $directory, mixed $path): string
@@ -210,7 +213,7 @@ function liveSuiteConfigs(string $name, string $directory, string $root = ROOT):
     foreach ($xpath->query('/phpunit/php/env[@name="TEST_SERVICE_PATH" or @name="CHASSIS_UNIT_TEST"]') as $unitSetting) {
         $unitSetting->parentNode->removeChild($unitSetting);
     }
-    $xml->documentElement->setAttribute('bootstrap', $root.'/packages/testing/tests/integration-bootstrap.php');
+    $xml->documentElement->setAttribute('bootstrap', $root.'/tools/testing/integration-bootstrap.php');
     $owners = [];
     foreach (json($root.'/architecture/manifests/cells.json')['cells'] as $cell) {
         foreach ([$cell['app_path'], ...$cell['module_dirs']] as $prefix) {
@@ -266,11 +269,11 @@ function suiteChild(string $cell, string $name, string $directory, string $batch
     if ($name === 'Boot') {
         $env += ['CHASSIS_UNIT_TEST' => '1', 'DB_USERNAME' => 'unit_sinkhole', 'DB_HOST' => '127.0.0.1', 'DB_PORT' => '1',
             'DB_URL' => '', 'REDIS_HOST' => '127.0.0.1', 'REDIS_PORT' => '1', 'REDIS_URL' => '', 'APP_CACHE' => 'array'];
-        $bootstrap = ROOT.'/packages/testing/tests/unit-bootstrap.php';
+        $bootstrap = ROOT.'/tools/testing/unit-bootstrap.php';
         $env += ['APP_PACKAGES_CACHE' => "$directory/$child/packages.php", 'APP_SERVICES_CACHE' => "$directory/$child/services.php"];
     } else {
         $env = liveEnvironment($path);
-        $bootstrap = ROOT.'/packages/testing/tests/integration-bootstrap.php';
+        $bootstrap = ROOT.'/tools/testing/integration-bootstrap.php';
     }
     foreach ($env as $key => $value) {
         putenv($key.'='.$value);

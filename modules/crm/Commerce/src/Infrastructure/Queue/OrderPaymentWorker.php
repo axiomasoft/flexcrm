@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Commerce\Infrastructure\Queue;
 
 use App\Operations\CrmOperationIntentHandler;
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;

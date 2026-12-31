@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sites\Application\Queries;
 
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
 use FlexCrm\Modules\Sites\Presentation\Http\VerifiedPublicSiteHost;
-use FlexCrm\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.public.resolve', transactional: false, summary: 'Resolve a public site page from the active release for a verified host.')]

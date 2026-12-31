@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Commerce\Infrastructure\CommercePersistenceErrorMapper;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Commerce\Contracts\FxSnapshotStore;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 
 final readonly class OrderFxSnapshotRepository implements FxSnapshotStore

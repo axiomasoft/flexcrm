@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tenancy;
 
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\Tenancy\TenantRefBridge;
 use Tenant\Contracts\Context\ExtensionDecoder;
 use Tenant\Contracts\Runtime\PhaseContext;
 use Tenant\Data\Context\ExtensionRef;

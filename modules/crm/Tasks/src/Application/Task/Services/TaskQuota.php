@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Task\Services;
 
 use Brick\Math\BigInteger;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 

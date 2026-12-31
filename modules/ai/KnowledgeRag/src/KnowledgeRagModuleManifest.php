@@ -9,12 +9,12 @@ use FlexCrm\Modules\KnowledgeRag\Application\Queries\DiscloseEvidenceQuery;
 use FlexCrm\Modules\KnowledgeRag\Application\Queries\SearchCuratedCatalogsQuery;
 use FlexCrm\Modules\KnowledgeRag\Application\Queries\SearchKnowledgeChunksQuery;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\KnowledgeRagServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `KnowledgeRag` module manifest for the `ai` cell (4 native MCP tools).
  */
-final readonly class KnowledgeRagModuleManifest implements ModuleManifest
+final readonly class KnowledgeRagModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -75,4 +75,8 @@ final readonly class KnowledgeRagModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

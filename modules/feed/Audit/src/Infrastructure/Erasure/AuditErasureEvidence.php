@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Erasure;
 
 use Closure;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Erasure\Ports\ErasureAuditEvidence;
 
 final readonly class AuditErasureEvidence implements ErasureAuditEvidence

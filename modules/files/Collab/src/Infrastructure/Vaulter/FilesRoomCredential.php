@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Collab\Domain\Revocation\FourVector;
 use Vaulter\Collaboration\CollaborationCall;
 

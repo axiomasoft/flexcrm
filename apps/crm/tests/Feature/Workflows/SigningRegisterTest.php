@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Workflows;
 
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\RegisterSigningEnvelopeInput;
 use FlexCrm\Modules\Workflows\Application\Queries\ExportSigningRegistryInput;
 use FlexCrm\Modules\Workflows\Application\Queries\ReadSigningRegistryInput;

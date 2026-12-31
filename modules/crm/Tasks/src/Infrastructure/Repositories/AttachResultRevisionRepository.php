@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Repositories;
 
 use App\Operations\OperationReceiptStore;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\{JcsCanonicalizer, JcsDigest};
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\{JcsCanonicalizer, JcsDigest};
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Operations\OperationResultEnvelope;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Infrastructure\Wire\{ResolveFilesPointerClient, RetainRevisionClient};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class AttachResultRevisionRepository
 {

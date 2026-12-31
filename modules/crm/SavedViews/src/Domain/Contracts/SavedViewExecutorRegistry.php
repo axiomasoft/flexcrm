@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Domain\Contracts;
 
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\EntityTypeKey;
 
 /**
  * Registry resolving `SavedViewEntityExecutor` by `EntityTypeKey`.

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Presentation\Console;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Services\WakeupDispatcher;
 use FlexCrm\Modules\Tasks\Infrastructure\Wakeup\WakeupTenantSelection;

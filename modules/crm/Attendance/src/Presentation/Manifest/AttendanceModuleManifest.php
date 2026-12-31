@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Attendance\Presentation\Manifest;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Outbox\Writer\OutboxWriter;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\Attendance\Application\Actions\ApproveAbsenceAction;
 use FlexCrm\Modules\Attendance\Application\Actions\ApproveTimeCorrectionAction;
 use FlexCrm\Modules\Attendance\Application\Actions\AssignWorkScheduleAction;
@@ -51,16 +51,16 @@ use FlexCrm\Modules\Attendance\Infrastructure\Persistence\Pg\PgDayOverrideReposi
 use FlexCrm\Modules\Attendance\Infrastructure\Persistence\Pg\PgScheduleAssignmentRepository;
 use FlexCrm\Modules\Attendance\Infrastructure\Persistence\Pg\PgTimesheetRepository;
 use FlexCrm\Modules\Attendance\Infrastructure\Persistence\Pg\PgWorkScheduleRepository;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityTypeContributor;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Entity\EntityTypeContributor;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\RetentionProfile;
+use FlexCrm\Sdk\CellModuleManifest;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -72,7 +72,7 @@ use LogicException;
  * schema `attendance.*`, `app:attendance` TariffGate, PG 19 GiST DATERANGE schedule assignment,
  * TK RF Art. 95/120, Form № Т-13, 4-contour FLS over medical codes, 18 canonical MCP tools).
  */
-final class AttendanceModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor, EntityTypeContributor
+final class AttendanceModuleManifest extends ServiceProvider implements CellModuleManifest, PermissionCatalogContributor, EntityTypeContributor
 {
     public function __construct(mixed $app = null)
     {
@@ -101,18 +101,18 @@ final class AttendanceModuleManifest extends ServiceProvider implements ModuleMa
             if ($conn === null) {
                 return;
             }
-            $companyId = $ctx->activeCompanyId?->value ?? $ctx->accountId->value;
+            $companyId = $ctx->activeScopeId?->value ?? $ctx->accountId->value;
             $envelope = $outboxWriter->buildEnvelope(
                 eventId: UuidV7::generate(),
                 eventType: $eventType,
                 producerCell: 'crm',
                 routingScope: 'intra_account',
                 accountId: $ctx->accountId->value,
-                scopeId: $ctx->activeCompanyId?->value,
-                originScopeType: $ctx->activeCompanyId !== null ? 'company' : 'account',
+                scopeId: $ctx->activeScopeId?->value,
+                originScopeType: $ctx->activeScopeId !== null ? 'company' : 'account',
                 originScopeId: $companyId,
                 actorType: 'human',
-                actorId: $ctx->actorUserId->value,
+                actorId: $ctx->actorId->value,
                 activeRoleId: $ctx->activeRoleId?->value,
                 orderingKey: 'attendance:'.$aggregateId,
                 orderingSeq: 1,
@@ -168,7 +168,7 @@ final class AttendanceModuleManifest extends ServiceProvider implements ModuleMa
                             detail: sprintf('Unsupported Wire operation "%s".', $operation),
                         ),
                     };
-                    $scopeMode = match ($ctx->companyMode) {
+                    $scopeMode = match ($ctx->scopeMode) {
                         'holding_subtree' => ScopeMode::HoldingSubtree->value,
                         'holding_all' => ScopeMode::HoldingAll->value,
                         'system' => ScopeMode::System->value,
@@ -179,9 +179,9 @@ final class AttendanceModuleManifest extends ServiceProvider implements ModuleMa
                         : WireContext::fromClaims([
                             'account_id' => $ctx->accountId->value,
                             'incarnation' => 'v1',
-                            $headers->scopeIdClaim => $ctx->activeCompanyId?->value,
+                            $headers->scopeIdClaim => $ctx->activeScopeId?->value,
                             $headers->scopeModeClaim => $scopeMode,
-                            'actor_id' => $ctx->actorUserId->value,
+                            'actor_id' => $ctx->actorId->value,
                             'active_role_id' => $ctx->activeRoleId?->value,
                             'active_role_slug' => $ctx->activeRoleId !== null ? 'attendance_exporter' : null,
                             'role_revision' => 1,
@@ -453,15 +453,21 @@ final class AttendanceModuleManifest extends ServiceProvider implements ModuleMa
         return [
             new EntityTypeDescriptor(
                 typeKey: EntityTypeKey::fromString('attendance.timesheet'),
-                ownerCell: 'crm',
+                ownerApp: 'crm',
                 qualifiedTable: 'attendance.timesheet_periods',
                 displayName: 'Timesheet Period (T-13)',
-                discussionProfile: new DiscussionProfile(enabled: false),
-                driveProfile: new DriveProfile(enabled: true, profileCode: 'attendance_t13_archive'),
                 retentionProfile: new RetentionProfile(supportsLegalHold402Fz: true),
                 supportsBoards: false,
                 supportsSavedViews: false,
+                extensions: [
+                    'discussionProfile' => new DiscussionProfile(enabled: false),
+                    'driveProfile' => new DriveProfile(enabled: true, profileCode: 'attendance_t13_archive'),
+                ],
             ),
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

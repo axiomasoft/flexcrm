@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\OrgStructure;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use Closure;
 use LogicException;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Hierarchy\LtreePathCodec;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Hierarchy\LtreePathCodec;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use FlexCrm\Modules\Organization\Application\CompanyTreeService;
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
 use FlexCrm\Modules\Organization\Application\OrgUserSyncService;
@@ -60,7 +60,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
-require_once dirname(__DIR__, 5).'/packages/runtime/src/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 
 spl_autoload_register(static function (string $class): void {
     $roots = [
@@ -267,7 +267,7 @@ final class OrgLtreeAndClosureTest extends TestCase
         $consumer = new OrgUserSyncConsumer($service);
         $identityId = '0194f3a0-0001-7000-8000-000000000099';
 
-        $staleEnvelope = new \FlexChassis\Kernel\Events\EventEnvelope(
+        $staleEnvelope = new \Flex\Kernel\Events\EventEnvelope(
             eventId: UuidV7::generate(),
             eventType: 'identity.profile.synced',
             schemaVersion: 1,
@@ -293,7 +293,7 @@ final class OrgLtreeAndClosureTest extends TestCase
         $consumer->handle(new ConsumedDelivery('d1', '2026-01-01', $staleEnvelope->eventId, '2026-01-01', 'l1', 1, 1, 0, $staleEnvelope));
         self::assertSame('Initial', $userRepo->storedName);
 
-        $newerEnvelope = new \FlexChassis\Kernel\Events\EventEnvelope(
+        $newerEnvelope = new \Flex\Kernel\Events\EventEnvelope(
             eventId: UuidV7::generate(),
             eventType: 'identity.profile.synced',
             schemaVersion: 1,

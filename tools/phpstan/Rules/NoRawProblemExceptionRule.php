@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Analysis;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\Class_;
 use PHPStan\Analyser\Scope;
@@ -12,7 +12,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 
 /**
- * Enforces ADR-N04: every `*Problem` class must extend `FlexChassis\Kernel\Problem\DomainProblem`.
+ * Enforces ADR-N04: every `*Problem` class must extend `Flex\Kernel\Problem\DomainProblem`.
  *
  * @implements Rule<Class_>
  */

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\SheetExecutionGateway;
 use Vaulter\Drive\Operations\DriveContext;

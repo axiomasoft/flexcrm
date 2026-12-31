@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Tests\Unit;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
 use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
@@ -19,13 +21,6 @@ use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
 foreach ([
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
     '/modules/ai/McpHub/src/Contracts/CanonicalJson.php',
     '/modules/ai/McpHub/src/Contracts/McpFailure.php',
     '/modules/ai/McpHub/src/Contracts/ToolRiskClass.php',

@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Server\AuthorizerInterface;
-use FlexChassis\Wire\Server\AuthzSnapshot;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireResult;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Server\AuthorizerInterface;
+use Flex\Wire\Server\AuthzSnapshot;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderEntitlements;

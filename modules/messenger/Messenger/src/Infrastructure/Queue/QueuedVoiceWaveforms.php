@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Queue;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\QueueRegistry;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\QueueRegistry;
 use FlexCrm\Modules\Messenger\Application\Ports\VoiceWaveforms;
 
 final readonly class QueuedVoiceWaveforms implements VoiceWaveforms

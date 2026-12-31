@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionedAccountReceipt;
 use FlexCrm\Modules\Provisioning\Domain\ProvisioningSaga;
 use FlexCrm\Modules\Provisioning\Domain\SagaState;
@@ -100,7 +100,7 @@ final readonly class PostgresAccountActivationRepository
     private function publishActivation(Connection $db, ProvisioningSaga $saga): void
     {
         $payload = $saga->payload['receipt'];
-        $writer = new OutboxWriter(rejectFloats: true);
+        $writer = new OutboxWriter(schema: 'cp_integration', rejectFloats: true);
         $event = $writer->buildEnvelope(
             eventId: $saga->id, eventType: 'tenancy.account.activated', producerCell: 'central',
             routingScope: 'cross_plane', accountId: $saga->accountId, scopeId: null, originScopeType: 'control_plane',

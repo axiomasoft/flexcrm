@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Tasks\Application\SavedView\SavedViewVisibility;
 use FlexCrm\Modules\Tasks\Application\SavedView\Services\SavedViewQueryCompiler;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Services\WakeupDispatcher;

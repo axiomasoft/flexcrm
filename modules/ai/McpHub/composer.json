@@ -4,13 +4,14 @@
     "type": "library",
     "license": "proprietary",
     "require": {
-        "php": "^8.6",
         "ext-sodium": "*",
-        "axiomasoft/flex-kernel": "^1.0",
-        "axiomasoft/flex-sdk": "^1.0",
-        "axiomasoft/flex-wire": "^1.0",
+        "flexcms/kernel": "^3.0",
+        "flexcms/sdk": "^3.0",
+        "flexcms/wire": "^3.0",
+        "flexcrm/crm-sdk": "^1.0",
         "knowkit/context-compilers": "0.1.0",
-        "knowkit/mcp-bridge": "0.1.0"
+        "knowkit/mcp-bridge": "0.1.0",
+        "php": "^8.6"
     },
     "autoload": {
         "psr-4": {

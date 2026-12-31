@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Attendance\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
 use FlexCrm\Modules\Attendance\Application\Services\DeviationTimesheetService;
 use FlexCrm\Modules\Attendance\Application\Services\TkRfHolidayRuleService;
 use FlexCrm\Modules\Attendance\Domain\Entities\AbsenceRequest;
@@ -15,11 +15,11 @@ use FlexCrm\Modules\Attendance\Domain\ValueObjects\T13FormColumns;
 use FlexCrm\Modules\Attendance\Domain\ValueObjects\WorkMinutes;
 use FlexCrm\Modules\Attendance\Infrastructure\Calendar\CalendarModuleAdapter;
 use FlexCrm\Modules\Calendar\Domain\ValueObjects\ProductionDayClassification;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 5).'/packages/testing/tests/bootstrap.php';
+require_once dirname(__DIR__, 5).'/tools/testing/bootstrap.php';
 
 final class TkRfHolidayRulesAndT13ColumnsTest extends TestCase
 {
@@ -113,19 +113,20 @@ final class TkRfHolidayRulesAndT13ColumnsTest extends TestCase
     private function makeContext(): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000002'),
-            companyMode: 'company',
-            visibleCompanyIds: ['0194f3a0-1000-7000-8000-000000000002'],
-            actorUserId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000002'),
+            scopeMode: 'company',
+            visibleScopeIds: ['0194f3a0-1000-7000-8000-000000000002'],
+            actorId: UuidV7::fromString('0194f3a0-1000-7000-8000-000000000003'),
             activeRoleId: null,
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base', 'app:attendance'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: null,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

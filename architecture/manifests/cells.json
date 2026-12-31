@@ -33,7 +33,7 @@
                 "entitlements",
                 "billing",
                 "ai_metering",
-                "integration"
+                "cp_integration"
             ],
             "cross_cell_schema_usage": [],
             "search_path": [
@@ -42,7 +42,7 @@
                 "entitlements",
                 "billing",
                 "ai_metering",
-                "integration",
+                "cp_integration",
                 "ext",
                 "pg_temp"
             ],

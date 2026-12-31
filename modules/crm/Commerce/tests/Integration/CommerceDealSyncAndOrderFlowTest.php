@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Tests\Integration;
 
 use Closure;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\OperationChannel;
-use FlexChassis\Runtime\Operations\OperationPipeline;
-use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
-use FlexChassis\Runtime\Operations\PipelineHooks;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\OperationChannel;
+use Flex\Runtime\Operations\OperationPipeline;
+use Flex\Runtime\Operations\OperationRequestEnvelope;
+use Flex\Runtime\Operations\PipelineHooks;
 use FlexCrm\Modules\Commerce\Application\Actions\AutoIssueOrderOnDealWonAction;
 use FlexCrm\Modules\Commerce\Application\Actions\AutoIssueOrderOnDealWonInput;
 use FlexCrm\Modules\Commerce\Application\Actions\CreateQuoteFromDealAction;
@@ -58,8 +58,8 @@ use FlexCrm\Modules\Commerce\Presentation\Manifest\CommerceModuleManifest;
 use FlexCrm\Modules\Sales\Application\Actions\SyncDealQuoteSnapshotAction;
 use FlexCrm\Modules\Sales\Application\Actions\SyncDealQuoteSnapshotInput;
 use FlexCrm\Modules\Sales\Domain\Contracts\DealRepository;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
@@ -69,7 +69,7 @@ use ReflectionMethod;
 use RuntimeException;
 
 $root = dirname(__DIR__, 5);
-require_once $root.'/packages/testing/tests/bootstrap.php';
+require_once $root.'/tools/testing/bootstrap.php';
 require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
 foreach ([
     '/modules/crm/Commerce/src/Domain/Problems/CommerceProblems.php',
@@ -262,7 +262,7 @@ final class CommerceDealSyncAndOrderFlowTest extends TestCase
     public function testGenerateInvoicePdfRunsOutsidePgTxViaOperationPipelineAndCommitsPdfNodeId(): void
     {
         $ctx = $this->makeContext();
-        $companyId = (string) $ctx->activeCompanyId?->value;
+        $companyId = (string) $ctx->activeScopeId?->value;
         $db = new RecordingOutboxConnection();
         $publisher = new CommerceOutboxPublisher($db);
         $orderRepo = new FlowOrderRepository();
@@ -341,7 +341,7 @@ final class CommerceDealSyncAndOrderFlowTest extends TestCase
                     scopeId: $companyId,
                     scopeMode: ScopeMode::Scoped,
                     visibleScopeIds: [$companyId],
-                    actorId: $ctx->actorUserId->value,
+                    actorId: $ctx->actorId->value,
                     activeRoleId: $ctx->activeRoleId->value,
                     searchPath: SchemaSearchPath::from('commerce,ext'),
                 ),
@@ -525,19 +525,20 @@ final class CommerceDealSyncAndOrderFlowTest extends TestCase
         $companyId = SdkUuidV7::fromString(UuidV7::generate());
 
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(UuidV7::generate()),
-            activeCompanyId: $companyId,
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId->value],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: $companyId,
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId->value],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['app:commerce'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'at1:'.UuidV7::generate(),
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Organization\Infrastructure\Identity\InvitationDeliverySimulator;
 use FlexCrm\Modules\Organization\Application\InvitationService;
 use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;

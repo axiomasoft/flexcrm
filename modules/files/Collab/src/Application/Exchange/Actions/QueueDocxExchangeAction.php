@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Exchange\Actions;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuard;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Feature\Provisioning;
 
-use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\ProvisioningScenarioTestCase;
-use FlexChassis\Testing\TestGuardConfig;
+use Flex\Outbox\DirtySet\RuntimePoisonedException;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\ProvisioningScenarioTestCase;
+use Flex\Testing\TestGuardConfig;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityEvents;
 use FlexCrm\Modules\Provisioning\Infrastructure\ProvisioningServiceProvider;
 use FlexCrm\Modules\Provisioning\Infrastructure\Storage\S3ObjectStore;
@@ -161,7 +161,7 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         self::assertSame('cp_runtime', $runtime->scalar('SELECT session_user'));
         self::assertSame(2, $runtime->scalar(<<<'SQL'
             SELECT count(*) FROM pg_catalog.pg_proc p
-            WHERE p.pronamespace = 'integration'::regnamespace
+            WHERE p.pronamespace = 'cp_integration'::regnamespace
               AND p.proname IN ('publish_event_v1', 'claim_deliveries_v1')
               AND p.proowner = 'cp_owner'::regrole AND p.prosecdef
               AND has_function_privilege('cp_worker', p.oid, 'EXECUTE')
@@ -173,14 +173,14 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
             SQL));
         self::assertSame(0, $runtime->scalar(<<<'SQL'
             SELECT count(*) FROM pg_catalog.pg_class c
-            WHERE c.relnamespace = 'integration'::regnamespace AND c.relkind IN ('r', 'p')
+            WHERE c.relnamespace = 'cp_integration'::regnamespace AND c.relkind IN ('r', 'p')
               AND (c.relowner <> 'cp_owner'::regrole
                    OR has_table_privilege('cp_runtime', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
                    OR has_table_privilege('cp_worker', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE'))
             SQL));
         self::assertSame(68, $runtime->scalar(<<<'SQL'
             SELECT count(*) FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class c ON c.oid = i.inhrelid
-            WHERE i.inhparent IN ('integration.events'::regclass, 'integration.deliveries'::regclass)
+            WHERE i.inhparent IN ('cp_integration.events'::regclass, 'cp_integration.deliveries'::regclass)
               AND pg_get_expr(c.relpartbound, c.oid) <> 'DEFAULT'
             SQL));
 
@@ -190,7 +190,7 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
         });
         try {
             $runtime->scalar(<<<'SQL'
-                SELECT integration.publish_event_v1(uuidv7(), 'crm', 'cross_plane', 'identity.membership.granted',
+                SELECT cp_integration.publish_event_v1(uuidv7(), 'crm', 'cross_plane', 'identity.membership.granted',
                     'identity:test', 1, uuidv7(), NULL, 'control_plane', 'test', 'system', NULL, NULL, 1,
                     '{}'::jsonb, 'jcs-sha256-v1:' || repeat('0', 64))
                 SQL);
@@ -204,7 +204,7 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
             $migration->up();
             $db->unprepared('SET LOCAL ROLE cp_owner');
             self::assertSame(1, $db->scalar(<<<'SQL'
-                SELECT count(*) FROM integration.events e JOIN integration.deliveries d
+                SELECT count(*) FROM cp_integration.events e JOIN cp_integration.deliveries d
                   ON d.event_id = e.event_id AND d.event_created_at = e.created_at
                 WHERE e.producer_cell = 'central' AND e.event_type = 'identity.membership.granted'
                   AND d.consumer_name = 'comms' AND d.state = 'pending'
@@ -230,8 +230,8 @@ final class ControlPlaneDdlAndS3AnchorTest extends ProvisioningScenarioTestCase
             $host, $port, $database, self::environment('TEST_PGUSERNAME'), getenv('TEST_PGPASSWORD') ?: '',
         ))->catalog()->pdo();
         $admin->exec('ALTER DATABASE "'.$database.'" OWNER TO cp_owner');
-        $admin->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
-        $admin->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+        $admin->exec('CREATE SCHEMA cp_integration AUTHORIZATION cp_owner');
+        $admin->exec('GRANT USAGE, CREATE ON SCHEMA cp_integration TO cp_migrator');
         $admin->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
         $admin->exec('GRANT USAGE, CREATE ON SCHEMA provisioning TO cp_migrator');
         $admin->exec('ALTER DEFAULT PRIVILEGES FOR ROLE cp_migrator IN SCHEMA provisioning

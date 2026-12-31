@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\SmartProcesses\Application\Schema\Actions;
 use FlexCrm\Modules\SmartProcesses\Application\Projection\Ports\ProjectionRepository;
 use FlexCrm\Modules\SmartProcesses\Application\Schema\Services\FieldSchema;
 use FlexCrm\Modules\SmartProcesses\Application\Wakeups\Services\IndexBackfillSchedule;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Str;

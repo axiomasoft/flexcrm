@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Presentation\Wire;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Server\WireKernel;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResult;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Server\WireKernel;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgNodeBatchReader;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;

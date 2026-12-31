@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Actions\EvaluateAccessBatchAction;
 use FlexCrm\Modules\Access\Application\Actions\FetchEntityAclSnapshotAction;
 use FlexCrm\Modules\Access\Application\Data\AccessEvaluationContext;

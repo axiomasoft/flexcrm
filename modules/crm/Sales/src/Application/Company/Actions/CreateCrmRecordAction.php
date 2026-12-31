@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Company\Actions;
 
-use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
+use Flex\Kernel\Entitlements\LocalEntityCapPort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;

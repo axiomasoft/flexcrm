@@ -9,7 +9,7 @@ use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterQuerySpec;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewType;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewVisibility;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\EntityTypeKey;
 
 /**
  * SavedView domain entity backed by `views.saved_views`.

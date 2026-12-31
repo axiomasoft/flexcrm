@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Files\Feature\DocumentVault;
 
-use FlexChassis\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\GrantSiteReleaseMediaWireHandler;
 use PHPUnit\Framework\TestCase;
 

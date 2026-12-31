@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\SiblingConnectionStatusContextResolver;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;

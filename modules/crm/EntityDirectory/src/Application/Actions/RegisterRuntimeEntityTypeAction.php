@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Actions;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\EntityTypeCatalogRepository;
 use FlexCrm\Modules\EntityDirectory\Domain\Contracts\IdempotencyKeyStore;
 use FlexCrm\Modules\EntityDirectory\Domain\Entities\RegisteredEntityType;
 use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Registers `sp.<slug>` in the runtime tier of the EntityTypeRegistry: exactly one catalog INSERT, ZERO DDL.
@@ -52,7 +52,7 @@ final readonly class RegisterRuntimeEntityTypeAction
     #[\NoDiscard]
     public function execute(RegisterRuntimeEntityTypeInput $input, OperationContext $ctx): RegisterRuntimeEntityTypeOutput
     {
-        $company = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $company = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'entities.active_company_required',
             detail: 'Registering an entity type requires an active company.',
@@ -105,7 +105,7 @@ final readonly class RegisterRuntimeEntityTypeAction
             readOnlyOnMerge: true,
         );
 
-        $inserted = $this->catalog->insert($type->toCatalogRecord($ctx->actorUserId->value));
+        $inserted = $this->catalog->insert($type->toCatalogRecord($ctx->actorId->value));
         if (! $inserted['created']) {
             throw new DomainProblem(
                 category: ProblemCategory::Conflict,

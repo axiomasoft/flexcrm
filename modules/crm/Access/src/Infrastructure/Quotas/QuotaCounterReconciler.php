@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Quotas;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Wire\WireError;
 use Ramsey\Uuid\Uuid;
 use Ramsey\Uuid\UuidInterface;
 

@@ -7,18 +7,18 @@ namespace FlexCrm\Modules\VerticalHost\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\SiblingSsoDelegationService;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use Throwable;
 
 #[Operation(
@@ -96,7 +96,7 @@ final readonly class IssueSiblingLaunchTokenAction
             );
         }
 
-        $isInternalAiWireCaller = $ctx->channel === 'wire' && $ctx->callerCell === 'ai';
+        $isInternalAiWireCaller = $ctx->channel === 'wire' && $ctx->callerApp === 'ai';
         if ($input->audienceOverride !== null && trim($input->audienceOverride) !== '' && ! $isInternalAiWireCaller) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
@@ -150,7 +150,7 @@ final readonly class IssueSiblingLaunchTokenAction
 
     private function assertExplicitContextPair(OperationContext $ctx): void
     {
-        if ($ctx->activeCompanyId === null || ! in_array($ctx->activeCompanyId->value, $ctx->visibleCompanyIds, true)) {
+        if ($ctx->activeScopeId === null || ! in_array($ctx->activeScopeId->value, $ctx->visibleScopeIds, true)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'vertical_host.active_company_required',
@@ -159,7 +159,7 @@ final readonly class IssueSiblingLaunchTokenAction
             );
         }
 
-        if ($ctx->activeRoleId === null || hash_equals($ctx->actorUserId->value, $ctx->activeRoleId->value)) {
+        if ($ctx->activeRoleId === null || hash_equals($ctx->actorId->value, $ctx->activeRoleId->value)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'vertical_host.active_role_required',
@@ -212,7 +212,7 @@ final readonly class IssueSiblingLaunchTokenAction
         // 3. C12 company / role / policy epoch cross-check when provided by resolver.
         if (array_key_exists('seat_active_company_id', $resolved)) {
             $seatCompany = $resolved['seat_active_company_id'];
-            if (! is_string($seatCompany) || $ctx->activeCompanyId === null || ! hash_equals($ctx->activeCompanyId->value, $seatCompany)) {
+            if (! is_string($seatCompany) || $ctx->activeScopeId === null || ! hash_equals($ctx->activeScopeId->value, $seatCompany)) {
                 throw new DomainProblem(
                     category: ProblemCategory::Authorization,
                     errorCode: 'vertical_host.active_company_required',
@@ -342,7 +342,7 @@ final readonly class IssueSiblingLaunchTokenAction
             || ! hash_equals($ctx->accountId->value, $seatAccountId)
             || ! is_string($seatHolderUserId)
             || $seatHolderUserId === ''
-            || ! hash_equals($ctx->actorUserId->value, $seatHolderUserId)
+            || ! hash_equals($ctx->actorId->value, $seatHolderUserId)
         ) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,

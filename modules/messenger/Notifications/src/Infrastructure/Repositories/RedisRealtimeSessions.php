@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 
-use FlexChassis\Runtime\ConnectionHygiene;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeSessions;
 use FlexCrm\Modules\Notifications\Domain\RealtimeUserKey;
 use Illuminate\Contracts\Redis\Factory;

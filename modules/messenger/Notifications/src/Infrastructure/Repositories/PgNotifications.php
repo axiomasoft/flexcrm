@@ -6,12 +6,12 @@ namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Notifications\Application\Services\NotificationDeliveryPolicy;
 use FlexCrm\Modules\Notifications\Application\Actions\UpdateNotificationPreferenceAction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\SafeTenantRuntime;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Messenger\Infrastructure\Repositories\PgMessengerTransaction;
 use FlexCrm\Modules\Notifications\Application\Dtos\ReadActionInboxInput;
 use FlexCrm\Modules\Notifications\Application\Ports\Notifications;
@@ -391,7 +391,7 @@ final readonly class PgNotifications implements Notifications
 
         return $this->run($scope, function (Connection $db) use ($scope, $id, $lease, $state): string {
             $where = $this->testIdentity($scope, $id);
-            $settled = $this->app->make(\FlexChassis\Kernel\Database\StateMachineSqlGuard::class)->runGuarded(
+            $settled = $this->app->make(\Flex\Kernel\Database\StateMachineSqlGuard::class)->runGuarded(
                 'notifications.test_intent', ['notifications.ntf_test_intents'],
                 static fn (): int => $db->table('notifications.ntf_test_intents')->where($where)
                     ->where('lease_token', $lease)->where('state', '<>', 'delivered')
@@ -574,10 +574,10 @@ final readonly class PgNotifications implements Notifications
             }
         };
         $db = $this->database->connection('pgsql');
-        if (!\FlexChassis\Kernel\Database\TransactionState::isOpen($db)) {
+        if (!\Flex\Kernel\Database\TransactionState::isOpen($db)) {
             return $this->run($scope, $work, worker: true);
         }
-        $active = $this->app->make(\FlexChassis\Runtime\TenantSqlGuard::class)->activeContextOrNull($db);
+        $active = $this->app->make(\Flex\Runtime\TenantSqlGuard::class)->activeContextOrNull($db);
         $pdo = $db->getRawPdo();
         if (!$scope->verifyBinding || $scope->binding === null || !$scope->scopeMode->isSystem()
             || $scope->gucPrefix !== 'flexcrm' || $scope->scopeGucNoun !== 'company'

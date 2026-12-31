@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Construction\Infrastructure\Eloquent;
 
 use Closure;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Verticals\Construction\Contracts\IntercompanyMirror;
 use FlexCrm\Verticals\Construction\Domain\SubcontractorDtoStripper;
 use Illuminate\Database\ConnectionInterface;

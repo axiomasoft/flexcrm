@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Application\Actions\ReserveCreditsAction;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use FlexCrm\Modules\AiMetering\Infrastructure\Repositories\MeteringDatabase;
@@ -16,7 +16,7 @@ if (PHP_SAPI !== 'cli' || realpath($_SERVER['SCRIPT_FILENAME'] ?? '') !== __FILE
 }
 
 $root = dirname(__DIR__, 5);
-require $root.'/packages/testing/tests/integration-bootstrap.php';
+require $root.'/tools/testing/integration-bootstrap.php';
 
 try {
     $input = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);

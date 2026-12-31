@@ -7,10 +7,10 @@ namespace FlexCrm\Modules\VerticalHost\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\ThreeWaySeedSynchronizer;
 use FlexCrm\Modules\VerticalHost\Application\Services\VerticalCoreWiringOrchestrator;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
@@ -21,14 +21,14 @@ use FlexCrm\Modules\VerticalHost\Domain\Events\AppInstalledV1;
 use FlexCrm\Modules\VerticalHost\Domain\Events\AppLifecycleChangedV1;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppCode;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'vertical_host.apps.install',
@@ -136,7 +136,7 @@ final readonly class InstallAppAction
             installedVersion: $version,
             seedChecksumSha256: str_repeat('0', 64),
             manifestSnapshot: $manifest,
-            installedBy: $ctx->actorUserId->value,
+            installedBy: $ctx->actorId->value,
             installedAt: $existing !== null ? $existing->installedAt : $now,
             updatedAt: $now,
         );
@@ -151,7 +151,7 @@ final readonly class InstallAppAction
             toState: AppLifecycleState::ProvisioningSeed,
             operationId: $ctx->operationId->value,
             idempotencyKey: $idempotencyBase.':provisioning',
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             reasonCode: 'install_requested',
             detailsJson: ['version' => $version],
             occurredAt: $now,
@@ -165,7 +165,7 @@ final readonly class InstallAppAction
                 toState: AppLifecycleState::ProvisioningSeed,
                 operationId: $ctx->operationId->value,
                 reasonCode: 'install_requested',
-                actorId: $ctx->actorUserId->value,
+                actorId: $ctx->actorId->value,
                 occurredAt: $now,
             ));
         }
@@ -201,7 +201,7 @@ final readonly class InstallAppAction
             toState: AppLifecycleState::Active,
             operationId: $ctx->operationId->value,
             idempotencyKey: $idempotencyBase.':active',
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             reasonCode: 'seed_completed',
             detailsJson: [
                 'version' => $version,
@@ -219,7 +219,7 @@ final readonly class InstallAppAction
                 toState: AppLifecycleState::Active,
                 operationId: $ctx->operationId->value,
                 reasonCode: 'seed_completed',
-                actorId: $ctx->actorUserId->value,
+                actorId: $ctx->actorId->value,
                 occurredAt: $now,
             ));
             ($this->eventPublisher)(new AppInstalledV1(
@@ -231,7 +231,7 @@ final readonly class InstallAppAction
                 tariffSlot: $active->tariffSlot,
                 installedVersion: $active->installedVersion,
                 seedChecksumSha256: $active->seedChecksumSha256,
-                actorId: $ctx->actorUserId->value,
+                actorId: $ctx->actorId->value,
                 occurredAt: $now,
             ));
         }

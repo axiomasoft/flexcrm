@@ -768,7 +768,7 @@ final readonly class CatalogVerifier
             SQL)->fetchAll(PDO::FETCH_ASSOC);
         foreach ($tableGrants as $grant) {
             $owner = $schemaOwners[$grant['nspname']] ?? null;
-            if ($grant['nspname'] === 'integration' || preg_replace('/_(runtime|worker)$/', '_owner', (string) $grant['rolname']) !== $owner) {
+            if (in_array($grant['nspname'], ['integration', 'cp_integration'], true) || preg_replace('/_(runtime|worker)$/', '_owner', (string) $grant['rolname']) !== $owner) {
                 $v6[] = 'foreign_table_acl:'.implode(':', [$grant['rolname'], $grant['nspname'], $grant['relname']]);
             }
         }

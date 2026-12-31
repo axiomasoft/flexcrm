@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Projects\Infrastructure\Wire;
 
 use Closure;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ExternalIoGuard;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Application\Services\ProjectProvisioningOrchestrator;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Client\WireDeadlineClass;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineClass;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use Illuminate\Database\ConnectionInterface;
 

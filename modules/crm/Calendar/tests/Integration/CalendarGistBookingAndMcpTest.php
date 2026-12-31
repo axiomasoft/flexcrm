@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Tests\Integration;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Application\Actions\BookResourceAction;
 use FlexCrm\Modules\Calendar\Application\Actions\BookResourceInput;
 use FlexCrm\Modules\Calendar\Application\Actions\CancelCalendarEventAction;
@@ -22,9 +22,9 @@ use FlexCrm\Modules\Calendar\Domain\Entities\CalendarEvent;
 use FlexCrm\Modules\Calendar\Infrastructure\Outbox\CalendarOutboxPublisher;
 use FlexCrm\Modules\Calendar\Infrastructure\Persistence\Pg\PgResourceBookingRepository;
 use FlexCrm\Modules\Calendar\Presentation\Manifest\CalendarModuleManifest;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PDOException;
 use PHPUnit\Framework\TestCase;
@@ -326,19 +326,20 @@ final class CalendarGistBookingAndMcpTest extends TestCase
     private function makeContext(?string $idempotencyKey = null): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: null,
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
     }

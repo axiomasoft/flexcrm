@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure\Persistence;
 
 use DateTimeImmutable;
 use DateTimeInterface;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\AppLifecycleEvent;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;

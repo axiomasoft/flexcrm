@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Calendar\Domain\CalendarAclResolver;
 use FlexCrm\Modules\Calendar\Infrastructure\Repositories\PgCalendarRepository;
 use Illuminate\Database\Connection;

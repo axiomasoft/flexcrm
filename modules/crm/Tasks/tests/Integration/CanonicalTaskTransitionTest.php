@@ -6,15 +6,15 @@ namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use App\Operations\CrmEventSubscriptions;
 use App\Operations\OperationReceiptStore;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Scope\{ScopeContext, TenantBindingExpectation};
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Scope\{ScopeContext, TenantBindingExpectation};
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\RecordTaskResultRepository;
 use App\Operations\TaskCreationEvents;
 use App\Operations\TransitionTaskResource;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\CompiledOperationSpec;
 use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
@@ -29,8 +29,8 @@ use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Pg\PgTaskRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\StateMachine\TaskStateMachine;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuid;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuid;
 use Illuminate\Database\PostgresConnection;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -157,7 +157,8 @@ final class CanonicalTaskTransitionTest extends TasksCorePostgresTestCase
         $action = new TransitionTaskStatusAction($resource, $transitions, PgTaskRepository::checklistRepository($scoped->connection(...)),
             new TaskCreationEvents($scoped, new EntityLifecycleOutboxPublisher($this->runtime), new CrmEventSubscriptions([])),
             new RecordTaskResultRepository($scoped, new OperationReceiptStore(), new JcsCanonicalizer()));
-        $ctx = new OperationContext(SdkUuid::fromString($this->account), SdkUuid::fromString($this->company), 'scoped', [$this->company],
+        $ctx = new OperationContext(
+            'crm', SdkUuid::fromString($this->account), SdkUuid::fromString($this->company), 'scoped', [$this->company],
             SdkUuid::fromString($this->actor), SdkUuid::fromString($this->roleId), null, ['plan:base'], 1, SdkUuid::fromString(UuidV7::generate()),
             UuidV7::generate(), '00-'.str_repeat('1', 32).'-'.str_repeat('2', 16).'-00', hrtime(true) + 1_000_000_000, 'in_process');
         $spec = new CompiledOperationSpec('tasks.tasks.transition_status', TransitionTaskStatusAction::class, TransitionTaskStatusInput::class,

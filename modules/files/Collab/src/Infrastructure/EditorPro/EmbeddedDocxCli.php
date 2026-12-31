@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro;
 
-use FlexChassis\Runtime\ConnectionHygiene;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Collab\Contracts\DocxArchiveGuard;
 use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxLimits;

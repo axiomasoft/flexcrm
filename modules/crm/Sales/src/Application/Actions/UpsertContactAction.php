@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Application\Services\ContactCompanyTransferService;
 use FlexCrm\Modules\Sales\Domain\Contact\ChannelNormalizer;
 use FlexCrm\Modules\Sales\Domain\Contracts\ContactRepository;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
 
 final readonly class UpsertContactInput
@@ -74,7 +74,7 @@ final readonly class UpsertContactAction
     #[\NoDiscard]
     public function execute(UpsertContactInput $input, OperationContext $ctx): UpsertContactOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'sales.active_company_required',
             detail: 'Upserting a contact requires an active company scope.',
@@ -101,7 +101,7 @@ final readonly class UpsertContactAction
         $result = $this->contacts->upsertByIdentifier(
             accountId: $ctx->accountId->value,
             companyId: $companyId,
-            ownerUserId: $ctx->actorUserId->value,
+            ownerUserId: $ctx->actorId->value,
             normalizedType: $normalizedType,
             normalizedValue: $normalizedValue,
             attributes: [
@@ -109,7 +109,7 @@ final readonly class UpsertContactAction
                 'email_norm' => $emailNorm,
                 'phone_e164' => $phoneE164,
                 'client_company_id' => $input->clientCompanyId,
-                'dept_path' => $ctx->orgScopeLtree ?? 'root',
+                'dept_path' => $ctx->scopePath ?? 'root',
             ],
             ctx: $ctx,
         );

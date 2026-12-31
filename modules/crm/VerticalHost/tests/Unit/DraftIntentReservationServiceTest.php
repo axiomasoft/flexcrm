@@ -7,13 +7,13 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Services\DraftIntentReservationService;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\SiblingF3WriteAdmissionGuard;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\ParitoneSiblingConfirmationV1;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use PDOException;
@@ -401,19 +401,20 @@ final class DraftIntentReservationServiceTest extends TestCase
     private function makeContext(): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_A),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_A],
-            actorUserId: SdkUuidV7::fromString(self::USER_ID),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_A),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_A],
+            actorId: SdkUuidV7::fromString(self::USER_ID),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 4,
             operationId: SdkUuidV7::fromString(self::OP_ID_1),
             idempotencyKey: 'idem-'.self::OP_ID_1,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: 'rest',
         );
     }

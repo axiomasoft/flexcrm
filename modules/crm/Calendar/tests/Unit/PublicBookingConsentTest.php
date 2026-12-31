@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Tests\Unit;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarWakeupScheduler;
 use FlexCrm\Modules\Calendar\Application\Services\PublicBookingHandler;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingRateLimiter;

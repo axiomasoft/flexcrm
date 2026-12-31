@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Security;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
-use FlexChassis\Wire\Server\AuthzSnapshot;
-use FlexChassis\Wire\Server\PgAccessEpochFence;
-use FlexChassis\Wire\Server\PolicyEpochDriftException;
-use FlexChassis\Wire\Server\WireActiveSession;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Tenancy\CellProcessScope;
+use Flex\Wire\Server\AuthzSnapshot;
+use Flex\Wire\Server\PgAccessEpochFence;
+use Flex\Wire\Server\PolicyEpochDriftException;
+use Flex\Wire\Server\WireActiveSession;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Audit\Domain\AuditEventNames;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;

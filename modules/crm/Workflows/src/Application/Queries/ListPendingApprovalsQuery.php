@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Domain\Contracts\ApprovalBallotRepository;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\FromQuery;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\FromQuery;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class ListPendingApprovalsInput
 {
@@ -79,14 +79,14 @@ final readonly class ListPendingApprovalsQuery
     #[\NoDiscard]
     public function execute(ListPendingApprovalsInput $input, OperationContext $ctx): ListPendingApprovalsOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'workflows.active_company_required',
             detail: 'Active company context is required.',
         );
 
         $limit = max(1, min(100, $input->limit));
-        $items = $this->ballots->listPendingForApprover($companyId, $ctx->actorUserId->value, $limit);
+        $items = $this->ballots->listPendingForApprover($companyId, $ctx->actorId->value, $limit);
         $mapped = array_map(
             static fn ($b): PendingApprovalBallotOutput => new PendingApprovalBallotOutput(
                 ballotId: $b->id,

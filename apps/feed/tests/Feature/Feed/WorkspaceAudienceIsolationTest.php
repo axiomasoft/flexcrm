@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Testing\{ServiceComponentTestCase, TestGuardConfig};
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Testing\{ServiceComponentTestCase, TestGuardConfig};
 use FlexCrm\Modules\Audit\Domain\AuditAccess;
 use FlexCrm\Modules\Audit\Tests\Support\AuditFixture;
 use FlexCrm\Modules\Feed\Application\Ports\{FeedPublication, FeedTransaction};

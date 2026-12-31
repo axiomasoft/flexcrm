@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Runtime;
 
 use Firebase\JWT\JWT;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
 use FlexCrm\Modules\Spreadsheets\Domain\Problems\SpreadsheetsProblems;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Encryption\Encrypter;

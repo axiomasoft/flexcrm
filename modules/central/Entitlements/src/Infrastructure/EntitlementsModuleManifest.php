@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Wire\Client\WireClient;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Client\WireClient;
 use FlexCrm\Modules\Entitlements\Application\Actions\AssignAppSeatAction;
 use FlexCrm\Modules\Entitlements\Application\Actions\AssignBaseSeatAction;
 use FlexCrm\Modules\Entitlements\Application\Actions\ConfirmSeatLeaseAction;
@@ -34,7 +34,7 @@ use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerAuthor
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerCoverageContributor;
 use FlexCrm\Modules\Entitlements\Infrastructure\Tariffler\FlexCrmTarifflerFeatureEvaluator;
 use FlexCrm\Modules\Entitlements\Infrastructure\Wire\CentralTarifflerSnapshotPusher;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -47,7 +47,7 @@ use Tariffler\Core\Contracts\FeatureEvaluator;
 /**
  * Declarative `Entitlements` module manifest and Control Plane DI composition (`ADR-N02`, `ADR-N17`, `ADR-N20`, `ADR-N39`).
  */
-final class EntitlementsModuleManifest extends ServiceProvider implements ModuleManifest
+final class EntitlementsModuleManifest extends ServiceProvider implements CellModuleManifest
 {
     public function __construct(mixed $app = null)
     {
@@ -211,4 +211,8 @@ final class EntitlementsModuleManifest extends ServiceProvider implements Module
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

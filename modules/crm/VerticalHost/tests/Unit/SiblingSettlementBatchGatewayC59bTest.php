@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\SiblingSettlementBatchGateway;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -1123,19 +1123,20 @@ final class SiblingSettlementBatchGatewayC59bTest extends TestCase
     private function makeContext(): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_A),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_A, self::COMPANY_B],
-            actorUserId: SdkUuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_A),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_A, self::COMPANY_B],
+            actorId: SdkUuidV7::fromString(self::ACTOR_ID),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.a',
+            scopePath: 'root.a',
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 7,
             operationId: SdkUuidV7::fromString('01963a80-7c10-7000-8000-00000000f001'),
             idempotencyKey: 'idem-c59b-01',
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: 'rest',
         );
     }

@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Tariffler;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotExportService;
 use FlexCrm\Modules\Entitlements\Contracts\AccountEntitlementSeeder;

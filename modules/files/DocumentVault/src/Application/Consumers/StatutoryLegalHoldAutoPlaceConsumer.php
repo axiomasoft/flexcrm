@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\DocumentVault\Application\Consumers;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;

@@ -7,17 +7,17 @@ namespace FlexCrm\Verticals\Construction\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use FlexCrm\Verticals\Construction\Domain\Contracts\Ks2ActRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\Ks3CertificateRepository;
 use FlexCrm\Verticals\Construction\Domain\Contracts\SiteRepository;
@@ -91,7 +91,7 @@ final readonly class GenerateKs3CertificateAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'construction.active_company_required',
             detail: 'Active company context is required.',
@@ -192,7 +192,7 @@ final readonly class GenerateKs3CertificateAction
             currency: $currency,
             pdfFileId: null,
             statutoryHoldUntil: $certDate->modify('+5 years'),
-            createdBy: $ctx->actorUserId->value,
+            createdBy: $ctx->actorId->value,
             createdAt: $now,
         );
 

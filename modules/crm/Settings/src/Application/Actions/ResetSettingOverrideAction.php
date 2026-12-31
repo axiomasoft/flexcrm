@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Settings\Application\Services\SettingsWarmupService;
 use FlexCrm\Modules\Settings\Domain\Contracts\DepartmentHierarchyReader;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingDefinitionCatalog;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingOverrideRepository;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 
 #[Operation(
     id: 'settings.overrides.reset',
@@ -79,10 +79,10 @@ final readonly class ResetSettingOverrideAction
         $chainRecords = $this->overrides->findCascadeChain($definition->key, [
             'account_id' => $ctx->accountId->value,
             'plan_app_refs' => $ctx->licensedAppSlots,
-            'company_id' => $companyId ?? $ctx->activeCompanyId?->value,
-            'dept_path' => $deptPath ?? $ctx->orgScopeLtree,
+            'company_id' => $companyId ?? $ctx->activeScopeId?->value,
+            'dept_path' => $deptPath ?? $ctx->scopePath,
             'active_role_id' => $input->targetRoleId ?? $ctx->activeRoleId?->value,
-            'user_id' => $input->targetUserId ?? $ctx->actorUserId->value,
+            'user_id' => $input->targetUserId ?? $ctx->actorId->value,
         ]);
 
         $existingOverrides = array_map(SettingOverride::fromRecord(...), $chainRecords);
@@ -122,7 +122,7 @@ final readonly class ResetSettingOverrideAction
         string $settingKey,
     ): array {
         return match ($input->scopeLevel) {
-            SettingsScopeLevel::SYSTEM => [null, null, null, null],
+            SettingsScopeLevel::GLOBAL => [null, null, null, null],
             SettingsScopeLevel::PLAN_APP => (static function () use ($input, $ctx): array {
                 $slot = $input->scopeRef ?? ($ctx->licensedAppSlots[0] ?? 'plan:base');
                 $refId = preg_match(self::UUID_PATTERN, $slot) === 1
@@ -133,7 +133,7 @@ final readonly class ResetSettingOverrideAction
             })(),
             SettingsScopeLevel::ACCOUNT => [strtolower($ctx->accountId->value), null, strtolower($ctx->accountId->value), null],
             SettingsScopeLevel::COMPANY => (static function () use ($ctx, $settingKey): array {
-                if ($ctx->activeCompanyId === null) {
+                if ($ctx->activeScopeId === null) {
                     throw new DomainProblem(
                         category: ProblemCategory::Validation,
                         errorCode: 'settings.scope_not_allowed',
@@ -141,12 +141,12 @@ final readonly class ResetSettingOverrideAction
                         context: ['setting_key' => $settingKey],
                     );
                 }
-                $companyId = strtolower($ctx->activeCompanyId->value);
+                $companyId = strtolower($ctx->activeScopeId->value);
 
                 return [strtolower($ctx->accountId->value), $companyId, $companyId, null];
             })(),
             SettingsScopeLevel::DEPARTMENT => (function () use ($input, $ctx, $settingKey): array {
-                if ($ctx->activeCompanyId === null) {
+                if ($ctx->activeScopeId === null) {
                     throw new DomainProblem(
                         category: ProblemCategory::Validation,
                         errorCode: 'settings.scope_not_allowed',
@@ -154,7 +154,7 @@ final readonly class ResetSettingOverrideAction
                         context: ['setting_key' => $settingKey],
                     );
                 }
-                $companyId = strtolower($ctx->activeCompanyId->value);
+                $companyId = strtolower($ctx->activeScopeId->value);
                 $deptId = $input->departmentId ?? $input->scopeRef;
                 $path = $input->deptPath;
                 if ($path === null && $deptId !== null && preg_match(self::UUID_PATTERN, $deptId) === 1) {
@@ -175,7 +175,7 @@ final readonly class ResetSettingOverrideAction
                 return [strtolower($ctx->accountId->value), $companyId, $refId, $path];
             })(),
             SettingsScopeLevel::ACTIVE_ROLE => (static function () use ($input, $ctx, $settingKey): array {
-                $companyId = $ctx->activeCompanyId !== null ? strtolower($ctx->activeCompanyId->value) : null;
+                $companyId = $ctx->activeScopeId !== null ? strtolower($ctx->activeScopeId->value) : null;
                 $roleId = $input->targetRoleId ?? $input->scopeRef ?? $ctx->activeRoleId?->value;
                 if ($companyId === null || $roleId === null || preg_match(self::UUID_PATTERN, $roleId) !== 1) {
                     throw new DomainProblem(
@@ -189,8 +189,8 @@ final readonly class ResetSettingOverrideAction
                 return [strtolower($ctx->accountId->value), $companyId, strtolower($roleId), null];
             })(),
             SettingsScopeLevel::USER => (static function () use ($input, $ctx, $settingKey): array {
-                $companyId = $ctx->activeCompanyId !== null ? strtolower($ctx->activeCompanyId->value) : null;
-                $userId = $input->targetUserId ?? $input->scopeRef ?? $ctx->actorUserId->value;
+                $companyId = $ctx->activeScopeId !== null ? strtolower($ctx->activeScopeId->value) : null;
+                $userId = $input->targetUserId ?? $input->scopeRef ?? $ctx->actorId->value;
                 if ($companyId === null || preg_match(self::UUID_PATTERN, $userId) !== 1) {
                     throw new DomainProblem(
                         category: ProblemCategory::Validation,

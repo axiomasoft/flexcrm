@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Messenger;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Testing\ServiceComponentTestCase;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Notifications\Application\Actions\{PreviewDeliveryPolicyAction, SendNotificationTestAction, UpdateNotificationPreferenceAction};
 use FlexCrm\Modules\Notifications\Application\Dtos\PreviewDeliveryPolicyInput;
@@ -101,11 +101,11 @@ final class PreviewDeliveryPolicyTest extends ServiceComponentTestCase
     {
         $runtime = $this->runtimeConnection();
         $binding = $runtime->selectOne('SELECT * FROM public.tenant_binding WHERE singleton');
-        $guard = \FlexChassis\Testing\TestGuardConfig::forPrefix('flexcrm');
+        $guard = \Flex\Testing\TestGuardConfig::forPrefix('flexcrm');
         $guard->assertEnvironmentAndHost($runtime->getConfig('host'));
-        $catalog = (new \FlexChassis\Testing\PostgresAdmin($runtime->getConfig('host'), (string) $runtime->getConfig('port'), $runtime->getDatabaseName(),
+        $catalog = (new \Flex\Testing\PostgresAdmin($runtime->getConfig('host'), (string) $runtime->getConfig('port'), $runtime->getDatabaseName(),
             (string) getenv('TEST_PGUSERNAME'), (string) getenv('TEST_PGPASSWORD')))->catalog();
-        (new \FlexChassis\Testing\TestResourceGuard($guard, $catalog))->assertOwnedDestructiveTarget($runtime->getDatabaseName());
+        (new \Flex\Testing\TestResourceGuard($guard, $catalog))->assertOwnedDestructiveTarget($runtime->getDatabaseName());
         $admin = new \Illuminate\Database\PostgresConnection($catalog->pdo(), $runtime->getDatabaseName());
         $account = $binding->account_id; $actor = UuidV7::generate(); $company = UuidV7::generate(); $role = UuidV7::generate();
         $assignment = UuidV7::generate(); $slug = 'notify_'.bin2hex(random_bytes(6));
@@ -154,8 +154,8 @@ final class PreviewDeliveryPolicyTest extends ServiceComponentTestCase
         $container = new \Illuminate\Container\Container();
         $container->instance('config', new \Illuminate\Config\Repository(['database' => ['connections' => ['pgsql' => $config]]]));
         $manager = new \Illuminate\Database\DatabaseManager($container, new \Illuminate\Database\Connectors\ConnectionFactory($container));
-        $hygiene = new \FlexChassis\Runtime\ConnectionHygiene($manager);
-        $workerRuntime = new \FlexChassis\Runtime\SafeTenantRuntime($hygiene, new \FlexChassis\Runtime\TenantSqlGuard());
+        $hygiene = new \Flex\Runtime\ConnectionHygiene($manager);
+        $workerRuntime = new \Flex\Runtime\SafeTenantRuntime($hygiene, new \Flex\Runtime\TenantSqlGuard());
         $worker = new ScopeContext('flexcrm', $account, $binding->incarnation, null, ScopeMode::System, [], null, null,
             SchemaSearchPath::from(['messenger', 'notifications', 'integration', 'ext']), scopeGucNoun: 'company',
             binding: new TenantBindingExpectation($binding->resource_ref, $binding->incarnation, $binding->recovery_generation));

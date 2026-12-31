@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Tests\Concurrency;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Calendar\Application\Services\BookResourceHandler;
 use FlexCrm\Modules\Calendar\Application\Services\CalendarWakeupScheduler;
@@ -12,7 +12,7 @@ use FlexCrm\Modules\Calendar\Contracts\CalendarDirectoryStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
 use FlexCrm\Modules\Calendar\Contracts\ResourceBooking;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\ResourceBookingConflictMapper;
 use FlexCrm\Modules\Calendar\Tests\Feature\CalendarPostgresTestCase;
 use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;

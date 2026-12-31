@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Billing\Tests\Integration;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AiMetering\Application\Services\ControLlmMeteringService;
 use FlexCrm\Modules\AiMetering\Infrastructure\ControLLM\FlexCrmControLlmAdapter;
 use FlexCrm\Modules\Billing\Application\Services\BillingOrchestrationService;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AiMetering\Domain;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use InvalidArgumentException;
 use stdClass;
 

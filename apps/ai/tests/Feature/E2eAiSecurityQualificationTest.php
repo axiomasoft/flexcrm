@@ -6,8 +6,8 @@ namespace FlexCrm\Tests\Ai\Feature;
 
 use AgenToolsPlatform\Laravel\Plugins\Phase;
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\StreamingJsonLexer;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\ReconcileMeteredDispatchAction;
 use FlexCrm\Modules\AgentRuntime\Application\Services\AgentRunLoopService;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
@@ -48,8 +48,8 @@ use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisLuaThreePhaseCircuitBreak
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\RedisStreamsReverbBroker;
 use FlexCrm\Modules\OfficeAiBridge\Infrastructure\VaulterAiWireClient;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitizer;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -1149,19 +1149,20 @@ final class E2eAiSecurityQualificationTest extends TestCase
         $_ = $opName;
 
         return new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::REQUESTER_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'scoped',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::REQUESTER_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base', 'app:construction'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000999'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 10_000_000_000,
+            deadline: 10_000_000_000,
             channel: 'mcp',
         );
     }

@@ -6,13 +6,14 @@
   "php_floors": {
     "cells": "^8.6",
     "php86_only_packages": "^8.6",
-    "shared_axioma_packages": ">=8.4 <8.7"
+    "shared_axioma_packages": ">=8.4 <8.7",
+    "flexcms_platform_packages": ">=8.5 <8.7"
   },
   "exceptions": [
     {
       "package_pattern": "axiomasoft/packman*",
-      "pinned_version": "0.1.2",
-      "reason": "Packman spine pinned to 0.1.2 with 18 Packman gates and S21 auto_load_migrations=false support."
+      "pinned_version": "0.1.4",
+      "reason": "Packman spine pinned to 0.1.4 (909b7472) with PHP >=8.5 <8.7, 18 Packman gates and S21 auto_load_migrations=false support."
     },
     {
       "package_pattern": "axiomasoft/azguard*",
@@ -78,6 +79,32 @@
       "package_pattern": "agentools/platform-*",
       "pinned_version": "0.1.0",
       "reason": "AgenTools platform packages pinned at 0.1.0."
+    },
+    {
+      "package_pattern": "flexcms/*",
+      "pinned_version": "3.0.0",
+      "reason": "Signed FlexCMS platform-dist artifact packages pinned to 3.0.0 with PHP >=8.5 <8.7."
+    }
+  ],
+  "s21_box_exceptions": [
+    {
+      "id": "box-cms-public-migrations",
+      "topology": "modular-box",
+      "editions": [
+        "box-crm-cms",
+        "box-crm-cms-store"
+      ],
+      "schema": "public",
+      "role_prefix": "cms",
+      "packages": [
+        "flexcms/site",
+        "flexcms/publication",
+        "flexcms/render",
+        "flexcms/blocks",
+        "flexcms/content",
+        "flexcms/forms"
+      ],
+      "reason": "ModularBox CMS editions isolate FlexCMS schema migrations under dedicated cms_owner/cms_migrator/cms_runtime roles (search_path=public) without affecting cloud S21 zero-vendor-migrations enforcement."
     }
   ]
 }

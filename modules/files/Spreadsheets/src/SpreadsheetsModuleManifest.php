@@ -10,12 +10,12 @@ use FlexCrm\Modules\Spreadsheets\Application\Actions\ExportRangeCsvAction;
 use FlexCrm\Modules\Spreadsheets\Application\Queries\DescribeWorkbookQuery;
 use FlexCrm\Modules\Spreadsheets\Application\Queries\ReadSheetRangeQuery;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Providers\SpreadsheetsServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `Spreadsheets` module manifest for the `files` cell (4 MCP tools + Wire/REST operations).
  */
-final readonly class SpreadsheetsModuleManifest implements ModuleManifest
+final readonly class SpreadsheetsModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -77,4 +77,8 @@ final readonly class SpreadsheetsModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

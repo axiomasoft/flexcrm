@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Services;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\ContactRepository;
 use FlexCrm\Modules\Sales\Domain\Contracts\EntityRelationGateway;
 use FlexCrm\Modules\Sales\Domain\Entities\Contact;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Transfers a contact to a new client company while preserving closed deals on the previous company
@@ -40,14 +40,14 @@ final readonly class ContactCompanyTransferService
         int $expectedVersion,
         OperationContext $ctx,
     ): array {
-        if ($ctx->activeCompanyId === null) {
+        if ($ctx->activeScopeId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'sales.active_company_required',
                 detail: 'Contact company transfer requires an active company scope.',
             );
         }
-        $companyId = $ctx->activeCompanyId->value;
+        $companyId = $ctx->activeScopeId->value;
 
         $existingRow = $this->contacts->findForUpdate($companyId, $contactId)
             ?? throw SalesProblems::fromCode('contact_not_found', 404, 'Contact not found.');

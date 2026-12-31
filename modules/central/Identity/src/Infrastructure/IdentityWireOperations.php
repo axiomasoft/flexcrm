@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
-use FlexChassis\Wire\Server\WireCall;
+use Flex\Wire\Server\WireCall;
 use FlexCrm\Modules\Identity\Domain\Identifier;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use FlexCrm\Modules\Identity\Domain\PatPolicy;

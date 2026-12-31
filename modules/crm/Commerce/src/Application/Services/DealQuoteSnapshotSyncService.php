@@ -8,7 +8,7 @@ use FlexCrm\Modules\Commerce\Domain\Entities\CommercialQuote;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
 use FlexCrm\Modules\Commerce\Domain\Events\CommercialQuoteSyncedEvent;
 use FlexCrm\Modules\Commerce\Infrastructure\Outbox\CommerceOutboxPublisher;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Builds and publishes `CommercialQuoteSyncedEvent` (`commerce.quote.synced.v1`)

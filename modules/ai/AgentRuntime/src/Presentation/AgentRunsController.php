@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Presentation;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\DuplicateJsonKeyException;
+use Flex\Kernel\Json\StreamingJsonLexer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\AgentRunLoopService;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
 use Illuminate\Http\Request;

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Contracts;
 
 use Closure;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\WireContext;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\WireContext;
 
 interface SmetaHostGateway
 {

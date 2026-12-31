@@ -10,8 +10,8 @@ use FlexCrm\Modules\Projects\Domain\Entities\ProjectEntityLink;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
 use FlexCrm\Modules\Projects\Domain\Services\ProjectAccessEvaluator;
 use FlexCrm\Modules\Projects\Domain\ValueObjects\DeterministicSpaceIds;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class ProjectAccessEvaluatorTest extends TestCase
@@ -186,19 +186,20 @@ final class ProjectAccessEvaluatorTest extends TestCase
     private function makeContext(string $actorId, string $orgLtree, array $slots): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString($actorId),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString($actorId),
             activeRoleId: null,
-            orgScopeLtree: $orgLtree,
+            scopePath: $orgLtree,
             licensedAppSlots: $slots,
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-3000-7000-8000-000000000001'),
             idempotencyKey: 'idem-test',
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

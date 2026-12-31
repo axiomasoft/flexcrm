@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Tests\Support\WireFixture;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use FlexCrm\Tools\Testing\WireFixture;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Access\Infrastructure\Wire\AccessWireAdmissionFailure;
 use FlexCrm\Modules\Access\Presentation\Wire\AccessInternalWireController;
 use FlexCrm\Tests\CrmCore\Feature\OrgStructure\OrgHttpPostgresTestCase;

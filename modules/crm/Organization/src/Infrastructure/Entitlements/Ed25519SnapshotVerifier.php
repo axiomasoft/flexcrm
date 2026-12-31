@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\Organization\Infrastructure\Entitlements;
 
 use FlexCrm\Modules\Organization\Contracts\SignedSnapshotVerifier;
 use DateTimeImmutable;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
 use InvalidArgumentException;
 use JsonException;
 use Psr\Log\LoggerInterface;

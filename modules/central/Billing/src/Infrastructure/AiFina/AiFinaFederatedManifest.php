@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\AiFina;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\RetentionProfile;
 use FlexCrm\Sdk\Federation\FederatedModule;
-use FlexCrm\Sdk\Placements\AppPlacementDescriptor;
-use FlexCrm\Sdk\Placements\PlacementSlot;
-use FlexCrm\Sdk\Placements\PlacementSurfaceMode;
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use RuntimeException;
 
 /**
@@ -666,11 +666,9 @@ JSON;
 
             $out[] = new EntityTypeDescriptor(
                 typeKey: EntityTypeKey::fromString($typeKey),
-                ownerCell: 'crm',
+                ownerApp: 'crm',
                 qualifiedTable: 'integration.aifina_entity_links',
                 displayName: self::ENTITY_DISPLAY_NAMES[$typeKey] ?? $typeKey,
-                discussionProfile: new DiscussionProfile(enabled: $hasDiscussion),
-                driveProfile: new DriveProfile(enabled: $hasDrive),
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
                     supportsLegalHold402Fz: true,
@@ -679,6 +677,10 @@ JSON;
                 supportsBoards: false,
                 supportsSavedViews: (bool) ($spec['supports_saved_views'] ?? false),
                 requiredAppSlot: self::TARIFF_SLOT,
+                extensions: [
+                    'discussionProfile' => new DiscussionProfile(enabled: $hasDiscussion),
+                    'driveProfile' => new DriveProfile(enabled: $hasDrive),
+                ],
             );
         }
 

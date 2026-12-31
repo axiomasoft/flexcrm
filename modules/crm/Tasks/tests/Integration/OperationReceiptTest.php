@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
 use App\Operations\OperationReceiptStore;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\OperationResultEnvelope;
 use Illuminate\Database\PostgresConnection;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;

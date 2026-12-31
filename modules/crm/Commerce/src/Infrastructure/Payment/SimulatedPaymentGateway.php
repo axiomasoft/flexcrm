@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Commerce\Infrastructure\Payment;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use InvalidArgumentException;
 use RuntimeException;

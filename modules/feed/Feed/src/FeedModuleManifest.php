@@ -28,10 +28,13 @@ use FlexCrm\Modules\Feed\Application\Queries\{
 use FlexCrm\Modules\Feed\Domain\FeedPermissionCatalogContributor;
 use FlexCrm\Modules\Feed\Infrastructure\Outbox\FeedEventConsumer;
 use FlexCrm\Modules\Feed\Presentation\Wire\ApplyProjectFenceHandler;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
+use Flex\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
+use FlexCrm\Sdk\CellModuleManifest;
 
-final readonly class FeedModuleManifest implements ModuleManifest
+final readonly class FeedModuleManifest implements CellModuleManifest
 {
     public const array PROJECT_WIRE_ROUTES = [
         EnsureProjectFeedGroupAction::PATH => EnsureProjectFeedGroupAction::OPERATION,
@@ -111,6 +114,20 @@ final readonly class FeedModuleManifest implements ModuleManifest
 
     public function placements(): array
     {
-        return [];
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'feed.nav.stream',
+                appSlug: 'feed',
+                slot: PlacementSlot::LEFT_NAV_PRIMARY,
+                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
+                title: 'Лента',
+                entrypoint: '/feed/all',
+                sortOrder: 25,
+            ),
+        ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

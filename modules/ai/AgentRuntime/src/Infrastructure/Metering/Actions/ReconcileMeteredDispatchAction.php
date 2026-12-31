@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\Actions;
 
 use Closure;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ControLlmWireMeteringAdapter;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchGuardStore;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\DispatchOutcome;

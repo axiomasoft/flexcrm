@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure;
 
-use FlexChassis\Wire\{WireOperation, WireOutcome};
+use Flex\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\KnowledgeRag\Application\BatchAcl;
 use FlexCrm\Modules\KnowledgeRag\Domain\SourceAccess;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\Database\FilesAclFence;

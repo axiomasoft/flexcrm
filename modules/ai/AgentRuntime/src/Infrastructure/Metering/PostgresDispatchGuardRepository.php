@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering;
 
-use FlexChassis\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireContext;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 

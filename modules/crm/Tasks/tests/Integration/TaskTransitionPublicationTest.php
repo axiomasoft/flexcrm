@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
 use Illuminate\Database\PostgresConnection;
 use Illuminate\Database\QueryException;

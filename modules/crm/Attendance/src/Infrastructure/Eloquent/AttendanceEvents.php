@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Attendance\Infrastructure\Eloquent;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Writer\OutboxWriter;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;
 use LogicException;

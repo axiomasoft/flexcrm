@@ -6,12 +6,12 @@ namespace FlexCrm\Tests\CrmCore\Tenancy;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\QueueRegistry;
-use FlexChassis\Runtime\Tenancy\RecoveryGenerationFence;
-use FlexChassis\Runtime\Tenancy\TenantBindingAdapter;
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\RecoveryGenerationFence;
+use Flex\Runtime\Tenancy\TenantBindingAdapter;
+use Flex\Runtime\Tenancy\TenantRefBridge;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Connectors\PostgresConnector;

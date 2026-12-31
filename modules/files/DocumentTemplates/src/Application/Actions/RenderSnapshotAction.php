@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Application\Actions;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\DocumentTemplatesPayloadOutput;
 use FlexCrm\Modules\DocumentTemplates\Application\Dtos\RenderSnapshotInput;
 use FlexCrm\Modules\DocumentTemplates\Application\Support\OperationScopeResolver;
 use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderRequestDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'files.templates.render_from_snapshot', mutation: true, idempotency: IdempotencyPolicy::REQUIRED_JCS_24H, summary: 'Render a document template from a signed Wire snapshot')]
 #[ExposeWire(path: '/internal/v1/files/templates/render-from-snapshot', allowedCallers: ['crm'], mutation: true)]

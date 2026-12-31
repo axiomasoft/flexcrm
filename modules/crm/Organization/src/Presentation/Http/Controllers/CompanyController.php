@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Organization\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
+use Flex\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\UuidGenerator;

@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
-use FlexCrm\Sdk\Entity\EntityAccessDecision;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Entity\EntitySummaryItem;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Entity\EntityAccessDecision;
+use Flex\Sdk\Entity\EntityAccessRequestItem;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntitySummaryItem;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\Placements\PlacementSlot;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 
 /**
@@ -95,7 +95,7 @@ final readonly class AiFinaEntityAuthorityAdapter
 
         $foundByRef = $this->links->findByExternalEntityRefs(
             accountId: $ctx->accountId->value,
-            visibleCompanyIds: $ctx->visibleCompanyIds,
+            visibleCompanyIds: $ctx->visibleScopeIds,
             externalEntityRefs: $normalizedRefs,
         );
 
@@ -214,7 +214,7 @@ final readonly class AiFinaEntityAuthorityAdapter
         $batch = $this->resolveSummaryBatch($refs, $ctx, $activeCapabilities, $fieldPolicy);
         $foundLinks = $this->links->findByExternalEntityRefs(
             accountId: $ctx->accountId->value,
-            visibleCompanyIds: $ctx->visibleCompanyIds,
+            visibleCompanyIds: $ctx->visibleScopeIds,
             externalEntityRefs: array_map(
                 static fn (EntityRef $r): string => $r->type->value.':'.$r->id->value,
                 $refs,
@@ -279,7 +279,7 @@ final readonly class AiFinaEntityAuthorityAdapter
         );
         $foundByRef = $this->links->findByExternalEntityRefs(
             accountId: $ctx->accountId->value,
-            visibleCompanyIds: $ctx->visibleCompanyIds,
+            visibleCompanyIds: $ctx->visibleScopeIds,
             externalEntityRefs: $shortRefs,
         );
 
@@ -350,7 +350,7 @@ final readonly class AiFinaEntityAuthorityAdapter
         $found = $queryableShortRefs !== []
             ? $this->links->findByExternalEntityRefs(
                 accountId: $ctx->accountId->value,
-                visibleCompanyIds: $ctx->visibleCompanyIds,
+                visibleCompanyIds: $ctx->visibleScopeIds,
                 externalEntityRefs: $queryableShortRefs,
             )
             : [];

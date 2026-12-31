@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Settings\Domain\Contracts\DepartmentHierarchyReader;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingDefinitionCatalog;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingOverrideRepository;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'settings.values.explain_cascade',
@@ -61,17 +61,17 @@ final readonly class ExplainSettingsCascadeQuery
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value;
+        $companyId = $ctx->activeScopeId?->value;
         $deptPath = $input->deptPath;
         if ($deptPath === null && $input->departmentId !== null && $companyId !== null) {
             $deptPath = $this->departmentHierarchy->getDeptPath($companyId, $input->departmentId);
         }
         if ($deptPath === null) {
-            $deptPath = $ctx->orgScopeLtree;
+            $deptPath = $ctx->scopePath;
         }
 
         $roleId = $input->targetRoleId ?? $ctx->activeRoleId?->value;
-        $userId = $input->targetUserId ?? $ctx->actorUserId->value;
+        $userId = $input->targetUserId ?? $ctx->actorId->value;
 
         $records = $this->overrides->findCascadeChain($definition->key, [
             'account_id' => $ctx->accountId->value,

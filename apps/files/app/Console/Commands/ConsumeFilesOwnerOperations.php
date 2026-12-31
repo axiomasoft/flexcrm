@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use FlexChassis\Runtime\PostgresIdentity;
+use Flex\Runtime\PostgresIdentity;
 use FlexCrm\Files\Operations\FilesOwnerAdmission;
 use Illuminate\Console\Command;
 use Throwable;

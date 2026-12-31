@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Infrastructure\Webhooks;
 
 use Closure;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Contracts\{ConsumedDelivery, ConsumerHandlerInterface};
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\QueueRegistry;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Contracts\{ConsumedDelivery, ConsumerHandlerInterface};
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\QueueRegistry;
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\WebhookFanoutStore;
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\WebhookControl;

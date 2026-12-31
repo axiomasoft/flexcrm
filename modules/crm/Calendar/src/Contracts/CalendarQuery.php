@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Calendar\Contracts;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use Illuminate\Database\Connection;
 
 interface CalendarQuery

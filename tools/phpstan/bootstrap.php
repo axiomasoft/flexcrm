@@ -74,6 +74,10 @@ namespace {
 
     (static function (): void {
         $root = dirname(__DIR__, 2);
+        $testAutoload = getenv('TEST_FRAMEWORK_AUTOLOAD');
+        if (is_string($testAutoload) && $testAutoload !== '' && is_file($testAutoload)) {
+            require_once $testAutoload;
+        }
         $psr4 = [];
         $classmap = [];
         $skipPrefix = static fn (string $name): bool => str_starts_with($name, 'PHPUnit\\')

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories;
 
 use Closure;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\SafeTenantRuntime;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\SafeTenantRuntime;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;

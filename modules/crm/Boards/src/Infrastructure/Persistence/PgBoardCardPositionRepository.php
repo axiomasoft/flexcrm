@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Infrastructure\Persistence;
 
 use Closure;
-use FlexChassis\Kernel\Database\TransactionState;
+use Flex\Kernel\Database\TransactionState;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardPositionRepository;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardCardPosition;
 use FlexCrm\Modules\Boards\Domain\Services\FractionalRankAllocator;

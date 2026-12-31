@@ -1,0 +1,32 @@
+deptrac:
+  paths:
+    - ../../apps/box/app
+    - ../../modules/box/ControlPlane/src
+    - ../../modules/box/BridgeSitesFlexCms/src
+  exclude_files:
+    - '#/(?:tests|vendor|\.private-vendor|storage|bootstrap/cache)/#'
+  layers:
+    - name: BoxControlPlane
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\ControlPlane\\' }
+    - name: BoxBridgeSitesFlexCms
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\BridgeSitesFlexCms\\' }
+    - name: BoxApp
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\(?!ControlPlane\\|BridgeSitesFlexCms\\)' }
+    - name: CentralModules
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?:Provisioning|Identity|Entitlements|Billing|AiMetering)\\' }
+    - name: SitesContracts
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Modules\\Sites\\Application\\Ports\\' }
+    - name: PlatformAndFramework
+      collectors:
+        - { type: classLike, value: '^(?:Flex\\|FlexCrm\\Sdk\\|Illuminate\\|Symfony\\|Tenant\\|AzGuard\\|Packman\\|Psr\\|PDO|PDOStatement|Closure|InvalidArgumentException|RuntimeException)' }
+  ruleset:
+    CentralModules: []
+    BoxControlPlane: [PlatformAndFramework]
+    BoxBridgeSitesFlexCms: [BoxControlPlane, SitesContracts, PlatformAndFramework]
+    BoxApp: [BoxControlPlane, BoxBridgeSitesFlexCms, PlatformAndFramework]
+  skip_violations: {}

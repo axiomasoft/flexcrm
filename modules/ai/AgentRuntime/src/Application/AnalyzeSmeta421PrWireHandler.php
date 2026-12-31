@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Application;
 
 use Closure;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\AgentHub\AgentHubSmetaClient;
 
 final readonly class AnalyzeSmeta421PrWireHandler

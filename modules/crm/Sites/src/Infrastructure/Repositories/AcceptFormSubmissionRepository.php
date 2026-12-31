@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sites\Application\Dtos\AcceptFormSubmissionInput;
 use FlexCrm\Modules\Sites\Presentation\Http\VerifiedPublicSiteHost;
 use Illuminate\Database\ConnectionInterface;

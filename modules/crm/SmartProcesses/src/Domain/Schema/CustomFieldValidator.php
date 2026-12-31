@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Domain\Schema;
 
 use Brick\Math\BigDecimal;
-use FlexChassis\Kernel\Money\MoneyAmount;
+use Flex\Kernel\Money\MoneyAmount;
 use FlexCrm\Modules\SmartProcesses\Contracts\CustomFieldValidator as CustomFieldValidatorApi;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use InvalidArgumentException;
 

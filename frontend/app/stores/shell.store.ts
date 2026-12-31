@@ -1,4 +1,4 @@
-import { installedNavigation } from '~/core/navigation/verticals'
+import { installedNavigation } from '~/core/navigation/installedVerticals'
 import { defineStore } from 'pinia'
 import { shallowRef } from 'vue'
 import { getApiClient } from '~/core/api/clientSingleton'

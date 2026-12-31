@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
 use Closure;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\TenantSqlGuard;
 use Illuminate\Database\PostgresConnection;
 use PDO;
 

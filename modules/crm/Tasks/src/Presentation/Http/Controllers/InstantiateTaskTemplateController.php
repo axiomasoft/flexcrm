@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use FlexCrm\Modules\Tasks\Application\Dtos\InstantiateTaskTemplateInput;
 use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningInputMapper;
 use FlexCrm\Modules\Tasks\Application\Template\Actions\InstantiateTaskTemplateAction;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class InstantiateTaskTemplateController
 {

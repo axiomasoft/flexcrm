@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Tests;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Application\Gc\Actions\DeleteExpiredBlobAction;
 use FlexCrm\Modules\DocumentVault\Application\Upload\Actions\CommitScannedBlobAction;
 use FlexCrm\Modules\DocumentVault\Application\Upload\Actions\CompleteTusUploadAction;
@@ -25,8 +25,8 @@ use FlexCrm\Modules\DocumentVault\Application\Actions\CompleteVaultUploadAction;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\CompleteVaultUploadInput;
 use FlexCrm\Modules\DocumentVault\Application\Dtos\FilesExecutionScope;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesHttpBoundary;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\TusIdempotencyRegistry;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories\VaulterTusUploadRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\VaultTransaction;
@@ -202,19 +202,20 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
         $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
 
         return new OperationContext(
+            appId: 'files',
             accountId: $zero,
-            activeCompanyId: $zero,
-            companyMode: 'company',
-            visibleCompanyIds: [$zero->toString()],
-            actorUserId: $zero,
+            activeScopeId: $zero,
+            scopeMode: 'company',
+            visibleScopeIds: [$zero->toString()],
+            actorId: $zero,
             activeRoleId: null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: [],
             policyEpoch: 1,
             operationId: $zero,
             idempotencyKey: $key,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

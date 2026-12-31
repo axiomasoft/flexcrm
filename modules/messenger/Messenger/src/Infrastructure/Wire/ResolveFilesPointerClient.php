@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Wire;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Client\{CurlWireTransport, WireClient, WireDeadlineBudget, WireTransportInterface};
-use FlexChassis\Wire\Signing\{WireContext, WireSigner};
-use FlexChassis\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse};
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Wire\Client\{CurlWireTransport, WireClient, WireDeadlineBudget, WireTransportInterface};
+use Flex\Wire\Signing\{WireContext, WireSigner};
+use Flex\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse};
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Http\Request;

@@ -62,7 +62,7 @@ final class TenantMigrationManifestBijectionTest extends TestCase
         $index = array_search(51, array_column($manifest['migrations'], 'seq'), true);
         $sources = ManifestValidator::migrationSources($manifest['migrations'][$index]);
         $original = 'apps/crm/database/migrations/2026_12_02_000001_rename_crm_tables_and_add_security_invoker_views.php';
-        self::assertSame('f677b04f4ec1ed8f7572dd5d09f81bd7d7d3113474885f08c6ae36e00de419c5', $sources[$original]);
+        self::assertSame('5e432a0add41b5cf38b08e1babacec8ad1e2a716f65aa064f957ddfa7131a4c8', $sources[$original]);
         self::assertSame(hash_file('sha256', $root.'/'.$original), $sources[$original]);
         self::assertSame($manifest['migrations'][$index]['path'], array_key_last($sources));
 

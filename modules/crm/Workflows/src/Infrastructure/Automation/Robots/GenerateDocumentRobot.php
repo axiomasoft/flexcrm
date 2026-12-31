@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\RobotStepResult;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Core robot `core.generate_document` rendering Typst PDF inside isolated `bwrap` sandbox

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 $root = dirname(__DIR__, 5);
-require_once $root.'/packages/runtime/src/bootstrap.php';
+require_once $root.'/tools/testing/autoload-platform.php';
 spl_autoload_register(static function (string $class) use ($root): void {
     if (str_starts_with($class, 'App\\Tenancy\\')) {
         $file = $root.'/apps/crm/app/Tenancy/'.substr($class, strlen('App\\Tenancy\\')).'.php';

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 
 $username = env('DB_USERNAME');
 if (!is_string($username) || trim($username) === '') {

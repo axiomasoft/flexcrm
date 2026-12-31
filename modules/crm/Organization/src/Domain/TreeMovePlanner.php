@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Domain;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexChassis\Kernel\Hierarchy\LtreePathCodec;
+use Flex\Kernel\Hierarchy\LtreePathCodec;
 use InvalidArgumentException;
 
 /**

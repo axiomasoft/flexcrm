@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Consumers;
 
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RequestNodesErasureAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RequestNodesErasureInput;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 
 /**
  * Fenced outbox consumer (`S06`) handling `core.entity.erasure_requested.v1`:
@@ -59,19 +59,20 @@ final readonly class FilesErasureOrchestrationConsumer implements ConsumerHandle
         }
 
         $ctx = new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString($envelope->accountId),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString($envelope->actorId ?? self::SYSTEM_ACTOR_UUID),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString($envelope->actorId ?? self::SYSTEM_ACTOR_UUID),
             activeRoleId: null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString($envelope->eventId),
             idempotencyKey: $orchestratorRunId,
             traceparent: $envelope->traceparent ?? '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 10_000_000_000,
+            deadline: (int) hrtime(true) + 10_000_000_000,
             channel: 'in_process',
         );
 

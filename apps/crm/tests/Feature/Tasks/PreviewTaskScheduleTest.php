@@ -16,10 +16,10 @@ spl_autoload_register(static function (string $class): void {
 }, true, true);
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7 as OperationId;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7 as OperationId;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Actions\ApplyTaskScheduleAction;
 use FlexCrm\Modules\Tasks\Application\Actions\PreviewTaskScheduleAction;
 use FlexCrm\Modules\Tasks\Application\Actions\ReadTaskScheduleWindowAction;
@@ -27,8 +27,8 @@ use FlexCrm\Modules\Tasks\Application\Dtos\ApplyTaskScheduleInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\PreviewTaskScheduleInput;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\Repositories\PgRecurrenceRepository;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\PreviewTaskScheduleRepository;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\PostgresConnection;
 use PDO;
@@ -420,9 +420,9 @@ final class PreviewTaskScheduleTest extends TestCase
                 return true;
             }
 
-            public function scope(): \FlexChassis\Kernel\Scope\ScopeContext
+            public function scope(): \Flex\Kernel\Scope\ScopeContext
             {
-                return \FlexChassis\Kernel\Scope\ScopeContext::forCompany(
+                return \Flex\Kernel\Scope\ScopeContext::forCompany(
                     $this->accountId,
                     $this->companyId,
                     $this->actorId,
@@ -451,19 +451,20 @@ final class PreviewTaskScheduleTest extends TestCase
     private function ctx(?string $idempotencyKey = null): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString($this->accountId),
-            activeCompanyId: UuidV7::fromString($this->companyId),
-            companyMode: 'scoped',
-            visibleCompanyIds: [$this->companyId],
-            actorUserId: UuidV7::fromString($this->actorId),
+            activeScopeId: UuidV7::fromString($this->companyId),
+            scopeMode: 'scoped',
+            visibleScopeIds: [$this->companyId],
+            actorId: UuidV7::fromString($this->actorId),
             activeRoleId: null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: [],
             policyEpoch: 1,
             operationId: UuidV7::fromString(OperationId::generate()),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

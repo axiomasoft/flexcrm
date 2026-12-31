@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldPlacement;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;

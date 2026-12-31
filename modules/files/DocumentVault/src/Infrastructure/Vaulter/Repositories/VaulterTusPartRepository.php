@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\Repositories;
 
 use Closure;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Files\FilesDrivePrincipal;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Wire\ReadProjectWriteScopeClient;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;

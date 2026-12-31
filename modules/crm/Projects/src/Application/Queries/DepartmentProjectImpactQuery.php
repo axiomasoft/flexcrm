@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Projects\Application\Queries;
 
 use Closure;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectDepartmentBindingRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectMemberRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;

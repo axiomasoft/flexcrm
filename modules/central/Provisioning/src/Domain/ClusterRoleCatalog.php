@@ -41,7 +41,7 @@ final class ClusterRoleCatalog
     /** @var array<string, string> */
     public const array CONTROL_SCHEMA_OWNERS = [
         'provisioning' => 'cp', 'identity' => 'cp', 'entitlements' => 'cp',
-        'billing' => 'cp', 'ai_metering' => 'cp', 'integration' => 'cp',
+        'billing' => 'cp', 'ai_metering' => 'cp', 'cp_integration' => 'cp',
     ];
 
     /** @var list<string> */

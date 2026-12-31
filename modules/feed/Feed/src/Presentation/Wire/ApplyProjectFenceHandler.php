@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Presentation\Wire;
 
-use FlexChassis\Kernel\Database\TenantBindingMismatchException;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7 as WireUuid;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Wire\Server\{WireCall, WireCommandStore, WireReplayRace};
-use FlexChassis\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
+use Flex\Kernel\Database\TenantBindingMismatchException;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7 as WireUuid;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Wire\Server\{WireCall, WireCommandStore, WireReplayRace};
+use Flex\Wire\{WireError, WireOperation, WireProtocol, WireRequest, WireResult};
 use FlexCrm\Modules\Feed\Application\Actions\EnsureProjectFeedGroupAction;
 use FlexCrm\Modules\Feed\Application\Dto\EnsureProjectFeedGroupInput;
 use FlexCrm\Modules\Feed\Contracts\{FeedGroupStorage, FeedUuid};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\FeedModuleManifest;
 use FlexCrm\Modules\Feed\Infrastructure\Repositories\{FeedDatabase, PgProjectGroupScopeRepository};
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use PDOException;
@@ -138,6 +138,7 @@ final readonly class ApplyProjectFenceHandler
                 } else {
                     $actor = $call->context;
                     $ctx = new OperationContext(
+                        'feed',
                         UuidV7::fromString($actor->accountId), UuidV7::fromString($actor->scopeId), $actor->scopeMode->value,
                         [$actor->scopeId], UuidV7::fromString($actor->actorId), UuidV7::fromString($actor->activeRoleId),
                         null, [], $actor->policyEpoch, UuidV7::fromString($call->operationId), $call->idempotencyKey,

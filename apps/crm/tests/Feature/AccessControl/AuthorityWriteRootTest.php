@@ -6,9 +6,9 @@ namespace FlexCrm\Tests\CrmCore\Feature\AccessControl;
 
 use AzGuard\AzGuard;
 use AzGuard\Kernel\Identity\TenantRef;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\AuthorityWriteRoot;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\Group;
@@ -91,7 +91,7 @@ final class AuthorityWriteRootTest extends AccessPipelinePostgresCase
         self::assertFalse($this->admin->table('integration.events')->where('event_id', $eventIds[1])->exists());
     }
 
-    private function event(string $role, string $id, int $sequence): \FlexChassis\Kernel\Events\EventEnvelope
+    private function event(string $role, string $id, int $sequence): \Flex\Kernel\Events\EventEnvelope
     {
         return (new OutboxWriter(rejectFloats: true))->buildEnvelope($id, 'access.role.changed', 'crm', 'intra_account',
             self::ACCOUNT, self::COMPANY, 'company', self::COMPANY, 'human', self::ACTOR, $role,

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Presentation\Console;
 
 use FlexCrm\Modules\Audit\Application\Services\AuditMerkleSealer;
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Tenancy\CellProcessScope;
 use Illuminate\Console\Command;
 
 final class SealAuditMerkleCommand extends Command

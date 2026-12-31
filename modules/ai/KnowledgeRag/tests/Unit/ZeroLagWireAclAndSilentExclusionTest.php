@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Security\UntrustedContentSanitizer;
 use FlexCrm\Modules\KnowledgeRag\Application\Queries\DiscloseEvidenceInput;
 use FlexCrm\Modules\KnowledgeRag\Application\Queries\DiscloseEvidenceQuery;
@@ -13,8 +13,8 @@ use FlexCrm\Modules\KnowledgeRag\Application\Queries\SearchKnowledgeChunksQuery;
 use FlexCrm\Modules\KnowledgeRag\Application\Services\GroundedAnswerService;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\HalfvecHnswSearchRepository;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\WireAclBatchEvaluator;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -314,19 +314,20 @@ final class ZeroLagWireAclAndSilentExclusionTest extends TestCase
     private function makeContext(int $deadlineNs): OperationContext
     {
         return new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'scoped',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.legal',
+            scopePath: 'root.legal',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 3,
             operationId: UuidV7::fromString(self::OP_ID),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: $deadlineNs,
+            deadline: $deadlineNs,
             channel: 'mcp',
         );
     }

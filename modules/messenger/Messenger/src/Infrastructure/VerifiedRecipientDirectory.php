@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\Messenger\Application\Ports\RecipientDirectory;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Messenger\Infrastructure\Media\MessengerWireClient;

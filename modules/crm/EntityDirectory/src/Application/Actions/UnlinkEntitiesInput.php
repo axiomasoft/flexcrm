@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Application\Actions;
 
-use FlexCrm\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\FromRoute;
 
 /**
  * `entities.relations.unlink` request (actor and company come from the signed OperationContext).

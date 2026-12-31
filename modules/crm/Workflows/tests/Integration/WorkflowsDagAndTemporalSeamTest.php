@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Integration;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateAutomationRuleAction;
 use FlexCrm\Modules\Workflows\Application\Actions\CreateAutomationRuleInput;
 use FlexCrm\Modules\Workflows\Application\Actions\StartWorkflowAction;
@@ -39,8 +39,8 @@ use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgAutomationRunRepos
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Pg\PgWorkflowExecutionRepository;
 use FlexCrm\Modules\Workflows\Infrastructure\Runtime\PgDagWorkflowRuntime;
 use FlexCrm\Modules\Workflows\Infrastructure\Runtime\TemporalWorkflowRuntime;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -681,19 +681,20 @@ final class WorkflowsDagAndTemporalSeamTest extends TestCase
     private function makeContext(string $companyId, string $actorId, ?string $accountId = null): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString($accountId ?? UuidV7::generate()),
-            activeCompanyId: SdkUuidV7::fromString($companyId),
-            companyMode: 'single',
-            visibleCompanyIds: [$companyId],
-            actorUserId: SdkUuidV7::fromString($actorId),
+            activeScopeId: SdkUuidV7::fromString($companyId),
+            scopeMode: 'single',
+            visibleScopeIds: [$companyId],
+            actorId: SdkUuidV7::fromString($actorId),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 5_000_000_000,
+            deadline: 5_000_000_000,
             channel: 'in_process',
         );
     }

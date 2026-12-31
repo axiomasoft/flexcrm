@@ -17,18 +17,21 @@
         "axiomasoft/commerz-shipping": "0.1.0",
         "axiomasoft/commerz-stored-value": "0.1.0",
         "axiomasoft/commerz-subscriptions": "0.1.0",
-        "axiomasoft/flex-kernel": "1.0.0",
-        "axiomasoft/flex-sdk": "1.0.0",
-        "axiomasoft/packman": "0.1.2",
-        "axiomasoft/packman-modules": "0.1.2",
-        "axiomasoft/packman-panels": "0.1.2",
-        "axiomasoft/packman-plugins": "0.1.2",
-        "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/packman": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-modules": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-panels": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-plugins": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-schema": "0.1.4 as 0.1.2",
         "axiomasoft/tenant": "1.0.0",
         "axiomasoft/tenant-laravel": "1.0.0",
         "brick/math": "^1.0",
         "ext-mbstring": "*",
         "ext-sodium": "*",
+        "flexcms/kernel": "3.0.0",
+        "flexcms/panels": "3.0.0",
+        "flexcms/runtime": "3.0.0",
+        "flexcms/sdk": "3.0.0",
+        "flexcrm/crm-sdk": "1.0.0",
         "flexcrm/mod-access": "*@dev",
         "flexcrm/mod-attendance": "*@dev",
         "flexcrm/mod-boards": "*@dev",
@@ -40,6 +43,7 @@
         "flexcrm/mod-sales": "*@dev",
         "flexcrm/mod-saved-views": "*@dev",
         "flexcrm/mod-settings": "*@dev",
+        "flexcrm/mod-sites": "*@dev",
         "flexcrm/mod-smart-processes": "*@dev",
         "flexcrm/mod-tasks": "*@dev",
         "flexcrm/mod-vertical-host": "*@dev",
@@ -52,11 +56,7 @@
         "psr/log": "^3.0",
         "rlanvin/php-rrule": "3.0.0.1",
         "sabre/dav": "^4.7.1",
-        "symfony/http-kernel": "^8.0",
-        "flexcrm/mod-sites": "*@dev"
-    },
-    "conflict": {
-        "axiomasoft/corex": "*"
+        "symfony/http-kernel": "^8.0"
     },
     "extra": {
         "laravel": {
@@ -67,18 +67,17 @@
     },
     "repositories": [
         {
+            "type": "artifact",
+            "url": "../../.private-platform/flexcms/dist"
+        },
+        {
             "type": "path",
-            "url": "../../packages/*",
+            "url": "../../modules/crm/Sdk",
             "options": {
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/flex-kernel": "1.0.0",
-                    "axiomasoft/flex-outbox": "1.0.0",
-                    "axiomasoft/flex-runtime": "1.0.0",
-                    "axiomasoft/flex-sdk": "1.0.0",
-                    "axiomasoft/flex-testing": "1.0.0",
-                    "axiomasoft/flex-wire": "1.0.0"
+                    "flexcrm/crm-sdk": "1.0.0"
                 }
             }
         },
@@ -303,7 +302,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman": "0.1.2"
+                    "axiomasoft/packman": "0.1.4"
                 }
             }
         },
@@ -314,7 +313,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-modules": "0.1.2"
+                    "axiomasoft/packman-modules": "0.1.4"
                 }
             }
         },
@@ -325,7 +324,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-panels": "0.1.2"
+                    "axiomasoft/packman-panels": "0.1.4"
                 }
             }
         },
@@ -336,7 +335,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-plugins": "0.1.2"
+                    "axiomasoft/packman-plugins": "0.1.4"
                 }
             }
         },
@@ -347,13 +346,13 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-schema": "0.1.2"
+                    "axiomasoft/packman-schema": "0.1.4"
                 }
             }
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/core",
+            "url": "../../.private-vendor/tenant/php/core",
             "options": {
                 "symlink": true,
                 "reference": "config",
@@ -364,7 +363,7 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/laravel",
+            "url": "../../.private-vendor/tenant/php/laravel",
             "options": {
                 "symlink": true,
                 "reference": "config",
@@ -419,5 +418,8 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "require-dev": {
+        "flexcms/testing": "3.0.0"
+    }
 }

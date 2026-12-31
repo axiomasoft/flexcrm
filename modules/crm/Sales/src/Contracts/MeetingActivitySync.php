@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Contracts;
 
-use FlexChassis\Kernel\Database\InTransactionPort;
+use Flex\Kernel\Database\InTransactionPort;
 use Illuminate\Database\Connection;
 
 #[InTransactionPort('Persist CRM meeting state after locking the calendar event.')]

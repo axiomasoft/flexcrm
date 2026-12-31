@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Attendance\Application;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Attendance\Contracts\AbsenceGateway;
 use FlexCrm\Modules\Attendance\Contracts\AttendanceQuery;
 use FlexCrm\Modules\Attendance\Domain\AbsenceArt124Splitter;

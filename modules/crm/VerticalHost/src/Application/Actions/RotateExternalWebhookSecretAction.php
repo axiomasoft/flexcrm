@@ -7,19 +7,19 @@ namespace FlexCrm\Modules\VerticalHost\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\AppLifecycleEvent;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use SensitiveParameter;
 
 #[Operation(
@@ -125,7 +125,7 @@ final readonly class RotateExternalWebhookSecretAction
                 toState: $app->lifecycleState,
                 operationId: $ctx->operationId->value,
                 idempotencyKey: $idempotencyKey,
-                actorId: $ctx->actorUserId->value,
+                actorId: $ctx->actorId->value,
                 reasonCode: $input->reasonCode,
                 detailsJson: [
                     'new_webhook_secret_kid' => $newKid,

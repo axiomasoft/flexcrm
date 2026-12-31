@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\StateMachine\StateMachine;
-use FlexChassis\Kernel\StateMachine\TransitionGraph;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\StateMachine\StateMachine;
+use Flex\Kernel\StateMachine\TransitionGraph;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Organization\Application\Ports\OrgInvitationRepository;
 use FlexCrm\Modules\Organization\Application\Ports\CustodyEffectStore;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;

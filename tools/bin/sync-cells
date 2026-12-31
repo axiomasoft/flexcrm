@@ -174,16 +174,117 @@ if (!isset($byCellId[$controlCell]) || ($byCellId[$controlCell]['plane'] ?? '') 
     $errors[] = "control_plane_cell '{$controlCell}' must reference a control-plane cell in cells.json.";
 }
 
-// 2. apps/* on disk === cells[].id (forbid apps/comms).
+// 2. apps/* on disk === cells[].id union profiles[*].app_path basenames (forbid apps/comms).
 if (is_dir($root.'/apps/comms')) {
     $errors[] = 'Forbidden legacy directory apps/comms exists.';
+}
+$profilesManifest = null;
+$profilesAppIds = [];
+$boxModulePackages = [];
+$profilesPath = $root.'/architecture/manifests/profiles.json';
+if (is_file($profilesPath)) {
+    $profilesManifest = $readJson($profilesPath);
+    if ($profilesManifest !== null) {
+        $profilesSchemaPath = $root.'/architecture/schemas/profiles.schema.json';
+        $profilesSchema = $readJson($profilesSchemaPath);
+        if ($profilesSchema !== null && is_file($root.'/tools/vendor/autoload.php')) {
+            require_once $root.'/tools/vendor/autoload.php';
+            if (class_exists(\Opis\JsonSchema\Validator::class)) {
+                $validator = new \Opis\JsonSchema\Validator();
+                $res = $validator->validate(
+                    json_decode((string) file_get_contents($profilesPath), false, 512, JSON_THROW_ON_ERROR),
+                    (string) file_get_contents($profilesSchemaPath),
+                );
+                if (!$res->isValid()) {
+                    $errors[] = 'architecture/manifests/profiles.json failed schema validation against profiles.schema.json.';
+                }
+            }
+        }
+        $boxProfile = $profilesManifest['profiles']['modular-box'] ?? null;
+        if (is_array($boxProfile)) {
+            $boxAppPath = (string) ($boxProfile['app_path'] ?? '');
+            if ($boxAppPath !== '') {
+                $profilesAppIds[] = basename($boxAppPath);
+            }
+            if (isset($byCellId['box'])) {
+                $errors[] = "Forbidden: 'box' must NEVER be registered as a cell in cells.json.";
+            }
+            $boxCells = (array) ($boxProfile['cells'] ?? []);
+            $tenantUnionProcesses = [];
+            foreach ($boxCells as $bc) {
+                $bcId = (string) $bc;
+                if ($bcId === 'central' || $bcId === 'box') {
+                    $errors[] = "profiles.json modular-box.cells must not include '{$bcId}'.";
+                    continue;
+                }
+                if (!isset($byCellId[$bcId]) || ($byCellId[$bcId]['plane'] ?? '') !== 'tenant') {
+                    $errors[] = "profiles.json modular-box cell '{$bcId}' is not a tenant cell in cells.json.";
+                    continue;
+                }
+                $expectedSchemas = $byCellId[$bcId]['owned_schemas'] ?? [];
+                $actualSchemas = $boxProfile['database']['schemas_by_cell'][$bcId] ?? null;
+                if ($actualSchemas !== $expectedSchemas) {
+                    $errors[] = "profiles.json modular-box schemas_by_cell.{$bcId} out of sync with cells.json owned_schemas.";
+                }
+                $expectedPrefix = $byCellId[$bcId]['db_role_prefix'] ?? '';
+                $actualPrefix = $boxProfile['database']['roles_by_cell'][$bcId]['prefix'] ?? null;
+                if ($actualPrefix !== $expectedPrefix) {
+                    $errors[] = "profiles.json modular-box roles_by_cell.{$bcId}.prefix expected '{$expectedPrefix}'.";
+                }
+                foreach ((array) ($byCellId[$bcId]['processes'] ?? []) as $proc) {
+                    $tenantUnionProcesses[(string) $proc] = true;
+                }
+            }
+            $expectedProcs = array_keys($tenantUnionProcesses);
+            $actualProcs = array_map('strval', (array) ($boxProfile['runtime']['processes'] ?? []));
+            sort($expectedProcs, SORT_STRING);
+            sort($actualProcs, SORT_STRING);
+            if ($actualProcs !== $expectedProcs) {
+                $errors[] = sprintf(
+                    'profiles.json modular-box runtime.processes mismatch tenant union from cells.json: got=[%s], expected=[%s].',
+                    implode(',', $actualProcs),
+                    implode(',', $expectedProcs),
+                );
+            }
+            foreach ((array) ($boxProfile['box_modules'] ?? []) as $bm) {
+                if (is_array($bm) && is_string($bm['path'] ?? null)) {
+                    $boxModulePackages[$bm['path']] = $bm;
+                }
+            }
+            $versionExceptionsPath = $root.'/architecture/manifests/version-exceptions.json';
+            $s21Ids = [];
+            if (is_file($versionExceptionsPath)) {
+                $ve = $readJson($versionExceptionsPath);
+                foreach ((array) ($ve['s21_box_exceptions'] ?? []) as $ex) {
+                    if (is_array($ex) && is_string($ex['id'] ?? null) && ($ex['topology'] ?? null) === 'modular-box') {
+                        $s21Ids[$ex['id']] = true;
+                    }
+                }
+            }
+            foreach ((array) ($boxProfile['editions'] ?? []) as $editionId => $editionRel) {
+                $editionAbs = $root.'/'.(string) $editionRel;
+                if (!is_file($editionAbs)) {
+                    $errors[] = "profiles.json modular-box edition '{$editionId}' manifest missing: {$editionRel}.";
+                    continue;
+                }
+                $editionDoc = $readJson($editionAbs);
+                if ($editionDoc !== null && ($editionDoc['cms_enabled'] ?? false) === true) {
+                    foreach ((array) ($editionDoc['s21_exceptions'] ?? []) as $exId) {
+                        if (!isset($s21Ids[(string) $exId])) {
+                            $errors[] = "Edition '{$editionId}' references unknown s21_box_exceptions id '{$exId}'.";
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 $actualAppDirs = [];
 foreach (glob($root.'/apps/*', GLOB_ONLYDIR) ?: [] as $dir) {
     $actualAppDirs[] = basename($dir);
 }
 sort($actualAppDirs, SORT_STRING);
-$expectedAppDirs = $cellIds;
+$expectedAppDirs = array_values(array_unique(array_merge($cellIds, $profilesAppIds)));
 sort($expectedAppDirs, SORT_STRING);
 if ($actualAppDirs !== $expectedAppDirs) {
     $errors[] = sprintf(
@@ -330,6 +431,7 @@ if ($modulesManifest !== null) {
             $errors[] = "Duplicate module ID or path in modules.json: '{$mid}' ({$path}).";
         }
         $registeredPaths[$path] = true;
+        $isLibrary = ($mod['kind'] ?? '') === 'library';
         if (($disjointSets['module_dirs'][dirname($path)] ?? null) !== $mcell || !isset($packageFiles[$path])) {
             $errors[] = "Module '{$mid}' must point to a local package owned by '{$mcell}': '{$path}'.";
         } else {
@@ -338,12 +440,17 @@ if ($modulesManifest !== null) {
             $namespace = ($mod['namespace'] ?? '').'\\';
             if (!is_string($packageName) || !isset($package['autoload']['psr-4'][$namespace])) {
                 $errors[] = "Module '{$mid}' does not match the Composer namespace or package name in '{$path}'.";
-            } else {
+            } elseif (!$isLibrary) {
                 $modulePackages[$mcell][] = $packageName;
             }
         }
-        $list = ($mod['kind'] ?? '') === 'vertical' ? 'vertical_modules' : 'modules';
-        $moduleIds[$mcell][$list][] = $mid;
+        if (!$isLibrary) {
+            $list = ($mod['kind'] ?? '') === 'vertical' ? 'vertical_modules' : 'modules';
+            $moduleIds[$mcell][$list][] = $mid;
+            if (($mod['owns_schemas'] ?? []) === []) {
+                $errors[] = "modules.json non-library module '{$mid}' must declare at least one owned schema.";
+            }
+        }
         foreach ($mod['owns_schemas'] ?? [] as $s) {
             if (!in_array($s, $byCellId[$mcell]['owned_schemas'], true)) {
                 $errors[] = "modules.json module '{$mid}' owns schema '{$s}' not owned by cell '{$mcell}'.";
@@ -351,7 +458,7 @@ if ($modulesManifest !== null) {
         }
         $modById[$mid] = $mod;
     }
-    foreach (array_keys(array_diff_key($packageFiles, $registeredPaths)) as $path) {
+    foreach (array_keys(array_diff_key($packageFiles, $registeredPaths, $boxModulePackages)) as $path) {
         $errors[] = "Local Composer package '{$path}' is missing from modules.json.";
     }
 

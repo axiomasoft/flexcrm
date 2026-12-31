@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Application\Actions;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\DocumentTemplates\Application\Services\FieldRedactor;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Wire #16* (`files.templates.render_to_folder`): renders a document template into a target folder
@@ -86,7 +86,7 @@ final readonly class RenderTemplateToFolderAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentTemplatesProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentTemplatesProblems::fromCode('scope_required', 403);
         $entityType = $input->sourceEntityType ?? 'crm.entity';
 
         $flsSpec = $this->flsPolicyResolver !== null

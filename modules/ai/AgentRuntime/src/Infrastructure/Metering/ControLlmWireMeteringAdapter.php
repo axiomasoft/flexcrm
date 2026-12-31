@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure\Metering;
 
 use Closure;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireOutcome;
 use FlexCrm\Modules\AgentRuntime\Contracts\AiMeteringGateway;
 use InvalidArgumentException;
 use Throwable;

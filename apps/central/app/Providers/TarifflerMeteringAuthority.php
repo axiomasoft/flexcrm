@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Central\Providers;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Application\Ports\TarifflerAuthority;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;

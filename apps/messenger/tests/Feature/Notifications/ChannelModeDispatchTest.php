@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Messenger;
 
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Testing\ServiceComponentTestCase;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\Notifications\Application\Ports\Notifications;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 use FlexCrm\Modules\Notifications\Infrastructure\Repositories\PgNotifications;
@@ -47,11 +47,11 @@ final class ChannelModeDispatchTest extends ServiceComponentTestCase
     {
         $runtime = $this->runtimeConnection();
         $binding = $runtime->selectOne('SELECT * FROM public.tenant_binding WHERE singleton');
-        $guard = \FlexChassis\Testing\TestGuardConfig::forPrefix('flexcrm');
+        $guard = \Flex\Testing\TestGuardConfig::forPrefix('flexcrm');
         $guard->assertEnvironmentAndHost($runtime->getConfig('host'));
-        $catalog = (new \FlexChassis\Testing\PostgresAdmin($runtime->getConfig('host'), (string) $runtime->getConfig('port'), $runtime->getDatabaseName(),
+        $catalog = (new \Flex\Testing\PostgresAdmin($runtime->getConfig('host'), (string) $runtime->getConfig('port'), $runtime->getDatabaseName(),
             (string) getenv('TEST_PGUSERNAME'), (string) getenv('TEST_PGPASSWORD')))->catalog();
-        (new \FlexChassis\Testing\TestResourceGuard($guard, $catalog))->assertOwnedDestructiveTarget($runtime->getDatabaseName());
+        (new \Flex\Testing\TestResourceGuard($guard, $catalog))->assertOwnedDestructiveTarget($runtime->getDatabaseName());
         $admin = new \Illuminate\Database\PostgresConnection($catalog->pdo(), $runtime->getDatabaseName());
         $account = $binding->account_id; $actor = UuidV7::generate(); $company = UuidV7::generate(); $role = UuidV7::generate();
         $assignment = UuidV7::generate(); $session = UuidV7::generate(); $slug = 'notify_'.bin2hex(random_bytes(6));
@@ -107,8 +107,8 @@ final class ChannelModeDispatchTest extends ServiceComponentTestCase
         $container=new \Illuminate\Container\Container();
         $container->instance('config',new \Illuminate\Config\Repository(['database'=>['connections'=>['pgsql'=>$config]]]));
         $manager=new \Illuminate\Database\DatabaseManager($container,new \Illuminate\Database\Connectors\ConnectionFactory($container));
-        $hygiene=new \FlexChassis\Runtime\ConnectionHygiene($manager);
-        $workerRuntime=new \FlexChassis\Runtime\SafeTenantRuntime($hygiene,$this->app->make(\FlexChassis\Runtime\TenantSqlGuard::class));
+        $hygiene=new \Flex\Runtime\ConnectionHygiene($manager);
+        $workerRuntime=new \Flex\Runtime\SafeTenantRuntime($hygiene,$this->app->make(\Flex\Runtime\TenantSqlGuard::class));
         $policy=new \FlexCrm\Modules\Notifications\Application\Services\NotificationDeliveryPolicy(true);
         $workerStore=new PgNotifications($manager,$workerRuntime,new \FlexCrm\Modules\Messenger\Infrastructure\Repositories\PgMessengerTransaction($manager,$workerRuntime),$this->app->make(\FlexCrm\Modules\Notifications\Infrastructure\Repositories\ReadActionInboxRepository::class),$policy,$this->app);
         $owner=new class($manager) implements \FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityAclAuthority {
@@ -128,7 +128,7 @@ final class ChannelModeDispatchTest extends ServiceComponentTestCase
             public function deliver(string $account,string $recipient,array $items,string $operationId): string { $this->attempts[$operationId]=$items; throw new \RuntimeException('lost reply'); }
             public function status(string $account,string $recipient,string $operationId): string { $this->lookups[]=$operationId; return $this->statusState; }
         };
-        $pipeline=new \FlexCrm\Modules\Notifications\Application\Services\DigestDeliveryPipeline($manager,$workerStore,$mailer,$hygiene,$workerRuntime,new \FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope(),$owner,$policy,$this->app->make(\FlexChassis\Kernel\Database\StateMachineSqlGuard::class));
+        $pipeline=new \FlexCrm\Modules\Notifications\Application\Services\DigestDeliveryPipeline($manager,$workerStore,$mailer,$hygiene,$workerRuntime,new \FlexCrm\Modules\Notifications\Infrastructure\NotificationProcessScope(),$owner,$policy,$this->app->make(\Flex\Kernel\Database\StateMachineSqlGuard::class));
         $denied=$pipeline->run($system);
         self::assertSame('suppressed_empty',$denied['state']); self::assertSame([],$mailer->attempts);
         $owner->revoking = false;

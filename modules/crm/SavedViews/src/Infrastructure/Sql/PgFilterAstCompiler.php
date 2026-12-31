@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\SavedViews\Infrastructure\Sql;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CompiledFilterQuery;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldCatalog;
@@ -15,7 +15,7 @@ use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterAstCompiler;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\FilterNode;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SanitizedViewQuery;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\EntityTypeKey;
 
 /**
  * Compiles a FLS-sanitized `FilterQuerySpec` AST into strictly parameterized PostgreSQL 19 SQL (`$1, $2, ...`).

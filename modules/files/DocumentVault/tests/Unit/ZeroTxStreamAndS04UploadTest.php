@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Tests\Unit;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerInput;
 use FlexCrm\Modules\DocumentVault\Application\Services\SegmentedSecretStreamCipher;
@@ -21,8 +21,8 @@ use FlexCrm\Modules\DocumentVault\Presentation\Http\Controllers\StreamVaultFileC
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnforceAppSeat;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\EnsureScopeContext;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\IdleTxGuard;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\ConnectionInterface;
@@ -604,19 +604,20 @@ final class ZeroTxStreamAndS04UploadTest extends TestCase
     private function makeContext(string $actorId = self::USER_ID, array $slots = ['plan:base', 'addon:storage']): OperationContext
     {
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString($actorId),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString($actorId),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.sales',
+            scopePath: 'root.sales',
             licensedAppSlots: $slots,
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000010'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 10_000_000_000,
+            deadline: (int) hrtime(true) + 10_000_000_000,
             channel: 'rest',
         );
     }

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Notifications\Application\Dto\{UpdateQuietHoursInput, UpdateQuietHoursOutput};
 use FlexCrm\Modules\Notifications\Application\Ports\Notifications;
 use FlexCrm\Modules\Notifications\Application\Support\NotificationsOperationScope;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
 use FlexCrm\Modules\Notifications\Domain\NotificationInput;
 

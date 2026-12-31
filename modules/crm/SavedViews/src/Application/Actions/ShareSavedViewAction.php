@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Application\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Application\Services\StrictJsonAstDecoder;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewRepository;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewShareRepository;
@@ -15,15 +15,15 @@ use FlexCrm\Modules\SavedViews\Domain\Entities\SavedView;
 use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ViewVisibility;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'views.saved_views.share',
@@ -57,7 +57,7 @@ final readonly class ShareSavedViewAction
         }
         $existing = SavedView::fromRecord($existingRecord);
 
-        if (! $existing->isOwnedBy($ctx->actorUserId->value)) {
+        if (! $existing->isOwnedBy($ctx->actorId->value)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'views.share_forbidden',

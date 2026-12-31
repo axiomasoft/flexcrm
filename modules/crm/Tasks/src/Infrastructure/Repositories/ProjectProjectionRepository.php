@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Dtos\ProjectProjectionInput;
 use FlexCrm\Modules\Tasks\Domain\Project\PlanningResource;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;

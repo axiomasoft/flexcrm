@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
-use FlexChassis\Outbox\DirtySet\ReconciliationSweeper;
+use Flex\Outbox\DirtySet\ReconciliationSweeper;
 use FlexCrm\Modules\AgentRuntime\Application\Actions\ReconcileMeteredDispatchAction;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use Illuminate\Console\Scheduling\Schedule;

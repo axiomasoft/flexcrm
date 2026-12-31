@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\SeatAllocationRepository;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\SeatPoolRepository;
 use FlexCrm\Modules\Entitlements\Domain\Entities\SeatAllocation;

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Infrastructure;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 use Illuminate\Support\Str;
 
 final readonly class OfficeFilesHoldCheckAdapter

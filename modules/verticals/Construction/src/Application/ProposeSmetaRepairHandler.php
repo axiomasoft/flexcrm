@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Application;
 
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
 use FlexCrm\Verticals\Construction\Domain\Smeta\SmetaRepairPlanBuilder;
 use FlexCrm\Verticals\Construction\Infrastructure\Smeta\AiGatewaySmetaWireClient;
 

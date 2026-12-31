@@ -7,23 +7,23 @@ namespace FlexCrm\Modules\Tasks\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use Exception;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository;
 use FlexCrm\Modules\Tasks\Domain\Entities\Task;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use JsonException;
 
 final readonly class CreateTaskInput
@@ -97,7 +97,7 @@ final readonly class CreateTaskAction
     #[\NoDiscard]
     public function execute(CreateTaskInput $in, OperationContext $ctx): CreateTaskOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'tasks.active_company_required',
             detail: 'Creating a task requires an active company.',
@@ -111,7 +111,7 @@ final readonly class CreateTaskAction
         $task = new Task(
             id: UuidV7::generate(),
             companyId: $companyId,
-            creatorUserId: $ctx->actorUserId->value,
+            creatorUserId: $ctx->actorId->value,
             title: trim($in->title),
             status: TaskStatus::Open,
             priority: $in->priority,
@@ -120,8 +120,8 @@ final readonly class CreateTaskAction
             parentTaskId: self::normalizeNullableUuid($in->parentTaskId),
             stageId: self::normalizeNullableUuid($in->stageId),
             taskTypeId: self::normalizeNullableUuid($in->taskTypeId),
-            assigneeUserId: self::normalizeNullableUuid($in->assigneeUserId) ?? $ctx->actorUserId->value,
-            deptPath: $ctx->orgScopeLtree ?? 'root',
+            assigneeUserId: self::normalizeNullableUuid($in->assigneeUserId) ?? $ctx->actorId->value,
+            deptPath: $ctx->scopePath ?? 'root',
             description: $in->description,
             requiresAcceptance: $in->requiresAcceptance,
             plannedStartAt: $plannedStart,
@@ -134,7 +134,7 @@ final readonly class CreateTaskAction
 
         $save = fn () => $this->tasks->create($task);
         $saved = $task->projectId === null ? $save()
-            : ($this->projection?->withWrite($companyId, $ctx->actorUserId->value, $task->projectId, $save)
+            : ($this->projection?->withWrite($companyId, $ctx->actorId->value, $task->projectId, $save)
                 ?? throw new DomainProblem(ProblemCategory::Authorization, 'tasks.project_unavailable', 'Project owner is unavailable.'));
 
         if ($this->outboxPublisher !== null) {

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\DocumentTemplates\Application\Services;
 
 use BackedEnum;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
 use JsonException;
 

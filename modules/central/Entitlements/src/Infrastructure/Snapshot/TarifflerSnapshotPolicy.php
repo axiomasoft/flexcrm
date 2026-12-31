@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Snapshot;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotPolicy as SnapshotPolicyApi;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;

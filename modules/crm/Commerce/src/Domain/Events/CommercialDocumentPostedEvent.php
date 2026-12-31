@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Commerce\Domain\Events;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Identifiers\UuidV7;
 
 /**
  * Outbox domain event `core.finance.document_ready.v1` published after order/invoice issuance

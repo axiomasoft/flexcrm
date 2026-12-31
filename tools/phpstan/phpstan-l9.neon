@@ -8,12 +8,7 @@ parameters:
     bootstrapFiles:
         - bootstrap.php
     paths:
-        - ../../packages/kernel/src
-        - ../../packages/wire/src
-        - ../../packages/outbox/src
-        - ../../packages/runtime/src
-        - ../../packages/testing/src
-        - ../../packages/sdk/src
+        - ../../modules/crm/Sdk/src
         - ../../modules/ai/AgentRuntime/src/Contracts
         - ../../modules/ai/AgentRuntime/src/Domain
         - ../../modules/ai/ExternalEgress/src/Contracts
@@ -80,8 +75,6 @@ parameters:
         analyse:
             - ../../vendor/* (?)
             - ../../.private-vendor/* (?)
-            - ../../packages/*/vendor/* (?)
-            - ../../packages/*/tests/* (?)
             - ../../modules/*/vendor/* (?)
             - ../../modules/*/*/vendor/* (?)
             - ../../modules/*/tests/* (?)

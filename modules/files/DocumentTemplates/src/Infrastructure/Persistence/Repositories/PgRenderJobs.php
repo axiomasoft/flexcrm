@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\DocumentTemplates\Contracts\LegalHoldPolicyDto;
 use FlexCrm\Modules\DocumentTemplates\Contracts\RenderReceiptDto;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\RenderClaim;

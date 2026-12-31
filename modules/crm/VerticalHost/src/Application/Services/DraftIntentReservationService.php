@@ -7,13 +7,13 @@ namespace FlexCrm\Modules\VerticalHost\Application\Services;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\BasisLink;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\SiblingF3WriteAdmissionGuard;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use Throwable;
@@ -169,7 +169,7 @@ final readonly class DraftIntentReservationService
         $intentId = UuidV7::generate();
         $linkId = UuidV7::generate();
         $accountId = $ctx->accountId->value;
-        $companyId = $ctx->activeCompanyId !== null ? $ctx->activeCompanyId->value : '';
+        $companyId = $ctx->activeScopeId !== null ? $ctx->activeScopeId->value : '';
 
         // 4. Atomic local DB transaction under non-blocking lock on B (zero network I/O).
         try {
@@ -510,7 +510,7 @@ final readonly class DraftIntentReservationService
             installationId: $installationId,
             environment: $environment,
             accountId: $ctx->accountId->value,
-            companyId: $ctx->activeCompanyId !== null ? $ctx->activeCompanyId->value : '',
+            companyId: $ctx->activeScopeId !== null ? $ctx->activeScopeId->value : '',
             tenantOrgId: $tenantOrgId,
             externalSystem: $externalSystem,
             sourceKind: $sourceKind,

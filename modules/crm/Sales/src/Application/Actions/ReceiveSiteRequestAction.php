@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sales\Application\Actions;
 use FlexCrm\Modules\Sales\Application\Dtos\ReceiveSiteRequestInput;
 use FlexCrm\Modules\Sales\Contracts\ReceiveSiteRequest;
 use FlexCrm\Modules\Sales\Infrastructure\Repositories\ReceiveSiteRequestRepository;
-use FlexCrm\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sales.site_requests.receive', transactional: false, summary: 'Receive projected site form submission into Sales with pre-allocated request UUID.')]

@@ -1,5 +1,6 @@
 import { cleanDrafts } from '~/core/drafts/storage'
-import { clearAllDealReturnContexts, type F1ScopeDescriptor } from '~/core/navigation/verticals'
+import { clearAllDealReturnContexts } from '~/core/navigation/installedVerticals'
+import type { F1ScopeDescriptor } from '~/core/navigation/verticals'
 import { defineStore } from 'pinia'
 import {
   clearServerQueryCache,
@@ -7,7 +8,7 @@ import {
   getApiClient,
   getRuntimeConfigSnapshot,
 } from '~/core/api/clientSingleton'
-import { newIdempotencyKey } from '~/core/api/httpClient'
+import { newIdempotencyKey } from '~/core/api/apiHelpers'
 import { resolveTenantSubdomain } from '~/core/config/runtimeConfig'
 import {
   type AccountSummary,

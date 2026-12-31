@@ -7,16 +7,16 @@ namespace FlexCrm\Modules\DocumentTemplates\Application\Queries;
 use Closure;
 use FlexCrm\Modules\DocumentTemplates\Application\Services\FieldRedactor;
 use FlexCrm\Modules\DocumentTemplates\Domain\Problems\DocumentTemplatesProblems;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * MCP `templates_describe_template_variables`: returns JSON Schema of template variables
@@ -64,7 +64,7 @@ final readonly class DescribeTemplateVariablesQuery
             throw DocumentTemplatesProblems::fromCode('validation_failed', 422, 'templateId or code is required.');
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentTemplatesProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentTemplatesProblems::fromCode('scope_required', 403);
         $template = $this->resolveTemplate($ctx->accountId->value, $companyId, $input->templateId);
 
         if ($template === null) {

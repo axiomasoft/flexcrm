@@ -5,19 +5,19 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Tests\Feature;
 
 use Composer\Autoload\ClassLoader;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Client\WireTransportInterface;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse};
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\Client\WireTransportInterface;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\{WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse};
 use FlexCrm\Modules\Access\Contracts\{AccessPipeline, PreparedAuthorization, ResolvedFieldPolicy};
 use FlexCrm\Modules\ExternalEgress\Contracts\{GovernedEgress, SubmissionReconciler, UkepSignatureVerifier};
 use FlexCrm\Modules\ExternalEgress\Infrastructure\ExternalEgressServiceProvider;
 use FlexCrm\Modules\Organization\Infrastructure\OrgStructureBindings;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Verticals\Construction\Application\Actions\{SubmitExternalPackageAction, SubmitExternalPackageInput};
 use FlexCrm\Verticals\Construction\Application\SubmitExternalPackageHandler;
 use FlexCrm\Verticals\Construction\Infrastructure\ConstructionServiceProvider;
@@ -378,19 +378,20 @@ final class ConstructionProxymaWireTest extends TestCase
         $action = $crm->make(SubmitExternalPackageAction::class);
         Container::setInstance($this->ai);
         $opCtx = new OperationContext(
+            appId: 'ai',
             accountId: SdkUuidV7::fromString($this->context->accountId),
-            activeCompanyId: SdkUuidV7::fromString($this->context->scopeId),
-            companyMode: 'scoped',
-            visibleCompanyIds: [$this->context->scopeId],
-            actorUserId: SdkUuidV7::fromString($this->context->actorId),
+            activeScopeId: SdkUuidV7::fromString($this->context->scopeId),
+            scopeMode: 'scoped',
+            visibleScopeIds: [$this->context->scopeId],
+            actorId: SdkUuidV7::fromString($this->context->actorId),
             activeRoleId: SdkUuidV7::fromString($this->context->activeRoleId),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['app:construction_external'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'mcp',
         );
 
@@ -403,19 +404,20 @@ final class ConstructionProxymaWireTest extends TestCase
 
         // Negative 1: MCP action refuses non-scoped companyMode (holding_all) before touching handler or AI
         $holdingCtx = new OperationContext(
+            appId: 'ai',
             accountId: SdkUuidV7::fromString($this->context->accountId),
-            activeCompanyId: SdkUuidV7::fromString($this->context->scopeId),
-            companyMode: 'holding_all',
-            visibleCompanyIds: [$this->context->scopeId],
-            actorUserId: SdkUuidV7::fromString($this->context->actorId),
+            activeScopeId: SdkUuidV7::fromString($this->context->scopeId),
+            scopeMode: 'holding_all',
+            visibleScopeIds: [$this->context->scopeId],
+            actorId: SdkUuidV7::fromString($this->context->actorId),
             activeRoleId: SdkUuidV7::fromString($this->context->activeRoleId),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['app:construction_external'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'mcp',
         );
         try {

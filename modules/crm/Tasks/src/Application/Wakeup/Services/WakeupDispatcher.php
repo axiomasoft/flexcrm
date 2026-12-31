@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Application\Wakeup\Services;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Tasks\Application\Wakeup\Actions\ExecuteWakeupAction;
 use FlexCrm\Modules\Tasks\Application\Wakeup\WakeupLease;
 use FlexCrm\Modules\Tasks\Contracts\WakeupHandler;

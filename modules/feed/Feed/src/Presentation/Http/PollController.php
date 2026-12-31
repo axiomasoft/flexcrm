@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Feed\Presentation\Http;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
+use Flex\Kernel\Entitlements\RequiresEntitlement;
 use FlexCrm\Modules\Feed\Application\Actions\ClosePollAction;
 use FlexCrm\Modules\Feed\Application\Services\PollService;
 use FlexCrm\Modules\Feed\Contracts\FeedPost;

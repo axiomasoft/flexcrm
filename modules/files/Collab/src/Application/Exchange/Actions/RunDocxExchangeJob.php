@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Exchange\Actions;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\DirtySet\RuntimePoisonedException;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\DirtySet\RuntimePoisonedException;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use FlexCrm\Modules\Collab\Contracts\DocxExchange;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxArtifactStore;

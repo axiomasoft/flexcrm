@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress\Infrastructure\Proxyma;
 
 use DateTimeImmutable;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\ExternalEgress\Domain\{ProviderRoutePolicy, UnknownReconcileGuard};
 use Proxyma\Application\Execution\{DestinationPolicy, ProxyResolver, WireSealer};
 use Proxyma\Contracts\Security\TlsTrustPolicy;

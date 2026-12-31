@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
 use JsonException;
 

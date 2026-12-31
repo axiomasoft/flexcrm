@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Construction\Infrastructure\Eloquent;
 
 use Closure;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;

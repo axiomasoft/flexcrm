@@ -13,16 +13,15 @@ return (new Configuration())
         __DIR__.'/config',
         __DIR__.'/routes',
     ], false)
-    ->ignoreUnknownClasses([
-        'FlexChassis\Testing\TestGuardConfig',
-    ])
+    ->ignoreErrorsOnPackage('flexcms/testing', [ErrorType::DEV_DEPENDENCY_IN_PROD])
     ->ignoreErrorsOnExtensions([
         'ext-filter',
         'ext-pdo_pgsql',
     ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnPackages([
         'axiomasoft/chatom-forum',
-        'axiomasoft/flex-sdk',
+        'flexcms/sdk',
+        'flexcrm/crm-sdk',
         'axiomasoft/packman',
         'axiomasoft/packman-plugins',
         'axiomasoft/packman-schema',

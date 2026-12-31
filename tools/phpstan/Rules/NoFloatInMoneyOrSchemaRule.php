@@ -92,7 +92,7 @@ final class NoFloatInMoneyOrSchemaRule implements Rule
         if (preg_match(self::TARGET_NS_REGEX, $fqcn) === 1) {
             return true;
         }
-        if ($classRef->implementsInterface('FlexCrm\\Sdk\\Operations\\JsonSchemaValueObject')) {
+        if ($classRef->implementsInterface('Flex\\Sdk\\Operations\\JsonSchemaValueObject')) {
             return true;
         }
 

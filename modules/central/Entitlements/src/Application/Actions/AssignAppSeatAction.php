@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Entitlements\Application\Actions;
 
 use FlexCrm\Modules\Entitlements\Application\Services\ControlPlaneSeatAllocator;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class AssignAppSeatInput
 {
@@ -75,7 +75,7 @@ final readonly class AssignAppSeatAction
             accountId: $ctx->accountId->value,
             userId: $in->targetUserId,
             appSlot: $in->slotKey,
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             idempotencyKey: $idempKey,
         );
         $alloc = $result['allocation'];

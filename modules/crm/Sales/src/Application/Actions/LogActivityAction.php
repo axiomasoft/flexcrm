@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sales\Domain\Contracts\TimelineRepository;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class LogActivityInput
 {
@@ -70,7 +70,7 @@ final readonly class LogActivityAction
     #[\NoDiscard]
     public function execute(LogActivityInput $input, OperationContext $ctx): LogActivityOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'sales.active_company_required',
             detail: 'Logging an activity requires an active company scope.',
@@ -91,7 +91,7 @@ final readonly class LogActivityAction
             'company_id' => $companyId,
             'entity_type' => $input->entityType,
             'entity_id' => $input->entityId,
-            'actor_id' => $ctx->actorUserId->value,
+            'actor_id' => $ctx->actorId->value,
             'activity_kind' => trim($input->activityKind),
             'subject' => trim($input->subject),
             'due_at' => $input->dueAt,
@@ -104,10 +104,10 @@ final readonly class LogActivityAction
             'company_id' => $companyId,
             'entity_type' => $input->entityType,
             'entity_id' => $input->entityId,
-            'actor_id' => $ctx->actorUserId->value,
+            'actor_id' => $ctx->actorId->value,
             'entry_kind' => 'activity.'.trim($input->activityKind),
             'visibility_scope' => $input->visibilityScope,
-            'dept_path' => $ctx->orgScopeLtree ?? 'root',
+            'dept_path' => $ctx->scopePath ?? 'root',
             'payload_json' => [
                 'activity_id' => (string) $activityRow['id'],
                 'subject' => trim($input->subject),

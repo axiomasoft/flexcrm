@@ -7,14 +7,14 @@ namespace FlexCrm\Modules\DocumentVault\Tests\Feature;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PlaceLegalHoldAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\PlaceLegalHoldInput;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReleaseLegalHoldAction;
@@ -36,9 +36,9 @@ use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\PgErasureJobRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgLegalHoldRepository;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Container\Container;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -1249,19 +1249,20 @@ final class Erasure152FzVs402FzPitrS12Test extends TestCase
         string $roleId = '01950000-0000-7000-8000-000000000099',
     ): OperationContext {
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString($accountId),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString($actorId),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString($actorId),
             activeRoleId: UuidV7::fromString($roleId),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base', 'addon:compliance_archive'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000200'),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01',
-            deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+            deadline: (int) hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\DocumentVault\Infrastructure\Wire;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireReceipt;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOperation;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireReceipt;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
 use FlexCrm\Modules\DocumentVault\Domain\StorageGauge\StorageGauge;
 use InvalidArgumentException;
 

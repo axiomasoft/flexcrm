@@ -27,14 +27,14 @@ final class SheetBootAndArchitectureComplianceTest extends TestCase
             if (str_starts_with($rel, 'Contracts/')) {
                 foreach ($imports as $import) {
                     self::assertStringStartsNotWith('Vaulter\\', $import, "$rel violates Contracts: []");
-                    self::assertStringStartsNotWith('FlexChassis\\', $import, "$rel violates Contracts: []");
+                    self::assertStringStartsNotWith('Flex\\', $import, "$rel violates Contracts: []");
                     self::assertStringStartsNotWith('Illuminate\\', $import, "$rel violates Contracts: []");
                 }
             } elseif (str_starts_with($rel, 'Domain/')) {
                 foreach ($imports as $import) {
                     self::assertStringStartsNotWith('Vaulter\\', $import, "$rel leaks Vaulter into Domain");
                     self::assertStringStartsNotWith('Illuminate\\', $import, "$rel leaks Framework into Domain");
-                    self::assertStringStartsNotWith('FlexChassis\\Wire\\', $import, "$rel leaks Wire into Domain");
+                    self::assertStringStartsNotWith('Flex\\Wire\\', $import, "$rel leaks Wire into Domain");
                     self::assertStringNotContainsString('\\Infrastructure\\', $import, "$rel leaks Infrastructure into Domain");
                     self::assertStringNotContainsString('\\Application\\', $import, "$rel leaks Application into Domain");
                 }
@@ -42,7 +42,7 @@ final class SheetBootAndArchitectureComplianceTest extends TestCase
                 foreach ($imports as $import) {
                     self::assertStringStartsNotWith('Vaulter\\', $import, "$rel leaks Vaulter into Application");
                     self::assertStringStartsNotWith('Illuminate\\', $import, "$rel leaks Framework into Application");
-                    self::assertStringStartsNotWith('FlexChassis\\Wire\\', $import, "$rel leaks Wire into Application");
+                    self::assertStringStartsNotWith('Flex\\Wire\\', $import, "$rel leaks Wire into Application");
                     self::assertStringNotContainsString('\\Infrastructure\\', $import, "$rel leaks Infrastructure into Application");
                 }
                 if (str_ends_with($rel, 'Action.php')) {

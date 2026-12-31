@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SmartProcesses\Presentation\Api\Requests;
 
 use Closure;
-use FlexChassis\Kernel\Database\DirectStateMutationException;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\DirectStateMutationException;
+use Flex\Wire\WireError;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Contracts\StageWorkflowFailure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;

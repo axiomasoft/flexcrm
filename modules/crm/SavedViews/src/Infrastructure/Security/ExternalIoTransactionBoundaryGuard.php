@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Infrastructure\Security;
 
 use Closure;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
+use Flex\Kernel\Database\ExternalIoGuard;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\TransactionBoundaryGuard;
 use Illuminate\Database\ConnectionInterface;
 

@@ -10,13 +10,13 @@ use FlexCrm\Modules\Collab\Application\Dtos\CollabResourceFormatter;
 use FlexCrm\Modules\Collab\Application\Dtos\GetDocxJobInput;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeDispatcher;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'collab.docx.status', mutation: false, summary: 'Get DOCX exchange job status')]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/docs/{id}/docx/jobs/{job}')]

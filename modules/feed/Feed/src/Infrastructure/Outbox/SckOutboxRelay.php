@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Outbox;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Routing\OutboxConsumerNames;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Routing\OutboxConsumerNames;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Domain\ValueObjects\FeedRichDocument;
 use FlexCrm\Modules\Feed\Infrastructure\FeedWorkerScope;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Spreadsheets\Domain\Shared\CanonicalJson as CanonicalJsonApi;
 use stdClass;
 use Vaulter\Sheets\Runtime\CanonicalJson;

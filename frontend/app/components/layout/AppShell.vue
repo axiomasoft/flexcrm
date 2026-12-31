@@ -1305,6 +1305,66 @@ function handleInstallDiagRetryWorkspace(): void {
   void router.push('/settings/aifina')
 }
 
+watch(() => session.protectedViewHidden, (hidden) => {
+  if (!hidden) return
+  pendingReturnSeq++
+  abortF2InFlight()
+  clearInstallDiagLiveState(true)
+  clearInstallationDiagnosticsState()
+  shell.setMobileDrawer(false)
+  shell.setGlobalSearchOpen(false)
+  if (workspaceRef.value) {
+    workspaceRef.value.scrollTop = 0
+    workspaceRef.value.scrollLeft = 0
+  }
+}, { flush: 'sync' })
+watch(() => session.cleanupPoisoned, (poisoned) => {
+  if (!poisoned) return
+  pendingReturnSeq++
+  abortF2InFlight()
+  clearInstallDiagLiveState(true)
+  clearInstallationDiagnosticsState()
+  shell.resetShell()
+  if (workspaceRef.value) {
+    workspaceRef.value.scrollTop = 0
+    workspaceRef.value.scrollLeft = 0
+  }
+  void nextTick().then(() => {
+    safeEntryRef.value?.focus({ preventScroll: true })
+  })
+}, { flush: 'sync' })
+watch(
+  () =>
+    [
+      session.queryScope,
+      session.mappingVersion,
+      session.clientGeneration,
+      session.installationId,
+      session.assignmentEpoch,
+      session.policyEpoch,
+      session.aifinaPolicyEpoch,
+      session.grantEpoch,
+    ] as const,
+  ([, nextMapping], [previousScope, prevMapping]) => {
+    pendingReturnSeq++
+    abortF2InFlight()
+    clearInstallDiagLiveState(true)
+    void queryClient.cancelQueries({ queryKey: previousScope })
+    if (prevMapping !== null && nextMapping !== prevMapping) {
+      shell.setMobileDrawer(false)
+      shell.setGlobalSearchOpen(false)
+      return
+    }
+    shell.setMobileDrawer(false)
+    shell.setGlobalSearchOpen(false)
+    if (workspaceRef.value) {
+      workspaceRef.value.scrollTop = 0
+      workspaceRef.value.scrollLeft = 0
+    }
+  },
+  { flush: 'sync' },
+)
+
 watch(
   () => [
     ready.value,
@@ -1365,65 +1425,6 @@ const safeEntryAriaLabel = computed(() => {
   }
   return 'Требуется повторная проверка доступа'
 })
-watch(() => session.protectedViewHidden, (hidden) => {
-  if (!hidden) return
-  pendingReturnSeq++
-  abortF2InFlight()
-  clearInstallDiagLiveState(true)
-  clearInstallationDiagnosticsState()
-  shell.setMobileDrawer(false)
-  shell.setGlobalSearchOpen(false)
-  if (workspaceRef.value) {
-    workspaceRef.value.scrollTop = 0
-    workspaceRef.value.scrollLeft = 0
-  }
-}, { flush: 'sync' })
-watch(() => session.cleanupPoisoned, (poisoned) => {
-  if (!poisoned) return
-  pendingReturnSeq++
-  abortF2InFlight()
-  clearInstallDiagLiveState(true)
-  clearInstallationDiagnosticsState()
-  shell.resetShell()
-  if (workspaceRef.value) {
-    workspaceRef.value.scrollTop = 0
-    workspaceRef.value.scrollLeft = 0
-  }
-  void nextTick().then(() => {
-    safeEntryRef.value?.focus({ preventScroll: true })
-  })
-}, { flush: 'sync' })
-watch(
-  () =>
-    [
-      session.queryScope,
-      session.mappingVersion,
-      session.clientGeneration,
-      session.installationId,
-      session.assignmentEpoch,
-      session.policyEpoch,
-      session.aifinaPolicyEpoch,
-      session.grantEpoch,
-    ] as const,
-  ([, nextMapping], [previousScope, prevMapping]) => {
-    pendingReturnSeq++
-    abortF2InFlight()
-    clearInstallDiagLiveState(true)
-    void queryClient.cancelQueries({ queryKey: previousScope })
-    if (prevMapping !== null && nextMapping !== prevMapping) {
-      shell.setMobileDrawer(false)
-      shell.setGlobalSearchOpen(false)
-      return
-    }
-    shell.setMobileDrawer(false)
-    shell.setGlobalSearchOpen(false)
-    if (workspaceRef.value) {
-      workspaceRef.value.scrollTop = 0
-      workspaceRef.value.scrollLeft = 0
-    }
-  },
-  { flush: 'sync' },
-)
 
 async function restoreScopedReturnPosition(): Promise<'row' | 'deal' | 'list' | 'none'> {
   if (!ready.value) return 'none'

@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Presentation\Wire;
 
-use FlexChassis\Kernel\Database\TenantBindingMismatchException;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Wire\Server\{WireCall, WireCommandStore, WireReplayRace};
-use FlexChassis\Wire\{WireError, WireProtocol, WireResult};
+use Flex\Kernel\Database\TenantBindingMismatchException;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Wire\Server\{WireCall, WireCommandStore, WireReplayRace};
+use Flex\Wire\{WireError, WireProtocol, WireResult};
 use FlexCrm\Modules\Messenger\Application\Actions\EnsureProjectSpaceAction;
 use FlexCrm\Modules\Messenger\Application\Dto\EnsureProjectSpaceInput;
 use FlexCrm\Modules\Messenger\Application\Pipeline\ValidateTariffEntitlementStage;
 use FlexCrm\Modules\Messenger\Application\Ports\{ChannelRepository, MessengerTransaction};
 use FlexCrm\Modules\Messenger\MessengerModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuid;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuid;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use PDOException;
@@ -131,6 +131,7 @@ final readonly class ApplyProjectFenceHandler
 
             if ($ensure) {
                 $ctx = new OperationContext(
+                    'messenger',
                     SdkUuid::fromString($identity->accountId), SdkUuid::fromString($identity->scopeId), $identity->scopeMode->value,
                     [$identity->scopeId], SdkUuid::fromString($identity->actorId), SdkUuid::fromString($identity->activeRoleId),
                     null, [], $identity->policyEpoch, SdkUuid::fromString($call->operationId), $call->idempotencyKey,

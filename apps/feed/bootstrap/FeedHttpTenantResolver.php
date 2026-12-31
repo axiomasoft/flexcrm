@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Feed;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Runtime\Tenancy\CellProcessScope;
-use FlexChassis\Runtime\Tenancy\CellTenantBinding;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Tenancy\CellTenantBinding;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Audit\Domain\AuditAccess;
 use FlexCrm\Modules\Audit\Infrastructure\Erasure\EraseSubjectWireEndpoint;
 use FlexCrm\Modules\Audit\Presentation\Http\AuditPrincipal;

@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\Calendar\Tests\Security;
 
 use DateTimeImmutable;
 use DOMDocument;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Calendar\Application\Actions\MaterializeOccurrencesAction;
 use FlexCrm\Modules\Calendar\Application\Actions\ReconcileCalDavPullAction;
 use FlexCrm\Modules\Calendar\Application\Actions\RecordCalendarChangeAction;

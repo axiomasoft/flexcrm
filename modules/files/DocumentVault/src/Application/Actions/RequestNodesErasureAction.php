@@ -6,21 +6,21 @@ namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\ErasureJobRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmSubjectEnumerator;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use Throwable;
 
 /**
@@ -98,7 +98,7 @@ final readonly class RequestNodesErasureAction
 
         $deadlineAt = $this->parseDateTime($input->statutoryDeadlineAt);
         $accountId = $ctx->accountId->value;
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $referenceNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
         $pitrHorizonHours = max(1, $input->pitrHorizonHours ?? self::DEFAULT_PITR_HORIZON_HOURS);
 
@@ -120,7 +120,7 @@ final readonly class RequestNodesErasureAction
         $updatedJob = $this->erasureJobs->executePhase1Atomically(
             accountId: $accountId,
             defaultCompanyId: $companyId,
-            actorUserId: $ctx->actorUserId->value,
+            actorUserId: $ctx->actorId->value,
             orchestratorRunId: strtolower($input->orchestratorRunId),
             subjectPersonId: $input->subjectPersonId !== null ? strtolower($input->subjectPersonId) : null,
             explicitNodeIds: $normalizedNodeIds,

@@ -10,7 +10,7 @@ use FlexCrm\Modules\Sales\Application\Dtos\ClaimConversationInput;
 use FlexCrm\Modules\Sales\Application\Dtos\ClaimConversationOutput;
 use FlexCrm\Modules\Sales\Application\Dtos\ResolveInboundConversationInput;
 use FlexCrm\Modules\Sales\Application\Dtos\ResolveInboundConversationOutput;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Role boundary between Sales SDK Operations and transactional database execution.

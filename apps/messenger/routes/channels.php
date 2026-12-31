@@ -10,7 +10,7 @@ use FlexCrm\Modules\Messenger\Application\Services\ChannelPolicy;
 use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussions\CrmEntityChannelPolicy;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityChannel;
 use FlexCrm\Modules\Messenger\Domain\EntityDiscussions\EntityReference;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
 use FlexCrm\Modules\Notifications\Application\Ports\ChannelVersions;
 use FlexCrm\Modules\Notifications\Application\Ports\RealtimeChannelAccess;

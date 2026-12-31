@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Infrastructure\Ingestion;
 
-use FlexChassis\Runtime\ConnectionHygiene;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\KnowledgeRag\Domain\IngestQueue;
 use Illuminate\Http\Client\Factory;
 use RuntimeException;

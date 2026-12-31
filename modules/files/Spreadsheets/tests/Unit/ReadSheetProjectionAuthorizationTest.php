@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Tests;
 
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Spreadsheets\Application\Projection\Actions\ReadSheetProjectionAction;
 use FlexCrm\Modules\Spreadsheets\Application\Token\SheetEntitlementReader;
 use FlexCrm\Modules\Spreadsheets\Application\Token\TariffEntitlementRestriction;

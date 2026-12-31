@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\AgentRuntime\Presentation;
 
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResult;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\AgentRuntime\Application\AnalyzeSmeta421PrWireHandler;
 use FlexCrm\Modules\AgentRuntime\Application\ProposeSmetaRepairWireHandler;
 use FlexCrm\Modules\AgentRuntime\Contracts\SmetaHostGateway;

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use Closure;
-use FlexChassis\Kernel\Entitlements\RequiresEntitlement;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Entitlements\RequiresEntitlement;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use Illuminate\Http\JsonResponse;

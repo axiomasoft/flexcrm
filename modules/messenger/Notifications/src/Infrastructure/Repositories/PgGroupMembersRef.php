@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;
 use Illuminate\Database\DatabaseManager;
 use InvalidArgumentException;

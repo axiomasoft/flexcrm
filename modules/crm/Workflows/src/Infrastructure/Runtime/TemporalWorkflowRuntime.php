@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Runtime;
 
 use Closure;
-use FlexChassis\Kernel\Database\ExternalIoGuard;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\ExternalIoGuard;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowExecutionRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\WorkflowRuntime;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowDefinitionVersion;
 use FlexCrm\Modules\Workflows\Domain\Entities\WorkflowExecution;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 
@@ -132,7 +132,7 @@ final readonly class TemporalWorkflowRuntime implements WorkflowRuntime
             definitionVersion: $version->versionNo,
             entityType: $entityType,
             entityId: $entityId,
-            requesterUserId: $ctx->actorUserId->value,
+            requesterUserId: $ctx->actorId->value,
             runtimeBackend: 'temporal',
             externalRunId: null,
             state: 'running',

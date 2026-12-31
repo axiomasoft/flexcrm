@@ -7,7 +7,7 @@ namespace FlexCrm\Verticals\Construction\Application;
 use Brick\Math\BigDecimal;
 use Brick\Math\BigInteger;
 use Brick\Math\RoundingMode;
-use FlexChassis\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireContext;
 use FlexCrm\Verticals\Construction\Contracts\KsActSigner;
 use FlexCrm\Verticals\Construction\Domain\Ks3CumulativeCalculator;
 use FlexCrm\Verticals\Construction\Infrastructure\Eloquent\ConstructionRepository;

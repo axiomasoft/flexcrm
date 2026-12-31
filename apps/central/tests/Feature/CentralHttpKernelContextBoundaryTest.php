@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\ControlPlane;
 
-use FlexChassis\Runtime\Http\CellBootstrap;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\Bootstrap\AppBootstrap;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
 use Illuminate\Foundation\Application;
@@ -81,7 +81,7 @@ final class CentralHttpKernelContextBoundaryTest extends TestCase
         self::assertTrue($app->bound(ContextRequestBoundary::class));
         self::assertTrue($app->bound(TenantRuntime::class));
         self::assertInstanceOf(SafeTenantRuntime::class, $app->make(TenantRuntime::class));
-        self::assertTrue($kernel->hasMiddleware(CellBootstrap::class));
+        self::assertTrue($kernel->hasMiddleware(AppBootstrap::class));
         self::assertTrue($kernel->hasMiddleware(ContextRequestBoundaryMiddleware::class));
 
         $runtime = $app->make(TenantRuntime::class);

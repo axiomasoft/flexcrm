@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Identity\Application\Ports\IdentityRepository;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class GetCurrentActorInput
 {
@@ -70,7 +70,7 @@ final readonly class GetCurrentActorQuery
             );
         }
 
-        $record = $this->identities->findActiveById($ctx->actorUserId->value);
+        $record = $this->identities->findActiveById($ctx->actorId->value);
         if ($record === null) {
             throw new DomainProblem(
                 category: ProblemCategory::NotFound,
@@ -83,11 +83,11 @@ final readonly class GetCurrentActorQuery
         $name = property_exists($record, 'name') && is_string($record->name) ? $record->name : '';
 
         return new GetCurrentActorOutput(
-            userUuid: $ctx->actorUserId->value,
+            userUuid: $ctx->actorId->value,
             email: $email,
             displayName: $in->includeProfileDetails ? $name : '',
-            companyMode: $ctx->companyMode,
-            availableCompanies: $ctx->visibleCompanyIds,
+            companyMode: $ctx->scopeMode,
+            availableCompanies: $ctx->visibleScopeIds,
             licensedSlots: $ctx->licensedAppSlots,
         );
     }

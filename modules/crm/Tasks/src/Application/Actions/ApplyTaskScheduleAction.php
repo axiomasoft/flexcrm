@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Application\Actions;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Dtos\ApplyTaskScheduleInput;
 use FlexCrm\Modules\Tasks\Application\Dtos\TasksPayloadOutput;
 use FlexCrm\Modules\Tasks\Application\Project\Services\PlanningInputMapper;
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\PreviewTaskScheduleRepository;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(id: 'tasks.schedule.apply', mutation: true, idempotency: IdempotencyPolicy::REQUIRED, summary: 'Apply a previewed task schedule plan atomically')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/{id}/schedule/apply', successStatus: 200)]
@@ -42,7 +42,7 @@ final readonly class ApplyTaskScheduleAction
             throw new DomainProblem(ProblemCategory::Validation, 'protocol.invalid_input', 'planToken is required.');
         }
 
-        $companyId = $ctx->activeCompanyId->toString();
+        $companyId = $ctx->activeScopeId->toString();
         $accessCheck = $canWrite ?? static fn (array $task): bool => $task['company_id'] === $companyId;
 
         $result = $this->db->run(fn (): array => $this->repository->apply(

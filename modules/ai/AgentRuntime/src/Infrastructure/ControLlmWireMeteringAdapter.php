@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AgentRuntime\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Domain\DispatchReplayDetectedException;
 use FlexCrm\Modules\AgentRuntime\Domain\TransactionBoundaryViolationException;
-use FlexCrm\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 
 /**
  * Signed Wire RPC adapter for `flexcrm_control.ai_metering` (`apps/central`) used across

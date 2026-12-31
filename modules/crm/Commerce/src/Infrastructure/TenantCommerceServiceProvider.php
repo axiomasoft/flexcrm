@@ -20,7 +20,7 @@ use Commerz\Sales\SalesServiceProvider;
 use Commerz\Shipping\ShippingServiceProvider;
 use Commerz\StoredValue\StoredValueServiceProvider;
 use Commerz\Subscriptions\SubscriptionsServiceProvider;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Commerce\Contracts\FxSnapshotStore;
 use FlexCrm\Modules\Commerce\Contracts\QuoteDealSync;
 use FlexCrm\Modules\Commerce\Contracts\CommerceGateway;

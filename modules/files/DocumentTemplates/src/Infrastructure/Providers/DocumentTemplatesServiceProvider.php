@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\QueueRegistry;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\QueueRegistry;
 use FlexCrm\Modules\DocumentTemplates\Application\Actions\RecordSigningEvidenceAction;
 use FlexCrm\Modules\DocumentTemplates\Application\Render\Actions\RunDocumentRenderAction;
 use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
@@ -27,7 +27,7 @@ use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Repositories\Si
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Repositories\SigningEvidenceRepository;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\RenderActorGuard;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultRenderArtifactStore;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Vaulter\VaultTemplateSourceReader;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Wire\WorkflowsSigningSafeAccessClient;
 use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\ReadSigningEvidenceWireHandler;

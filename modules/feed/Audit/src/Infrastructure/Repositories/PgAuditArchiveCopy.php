@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Services\AuditMerkleVerifier;
 use FlexCrm\Modules\Audit\Application\Ports\AuditArchiveCopy;
 use Illuminate\Database\Connection;

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Domain\Entities;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 
 /**
  * Typed basis-keyed link (`integration.aifina_basis_links_v2`) separating permanent basis `B`

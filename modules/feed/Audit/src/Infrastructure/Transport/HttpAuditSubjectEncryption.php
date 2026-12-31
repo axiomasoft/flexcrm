@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\FileSecrets;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Audit\Contracts\AuditSubjectEncryption;
 use Illuminate\Http\Client\Factory;
 use RuntimeException;

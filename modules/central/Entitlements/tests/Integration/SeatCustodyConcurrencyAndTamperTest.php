@@ -17,9 +17,9 @@ use AzGuard\Panels\Reads;
 use AzGuard\Panels\StateRefresh;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Application\Services\TenantSeatCustodyCoordinator;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
@@ -546,7 +546,7 @@ final class SeatCustodyConcurrencyAndTamperTest extends TestCase
                         'allocation_id' => $grant['allocation']['id'],
                     ], JSON_THROW_ON_ERROR);
                 }
-            } catch (FlexChassis\Kernel\Problem\DomainProblem $problem) {
+            } catch (Flex\Kernel\Problem\DomainProblem $problem) {
                 echo json_encode([
                     'op' => $payload['op'],
                     'status' => $problem->httpStatus(),

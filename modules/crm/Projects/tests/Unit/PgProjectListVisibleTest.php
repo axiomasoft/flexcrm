@@ -10,8 +10,8 @@ use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
 use FlexCrm\Modules\Projects\Domain\Entities\Project;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
 use FlexCrm\Modules\Projects\Infrastructure\Persistence\PgProjectRepository;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 
@@ -132,19 +132,20 @@ final class PgProjectListVisibleTest extends TestCase
     private function context(): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString('0194f3a0-1001-7000-8000-000000000001'),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_A),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_A],
-            actorUserId: UuidV7::fromString('0194f3a0-1003-7000-8000-000000000003'),
+            activeScopeId: UuidV7::fromString(self::COMPANY_A),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_A],
+            actorId: UuidV7::fromString('0194f3a0-1003-7000-8000-000000000003'),
             activeRoleId: null,
-            orgScopeLtree: 'hq',
+            scopePath: 'hq',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-1007-7000-8000-000000000007'),
             idempotencyKey: 'idem-list',
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowRepository;
 use FlexCrm\Modules\Workflows\Application\Wakeups\Services\WorkflowWakeupHandler;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Repositories\PgWorkflowRepository;

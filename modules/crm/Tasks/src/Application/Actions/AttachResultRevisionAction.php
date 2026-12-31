@@ -9,7 +9,7 @@ use FlexCrm\Modules\Tasks\Application\Dtos\RecordTaskResultInput;
 use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\Task\{TaskRuleViolation, TaskRules, TaskSnapshot, TaskTransition};
 use FlexCrm\Modules\Tasks\Infrastructure\Repositories\{AttachResultRevisionRepository, RecordTaskResultRepository};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class AttachResultRevisionAction
 {

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Domain\AttachmentUpload;
 use FlexCrm\Modules\Messenger\Domain\VaulterPointer;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Str;

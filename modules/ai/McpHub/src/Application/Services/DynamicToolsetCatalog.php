@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\McpHub\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\McpHub\Domain\Context\FlexMcpScopeContext;
 use KnowKit\ContextCompilers\Codec\CompactMarkdownCodec;
 use KnowKit\ContextCompilers\Compiler\PromptCacheCompiler;

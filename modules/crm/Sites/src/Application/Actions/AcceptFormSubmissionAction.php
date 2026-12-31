@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sites\Application\Actions;
 use FlexCrm\Modules\Sites\Application\Dtos\AcceptFormSubmissionInput;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\AcceptFormSubmissionRepository;
 use FlexCrm\Modules\Sites\Presentation\Http\VerifiedPublicSiteHost;
-use FlexCrm\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.forms.submit', transactional: false, summary: 'Accept a public site form submission and issue an opaque receipt.')]

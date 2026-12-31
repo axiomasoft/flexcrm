@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Presentation\Http;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sites\Application\Queries\ResolvePublicSiteQuery;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Http\Request;

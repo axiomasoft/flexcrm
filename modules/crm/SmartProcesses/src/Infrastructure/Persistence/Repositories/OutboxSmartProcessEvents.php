@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessEvents;
 use Illuminate\Database\ConnectionInterface;

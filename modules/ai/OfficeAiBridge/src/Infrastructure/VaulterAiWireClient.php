@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OfficeAiBridge\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Signed Wire RPC client for the 2 `apps/files` Vaulter AI document contracts (`CF-13`, `S04`/`S05`):

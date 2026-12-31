@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Application\Queries;
 
 use Closure;
 use FlexCrm\Modules\Tasks\Infrastructure\Persistence\TaskTable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;

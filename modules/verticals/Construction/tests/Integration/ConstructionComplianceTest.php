@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Tests\Integration;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use Closure;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Testing\Verticals\VerticalComplianceSuite;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7;
+use FlexCrm\Sdk\Verticals\VerticalComplianceSuite;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Sdk\Verticals\VerticalModule;
 use FlexCrm\Verticals\Construction\Application\Queries\ListSitesInput;
 use FlexCrm\Verticals\Construction\Application\Queries\ListSitesQuery;
@@ -30,53 +32,8 @@ use ReflectionMethod;
 use SplFileInfo;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
+require_once $repoRoot.'/tools/testing/bootstrap.php';
 foreach ([
-    '/packages/kernel/src/Identifiers/UuidV7.php',
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Json/JcsDigest.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/kernel/src/Database/RlsPolicyBuilder.php',
-    '/packages/kernel/src/Database/FlexTenantMigration.php',
-    '/packages/runtime/src/Operations/BoundarySchemaPolicy.php',
-    '/packages/runtime/src/Operations/RecursiveBoundarySchemaValidator.php',
-    '/packages/runtime/src/Operations/ManifestCompiler.php',
-    '/packages/sdk/src/ValueObjects/UuidV7.php',
-    '/packages/sdk/src/Attributes/RequiresEntitlement.php',
-    '/packages/sdk/src/Attributes/RequiresPermission.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
-    '/packages/sdk/src/Attributes/ExposeRest.php',
-    '/packages/sdk/src/Attributes/ExposeWire.php',
-    '/packages/sdk/src/Attributes/ExposeMcp.php',
-    '/packages/sdk/src/Attributes/FromQuery.php',
-    '/packages/sdk/src/Access/FieldAccessMode.php',
-    '/packages/sdk/src/Access/PermissionDefinition.php',
-    '/packages/sdk/src/Access/RolePresetGrant.php',
-    '/packages/sdk/src/Access/PermissionCatalogContributor.php',
-    '/packages/sdk/src/Entity/EntityTypeKey.php',
-    '/packages/sdk/src/Entity/EntityRef.php',
-    '/packages/sdk/src/Entity/DiscussionProfile.php',
-    '/packages/sdk/src/Entity/DriveProfile.php',
-    '/packages/sdk/src/Entity/RetentionProfile.php',
-    '/packages/sdk/src/Entity/EntityTypeDescriptor.php',
-    '/packages/sdk/src/Entity/EntityTypeContributor.php',
-    '/packages/sdk/src/Settings/SettingsScopeLevel.php',
-    '/packages/sdk/src/Settings/SettingDefinition.php',
-    '/packages/sdk/src/Settings/ModuleSettingsContributor.php',
-    '/packages/sdk/src/Operations/OperationContext.php',
-    '/packages/sdk/src/Verticals/PurgeBlocker.php',
-    '/packages/sdk/src/Verticals/VerticalEntityTypeContributor.php',
-    '/packages/sdk/src/Verticals/VerticalLifecycleHook.php',
-    '/packages/sdk/src/Verticals/VerticalModule.php',
-    '/packages/testing/src/Verticals/VerticalComplianceSuite.php',
     '/modules/verticals/Construction/src/Domain/Contracts/SiteRepository.php',
     '/modules/verticals/Construction/src/Domain/Contracts/SiteContractorRepository.php',
     '/modules/verticals/Construction/src/Domain/Contracts/Ks2ActRepository.php',
@@ -284,19 +241,20 @@ final class ConstructionComplianceTest extends VerticalComplianceSuite
 
         $companyId = UuidV7::generate();
         $ownerCtx = new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(UuidV7::generate()),
-            activeCompanyId: SdkUuidV7::fromString($companyId),
-            companyMode: 'company',
-            visibleCompanyIds: [$companyId],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: SdkUuidV7::fromString($companyId),
+            scopeMode: 'company',
+            visibleScopeIds: [$companyId],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'in_process',
         );
 

@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Repositories;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Application\Ports\SnapshotRepository;

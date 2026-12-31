@@ -11,7 +11,7 @@ use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
 use FlexCrm\Modules\Identity\Application\Ports\SessionRepository;
 use FlexCrm\Modules\Identity\Application\Ports\TransactionManager;
 use FlexCrm\Modules\Identity\Application\Services\RevocationCoordinator;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Identity\Domain\Problems\IdentityProblems;
 use SensitiveParameter;
 use Throwable;

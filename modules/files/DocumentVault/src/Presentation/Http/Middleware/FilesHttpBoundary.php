@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Domain\Upload\UploadRefusal;
 use Illuminate\Auth\Access\AuthorizationException;

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Presentation\Wire;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\Server\AuthorizerInterface;
-use FlexChassis\Wire\Server\EpochFenceReaderInterface;
-use FlexChassis\Wire\Server\WireCommandStore;
-use FlexChassis\Wire\Server\WireKernel;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireRequest;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\Server\AuthorizerInterface;
+use Flex\Wire\Server\EpochFenceReaderInterface;
+use Flex\Wire\Server\WireCommandStore;
+use Flex\Wire\Server\WireKernel;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireRequest;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\FilesWireReceiver;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\Http\PrepareRenderWireCommand;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;

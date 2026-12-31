@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application\Queries;
 
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class GetActiveContextInput
 {
@@ -58,11 +58,11 @@ final readonly class GetActiveContextQuery
     public function execute(GetActiveContextInput $in, OperationContext $ctx): GetActiveContextOutput
     {
         return new GetActiveContextOutput(
-            activeCompanyUuid: $ctx->activeCompanyId?->value ?? '',
-            companyMode: $ctx->companyMode,
+            activeCompanyUuid: $ctx->activeScopeId?->value ?? '',
+            companyMode: $ctx->scopeMode,
             currentRoleUuid: $ctx->activeRoleId?->value ?? '',
-            orgTreePath: $ctx->orgScopeLtree,
-            visibleCompanies: $in->includeVisibleCompanies ? $ctx->visibleCompanyIds : [],
+            orgTreePath: $ctx->scopePath,
+            visibleCompanies: $in->includeVisibleCompanies ? $ctx->visibleScopeIds : [],
             licensedSlots: $ctx->licensedAppSlots,
         );
     }

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Queries;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{ListOmnichannelChannelsInput, ListOmnichannelChannelsOutput, OmnichannelChannelItemDto};
 use FlexCrm\Modules\Messenger\Application\Ports\Omnichannel\OmnichannelMessages;
 use FlexCrm\Modules\Messenger\Application\Support\MessengerOperationScope;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'messenger.omnichannel.list_channels',

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireResponse;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireResponse;
 use FlexCrm\Tests\OfficeFiles\Feature\DocumentVault\ProjectFilesCase;
 use Illuminate\Contracts\Http\Kernel;
 

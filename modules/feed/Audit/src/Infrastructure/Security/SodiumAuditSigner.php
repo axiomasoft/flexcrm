@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Security;
 
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\FileSecrets;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\FileSecrets;
 use FlexCrm\Modules\Audit\Contracts\AuditSigner;
 use RuntimeException;
 

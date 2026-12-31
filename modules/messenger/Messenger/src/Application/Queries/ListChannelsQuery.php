@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Queries;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{ListChannelsInput, ListChannelsOutput, MessengerChannelItemDto};
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'messenger.channels.list',
@@ -37,7 +37,7 @@ final readonly class ListChannelsQuery
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.channels_unavailable', 'Channel repository is unavailable.');
         }
 
-        $rows = $this->channels->listForMember($ctx->actorUserId->value, $input->cursor);
+        $rows = $this->channels->listForMember($ctx->actorId->value, $input->cursor);
         $hasNext = count($rows) > $input->limit;
         $rows = array_slice($rows, 0, $input->limit);
         $items = array_map(

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Tests\Integration;
 
 use Closure;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\LinkEntitiesAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\LinkEntitiesInput;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\SearchEntitiesInput;
@@ -21,14 +21,14 @@ use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgIdempotencyKeyS
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgSearchReadProjector;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityAccessDecision;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Entity\EntityTypeContributor;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Entity\EntityAccessDecision;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityTypeContributor;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\RetentionProfile;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
@@ -226,8 +226,8 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
             public function entityTypes(): array
             {
                 return [
-                    new EntityTypeDescriptor(EntityTypeKey::fromString('sales.deal'), 'crm', 'sales.deals', 'Deal', new DiscussionProfile(true), new DriveProfile(true), new RetentionProfile()),
-                    new EntityTypeDescriptor(EntityTypeKey::fromString('tasks.task'), 'crm', 'tasks.tasks', 'Task', new DiscussionProfile(true), new DriveProfile(true), new RetentionProfile()),
+                    new EntityTypeDescriptor(EntityTypeKey::fromString('sales.deal'), 'crm', 'sales.deals', 'Deal', new RetentionProfile(), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(true)]),
+                    new EntityTypeDescriptor(EntityTypeKey::fromString('tasks.task'), 'crm', 'tasks.tasks', 'Task', new RetentionProfile(), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(true)]),
                 ];
             }
         };
@@ -340,19 +340,20 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
     private function context(?string $idempotencyKey = null): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT),
-            activeCompanyId: UuidV7::fromString(self::COMPANY),
-            companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY],
-            actorUserId: UuidV7::fromString(self::ACTOR),
+            activeScopeId: UuidV7::fromString(self::COMPANY),
+            scopeMode: 'scoped',
+            visibleScopeIds: [self::COMPANY],
+            actorId: UuidV7::fromString(self::ACTOR),
             activeRoleId: UuidV7::fromString(self::ROLE),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-0105-7000-8000-000000000005'),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 1_000_000 + 5_000 * 1_000_000,
+            deadline: 1_000_000 + 5_000 * 1_000_000,
             channel: 'rest',
         );
     }

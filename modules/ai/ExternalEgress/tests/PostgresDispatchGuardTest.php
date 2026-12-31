@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Tests;
 
-use FlexChassis\Runtime\SafeTenantRuntime;
-use FlexChassis\Testing\ServiceComponentTestCase;
-use FlexChassis\Wire\Client\WireReceipt;
-use FlexChassis\Wire\Jcs\JcsDigest;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireResult;
+use Flex\Runtime\SafeTenantRuntime;
+use Flex\Testing\ServiceComponentTestCase;
+use Flex\Wire\Client\WireReceipt;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\Actions\ReconcileMeteredDispatchAction;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\ControLlmWireMeteringAdapter;
 use FlexCrm\Modules\AgentRuntime\Infrastructure\Metering\MeteringWireGateway;

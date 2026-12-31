@@ -13,15 +13,15 @@ use FlexCrm\Modules\Billing\Application\Queries\GetAccountBalanceQuery;
 use FlexCrm\Modules\Billing\Application\Queries\ListInvoicesQuery;
 use FlexCrm\Modules\Billing\Infrastructure\AiFina\AiFinaFederatedManifest;
 use FlexCrm\Modules\Billing\Infrastructure\SaasBillingServiceProvider;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
-use FlexCrm\Sdk\ModuleManifest;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `Billing` module manifest for the Control Plane cell (`ADR-N02`, `ADR-N08`, `ADR-N17`, `ADR-N22`, `ADR-N24`).
  */
-final readonly class BillingModuleManifest implements ModuleManifest, PermissionCatalogContributor
+final readonly class BillingModuleManifest implements CellModuleManifest, PermissionCatalogContributor
 {
     public function moduleSlug(): string
     {
@@ -224,4 +224,8 @@ final readonly class BillingModuleManifest implements ModuleManifest, Permission
             ],
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

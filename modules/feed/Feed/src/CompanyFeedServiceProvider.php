@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed;
 
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use FlexCrm\Modules\Feed\Application\Ports\{ActivityStream, AnnouncementTargets, FeedActivityAccess, FeedEntitlements, FeedEvents, FeedIdGenerator, FeedPublication, FeedTransaction, PollKeyCipher, Polls, ReminderWakeup};
 use FlexCrm\Modules\Feed\Contracts\{CompanyFeedStore, FeedGroupStorage, FeedStreamQuery};
 use FlexCrm\Modules\Feed\Domain\Contracts\FeedSubjectErasure;

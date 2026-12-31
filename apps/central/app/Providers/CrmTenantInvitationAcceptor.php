@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Central\Providers;
 
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Identity\Application\Ports\InvitationRepository;
 use FlexCrm\Modules\Identity\Application\Ports\MembershipRepository;
 use FlexCrm\Modules\Identity\Contracts\RequiresInvitationIssuerContext;

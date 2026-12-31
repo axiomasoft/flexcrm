@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{PostInternalMessageInput, PostInternalMessageOutput};
 use FlexCrm\Modules\Messenger\Application\Ports\ChatGateway;
 use FlexCrm\Modules\Messenger\Application\Ports\EntityDiscussions\EntityChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Services\MessengerMessages;
 use FlexCrm\Modules\Messenger\Application\Support\MessengerOperationScope;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
 
 #[Operation(
@@ -49,7 +49,7 @@ final readonly class PostInternalMessageAction
             $access = MessengerOperationScope::access($ctx, ['comms.messenger.enabled', 'comms.channel.post']);
             $message = $this->messages->send($access, $input->channelId, $body, $input->clientMessageId);
         } elseif ($this->chat !== null) {
-            $message = $this->chat->send($ctx->actorUserId->value, $input->channelId, $body, $input->clientMessageId);
+            $message = $this->chat->send($ctx->actorId->value, $input->channelId, $body, $input->clientMessageId);
         } else {
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.messages_unavailable', 'Messenger message service is unavailable.');
         }

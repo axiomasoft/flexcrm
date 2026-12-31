@@ -1,0 +1,181 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use FlexCrm\Tools\Platform\PlatformDistCrypto;
+use FlexCrm\Tools\Platform\PlatformSyncer;
+
+$repoRoot = dirname(__DIR__, 2);
+$consumerRoot = $repoRoot;
+$autoload = $repoRoot . '/tools/vendor/autoload.php';
+if (!is_file($autoload) && is_file('/opt/flexcrm-tools/vendor/autoload.php')) {
+    $autoload = '/opt/flexcrm-tools/vendor/autoload.php';
+}
+if (!is_file($autoload)) {
+    fwrite(STDERR, "[sync-platform] ERROR: tools/vendor/autoload.php not found.\n");
+    exit(1);
+}
+require_once $autoload;
+if (is_file($repoRoot . '/tools/testing/autoload-platform.php')) {
+    require_once $repoRoot . '/tools/testing/autoload-platform.php';
+}
+
+$fromDir = null;
+$profile = 'prod';
+$lockPath = $repoRoot . '/architecture/manifests/platform-lock.json';
+$trustPath = $repoRoot . '/architecture/manifests/platform-trust.json';
+$privatePackagesPath = $repoRoot . '/architecture/manifests/private-packages.json';
+$destOverride = null;
+$nowRaw = null;
+$verifyOnly = false;
+$jsonOutput = false;
+
+$args = array_slice($argv, 1);
+for ($i = 0; $i < count($args); $i++) {
+    $arg = $args[$i];
+    $takeValue = static function (string $flag) use ($args, &$i, $arg): string {
+        if (str_contains($arg, '=')) {
+            return substr($arg, strlen($flag) + 1);
+        }
+        $i++;
+        if (!isset($args[$i])) {
+            fwrite(STDERR, "[sync-platform] ERROR: Missing value for {$flag}\n");
+            exit(2);
+        }
+
+        return $args[$i];
+    };
+
+    if ($arg === '--verify') {
+        $verifyOnly = true;
+    } elseif ($arg === '--json') {
+        $jsonOutput = true;
+    } elseif ($arg === '--help' || $arg === '-h') {
+        fwrite(STDOUT, "Usage: sync-platform [--from DIR] [--profile=prod|pipeline|dev] [--verify] [--root=DIR] [--lock=PATH] [--trust=PATH] [--private-manifest=PATH] [--dest=REL] [--now=RFC3339] [--json]\n");
+        exit(0);
+    } elseif ($arg === '--from' || str_starts_with($arg, '--from=')) {
+        $fromDir = $takeValue('--from');
+    } elseif ($arg === '--root' || str_starts_with($arg, '--root=')) {
+        $consumerRoot = $takeValue('--root');
+    } elseif ($arg === '--profile' || str_starts_with($arg, '--profile=')) {
+        $profile = $takeValue('--profile');
+    } elseif ($arg === '--lock' || str_starts_with($arg, '--lock=')) {
+        $lockPath = $takeValue('--lock');
+    } elseif ($arg === '--trust' || str_starts_with($arg, '--trust=')) {
+        $trustPath = $takeValue('--trust');
+    } elseif ($arg === '--private-manifest' || str_starts_with($arg, '--private-manifest=')) {
+        $privatePackagesPath = $takeValue('--private-manifest');
+    } elseif ($arg === '--dest' || str_starts_with($arg, '--dest=')) {
+        $destOverride = $takeValue('--dest');
+    } elseif ($arg === '--now' || str_starts_with($arg, '--now=')) {
+        $nowRaw = $takeValue('--now');
+    } else {
+        fwrite(STDERR, "[sync-platform] ERROR: Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+if (!$verifyOnly && ($fromDir === null || $fromDir === '')) {
+    fwrite(STDERR, "[sync-platform] ERROR: Either --from DIR or --verify is required.\n");
+    exit(2);
+}
+
+try {
+    $now = $nowRaw !== null && $nowRaw !== ''
+        ? PlatformDistCrypto::parseUtcTimestamp($nowRaw, '--now')
+        : null;
+
+    if ($fromDir !== null && $fromDir !== '' && !$verifyOnly) {
+        $result = PlatformSyncer::sync(
+            $fromDir,
+            $consumerRoot,
+            $lockPath,
+            $trustPath,
+            $privatePackagesPath,
+            $profile,
+            $destOverride,
+            $now,
+        );
+        if ($jsonOutput) {
+            fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        } else {
+            fwrite(STDOUT, sprintf(
+                "[sync-platform] SYNC OK: v%s (%s) profile=%s key=%s packages=%d vendors=%d dest=%s\n",
+                $result['dist_version'],
+                substr($result['source_commit'], 0, 8),
+                $result['profile'],
+                $result['key_id'],
+                $result['package_count'],
+                $result['checked_vendors'],
+                $result['dest_dir'],
+            ));
+        }
+    } elseif ($fromDir !== null && $fromDir !== '') {
+        $result = PlatformSyncer::verifyBundle(
+            $fromDir,
+            $lockPath,
+            $trustPath,
+            $privatePackagesPath,
+            $profile,
+            $now,
+            false,
+        );
+        $lockDecoded = json_decode((string) file_get_contents($lockPath), true, flags: JSON_THROW_ON_ERROR);
+        $destRel = $destOverride ?? (is_array($lockDecoded) && is_string($lockDecoded['dest'] ?? null) ? $lockDecoded['dest'] : '');
+        if ($destRel !== '') {
+            $destDir = PlatformSyncer::resolveSafeDestDir($consumerRoot, $destRel);
+            if (is_file(dirname($destDir) . '/manifest.json')) {
+                PlatformSyncer::verifyMaterialized(
+                    $consumerRoot,
+                    $lockPath,
+                    $trustPath,
+                    $privatePackagesPath,
+                    $profile,
+                    $destOverride,
+                    $now,
+                );
+            }
+        }
+        if ($jsonOutput) {
+            fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        } else {
+            fwrite(STDOUT, sprintf(
+                "[sync-platform] VERIFY OK: v%s (%s) profile=%s key=%s packages=%d vendors=%d\n",
+                $result['dist_version'],
+                substr($result['source_commit'], 0, 8),
+                $result['profile'],
+                $result['key_id'],
+                $result['package_count'],
+                $result['checked_vendors'],
+            ));
+        }
+    } else {
+        $result = PlatformSyncer::verifyMaterialized(
+            $consumerRoot,
+            $lockPath,
+            $trustPath,
+            $privatePackagesPath,
+            $profile,
+            $destOverride,
+            $now,
+        );
+        if ($jsonOutput) {
+            fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        } else {
+            fwrite(STDOUT, sprintf(
+                "[sync-platform] VERIFY MATERIALIZED OK: v%s (%s) profile=%s key=%s packages=%d vendors=%d\n",
+                $result['dist_version'],
+                substr($result['source_commit'], 0, 8),
+                $result['profile'],
+                $result['key_id'],
+                $result['package_count'],
+                $result['checked_vendors'],
+            ));
+        }
+    }
+    exit(0);
+} catch (Throwable $e) {
+    fwrite(STDERR, '[sync-platform] ERROR: ' . $e->getMessage() . "\n");
+    exit(1);
+}

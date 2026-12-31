@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\SavedViews\Application\Actions\CreateSavedViewAction;
@@ -43,12 +43,12 @@ use FlexCrm\Modules\SavedViews\Infrastructure\Security\ExternalIoTransactionBoun
 use FlexCrm\Modules\SavedViews\Infrastructure\Sql\PgFilterAstCompiler;
 use FlexCrm\Modules\SavedViews\Infrastructure\Wakeup\OutboxRedisWakeupTransport;
 use FlexCrm\Modules\SavedViews\Presentation\Http\SavedViewsEndpointCatalog;
-use FlexCrm\Sdk\Access\FieldAccessMode;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Access\FieldAccessMode;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Entity\EntityTypeKey;
+use FlexCrm\Sdk\CellModuleManifest;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
@@ -59,7 +59,7 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Declarative `SavedViews` module manifest and ServiceProvider (`views` schema + universal `WakeupEngine`).
  */
-final class SavedViewsModuleManifest extends ServiceProvider implements ModuleManifest, PermissionCatalogContributor
+final class SavedViewsModuleManifest extends ServiceProvider implements CellModuleManifest, PermissionCatalogContributor
 {
     public const string WAKEUP_HANDLERS_TAG = 'flexcrm.wakeup.handlers';
 
@@ -512,4 +512,8 @@ final class SavedViewsModuleManifest extends ServiceProvider implements ModuleMa
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

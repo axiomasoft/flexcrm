@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Entitlements\Infrastructure\Repositories;
 
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\TarifflerAssignmentCommands;
 use DateTimeImmutable;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityGrant;
 use FlexCrm\Modules\Entitlements\Application\Ports\VerticalSlotRepository;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotWireIdentity;

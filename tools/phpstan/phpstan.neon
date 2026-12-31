@@ -13,18 +13,6 @@ parameters:
     reportUnmatchedIgnoredErrors: true
     noImplicitQueryBuilderCall: true
     paths:
-        - ../../packages/kernel/src
-        - ../../packages/kernel/tests
-        - ../../packages/wire/src
-        - ../../packages/wire/tests
-        - ../../packages/outbox/src
-        - ../../packages/outbox/tests
-        - ../../packages/runtime/src
-        - ../../packages/runtime/tests
-        - ../../packages/testing/src
-        - ../../packages/testing/tests
-        - ../../packages/sdk/src
-        - ../../packages/sdk/tests
         - ../../modules
         - ../../modules/verticals/Construction/src
         - ../../apps
@@ -41,7 +29,6 @@ parameters:
             - ../../apps/*/bootstrap/cache/* (?)
             - ../../modules/*/vendor/* (?)
             - ../../modules/*/*/vendor/* (?)
-            - ../../packages/*/vendor/* (?)
             - ../../modules/verticals/Construction/src/Application/*Handler.php (?)
             - ../../modules/verticals/Construction/src/Contracts/* (?)
             - ../../modules/verticals/Construction/src/Domain/ConstructionExtensionPlugin.php (?)

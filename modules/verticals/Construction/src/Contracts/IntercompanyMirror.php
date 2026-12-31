@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Contracts;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use Illuminate\Database\ConnectionInterface;
 
 interface IntercompanyMirror

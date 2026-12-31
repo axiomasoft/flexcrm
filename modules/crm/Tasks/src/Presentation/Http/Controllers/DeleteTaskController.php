@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Tasks\Presentation\Http\Controllers;
 
 use FlexCrm\Modules\Tasks\Application\Dtos\DeleteTaskInput;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\DeleteTaskAction;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class DeleteTaskController
 {

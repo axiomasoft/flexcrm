@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Sites\Application\Actions;
 use Closure;
 use FlexCrm\Modules\Sites\Application\Dtos\PublishSiteInput;
 use FlexCrm\Modules\Sites\Infrastructure\Repositories\PublishSiteRepository;
-use FlexCrm\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\Operation;
 use Illuminate\Database\ConnectionInterface;
 
 #[Operation(id: 'sites.releases.publish', transactional: false, summary: 'Record durable publish intent for an immutable site release candidate.')]

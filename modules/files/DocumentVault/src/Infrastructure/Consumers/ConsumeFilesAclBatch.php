@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Consumers;
 
-use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Outbox\Consumer\ConsumeBatchResult;
+use Flex\Outbox\Consumer\FencedConsumer;
+use Flex\Outbox\Consumer\ConsumeBatchResult;
 use Illuminate\Database\Connection;
 use LogicException;
 

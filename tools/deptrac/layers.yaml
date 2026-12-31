@@ -1,11 +1,5 @@
 deptrac:
   paths:
-    - ../../packages/kernel/src
-    - ../../packages/wire/src
-    - ../../packages/outbox/src
-    - ../../packages/runtime/src
-    - ../../packages/testing/src
-    - ../../packages/sdk/src
     - ../../modules
     - ../../apps
   exclude_files:
@@ -21,13 +15,22 @@ deptrac:
         - { type: classLike, value: '^FlexCrm\\Contracts\\' }
     - name: ChassisKernel
       collectors:
-        - { type: classLike, value: '^FlexChassis\\Kernel\\' }
+        - { type: classLike, value: '^Flex\\Kernel\\' }
     - name: ChassisRuntimeWireOutbox
       collectors:
-        - { type: classLike, value: '^FlexChassis\\(?:Runtime|Wire|Outbox)\\' }
+        - { type: classLike, value: '^Flex\\(?:Runtime|Wire|Outbox)\\' }
     - name: ChassisTesting
       collectors:
-        - { type: classLike, value: '^FlexChassis\\Testing\\' }
+        - { type: classLike, value: '^Flex\\Testing\\' }
+    - name: FlexCmsSdk
+      collectors:
+        - { type: classLike, value: '^Flex\\Sdk\\' }
+    - name: FlexCmsPlatform
+      collectors:
+        - { type: classLike, value: '^Flex\\(?:Foundation|Operations|Panels)\\' }
+    - name: FlexCmsCmsVertical
+      collectors:
+        - { type: classLike, value: '^Flex\\(?!(?:Kernel|Sdk|Runtime|Wire|Outbox|Testing|Foundation|Operations|Panels)\\)' }
     - name: FlexCrmSdk
       collectors:
         - { type: classLike, value: '^FlexCrm\\Sdk\\(?!Verticals\\)' }
@@ -84,10 +87,20 @@ deptrac:
     - name: Verticals
       collectors:
         - { type: classLike, value: '^FlexCrm\\Verticals\\(?!(?:Construction|Hospitality)\\)' }
+    - name: BoxControlPlane
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\ControlPlane\\' }
+    - name: BoxBridgeSitesFlexCms
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\BridgeSitesFlexCms\\' }
+    - name: BoxAppCompositionRoot
+      collectors:
+        - { type: classLike, value: '^FlexCrm\\Box\\(?!ControlPlane\\|BridgeSitesFlexCms\\)' }
+        - { type: directory, value: 'apps/box/(?:app|bootstrap|routes|config)/' }
     - name: AppCompositionRoot
       collectors:
         - { type: classLike, value: '^App\\' }
-        - { type: directory, value: 'apps/[^/]+/(?:app|bootstrap|routes|config)/' }
+        - { type: directory, value: 'apps/(?!box/)[^/]+/(?:app|bootstrap|routes|config)/' }
     - name: VendorDomainPackages
       collectors:
         - { type: classLike, value: '^(?:AxiomaSoft|Packman|Tenant|Tariffler|AzGuard|Vaulter|Billium|Commerz|Chatom|SocKit|KnowKit|AgenTools|AgenToolsPlatform|Proxyma|ControLLM)\\' }
@@ -100,6 +113,7 @@ deptrac:
   ruleset:
     SharedContracts:
       - PhpInternal
+      - FlexCmsSdk
       - FlexCrmSdk
     ChassisKernel:
       - PhpInternal
@@ -108,26 +122,44 @@ deptrac:
       - PhpInternal
       - ChassisKernel
       - ChassisTesting
+      - FlexCmsSdk
+      - FlexCmsPlatform
       - VendorDomainPackages
       - FrameworkAndVendor
     ChassisTesting:
       - PhpInternal
       - ChassisKernel
       - ChassisRuntimeWireOutbox
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - FrameworkAndVendor
+    FlexCmsSdk:
+      - PhpInternal
+    FlexCmsPlatform:
+      - PhpInternal
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - FlexCmsSdk
+      - VendorDomainPackages
+      - FrameworkAndVendor
+    FlexCmsCmsVertical: []
     FlexCrmSdk:
       - PhpInternal
       - ChassisKernel
+      - FlexCmsSdk
     FlexCrmSdkVerticals:
       - PhpInternal
       - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - FlexCmsSdk
       - FlexCrmSdk
+      - FrameworkAndVendor
     VerticalHostContracts:
       - PhpInternal
       - VerticalHostDomain
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - ChassisKernel
@@ -138,6 +170,7 @@ deptrac:
       - ModuleContracts
       - LegacyModuleContracts
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - ChassisKernel
@@ -151,6 +184,7 @@ deptrac:
       - ModuleContracts
       - LegacyModuleContracts
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - ChassisKernel
@@ -165,6 +199,7 @@ deptrac:
       - ModuleContracts
       - LegacyModuleContracts
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - ChassisKernel
@@ -181,6 +216,7 @@ deptrac:
       - ModuleContracts
       - LegacyModuleContracts
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - ChassisKernel
@@ -191,6 +227,7 @@ deptrac:
       - PhpInternal
       - LegacyModuleContracts
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - ChassisKernel
       - ChassisRuntimeWireOutbox
@@ -200,6 +237,7 @@ deptrac:
       - ModuleContracts
       - ModuleDomain
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - ChassisKernel
       - ChassisRuntimeWireOutbox
@@ -210,6 +248,7 @@ deptrac:
       - ModuleContracts
       - LegacyModuleContracts
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - ChassisKernel
       - ChassisRuntimeWireOutbox
@@ -223,6 +262,7 @@ deptrac:
       - ModuleInfrastructure
       - ModulePresentation
       - SharedContracts
+      - FlexCmsSdk
       - FlexCrmSdk
       - ChassisKernel
       - ChassisRuntimeWireOutbox
@@ -237,6 +277,8 @@ deptrac:
       - ModulePresentation
       - AppCompositionRoot
       - SharedContracts
+      - FlexCmsSdk
+      - FlexCmsPlatform
       - FlexCrmSdk
       - ChassisKernel
       - ChassisRuntimeWireOutbox
@@ -252,6 +294,8 @@ deptrac:
       - ModuleInfrastructure
       - AppCompositionRoot
       - SharedContracts
+      - FlexCmsSdk
+      - FlexCmsPlatform
       - FlexCrmSdk
       - ChassisKernel
       - ChassisRuntimeWireOutbox
@@ -261,6 +305,7 @@ deptrac:
       - PhpInternal
       - ChassisKernel
       - ChassisRuntimeWireOutbox
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - VerticalConstruction
@@ -271,23 +316,56 @@ deptrac:
     VerticalConstruction:
       - PhpInternal
       - ChassisKernel
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - FrameworkAndVendor
     VerticalHospitality:
       - PhpInternal
       - ChassisKernel
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - FrameworkAndVendor
     Verticals:
       - PhpInternal
       - ChassisKernel
+      - FlexCmsSdk
       - FlexCrmSdk
       - FlexCrmSdkVerticals
+    BoxControlPlane:
+      - PhpInternal
+      - ChassisKernel
+      - FlexCmsSdk
+      - FlexCmsPlatform
+      - FlexCrmSdk
+      - FrameworkAndVendor
+    BoxBridgeSitesFlexCms:
+      - PhpInternal
+      - BoxControlPlane
+      - ChassisKernel
+      - FlexCmsSdk
+      - FlexCmsPlatform
+      - FlexCrmSdk
+      - ModuleApplication
+      - VendorDomainPackages
+      - FrameworkAndVendor
+    BoxAppCompositionRoot:
+      - PhpInternal
+      - BoxControlPlane
+      - BoxBridgeSitesFlexCms
+      - ChassisKernel
+      - ChassisRuntimeWireOutbox
+      - FlexCmsSdk
+      - FlexCmsPlatform
+      - FlexCrmSdk
+      - ModuleApplication
+      - FrameworkAndVendor
     AppCompositionRoot:
       - PhpInternal
       - SharedContracts
+      - FlexCmsSdk
+      - FlexCmsPlatform
       - FlexCrmSdk
       - FlexCrmSdkVerticals
       - ChassisKernel

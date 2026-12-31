@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Access;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Contracts\DuplicateVisibility;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use FlexCrm\Modules\Access\Contracts\ScopeRules;

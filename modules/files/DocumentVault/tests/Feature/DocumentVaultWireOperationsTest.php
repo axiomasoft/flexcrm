@@ -5,24 +5,24 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Tests\Feature;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Client\WireDeadlineClass;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Signing\WireKey;
-use FlexChassis\Wire\Signing\WireSignatureVerifier;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResult;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineClass;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\Signing\WireKey;
+use Flex\Wire\Signing\WireSignatureVerifier;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerInput;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CopyNodeToEntityDriveAction;
@@ -68,9 +68,9 @@ use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmNodeDeletionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware\FilesDomainProblemMapper;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
@@ -752,21 +752,22 @@ final class DocumentVaultWireOperationsTest extends TestCase
         ?string $idempotencyKey = null,
     ): OperationContext {
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::USER_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::USER_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.sales',
+            scopePath: 'root.sales',
             licensedAppSlots: $slots,
             policyEpoch: 1,
             operationId: UuidV7::fromString('01950000-0000-7000-8000-000000000010'),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: $deadlineNs ?? ((int) hrtime(true) + 10_000_000_000),
+            deadline: $deadlineNs ?? ((int) hrtime(true) + 10_000_000_000),
             channel: $channel,
-            callerCell: $callerCell,
+            callerApp: $callerCell,
         );
     }
 

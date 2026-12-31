@@ -7,23 +7,23 @@ namespace FlexCrm\Verticals\Hospitality\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use FlexCrm\Verticals\Hospitality\Application\Services\HospitalityFinanceDocumentMapper;
 use FlexCrm\Verticals\Hospitality\Domain\Contracts\FolioRepository;
 use FlexCrm\Verticals\Hospitality\Domain\Contracts\ReservationRepository;
@@ -104,7 +104,7 @@ final readonly class CheckoutFolioAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'hospitality.active_company_required',
             detail: 'Checking out a folio requires an active company context.',
@@ -165,11 +165,11 @@ final readonly class CheckoutFolioAction
             counterpartyKpp: $in->counterpartyKpp,
         );
 
-        $activeRoleId = $ctx->activeRoleId?->value ?? $ctx->actorUserId->value;
+        $activeRoleId = $ctx->activeRoleId?->value ?? $ctx->actorId->value;
         $envelope = $this->publishFinanceDocument(
             document: $document,
             occurredAt: $now,
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             activeRoleId: $activeRoleId,
             traceparent: $ctx->traceparent,
         );

@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Files\Operations;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\Server\AuthorizerInterface;
-use FlexChassis\Wire\Server\AuthzSnapshot;
-use FlexChassis\Wire\Server\EpochFenceReaderInterface;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Server\WireCommandStore;
-use FlexChassis\Wire\Server\WireKernel;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
-use FlexChassis\Wire\WireResult;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Wire\Server\AuthorizerInterface;
+use Flex\Wire\Server\AuthzSnapshot;
+use Flex\Wire\Server\EpochFenceReaderInterface;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Server\WireCommandStore;
+use Flex\Wire\Server\WireKernel;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
+use Flex\Wire\WireResult;
 use FlexCrm\Files\FilesHttpTenantResolver;
 use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\ReadSigningEvidenceWireHandler;
 use FlexCrm\Modules\DocumentTemplates\Presentation\Wire\RecordSigningEvidenceWireHandler;
@@ -33,8 +33,8 @@ use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionC
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\ProjectDriveProfile;
 use FlexCrm\Modules\DocumentVault\Presentation\Http\Routes\FilesApiServiceProvider;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\ApplyProjectFenceHandler;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuid;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuid;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
@@ -262,6 +262,7 @@ final readonly class FilesOwnerCommandRegistry implements AuthorizerInterface, E
     {
         $input = $call->payload();
         $context = new OperationContext(
+            'files',
             SdkUuid::fromString($scope->accountId), SdkUuid::fromString($scope->scopeId), $scope->scopeMode->value,
             $scope->visibleScopeIds, SdkUuid::fromString($scope->actorId), SdkUuid::fromString($scope->activeRoleId),
             null, [], $call->context->policyEpoch, SdkUuid::fromString($call->operationId), $call->idempotencyKey,

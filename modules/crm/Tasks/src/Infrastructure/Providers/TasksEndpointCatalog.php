@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Infrastructure\Providers;
 
-use FlexChassis\Runtime\Http\OperationRouteRegistrar;
-use FlexChassis\Kernel\Identifiers\UuidV7 as OperationId;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Runtime\Http\OperationRouteRegistrar;
+use Flex\Kernel\Identifiers\UuidV7 as OperationId;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use FlexCrm\Modules\Tasks\Application\Actions\AcceptTaskAction;
 use FlexCrm\Modules\Tasks\Application\Actions\AddTaskChecklistItemAction;
@@ -104,8 +104,8 @@ use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\DeleteTaskController;
 use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\InstantiateTaskTemplateController;
 use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\ListTaskConfigurationController;
 use FlexCrm\Modules\Tasks\Presentation\Http\Controllers\UpdateTaskController;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
@@ -247,31 +247,33 @@ final class TasksEndpointCatalog
                 }
 
                 return new OperationContext(
-                    accountId: UuidV7::fromString($proof->accountId()), activeCompanyId: UuidV7::fromString($proof->companyId()),
-                    companyMode: 'scoped', visibleCompanyIds: [$proof->companyId()], actorUserId: UuidV7::fromString($proof->actorId()),
-                    activeRoleId: UuidV7::fromString($proof->roleId()), orgScopeLtree: null, licensedAppSlots: [],
+                    appId: 'crm',
+                    accountId: UuidV7::fromString($proof->accountId()), activeScopeId: UuidV7::fromString($proof->companyId()),
+                    scopeMode: 'scoped', visibleScopeIds: [$proof->companyId()], actorId: UuidV7::fromString($proof->actorId()),
+                    activeRoleId: UuidV7::fromString($proof->roleId()), scopePath: null, licensedAppSlots: [],
                     policyEpoch: $proof->policyEpoch(), operationId: UuidV7::fromString(OperationId::generate()),
                     idempotencyKey: is_string($key) && $key !== '' ? $key : null,
                     traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
-                    deadlineMonotonicNs: hrtime(true) + 5_000_000_000, channel: 'rest',
+                    deadline: hrtime(true) + 5_000_000_000, channel: 'rest',
                 );
             }
             $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
 
             return new OperationContext(
+                appId: 'crm',
                 accountId: $zero,
-                activeCompanyId: $zero,
-                companyMode: 'company',
-                visibleCompanyIds: [$zero->toString()],
-                actorUserId: $zero,
+                activeScopeId: $zero,
+                scopeMode: 'company',
+                visibleScopeIds: [$zero->toString()],
+                actorId: $zero,
                 activeRoleId: null,
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: [],
                 policyEpoch: 1,
                 operationId: $zero,
                 idempotencyKey: is_string($key) && $key !== '' ? $key : null,
                 traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),
-                deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                deadline: (int) hrtime(true) + 5_000_000_000,
                 channel: 'rest',
             );
         };

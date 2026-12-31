@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentVault;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResult;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\WireError;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RetainRevisionAction;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\ResolvePointerWireHandler;
 use FlexCrm\Modules\DocumentVault\Presentation\Wire\RetainRevisionWireHandler;

@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Feed;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\Http\CellBootstrap;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Runtime\Bootstrap\AppBootstrap;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
 use FlexCrm\Feed\FeedAdmission;
 use FlexCrm\Modules\Feed\Application\Ports\FeedReadAdmission;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
@@ -82,7 +82,7 @@ final class FeedHttpKernelTenantBoundaryTest extends TestCase
 
         self::assertTrue($app->bound(ContextRequestBoundary::class));
         self::assertTrue($app->bound(TenantRuntime::class));
-        self::assertTrue($kernel->hasMiddleware(CellBootstrap::class));
+        self::assertTrue($kernel->hasMiddleware(AppBootstrap::class));
         self::assertTrue($kernel->hasMiddleware(FeedAdmission::class));
         self::assertTrue($kernel->hasMiddleware(CellHttpTenantAdmission::class));
         $middleware = $kernel->getGlobalMiddleware();

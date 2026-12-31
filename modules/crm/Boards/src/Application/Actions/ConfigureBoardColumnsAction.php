@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardColumnRepository;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardRepository;
 use FlexCrm\Modules\Boards\Domain\Entities\Board;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardColumn;
 use FlexCrm\Modules\Boards\Domain\Services\FractionalRankAllocator;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use JsonException;
 
 #[Operation(
@@ -50,7 +50,7 @@ final readonly class ConfigureBoardColumnsAction
     #[\NoDiscard]
     public function execute(ConfigureBoardColumnsInput $in, OperationContext $ctx): ConfigureBoardColumnsOutput
     {
-        if ($ctx->activeCompanyId === null) {
+        if ($ctx->activeScopeId === null) {
             throw new DomainProblem(ProblemCategory::Validation, 'boards.active_company_required', 'Active company context is required.');
         }
 
@@ -69,12 +69,12 @@ final readonly class ConfigureBoardColumnsAction
             }
             $board = new Board(
                 id: $boardId,
-                companyId: $ctx->activeCompanyId->value,
+                companyId: $ctx->activeScopeId->value,
                 title: $in->boardTitle ?? 'Board',
                 columnMode: $mode,
                 entityType: $entityType,
                 projectId: $mode === 'personal_plan' ? null : $in->projectId,
-                ownerUserId: $mode === 'personal_plan' ? $ctx->actorUserId->value : null,
+                ownerUserId: $mode === 'personal_plan' ? $ctx->actorId->value : null,
                 subGroupByField: $in->subGroupByField,
                 version: 1,
             );

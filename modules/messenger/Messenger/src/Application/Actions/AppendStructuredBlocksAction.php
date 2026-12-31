@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{AppendStructuredBlocksInput, AppendStructuredBlocksOutput};
 use FlexCrm\Modules\Messenger\Application\Ports\{ChannelRepository, ChatGateway, SpaceChatGateway};
-use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use JsonException;
 use Ramsey\Uuid\Uuid;
 
@@ -84,7 +84,7 @@ final readonly class AppendStructuredBlocksAction
 
             $this->assertDefaultChannelMembership($input->channelId, $ctx);
             $message = $this->defaultChat->sendStructuredBlocks(
-                $ctx->actorUserId->value,
+                $ctx->actorId->value,
                 $input->channelId,
                 $fallbackBody,
                 $decodedBlocks,
@@ -102,7 +102,7 @@ final readonly class AppendStructuredBlocksAction
             }
             $message = $this->chat->sendToSpace(
                 $space,
-                $ctx->actorUserId->value,
+                $ctx->actorId->value,
                 $input->channelId,
                 $fallbackBody,
                 $input->clientMessageId,
@@ -144,8 +144,8 @@ final readonly class AppendStructuredBlocksAction
 
     private function assertDefaultChannelMembership(string $channelId, OperationContext $ctx): void
     {
-        $actorId = $ctx->actorUserId->value;
-        $companyId = $ctx->activeCompanyId?->value;
+        $actorId = $ctx->actorId->value;
+        $companyId = $ctx->activeScopeId?->value;
         $channel = $this->channels?->forMember($channelId, $actorId);
         if ($channel === null) {
             throw new DomainProblem(ProblemCategory::Authorization, 'messenger.channel_access_denied', 'Sender is not a member of the target channel.');

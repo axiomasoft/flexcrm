@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Tests\Feature;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\AgentRuntime\Application\Services\ConfirmationGate;
 use FlexCrm\Modules\KnowledgeRag\Application\Actions\PurgeSubjectKnowledgeAction;
 use FlexCrm\Modules\KnowledgeRag\Application\Actions\PurgeSubjectKnowledgeInput;
@@ -12,8 +12,8 @@ use FlexCrm\Modules\KnowledgeRag\Application\Queries\SearchCuratedCatalogsInput;
 use FlexCrm\Modules\KnowledgeRag\Application\Queries\SearchCuratedCatalogsQuery;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\HalfvecHnswSearchRepository;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\IngestQueueDispatcher;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PDO;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -297,19 +297,20 @@ final class HalfvecSearchCatalogAndPurgeSubjectTest extends TestCase
     private function makeContext(array $slots, ?string $idempotencyKey = null): OperationContext
     {
         return new OperationContext(
+            appId: 'ai',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'scoped',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: UuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.legal',
+            scopePath: 'root.legal',
             licensedAppSlots: $slots,
             policyEpoch: 3,
             operationId: UuidV7::fromString(self::OP_ID),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 1_005_000_000_000,
+            deadline: 1_005_000_000_000,
             channel: 'mcp',
         );
     }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Presentation\Wire;
 
-use FlexChassis\Wire\WireError;
+use Flex\Wire\WireError;
 use Illuminate\Support\Str;
 use stdClass;
 use Vaulter\Drive\Enums\Access\Ability;

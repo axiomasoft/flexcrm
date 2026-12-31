@@ -1,0 +1,51 @@
+{
+  "$schema": "../schemas/platform-lock.schema.json",
+  "format": "flexcrm.platform-lock.v1",
+  "platform": "flexcms",
+  "version": "3.0.0",
+  "source_commit": "3b588902fa1b40c8b7e34f0bc9ca7d05e051465b",
+  "manifest_sha256": "8e56b62ccd23d3c2f4eeaf4d368471b0bfdccaa624936d3b4055c7a1da9293f7",
+  "sig_key_id": "pipeline-2026-01",
+  "dest": ".private-platform/flexcms/dist",
+  "packages": [
+    "flexcms/sdk",
+    "flexcms/kernel",
+    "flexcms/wire",
+    "flexcms/outbox",
+    "flexcms/runtime",
+    "flexcms/panels",
+    "flexcms/testing",
+    "flexcms/foundation",
+    "flexcms/operations"
+  ],
+  "vendors": {
+    "packman": {
+      "commit": "909b7472e57af20eb65e85bbc7434a2c912655bb",
+      "version": "0.1.4",
+      "dist_commit": "22c62dbbd6155af390f79e336a3594fdf91254af",
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors packman@22c62dbb; workspace pinned to upstream origin/main packman@909b7472 (both 0.1.4, zero vendor zips synced into .private-platform/flexcms/dist)"
+    },
+    "azguard": {
+      "commit": "098d2fc66831b326a1dc481503beb439d559a060",
+      "version": "2.0.0",
+      "dist_commit": "f8357d260fd29e36f56be419b4360eeacdc3e75b",
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors azguard@f8357d26; workspace pinned to upstream origin/main azguard@098d2fc6 (both 2.0.0)"
+    },
+    "tenant": {
+      "commit": "6f29e3f6d51c0c31b6046cedb8321281c1f30f25",
+      "version": "1.0.0"
+    },
+    "vaulter": {
+      "commit": "ea998de6fdc3702ca3bfe3358866e33068857843",
+      "version": "1.0.0",
+      "dist_commit": "5fac0d6345374e6c22193b69c08a2bf67da0eff2",
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors vaulter@5fac0d63; workspace pinned to upstream origin/main vaulter@ea998de6 (both 1.0.0)"
+    },
+    "chatom": {
+      "commit": "586eeef89d961990c1a5054079d64b8da67b4b8d",
+      "version": "1.0.0",
+      "dist_commit": "1c2b8683c5615abc02d233c62c744be8ec956e67",
+      "dist_bridge_reason": "P09 flexcms dist built from flexcms extra/vendors chatom@1c2b8683; workspace pinned to upstream origin/crm-func/F1.5 chatom@586eeef8 (both 1.0.0)"
+    }
+  }
+}

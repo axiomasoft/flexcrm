@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Support;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use InvalidArgumentException;
 use ValueError;
 
@@ -22,7 +22,7 @@ final class MessengerOperationScope
     /** @param list<string> $capabilities */
     public static function access(OperationContext $ctx, array $capabilities = []): MessengerAccess
     {
-        if ($ctx->activeCompanyId === null) {
+        if ($ctx->activeScopeId === null) {
             throw new DomainProblem(ProblemCategory::Authorization, 'messenger.company_scope_required', 'Active company scope is required.');
         }
         if ($ctx->activeRoleId === null) {
@@ -34,7 +34,7 @@ final class MessengerOperationScope
         $generation = self::envOrDefault('MESSENGER_TENANT_RECOVERY_GENERATION', self::envOrDefault('AUDIT_TENANT_RECOVERY_GENERATION', '1'));
 
         try {
-            $mode = ScopeMode::from($ctx->companyMode);
+            $mode = ScopeMode::from($ctx->scopeMode);
             if ($mode->isSystem()) {
                 throw new DomainProblem(ProblemCategory::Authorization, 'messenger.access_denied', 'System scope is not allowed for user messenger operations.');
             }
@@ -43,10 +43,10 @@ final class MessengerOperationScope
                 gucPrefix: 'flexcrm',
                 accountId: $ctx->accountId->value,
                 incarnation: $incarnation,
-                scopeId: $ctx->activeCompanyId->value,
+                scopeId: $ctx->activeScopeId->value,
                 scopeMode: $mode,
-                visibleScopeIds: $ctx->visibleCompanyIds,
-                actorId: $ctx->actorUserId->value,
+                visibleScopeIds: $ctx->visibleScopeIds,
+                actorId: $ctx->actorId->value,
                 activeRoleId: $ctx->activeRoleId->value,
                 searchPath: SchemaSearchPath::from(self::SEARCH_PATH),
                 scopeGucNoun: 'company',
@@ -69,10 +69,10 @@ final class MessengerOperationScope
             gucPrefix: 'flexcrm',
             accountId: $ctx->accountId->value,
             incarnation: $incarnation,
-            scopeId: $ctx->activeCompanyId?->value,
+            scopeId: $ctx->activeScopeId?->value,
             scopeMode: ScopeMode::System,
             visibleScopeIds: [],
-            actorId: $ctx->actorUserId->value,
+            actorId: $ctx->actorId->value,
             activeRoleId: null,
             searchPath: SchemaSearchPath::from(self::SEARCH_PATH),
             scopeGucNoun: 'company',

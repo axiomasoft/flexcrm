@@ -7,20 +7,20 @@ namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\LegalHold\LegalHoldRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Releases an active LegalHold (`files.legal_hold.release`, MCP `files_release_legal_hold`)
@@ -102,7 +102,7 @@ final readonly class ReleaseLegalHoldAction
             );
         }
 
-        if (strcasecmp($input->dualControlApproverId, $ctx->actorUserId->value) === 0) {
+        if (strcasecmp($input->dualControlApproverId, $ctx->actorId->value) === 0) {
             throw DocumentVaultProblems::fromCode(
                 'sod_violation',
                 403,
@@ -110,7 +110,7 @@ final readonly class ReleaseLegalHoldAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $referenceNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
 
         $jcsDigest = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
@@ -139,7 +139,7 @@ final readonly class ReleaseLegalHoldAction
             accountId: $ctx->accountId->value,
             companyId: $companyId,
             holdId: strtolower($input->holdId),
-            releasedByUserId: $ctx->actorUserId->value,
+            releasedByUserId: $ctx->actorId->value,
             dualControlApproverId: strtolower($input->dualControlApproverId),
             releaseReason: $reason,
             idempotencyKey: $idempotencyKey,

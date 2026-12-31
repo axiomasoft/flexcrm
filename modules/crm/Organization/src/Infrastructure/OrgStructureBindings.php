@@ -10,22 +10,22 @@ use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgOrgDirectoryRepos
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgOrgDirectoryWriter;
 use App\Tenancy\FlexCrmTenantSqlTransaction;
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Database\TenantBindingMismatchException;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Outbox\Contracts\RemoteCustodyTransportInterface;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Wire\Client\CurlWireTransport;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Signing\{NonceReplayStoreInterface, RedisNonceReplayStore, WireContext};
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\TenantBindingMismatchException;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Outbox\Contracts\RemoteCustodyTransportInterface;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Wire\Client\CurlWireTransport;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Signing\{NonceReplayStoreInterface, RedisNonceReplayStore, WireContext};
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Organization\Application\CompanyTreeService;
 use FlexCrm\Modules\Organization\Application\DepartmentTreeService;
 use FlexCrm\Modules\Organization\Application\OrgSettingsCascadeService;
@@ -72,6 +72,9 @@ use FlexCrm\Modules\Organization\Infrastructure\Entitlements\ThreeTierEntitlemen
 use FlexCrm\Modules\Organization\Infrastructure\Identity\ControlPlaneProfileLookup;
 use FlexCrm\Modules\Organization\Infrastructure\Identity\MountedProfileWireKeys;
 use FlexCrm\Modules\Organization\Infrastructure\Outbox\OutboxOrgEventPublisher;
+use Flex\Panels\Registries\AppPlacementRegistry;
+use Flex\Panels\Registries\NavigationRegistry;
+use FlexCrm\Modules\Organization\Infrastructure\Panels\CrossCellShellSnapshotLoader;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgCompanyRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgDepartmentMemberRepository;
@@ -165,6 +168,13 @@ final class OrgStructureBindings
         ));
         $app->singleton(OrgUserSyncService::class);
         $app->singleton(OrgUserSyncConsumer::class);
+        $app->singleton(CrossCellShellSnapshotLoader::class, static fn (Application $c): CrossCellShellSnapshotLoader => new CrossCellShellSnapshotLoader(
+            dirname($c->basePath(), 2).'/'.CrossCellShellSnapshotLoader::DEFAULT_RELATIVE_PATH,
+        ));
+        $app->singleton(AppPlacementRegistry::class, static fn (Application $c): AppPlacementRegistry =>
+            $c->make(CrossCellShellSnapshotLoader::class)->load()['placements']);
+        $app->singleton(NavigationRegistry::class, static fn (Application $c): NavigationRegistry =>
+            $c->make(CrossCellShellSnapshotLoader::class)->load()['navigation']);
         $app->bindIf(OrgMutationPolicy::class, OrgLocalPolicy::class);
         $app->bindIf(SearchReadProjector::class, NullSearchReadProjector::class);
         $app->register(PluginsServiceProvider::class);

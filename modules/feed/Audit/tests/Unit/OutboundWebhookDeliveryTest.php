@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Audit\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
-use FlexChassis\Runtime\{ConnectionHygiene, FileSecrets, QueueRegistry};
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexChassis\Wire\Testing\{ContractDouble, DoubleServer, FaultMode};
-use FlexChassis\Wire\Tests\Support\WireFixture as F;
-use FlexChassis\Wire\{WireOperation, WireProtocol, WireResult};
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
+use Flex\Outbox\Contracts\ConsumedDelivery;
+use Flex\Runtime\{ConnectionHygiene, FileSecrets, QueueRegistry};
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Signing\{WireContext, WireHeaderConfig};
+use Flex\Wire\Testing\{ContractDouble, DoubleServer, FaultMode};
+use FlexCrm\Tools\Testing\WireFixture as F;
+use Flex\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
 use FlexCrm\Modules\Audit\Application\Webhooks\Ports\{WebhookDeliveryStore, WebhookFanoutStore, WebhookSecretCipher};
 use FlexCrm\Modules\Audit\Application\Webhooks\Services\{WebhookDestination, WebhookSignature};
@@ -26,7 +26,7 @@ use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname(__DIR__, 5).'/packages/wire/tests/Support/WireFixture.php';
+require_once dirname(__DIR__, 5).'/tools/testing/WireFixture.php';
 
 final class OutboundWebhookDeliveryTest extends TestCase
 {

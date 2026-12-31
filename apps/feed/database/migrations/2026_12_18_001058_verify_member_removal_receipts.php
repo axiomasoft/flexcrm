@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Database\FlexTenantMigration;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\FlexTenantMigration;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use Illuminate\Database\ConnectionInterface;
 
 return new class extends FlexTenantMigration
@@ -24,9 +24,9 @@ return new class extends FlexTenantMigration
             RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
                 SELECT EXISTS (
                     SELECT FROM integration.effects e
-                    JOIN integration.carrier_intents r ON r.account_id = e.account_id AND r.scope_id = e.scope_id
+                    JOIN integration.integration_intents r ON r.account_id = e.account_id AND r.scope_id = e.scope_id
                         AND r.idempotency_key = (e.result_json->>'operation') || ':revoke'
-                    JOIN integration.carrier_intents s ON s.account_id = e.account_id AND s.scope_id = e.scope_id
+                    JOIN integration.integration_intents s ON s.account_id = e.account_id AND s.scope_id = e.scope_id
                         AND s.idempotency_key = (e.result_json->>'operation') || ':release'
                     WHERE e.account_id = p_account AND p_account::text = current_setting('flexcrm.account_id', true)
                       AND e.result_json->>'origin' = 'scoped'

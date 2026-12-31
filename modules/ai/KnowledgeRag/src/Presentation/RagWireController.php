@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Presentation;
 
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\{WireError, WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\{WireError, WireOperation, WireOutcome, WireProtocol, WireRequest, WireResponse, WireResult};
 use FlexCrm\Modules\KnowledgeRag\Application\{RequestSubjectErasure, SearchCatalogs, SearchChunks};
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\WireEntitlements;
 use FlexCrm\Modules\McpHub\Contracts\{McpCallContext, McpDeadline, McpIdentity, McpPrincipal, PrincipalAuthority};

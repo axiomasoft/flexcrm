@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Repositories;
 
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
+use Flex\Runtime\Tenancy\TenantRefBridge;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\PreResolvedOrgScopeCompiler;
 use Illuminate\Database\ConnectionInterface;

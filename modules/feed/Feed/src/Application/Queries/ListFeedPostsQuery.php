@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Queries;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{FeedPostSummaryDto, ListFeedPostsInput, ListFeedPostsOutput};
 use FlexCrm\Modules\Feed\Application\Support\FeedOperationScope;
 use FlexCrm\Modules\Feed\Contracts\FeedStreamQuery;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'feed.posts.list',
@@ -48,7 +48,7 @@ final readonly class ListFeedPostsQuery
                     (string) ($r['post_id'] ?? ''),
                     (string) ($r['kind'] ?? 'post'),
                     mb_substr((string) ($r['body_plain'] ?? $r['title'] ?? ''), 0, 200),
-                    (string) ($r['author_id'] ?? $ctx->actorUserId->value),
+                    (string) ($r['author_id'] ?? $ctx->actorId->value),
                     (string) ($r['published_at'] ?? ''),
                     (bool) ($r['requires_ack'] ?? false),
                 );

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Application\Bridge\Services;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Collab\Domain\Review\ReviewBridgeEvents;
 use Illuminate\Contracts\Config\Repository;
 use LogicException;

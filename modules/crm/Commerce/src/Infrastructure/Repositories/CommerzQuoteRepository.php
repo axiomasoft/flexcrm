@@ -28,9 +28,9 @@ use Commerz\Money\Money;
 use Commerz\Ports\Delivery\Data\Address;
 use Commerz\Stores\Data\ChannelId;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use FlexCrm\Modules\Commerce\Infrastructure\CrmCustomerDirectoryAdapter;
 

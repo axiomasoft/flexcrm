@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Providers;
 
-use FlexChassis\Runtime\TenantSqlGuard;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\Entitlements\RedisSignedEntitlementGate;
+use Flex\Runtime\TenantSqlGuard;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\Entitlements\RedisSignedEntitlementGate;
 use FlexCrm\Modules\DocumentVault\Application\StorageGauge\Actions\ResolveStorageLimitAction;
 use Illuminate\Contracts\Foundation\Application;
 use FlexCrm\Modules\DocumentVault\Domain\Custody\BlobRetention;

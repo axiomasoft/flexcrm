@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Signing\WireKey;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\Signing\WireKey;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\GetSummaryBatchInput;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\GetSummaryBatchQuery;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\ResolveAccessBatchInput;
@@ -25,16 +25,16 @@ use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
 use FlexCrm\Modules\EntityDirectory\Presentation\Projection\EntitySummaryProjector;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityAccessDecision;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Entity\EntitySummaryItem;
-use FlexCrm\Sdk\Entity\EntityTypeContributor;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Entity\EntityAccessDecision;
+use Flex\Sdk\Entity\EntityAccessRequestItem;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntitySummaryItem;
+use Flex\Sdk\Entity\EntityTypeContributor;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\RetentionProfile;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 
 final class EntityAuthorityAntiOracleTest extends TestCase
@@ -95,7 +95,7 @@ final class EntityAuthorityAntiOracleTest extends TestCase
         // Identity is taken from the signed OperationContext only.
         self::assertNotEmpty($this->seenContexts);
         foreach ($this->seenContexts as $seen) {
-            self::assertSame(self::ACTOR, $seen->actorUserId->value);
+            self::assertSame(self::ACTOR, $seen->actorId->value);
             self::assertSame(self::ROLE, $seen->activeRoleId?->value);
             self::assertSame(['plan:base'], $seen->licensedAppSlots);
         }
@@ -311,7 +311,7 @@ final class EntityAuthorityAntiOracleTest extends TestCase
                 foreach ($items as $item) {
                     $ref = new EntityRef($item->type, $item->id);
                     $record = $this->records[$item->type->value.':'.$item->id->value] ?? null;
-                    if ($record === null || $record['company'] !== $ctx->activeCompanyId?->value) {
+                    if ($record === null || $record['company'] !== $ctx->activeScopeId?->value) {
                         // Deliberately inconsistent: hidden decisions come back in different ways.
                         if ($record !== null) {
                             $out[$ref->toUrn()] = EntityAccessDecision::hidden($item->type, $item->id);
@@ -359,17 +359,18 @@ final class EntityAuthorityAntiOracleTest extends TestCase
         $contributor = new class implements EntityTypeContributor {
             public function entityTypes(): array
             {
-                $profiles = [new DiscussionProfile(true), new DriveProfile(true), new RetentionProfile()];
+                $profiles = ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(true)];
 
                 return [
-                    new EntityTypeDescriptor(EntityTypeKey::fromString('sales.deal'), 'crm', 'sales.deals', 'Deal', ...$profiles),
+                    new EntityTypeDescriptor(EntityTypeKey::fromString('sales.deal'), 'crm', 'sales.deals', 'Deal', new RetentionProfile(), extensions: $profiles),
                     new EntityTypeDescriptor(
                         EntityTypeKey::fromString('vert_construction.object'),
                         'crm',
                         'vert_construction.objects',
                         'Construction object',
-                        ...$profiles,
+                        new RetentionProfile(),
                         requiredAppSlot: 'app:construction',
+                        extensions: $profiles,
                     ),
                 ];
             }
@@ -407,21 +408,22 @@ final class EntityAuthorityAntiOracleTest extends TestCase
     private function context(int $remainingMs, array $slots, bool $withRole = true): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT),
-            activeCompanyId: UuidV7::fromString(self::COMPANY),
-            companyMode: 'scoped',
-            visibleCompanyIds: [self::COMPANY],
-            actorUserId: UuidV7::fromString(self::ACTOR),
+            activeScopeId: UuidV7::fromString(self::COMPANY),
+            scopeMode: 'scoped',
+            visibleScopeIds: [self::COMPANY],
+            actorId: UuidV7::fromString(self::ACTOR),
             activeRoleId: $withRole ? UuidV7::fromString(self::ROLE) : null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: $slots,
             policyEpoch: 1,
             operationId: UuidV7::fromString(self::OPERATION),
             idempotencyKey: null,
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: self::NOW_NS + $remainingMs * 1_000_000,
+            deadline: self::NOW_NS + $remainingMs * 1_000_000,
             channel: 'wire',
-            callerCell: 'messenger',
+            callerApp: 'messenger',
         );
     }
 

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Unit;
 
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\AuthoritativeInvoiceLine;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\AuthoritativeInvoiceSnapshot;
 use FlexCrm\Modules\Commerce\Infrastructure\AiFina\AuthoritativeInvoiceSnapshotSource;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge
 use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/testing/tests/bootstrap.php';
+require_once $repoRoot.'/tools/testing/bootstrap.php';
 require_once $repoRoot.'/apps/crm/vendor/autoload.php';
 foreach ([
     '/modules/crm/Commerce/src/Infrastructure/AiFina/AuthoritativeInvoiceLine.php',

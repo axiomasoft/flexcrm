@@ -12,7 +12,7 @@ use FlexCrm\Modules\Workflows\Application\Runtime\WorkflowTransitions;
 use FlexCrm\Modules\Workflows\Application\Wakeups\WorkflowWakeups;
 use FlexCrm\Modules\Workflows\Contracts\SafeExprEvaluator;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowFingerprint;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Domain\Runtime\WorkflowRecord as Record;
 use FlexCrm\Modules\Tasks\Domain\Wakeup\WakeupTypeRegistry as Wakeup;
 use LogicException;

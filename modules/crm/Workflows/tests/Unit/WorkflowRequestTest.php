@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
-use FlexChassis\Runtime\Json\StrictJsonLexicalGuard;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Json\StrictJsonLexicalGuard;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Workflows\Infrastructure\Persistence\Http\WorkflowHttpBoundary;
 use Illuminate\Http\Request;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -28,7 +28,7 @@ final class WorkflowRequestTest extends TestCase
                 (new JcsCanonicalizer())->canonicalize($raw, zeroFloat: true);
             } catch (\Throwable $e) {
                 throw new DomainProblem(
-                    category: \FlexChassis\Kernel\Problem\ProblemCategory::Validation,
+                    category: \Flex\Kernel\Problem\ProblemCategory::Validation,
                     errorCode: 'protocol.validation_failed',
                     detail: $e->getMessage(),
                     httpStatusOverride: 422,

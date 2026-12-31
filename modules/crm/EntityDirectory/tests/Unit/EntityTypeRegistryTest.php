@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\EntityDirectory\Tests\Unit;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeAction;
 use FlexCrm\Modules\EntityDirectory\Application\Actions\RegisterRuntimeEntityTypeInput;
 use FlexCrm\Modules\EntityDirectory\Application\Queries\SearchEntitiesInput;
@@ -19,15 +19,15 @@ use FlexCrm\Modules\EntityDirectory\Domain\Services\EntityTypeRegistry;
 use FlexCrm\Modules\EntityDirectory\Infrastructure\Persistence\PgEntityTypeCatalogRepository;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityAccessDecision;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Entity\EntitySummaryItem;
-use FlexCrm\Sdk\Entity\EntityTypeContributor;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Entity\EntityAccessDecision;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntitySummaryItem;
+use Flex\Sdk\Entity\EntityTypeContributor;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\RetentionProfile;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
@@ -227,7 +227,7 @@ final class EntityTypeRegistryTest extends TestCase
         $squatter = new class implements EntityTypeContributor {
             public function entityTypes(): array
             {
-                return [new EntityTypeDescriptor(EntityTypeKey::fromString('sp.contract'), 'crm', 'smart_process.records', 'Contract', new DiscussionProfile(true), new DriveProfile(false), new RetentionProfile())];
+                return [new EntityTypeDescriptor(EntityTypeKey::fromString('sp.contract'), 'crm', 'smart_process.records', 'Contract', new RetentionProfile(), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(false)])];
             }
         };
         self::assertProblem('entities.invalid_entity_type', static fn (): array => (new EntityTypeRegistry([$squatter], $catalog))->aotTypes());
@@ -283,9 +283,11 @@ final class EntityTypeRegistryTest extends TestCase
                     'crm',
                     $table,
                     $name,
-                    new DiscussionProfile(true),
-                    new DriveProfile(true),
                     new RetentionProfile(),
+                    extensions: [
+                        'discussionProfile' => new DiscussionProfile(true),
+                        'driveProfile' => new DriveProfile(true),
+                    ],
                 );
 
                 return [
@@ -307,10 +309,12 @@ final class EntityTypeRegistryTest extends TestCase
                     'crm',
                     'vert_construction.objects',
                     'Construction object',
-                    new DiscussionProfile(true),
-                    new DriveProfile(true),
                     new RetentionProfile(),
                     requiredAppSlot: 'app:construction',
+                    extensions: [
+                        'discussionProfile' => new DiscussionProfile(true),
+                        'driveProfile' => new DriveProfile(true),
+                    ],
                 )];
             }
         };
@@ -349,19 +353,20 @@ final class EntityTypeRegistryTest extends TestCase
     private function context(string $companyId = self::COMPANY): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT),
-            activeCompanyId: UuidV7::fromString($companyId),
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId],
-            actorUserId: UuidV7::fromString(self::ACTOR),
+            activeScopeId: UuidV7::fromString($companyId),
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId],
+            actorId: UuidV7::fromString(self::ACTOR),
             activeRoleId: UuidV7::fromString(self::ROLE),
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString('0194f3a0-0105-7000-8000-000000000005'),
             idempotencyKey: null,
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: PHP_INT_MAX,
+            deadline: PHP_INT_MAX,
             channel: 'rest',
         );
     }

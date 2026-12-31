@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 
 use Closure;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Json\DuplicateJsonKeyException;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Domain\Events\ExternalSessionRevokedV1;
 use FlexCrm\Modules\VerticalHost\Presentation\SduiPayloadSanitizer;

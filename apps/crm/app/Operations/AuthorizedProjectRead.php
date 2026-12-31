@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7 as Identifiers;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7 as Identifiers;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Application\Queries\DepartmentImpactQuery;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
@@ -17,8 +17,8 @@ use FlexCrm\Modules\Access\Infrastructure\AzGuard\FlexCrmAccessContext;
 use FlexCrm\Modules\Projects\Application\Queries\DepartmentProjectImpactQuery;
 use FlexCrm\Modules\Projects\Application\Queries\GetProjectInput;
 use FlexCrm\Modules\Projects\Application\Queries\GetProjectQuery;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Database\Connection;
 
 /** Internal projects.projects.get read for the admitted employee only. */
@@ -73,6 +73,7 @@ final readonly class AuthorizedProjectRead
             // This transaction is owned by this read. Only the authenticated actor's verified path is installed.
             $db->scalar("SELECT pg_catalog.set_config('flexcrm.org_scope_ltree', ?, true)", [$path ?? ''], false);
             $ctx = new OperationContext(
+                'crm',
                 UuidV7::fromString($grant->accountId), UuidV7::fromString($grant->companyId), 'scoped', [$grant->companyId],
                 UuidV7::fromString($grant->actorId), UuidV7::fromString($grant->activeRoleId), $path, ['plan:base'],
                 $grant->policyEpoch, UuidV7::fromString(Identifiers::generate()), null,

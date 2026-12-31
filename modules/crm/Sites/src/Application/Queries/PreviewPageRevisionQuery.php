@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sites\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 final readonly class PreviewPageRevisionInput
@@ -51,7 +51,7 @@ final readonly class PreviewPageRevisionQuery
             throw new DomainProblem(ProblemCategory::Validation, 'sites.preview_width_invalid', 'Invalid preview width.');
         }
 
-        $company = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $company = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             ProblemCategory::Authorization,
             'sites.authorization_denied',
             'Active company required.',

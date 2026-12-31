@@ -9,11 +9,11 @@ use Commerz\Ports\Assets\Contracts\AssetResolverPort;
 use Commerz\Ports\Assets\Data\AssetRef;
 use Commerz\Ports\Assets\Data\ResolvedAsset;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
 
 final readonly class CommerzAssetResolverAdapter implements AssetResolverPort
 {

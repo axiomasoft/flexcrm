@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\LocalPortTransactionGuard;
+use Flex\Kernel\Database\LocalPortTransactionGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobGcRepository;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobObjectDeletion;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;

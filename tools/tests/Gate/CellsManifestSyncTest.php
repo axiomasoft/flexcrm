@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Gate\Tests;
 
-use FlexChassis\Outbox\Database\Migrations\IntegrationSchemaInstaller;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
+use Flex\Outbox\Database\Migrations\IntegrationSchemaInstaller;
+use Flex\Wire\Signing\WireHeaderConfig;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/../../bin/workspace';
-require_once __DIR__.'/../../../packages/wire/src/Signing/WireHeaderConfig.php';
+require_once __DIR__.'/../../testing/autoload-platform.php';
 
 use function FlexCrm\Gate\json;
 use function FlexCrm\Gate\run;
@@ -111,7 +111,11 @@ final class CellsManifestSyncTest extends TestCase
             $this->addToAssertionCount(1);
         }
 
-        require_once ROOT.'/packages/outbox/database/migrations/integration_schema_installer.php';
+        $installerPath = ROOT.'/apps/central/vendor/flexcms/outbox/database/migrations/integration_schema_installer.php';
+        if (! is_file($installerPath) && is_string(getenv('FLEXCMS_DIR')) && getenv('FLEXCMS_DIR') !== '') {
+            $installerPath = rtrim((string) getenv('FLEXCMS_DIR'), '/').'/core/outbox/database/migrations/integration_schema_installer.php';
+        }
+        require_once $installerPath;
         $installer = new IntegrationSchemaInstaller();
         $this->expectException(InvalidArgumentException::class);
         $installer->installSql(roleToCellMap: []);
@@ -150,6 +154,27 @@ final class CellsManifestSyncTest extends TestCase
             self::assertFileExists(ROOT.'/contracts/messenger/'.$file);
             self::assertFileExists(ROOT.'/contracts/feed/'.$file);
         }
+    }
+
+    public function testSyncCellsRejectsInvalidProfilesSubset(): void
+    {
+        $fixture = $this->createMinimalSyncFixture();
+        $profilesPath = $fixture.'/architecture/manifests/profiles.json';
+        $orig = json($profilesPath);
+
+        $withCentral = $orig;
+        $withCentral['profiles']['modular-box']['cells'][] = 'central';
+        writeJson($profilesPath, $withCentral);
+        [$code, , $err] = $this->runPhp([ROOT.'/tools/bin/sync-cells', '--check', '--root='.$fixture]);
+        self::assertNotSame(0, $code);
+        self::assertStringContainsString('central', $err);
+
+        $withExt = $orig;
+        $withExt['profiles']['modular-box']['database']['schemas_by_cell']['crm'][] = 'ext';
+        writeJson($profilesPath, $withExt);
+        [$code, , $err] = $this->runPhp([ROOT.'/tools/bin/sync-cells', '--check', '--root='.$fixture]);
+        self::assertNotSame(0, $code);
+        self::assertStringContainsString('schemas_by_cell.crm', $err);
     }
 
     /** @return array{0: int, 1: string, 2: string} */
@@ -210,9 +235,12 @@ final class CellsManifestSyncTest extends TestCase
             'architecture/manifests/data-ownership.json',
             'architecture/manifests/modules.json',
             'architecture/manifests/capabilities.json',
+            'architecture/manifests/profiles.json',
+            'architecture/manifests/version-exceptions.json',
             'architecture/schemas/cells.schema.json',
             'architecture/schemas/data-ownership.schema.json',
             'architecture/schemas/modules.schema.json',
+            'architecture/schemas/profiles.schema.json',
             'architecture/schemas/service.schema.json',
             'contracts/_shared/wire-envelope.schema.json',
             'contracts/_shared/outbox-event.schema.json',
@@ -222,6 +250,14 @@ final class CellsManifestSyncTest extends TestCase
         ] as $file) {
             copy(ROOT.'/'.$file, $dst.'/'.$file);
         }
+        mkdir($dst.'/apps/box', 0700, true);
+        copy(ROOT.'/apps/box/composer.json', $dst.'/apps/box/composer.json');
+        foreach (['box-crm', 'box-crm-cms', 'box-crm-cms-store'] as $edition) {
+            mkdir($dst.'/editions/'.$edition, 0700, true);
+            copy(ROOT.'/editions/'.$edition.'/edition.json', $dst.'/editions/'.$edition.'/edition.json');
+        }
+        mkdir($dst.'/docker/box', 0700, true);
+        copy(ROOT.'/docker/box/compose.yaml', $dst.'/docker/box/compose.yaml');
         foreach (['central', 'crm', 'files', 'messenger', 'feed', 'ai'] as $cell) {
             $rel = "docker/cells/{$cell}/compose.yaml";
             if (!is_file(ROOT.'/'.$rel)) {

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\SavedViews\Infrastructure\Persistence;
 
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\EntityFieldDefinition;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\EntityTypeKey;
 
 /**
  * Dynamic entity field descriptor catalog populated by module contributors at boot.

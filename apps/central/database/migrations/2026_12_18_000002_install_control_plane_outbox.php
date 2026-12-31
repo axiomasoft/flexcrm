@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Outbox\Schema\OutboxRoleMap;
-use FlexChassis\Outbox\Schema\OutboxSchemaConfig;
-use FlexChassis\Outbox\Schema\SchemaDdlBuilder;
+use Flex\Outbox\Schema\OutboxRoleMap;
+use Flex\Outbox\Schema\OutboxSchemaConfig;
+use Flex\Outbox\Schema\SchemaDdlBuilder;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +20,7 @@ return new class extends Migration
             SET LOCAL ROLE cp_owner;
             SET LOCAL search_path = pg_catalog, pg_temp;
             SET LOCAL lock_timeout = '2s';
-            CREATE SCHEMA IF NOT EXISTS integration AUTHORIZATION cp_owner;
+            CREATE SCHEMA IF NOT EXISTS cp_integration AUTHORIZATION cp_owner;
             SQL);
 
         if (! $db->scalar(<<<'SQL'
@@ -28,18 +28,18 @@ return new class extends Migration
                AND nspowner = 'cp_owner'::regrole
                AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace = n.oid AND relowner <> n.nspowner)
                AND NOT EXISTS (SELECT FROM pg_proc WHERE pronamespace = n.oid AND proowner <> n.nspowner)
-            FROM pg_namespace n WHERE nspname = 'integration'
+            FROM pg_namespace n WHERE nspname = 'cp_integration'
             SQL)) {
             throw new LogicException('Central outbox requires PostgreSQL 19 and cp_owner ownership.');
         }
 
         $builder = new SchemaDdlBuilder();
-        if ($db->scalar("SELECT EXISTS (SELECT FROM pg_class WHERE relnamespace = 'integration'::regnamespace)")) {
+        if ($db->scalar("SELECT EXISTS (SELECT FROM pg_class WHERE relnamespace = 'cp_integration'::regnamespace)")) {
             $this->assertCompatible($db, $builder);
         }
 
         $db->unprepared($builder->buildInstallSql(
-            config: new OutboxSchemaConfig(),
+            config: new OutboxSchemaConfig(schema: 'cp_integration'),
             roleMap: new OutboxRoleMap(
                 roleToCellMap: ['cp_runtime' => 'central', 'cp_worker' => 'central'],
                 publisherRoles: ['cp_runtime', 'cp_worker'],
@@ -76,11 +76,11 @@ return new class extends Migration
                            WHERE k.conrelid = c.oid ORDER BY 1
                        ) AS constraints
                 FROM pg_class c
-                WHERE c.relnamespace IN ('integration'::regnamespace, 'cp_outbox_reference'::regnamespace)
+                WHERE c.relnamespace IN ('cp_integration'::regnamespace, 'cp_outbox_reference'::regnamespace)
                   AND c.relkind IN ('r', 'p') AND NOT c.relispartition
             )
             SELECT NOT EXISTS (
-                SELECT FROM (SELECT * FROM parents WHERE relnamespace = 'integration'::regnamespace) actual
+                SELECT FROM (SELECT * FROM parents WHERE relnamespace = 'cp_integration'::regnamespace) actual
                 FULL JOIN (SELECT * FROM parents WHERE relnamespace = 'cp_outbox_reference'::regnamespace) expected
                     USING (relname, relkind, relpersistence, columns, constraints)
                 WHERE actual.relname IS NULL OR expected.relname IS NULL

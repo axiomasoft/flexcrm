@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\VerticalHost\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
 use FlexCrm\Sdk\Verticals\VerticalEntityTypeContributor;
 
 /**
@@ -132,26 +132,29 @@ final class VerticalCoreWiringOrchestrator
         $typeKey = $descriptor->typeKey->value;
         $requiredSlot = $descriptor->requiredAppSlot ?? 'app:'.$verticalSlug;
 
+        $driveProfile = $descriptor->extensions['driveProfile'] ?? null;
+        $discussionProfile = $descriptor->extensions['discussionProfile'] ?? null;
+
         return [
             'entity_authority' => [
-                'owner_cell' => $descriptor->ownerCell,
+                'owner_cell' => $descriptor->ownerApp,
                 'qualified_table' => $descriptor->qualifiedTable,
                 'batch_limit' => 100,
                 'min_caller_budget_ms' => 201,
                 'anti_oracle_hidden_equals_not_found' => true,
             ],
             'document_drive' => [
-                'enabled' => $descriptor->driveProfile->enabled,
-                'profile_code' => $descriptor->driveProfile->profileCode,
-                'default_subfolders' => $descriptor->driveProfile->defaultSubfolders,
-                'uses_principal_group_urn' => $descriptor->driveProfile->usesPrincipalGroupUrn,
+                'enabled' => is_object($driveProfile) && property_exists($driveProfile, 'enabled') ? $driveProfile->enabled : false,
+                'profile_code' => is_object($driveProfile) && property_exists($driveProfile, 'profileCode') ? $driveProfile->profileCode : '',
+                'default_subfolders' => is_object($driveProfile) && property_exists($driveProfile, 'defaultSubfolders') ? $driveProfile->defaultSubfolders : [],
+                'uses_principal_group_urn' => is_object($driveProfile) && property_exists($driveProfile, 'usesPrincipalGroupUrn') ? $driveProfile->usesPrincipalGroupUrn : false,
                 'acl_sync_mode' => 'principal_group_urn_mirror',
             ],
             'entity_discussions' => [
-                'enabled' => $descriptor->discussionProfile->enabled,
-                'auto_create_channel' => $descriptor->discussionProfile->autoCreateChannel,
-                'supports_internal_whisper' => $descriptor->discussionProfile->supportsInternalWhisper,
-                'read_only_on_merge' => $descriptor->discussionProfile->readOnlyOnMerge,
+                'enabled' => is_object($discussionProfile) && property_exists($discussionProfile, 'enabled') ? $discussionProfile->enabled : false,
+                'auto_create_channel' => is_object($discussionProfile) && property_exists($discussionProfile, 'autoCreateChannel') ? $discussionProfile->autoCreateChannel : false,
+                'supports_internal_whisper' => is_object($discussionProfile) && property_exists($discussionProfile, 'supportsInternalWhisper') ? $discussionProfile->supportsInternalWhisper : false,
+                'read_only_on_merge' => is_object($discussionProfile) && property_exists($discussionProfile, 'readOnlyOnMerge') ? $discussionProfile->readOnlyOnMerge : false,
                 'redacted_badge_without_app_seat' => true,
                 'seat_revocation_mode' => 'suspended_by_seat',
             ],

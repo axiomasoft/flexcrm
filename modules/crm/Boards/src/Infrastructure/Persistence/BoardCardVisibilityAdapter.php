@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Boards\Infrastructure\Persistence;
 use Closure;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardCardVisibility;
 use FlexCrm\Modules\Boards\Domain\Entities\Board;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use stdClass;
 
@@ -25,11 +25,11 @@ final readonly class BoardCardVisibilityAdapter implements BoardCardVisibility
     #[\NoDiscard]
     public function filterVisibleEntityIds(Board $board, string $entityType, array $entityIds, OperationContext $ctx): array
     {
-        if (! in_array($board->companyId, $ctx->visibleCompanyIds, true)) {
+        if (! in_array($board->companyId, $ctx->visibleScopeIds, true)) {
             return [];
         }
 
-        if ($board->isPersonalPlan() && $board->ownerUserId !== $ctx->actorUserId->value) {
+        if ($board->isPersonalPlan() && $board->ownerUserId !== $ctx->actorId->value) {
             return [];
         }
 

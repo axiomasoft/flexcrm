@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Feed\Application\Dto\{EnsureProjectFeedGroupInput, EnsureProjectFeedGroupOutput};
 use FlexCrm\Modules\Feed\Contracts\FeedGroupStorage;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
-use FlexCrm\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeWire, HitlPolicy, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'feed.groups.ensure_project_group',
@@ -36,9 +36,9 @@ final readonly class EnsureProjectFeedGroupAction
     public function execute(EnsureProjectFeedGroupInput $input, OperationContext $ctx): EnsureProjectFeedGroupOutput
     {
         $this->owner->require('wire.feed.ensure_group');
-        if ($ctx->channel !== 'wire' || $ctx->callerCell !== 'crm' || $ctx->idempotencyKey === null
-            || $ctx->accountId->value !== $this->owner->accountId() || $ctx->activeCompanyId?->value !== $this->owner->companyId()
-            || $ctx->actorUserId->value !== $this->owner->actorId() || $ctx->activeRoleId?->value !== $this->owner->scope->activeRoleId
+        if ($ctx->channel !== 'wire' || $ctx->callerApp !== 'crm' || $ctx->idempotencyKey === null
+            || $ctx->accountId->value !== $this->owner->accountId() || $ctx->activeScopeId?->value !== $this->owner->companyId()
+            || $ctx->actorId->value !== $this->owner->actorId() || $ctx->activeRoleId?->value !== $this->owner->scope->activeRoleId
             || $ctx->isExpired(hrtime(true))) {
             throw new DomainProblem(ProblemCategory::Authorization, 'feed.project_owner_required', 'Verified CRM command required.');
         }

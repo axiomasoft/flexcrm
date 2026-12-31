@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Entitlements;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\UnsafeMigrationDownException;
+use Flex\Kernel\Database\UnsafeMigrationDownException;
 use FlexCrm\Modules\AiMetering\Tests\Integration\AiMeteringPostgresFixture;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Database\PostgresConnection;

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Ai;
 
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Collab\Infrastructure\Vaulter\DocumentEditHistory;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;

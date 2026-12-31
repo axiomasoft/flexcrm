@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Application\Queries;
 
 use FlexCrm\Modules\Settings\Domain\Entities\CascadeResolutionStep;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 
 final readonly class ExplainSettingsCascadeOutput
 {

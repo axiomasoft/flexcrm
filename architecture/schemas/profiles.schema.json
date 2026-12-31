@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://architecture.flexcrm.internal/schemas/profiles.schema.json",
+  "title": "FlexCrmDeploymentProfilesManifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "schema_version", "profiles"],
+  "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
+    "schema_version": { "type": "integer", "const": 1 },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distributed", "modular-box"],
+      "properties": {
+        "distributed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "topology", "cells", "control_plane_cell", "compose_path", "runtime"],
+          "properties": {
+            "id": { "const": "distributed" },
+            "topology": { "const": "distributed" },
+            "cells": {
+              "type": "array",
+              "minItems": 6,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" }
+            },
+            "control_plane_cell": { "const": "central" },
+            "compose_path": { "const": "compose.prod.yaml" },
+            "runtime": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pm_max_requests", "octane_forbidden", "dockerfile", "fpm_pool_template"],
+              "properties": {
+                "pm_max_requests": { "const": 1 },
+                "octane_forbidden": { "const": true },
+                "dockerfile": { "type": "string", "minLength": 1 },
+                "fpm_pool_template": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        },
+        "modular-box": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "topology",
+            "app_path",
+            "compose_path",
+            "cells",
+            "control_plane",
+            "box_modules",
+            "database",
+            "runtime",
+            "editions"
+          ],
+          "properties": {
+            "id": { "const": "modular-box" },
+            "topology": { "const": "modular-box" },
+            "app_path": { "const": "apps/box" },
+            "compose_path": { "const": "docker/box/compose.yaml" },
+            "cells": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{1,31}$",
+                "not": { "enum": ["central", "box"] }
+              }
+            },
+            "control_plane": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "mode",
+                "module",
+                "forbidden_modules",
+                "tenant_binding_creator",
+                "skip_migrations",
+                "signing"
+              ],
+              "properties": {
+                "mode": { "const": "box_control_plane" },
+                "module": { "const": "modules/box/ControlPlane" },
+                "forbidden_modules": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "minLength": 1 }
+                },
+                "tenant_binding_creator": { "type": "string", "minLength": 1 },
+                "skip_migrations": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 }
+                },
+                "signing": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["algorithm", "key_path", "pub_path", "verifier"],
+                  "properties": {
+                    "algorithm": { "const": "ed25519" },
+                    "key_path": { "type": "string", "minLength": 1 },
+                    "pub_path": { "type": "string", "minLength": 1 },
+                    "verifier": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            },
+            "box_modules": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "composer_name", "path", "namespace"],
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]+$" },
+                  "composer_name": { "type": "string", "pattern": "^flexcrm/(?:mod|bridge)-[a-z][a-z0-9-]*$" },
+                  "path": { "type": "string", "pattern": "^modules/box/[A-Z][A-Za-z0-9]+$" },
+                  "namespace": { "type": "string", "pattern": "^FlexCrm\\\\Box\\\\[A-Z][A-Za-z0-9]+$" }
+                }
+              }
+            },
+            "database": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "engine",
+                "major_version",
+                "single_database",
+                "database_name",
+                "rls_mode",
+                "tenant_postgres_forbidden",
+                "createdb_required",
+                "schemas_by_cell",
+                "roles_by_cell",
+                "cms_roles"
+              ],
+              "properties": {
+                "engine": { "const": "postgresql" },
+                "major_version": { "const": 19 },
+                "single_database": { "const": true },
+                "database_name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,62}$" },
+                "rls_mode": { "const": "enable_and_force" },
+                "tenant_postgres_forbidden": { "const": true },
+                "createdb_required": { "const": false },
+                "schemas_by_cell": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$", "not": { "const": "ext" } }
+                  }
+                },
+                "roles_by_cell": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["prefix", "roles"],
+                    "properties": {
+                      "prefix": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$" },
+                      "roles": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" }
+                      }
+                    }
+                  }
+                },
+                "cms_roles": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["prefix", "roles", "search_path", "s21_exception_id"],
+                  "properties": {
+                    "prefix": { "const": "cms" },
+                    "roles": {
+                      "type": "array",
+                      "const": ["cms_owner", "cms_migrator", "cms_runtime"]
+                    },
+                    "search_path": {
+                      "type": "array",
+                      "const": ["public"]
+                    },
+                    "s21_exception_id": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            },
+            "runtime": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pm_max_requests", "octane_forbidden", "dockerfile", "fpm_pool_template", "processes"],
+              "properties": {
+                "pm_max_requests": { "const": 1 },
+                "octane_forbidden": { "const": true },
+                "dockerfile": { "type": "string", "minLength": 1 },
+                "fpm_pool_template": { "type": "string", "minLength": 1 },
+                "processes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" }
+                }
+              }
+            },
+            "editions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["box-crm", "box-crm-cms", "box-crm-cms-store"],
+              "properties": {
+                "box-crm": { "type": "string", "pattern": "^editions/box-crm/edition\\.json$" },
+                "box-crm-cms": { "type": "string", "pattern": "^editions/box-crm-cms/edition\\.json$" },
+                "box-crm-cms-store": { "type": "string", "pattern": "^editions/box-crm-cms-store/edition\\.json$" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Tests\Unit;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
-use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtensionPort;
+use FlexCrm\Modules\Organization\Contracts\ShellNavigationExtension;
 use FlexCrm\Modules\Organization\Infrastructure\Persistence\PgConnectionResolver;
 use FlexCrm\Modules\Organization\Presentation\Http\Controllers\ShellBootstrapController;
 use Illuminate\Database\Connection;
@@ -94,7 +94,7 @@ final class ShellBootstrapControllerTest extends TestCase
     #[Test]
     public function projectsSingleDeduplicatedVerticalItemWithoutTopMenuOrCommands(): void
     {
-        $ext = new class implements ShellNavigationExtensionPort {
+        $ext = new class implements ShellNavigationExtension {
             public function navigationEntries(AccessProof $proof): array
             {
                 return [
@@ -191,7 +191,7 @@ final class ShellBootstrapControllerTest extends TestCase
     public function revocationBetweenTwoBootstrapReadsRemovesItemAndChangesCapabilitiesHash(): void
     {
         $granted = true;
-        $ext = new class($granted) implements ShellNavigationExtensionPort {
+        $ext = new class($granted) implements ShellNavigationExtension {
             public function __construct(private bool &$granted) {}
 
             public function navigationEntries(AccessProof $proof): array
@@ -247,7 +247,7 @@ final class ShellBootstrapControllerTest extends TestCase
     #[Test]
     public function failingNavigationExtensionPortFailsClosedWithoutBreakingCrmBootstrap(): void
     {
-        $ext = new class implements ShellNavigationExtensionPort {
+        $ext = new class implements ShellNavigationExtension {
             public function navigationEntries(AccessProof $proof): array
             {
                 throw new \RuntimeException('vertical host unavailable');

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Ports\EpochFenceRevalidator;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
@@ -22,7 +22,7 @@ use FlexCrm\Modules\Tasks\Application\Task\Services\TaskAccess;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskRuleViolation;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskSnapshot;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 
@@ -124,8 +124,8 @@ final class TransitionTaskResource implements OperationResource, TaskStatusTrans
         $grant = $this->canonicalGrant;
         $this->lockedTask = null;
         if ($task === null || $grant === null || !$this->database->isActive() || $task->id !== strtolower(trim($input->taskId))
-            || $context->accountId->value !== $grant->accountId || $context->activeCompanyId?->value !== $task->companyId
-            || $context->actorUserId->value !== $grant->actorId || $context->activeRoleId?->value !== $grant->activeRoleId
+            || $context->accountId->value !== $grant->accountId || $context->activeScopeId?->value !== $task->companyId
+            || $context->actorId->value !== $grant->actorId || $context->activeRoleId?->value !== $grant->activeRoleId
             || $input->targetStatus->value !== $this->target || $input->reason !== $this->reason
             || $input->expectedVersion !== $this->expectedVersion) {
             throw new DomainProblem(ProblemCategory::Authorization, 'tasks.transition_denied', 'The task transition context changed.');

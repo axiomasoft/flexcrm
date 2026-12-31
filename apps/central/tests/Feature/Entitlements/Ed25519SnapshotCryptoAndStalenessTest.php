@@ -5,23 +5,22 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Entitlements;
 
 use DateTimeImmutable;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireInTransactionException;
-use FlexChassis\Wire\Client\WireTransportException;
-use FlexChassis\Wire\Client\WireTransportInterface;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Signing\WireKey;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
-use FlexChassis\Wire\WireResult;
+use Flex\Runtime\FileSecrets;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\WireError;
+use Flex\Wire\Client\WireTransportException;
+use Flex\Wire\Client\WireTransportInterface;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\Signing\WireKey;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SignedSnapshot;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\Ed25519SnapshotSigner;
@@ -38,7 +37,7 @@ use Psr\Log\NullLogger;
 use stdClass;
 
 $root = dirname(__DIR__, 5);
-require_once $root.'/packages/runtime/src/bootstrap.php';
+require_once $root.'/tools/testing/autoload-platform.php';
 foreach ([
     'modules/central/Entitlements/src/Application/Snapshot/SnapshotPolicy.php',
     'modules/central/Entitlements/src/Application/Snapshot/SignedSnapshot.php',
@@ -220,7 +219,8 @@ final class Ed25519SnapshotCryptoAndStalenessTest extends TestCase
         try {
             $resolver->hasFeature(SnapshotTestKeys::ACCOUNT, 'org.holding_mode');
             self::fail('Expected the Tx0 guard to reject the lookup.');
-        } catch (WireInTransactionException) {
+        } catch (WireError $e) {
+            self::assertSame('bus_in_transaction', $e->error);
             self::assertSame(0, $redis->reads);
             self::assertSame(0, $transport->calls);
         }

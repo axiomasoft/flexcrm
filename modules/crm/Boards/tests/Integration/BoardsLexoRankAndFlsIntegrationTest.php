@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Tests\Integration;
 
 use Closure;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Boards\Application\Actions\ConfigureBoardColumnsAction;
 use FlexCrm\Modules\Boards\Application\Actions\ConfigureBoardColumnsInput;
 use FlexCrm\Modules\Boards\Application\Actions\MoveBoardCardAction;
@@ -39,8 +39,8 @@ use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardCardPositionReposit
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardColumnRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgBoardRepository;
 use FlexCrm\Modules\Boards\Infrastructure\Persistence\PgColumnAggregateQuery;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
@@ -400,7 +400,7 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
 
             public function upsertPosition(BoardCardPosition $position, ?callable $beforeUpsertInTx = null): BoardCardPosition
             {
-                throw new DomainProblem(\FlexChassis\Kernel\Problem\ProblemCategory::Conflict, 'boards.simulated_tx_failure', 'Simulated DB failure.');
+                throw new DomainProblem(\Flex\Kernel\Problem\ProblemCategory::Conflict, 'boards.simulated_tx_failure', 'Simulated DB failure.');
             }
 
             public function assignSprintBatch(string $boardId, string $companyId, string $columnId, string $sprintId, array $cards): int
@@ -672,19 +672,20 @@ final class BoardsLexoRankAndFlsIntegrationTest extends TestCase
     private function makeContext(): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: UuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: UuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: UuidV7::fromString(self::ACTOR_ID),
+            activeScopeId: UuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: UuidV7::fromString(self::ACTOR_ID),
             activeRoleId: null,
-            orgScopeLtree: 'hq.product',
+            scopePath: 'hq.product',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: 'idem-'.bin2hex(random_bytes(6)),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

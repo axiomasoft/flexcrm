@@ -12,10 +12,10 @@ use Commerz\Sales\Checkout\Exceptions\QuoteCompositionChanged;
 use Commerz\Sales\Errors\Enums\SalesErrorCode;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Testing\PostgresAdmin;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Testing\PostgresAdmin;
 use FlexCrm\ControlPlane\Tests\Feature\GlobalIdentity\IdentityFeatureHarness;
 use FlexCrm\Modules\Billing\Application\Actions\FinalizePaymentSettlementAction;
 use FlexCrm\Modules\Billing\Application\Actions\FinalizePaymentSettlementInput;
@@ -31,8 +31,8 @@ use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgPricingQuoteRepository;
 use FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium\BilliumArAndDocumentAdapter;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\CatalogRepository;
 use FlexCrm\Modules\Entitlements\Infrastructure\Persistence\PgCatalogRepository;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Database\Connection;
 use Illuminate\Foundation\Application;
@@ -365,19 +365,20 @@ final class CommerzUpgradeTest extends TestCase
         string $idempotencyKey,
     ): OperationContext {
         return new OperationContext(
+            appId: 'central',
             accountId: SdkUuidV7::fromString($accountId),
-            activeCompanyId: null,
-            companyMode: 'none',
-            visibleCompanyIds: [],
-            actorUserId: SdkUuidV7::fromString($actorId),
+            activeScopeId: null,
+            scopeMode: 'none',
+            visibleScopeIds: [],
+            actorId: SdkUuidV7::fromString($actorId),
             activeRoleId: null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: [],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString($operationId),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01',
-            deadlineMonotonicNs: hrtime(true) + 30_000_000_000,
+            deadline: hrtime(true) + 30_000_000_000,
             channel: 'in_process',
         );
     }

@@ -333,15 +333,15 @@
           "identity.cp_identities_invitations"
         ],
         "apps/central/database/migrations/2026_12_18_000002_install_control_plane_outbox.php": [
-          "integration.carrier_audit",
-          "integration.carrier_inbox",
-          "integration.carrier_intents",
-          "integration.carrier_outbox",
-          "integration.consumer_stream_cursors",
-          "integration.deliveries",
-          "integration.effects",
-          "integration.events",
-          "integration.worker_leases"
+          "cp_integration.carrier_audit",
+          "cp_integration.carrier_inbox",
+          "cp_integration.carrier_outbox",
+          "cp_integration.consumer_stream_cursors",
+          "cp_integration.deliveries",
+          "cp_integration.effects",
+          "cp_integration.events",
+          "cp_integration.integration_intents",
+          "cp_integration.worker_leases"
         ]
       },
       "schemas": [
@@ -537,10 +537,10 @@
           ]
         },
         {
-          "schema": "integration",
+          "schema": "cp_integration",
           "owner_cell": "central",
           "owner_modules": [
-            "packages/outbox"
+            "flexcms/outbox"
           ],
           "owner_role": "cp_owner",
           "migration_order": 60,
@@ -554,7 +554,7 @@
             "deliveries",
             "carrier_outbox",
             "carrier_inbox",
-            "carrier_intents",
+            "integration_intents",
             "carrier_audit",
             "worker_leases"
           ]
@@ -1232,7 +1232,7 @@
             "effects",
             "carrier_outbox",
             "carrier_inbox",
-            "carrier_intents",
+            "integration_intents",
             "carrier_audit"
           ],
           "daily_partitioned_no_default": [
@@ -1267,7 +1267,7 @@
             "deliveries",
             "carrier_outbox",
             "carrier_inbox",
-            "carrier_intents",
+            "integration_intents",
             "carrier_audit",
             "worker_leases",
             "aifina_entity_links",

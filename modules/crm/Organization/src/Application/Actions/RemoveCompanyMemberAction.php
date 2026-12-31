@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Application\Actions;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Organization\Application\Dtos\MemberRemovalPreviewInput;
 use FlexCrm\Modules\Organization\Application\Ports\OrgMemberRepository;
 use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;

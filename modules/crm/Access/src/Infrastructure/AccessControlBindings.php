@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure;
 
 use AzGuard\AzGuardServiceProvider;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\LocalEntityCapPort;
 use FlexCrm\Modules\Access\Application\Ports\AccessAuthorityQuery;
 use FlexCrm\Modules\Access\Application\Ports\AccessCommandStore;
 use FlexCrm\Modules\Access\Application\Ports\AccessOutbox;

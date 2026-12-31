@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Presentation\Wire;
 
-use FlexChassis\Wire\Server\WireRouteRegistrar;
+use Flex\Wire\Server\WireRouteRegistrar;
 use FlexCrm\Modules\Entitlements\Infrastructure\Wire\QuotasWireEndpoint;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;

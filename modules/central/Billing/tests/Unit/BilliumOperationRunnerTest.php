@@ -16,7 +16,7 @@ use FlexCrm\Modules\Billing\Application\ExecuteBillingOperationHandler;
 use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
 use FlexCrm\Modules\Billing\Contracts\FinancialAdmission;
 use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\FinancialAdmissionGuard;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\FileSecretsAdmissionTokenProvider;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Outbox\Contracts\OutboxPublishReceipt;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Outbox\Contracts\OutboxPublishReceipt;
+use Flex\Outbox\Writer\OutboxWriter;
 use Illuminate\Database\ConnectionInterface;
 use LogicException;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Application\Dtos;
 
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Money\ZeroFloatAssertion;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use InvalidArgumentException;
 

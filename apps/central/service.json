@@ -29,7 +29,7 @@
             "entitlements",
             "billing",
             "ai_metering",
-            "integration"
+            "cp_integration"
         ],
         "public_tables_allowed": [],
         "role_prefix": "cp",

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Workflows\Application\Services\AutomationAntiLoopService;
 use FlexCrm\Modules\Workflows\Application\Services\RobotRegistryService;
 use FlexCrm\Modules\Workflows\Application\Services\TwoPhaseConditionEvaluator;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\Workflows\Domain\Contracts\AutomationRunRepository;
 use FlexCrm\Modules\Workflows\Domain\Contracts\EntityStageController;
 use FlexCrm\Modules\Workflows\Domain\Enums\AutomationRunStatus;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\CausationEnvelope;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class ResumeAutomationWakeupInput
 {
@@ -54,7 +54,7 @@ final readonly class ResumeAutomationWakeupAction
     #[\NoDiscard]
     public function execute(ResumeAutomationWakeupInput $input, OperationContext $ctx): ResumeAutomationWakeupOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'workflows.active_company_required',
             detail: 'Active company context is required.',

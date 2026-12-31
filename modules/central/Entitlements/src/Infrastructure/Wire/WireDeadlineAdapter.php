@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Entitlements\Infrastructure\Wire;
 
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 
 final readonly class WireDeadlineAdapter implements DeadlineClock

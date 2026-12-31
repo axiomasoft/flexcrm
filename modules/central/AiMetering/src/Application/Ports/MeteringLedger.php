@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\AiMetering\Application\Ports;
 
 use Closure;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
 use FlexCrm\Modules\AiMetering\Domain\MeteringScope;
 use FlexCrm\Modules\AiMetering\Domain\ProviderReceipt;

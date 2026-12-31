@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Calendar\Infrastructure\Outbox;
 use Closure;
 use FlexCrm\Modules\Calendar\Domain\Contracts\MeetingPair;
 use FlexCrm\Modules\Calendar\Domain\Entities\CalendarEvent;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * S04-compliant Outbox publisher for `Calendar` (`0` direct HTTP calls inside PostgreSQL TX).

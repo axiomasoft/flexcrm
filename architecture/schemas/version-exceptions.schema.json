@@ -13,11 +13,12 @@
     "php_floors": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["cells", "php86_only_packages", "shared_axioma_packages"],
+      "required": ["cells", "php86_only_packages", "shared_axioma_packages", "flexcms_platform_packages"],
       "properties": {
         "cells": { "const": "^8.6" },
         "php86_only_packages": { "const": "^8.6" },
-        "shared_axioma_packages": { "const": ">=8.4 <8.7" }
+        "shared_axioma_packages": { "const": ">=8.4 <8.7" },
+        "flexcms_platform_packages": { "const": ">=8.5 <8.7" }
       }
     },
     "exceptions": {
@@ -34,6 +35,33 @@
           "pinned_version": {
             "type": "string",
             "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)$"
+          },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "s21_box_exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "topology", "editions", "schema", "role_prefix", "packages", "reason"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{2,63}$" },
+          "topology": { "const": "modular-box" },
+          "editions": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^box-[a-z0-9-]+$" }
+          },
+          "schema": { "const": "public" },
+          "role_prefix": { "const": "cms" },
+          "packages": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
           },
           "reason": { "type": "string", "minLength": 1 }
         }

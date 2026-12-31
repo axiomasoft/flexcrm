@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure;
 
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\FieldProjectionHook;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\FieldProjectionHook;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Actions\AssignRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\CreateRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\GrantEntityShareAction;
@@ -77,11 +77,10 @@ use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRolePresetLineageReposit
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgRoleRepository;
 use FlexCrm\Modules\Access\Infrastructure\Repositories\ExplainObjectAccessRepository;
 use FlexCrm\Modules\Access\Infrastructure\Runtime\AccessControlFieldProjectionHook;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireInTransactionException;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Signing\WireContext;
+use FlexCrm\Sdk\CellModuleManifest;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -90,7 +89,7 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Declarative `Access` module manifest and AOT permission catalog composition (`ADR-N02`, `ADR-N17`).
  */
-final class AccessModuleManifest extends ServiceProvider implements ModuleManifest
+final class AccessModuleManifest extends ServiceProvider implements CellModuleManifest
 {
     public const string PERMISSION_CONTRIBUTOR_TAG = 'flexcrm.access.permission_contributors';
 
@@ -156,7 +155,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
                 }
                 foreach ($c->make(DatabaseManager::class)->getConnections() as $connection) {
                     if ($connection->transactionLevel() > 0) {
-                        throw new WireInTransactionException();
+                        throw new WireError('bus_in_transaction', 409, 'External cache access inside an open database transaction is forbidden.');
                     }
                 }
             };
@@ -243,7 +242,7 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
             transactionGuard: static function () use ($c): void {
                 foreach ($c->make(DatabaseManager::class)->getConnections() as $connection) {
                     if ($connection->transactionLevel() > 0) {
-                        throw new WireInTransactionException();
+                        throw new WireError('bus_in_transaction', 409, 'External cache access inside an open database transaction is forbidden.');
                     }
                 }
             },
@@ -628,4 +627,8 @@ final class AccessModuleManifest extends ServiceProvider implements ModuleManife
             'revision' => hash('sha256', json_encode($versions, JSON_THROW_ON_ERROR)),
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

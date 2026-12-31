@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Infrastructure;
 
-use FlexChassis\Wire\Client\CurlWireTransport;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\WireProtocol;
+use Flex\Wire\Client\CurlWireTransport;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Verticals\Construction\Application\Actions\SubmitExternalPackageAction;
 use FlexCrm\Verticals\Construction\Application\SubmitExternalPackageHandler;
 use FlexCrm\Verticals\Construction\Contracts\ConstructionQueries;

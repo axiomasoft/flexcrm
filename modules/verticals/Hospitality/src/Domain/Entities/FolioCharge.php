@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Verticals\Hospitality\Domain\Entities;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 
 final readonly class FolioCharge
 {

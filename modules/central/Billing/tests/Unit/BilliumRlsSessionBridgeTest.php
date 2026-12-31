@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Billing\Tests\Unit;
 use Billium\Core\Contracts\Runtime\CallerContext;
 use Billium\Core\Data\Runtime\Caller;
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Infrastructure\BilliumRlsSessionBridge;
 use Illuminate\Database\Connection;

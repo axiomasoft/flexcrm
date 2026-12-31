@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Tests\Feature;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
 use FlexCrm\Modules\McpHub\Application\Services\ToolSchemaValidator;
@@ -20,17 +22,6 @@ use RuntimeException;
 
 $repoRoot = dirname(__DIR__, 5);
 foreach ([
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
-    '/packages/sdk/src/Attributes/HttpMethod.php',
-    '/packages/sdk/src/Attributes/HitlPolicy.php',
-    '/packages/sdk/src/Attributes/IdempotencyPolicy.php',
-    '/packages/sdk/src/Attributes/Operation.php',
     '/modules/ai/McpHub/src/Contracts/CanonicalJson.php',
     '/modules/ai/McpHub/src/Contracts/McpFailure.php',
     '/modules/ai/McpHub/src/Contracts/McpToolContributor.php',
@@ -645,7 +636,7 @@ final class StatelessMcpHubProtocolAndAuthTest extends TestCase
     public function publishedToolCatalogVerifiesV2Ed25519SignaturesAndFailsClosedOnTampering(): void
     {
         $root = dirname(__DIR__, 5);
-        $jcs = new \FlexChassis\Wire\Jcs\JcsCanonicalizer();
+        $jcs = new \Flex\Kernel\Json\JcsCanonicalizer();
 
         $validCatalog = new PublishedToolCatalog($root.'/contracts/ai/mcp-tools.json', $jcs);
         $descriptors = iterator_to_array($validCatalog->descriptors());

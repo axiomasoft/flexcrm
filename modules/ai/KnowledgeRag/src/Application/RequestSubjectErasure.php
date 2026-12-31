@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\KnowledgeRag\Application;
 
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\Database\RagDatabase;
 use FlexCrm\Modules\McpHub\Contracts\McpCallContext;
 use Illuminate\Database\ConnectionInterface;

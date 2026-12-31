@@ -7,19 +7,19 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Wire;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
-use FlexChassis\Wire\Client\WireDeadlineClass;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOperation;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineClass;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
 use FlexCrm\Modules\Sales\Domain\Contracts\EntityRelationGateway;
 use FlexCrm\Modules\Sales\Infrastructure\Outbox\SalesOutboxPublisher;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 
 /**
@@ -85,7 +85,7 @@ final readonly class WireEntityRelationGateway implements EntityRelationGateway
             );
         }
 
-        $remainingMs = intdiv($ctx->deadlineMonotonicNs - hrtime(true), 1_000_000);
+        $remainingMs = intdiv($ctx->deadline - hrtime(true), 1_000_000);
         if ($remainingMs < WireDeadlineBudget::CALLER_MIN_MS) {
             throw new DomainProblem(
                 category: ProblemCategory::Timeout,

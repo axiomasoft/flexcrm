@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Feed;
 
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Contracts\ConsumerHandlerInterface;
-use FlexChassis\Runtime\Bootstrap\CellRuntimeBindings;
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\QueueRegistry;
-use FlexChassis\Wire\Client\WireClient;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Contracts\ConsumerHandlerInterface;
+use Flex\Runtime\Bootstrap\CellRuntimeBindings;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\QueueRegistry;
+use Flex\Wire\Client\WireClient;
 use FlexCrm\Modules\Audit\Domain\AuditScope;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookBindings;
 use FlexCrm\Modules\Feed\Infrastructure\Jobs\FeedAnnouncementFanoutJob;

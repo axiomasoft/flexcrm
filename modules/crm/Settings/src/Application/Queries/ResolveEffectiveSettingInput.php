@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Application\Queries;
 
-use FlexCrm\Sdk\Attributes\FromQuery;
+use Flex\Sdk\Attributes\FromQuery;
 
 final readonly class ResolveEffectiveSettingInput
 {

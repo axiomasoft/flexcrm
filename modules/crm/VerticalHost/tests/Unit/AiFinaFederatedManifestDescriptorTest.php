@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Billing\BillingModuleManifest;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\RedeemSiblingLaunchTokenAction;
@@ -20,7 +20,7 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
 use FlexCrm\Modules\VerticalHost\VerticalHostModule;
-use FlexCrm\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -45,7 +45,8 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         $federatedModule = $this->makeConfiguredModule();
         $rawJson = (string) file_get_contents($federatedModule->manifestPath());
 
-        $validated = $compiler->validateAppManifestV2($rawJson);
+        $schemaJson = (string) file_get_contents(dirname(__DIR__, 5).'/contracts/_shared/app-manifest.v2.schema.json');
+        $validated = $compiler->validateAppManifestV2($rawJson, $schemaJson);
         self::assertSame('axiomasoft.aifina', $validated['app_code']);
         self::assertSame('aifina', $validated['slug']);
         self::assertSame('external_app', $validated['delivery_tier']);

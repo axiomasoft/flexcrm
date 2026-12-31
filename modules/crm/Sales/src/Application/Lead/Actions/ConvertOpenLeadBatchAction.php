@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sales\Application\Lead\Actions;
 
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 
 final readonly class ConvertOpenLeadBatchAction

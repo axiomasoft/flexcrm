@@ -9,7 +9,7 @@ use FlexCrm\Modules\Projects\Domain\Entities\ProjectDepartmentBinding;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectEntityLink;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
 use FlexCrm\Modules\Projects\Domain\Services\ProjectAccessEvaluator;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Projects a unified `ProjectSpace` card for UI/API consumers with guest-safe entity link filtering

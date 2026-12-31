@@ -1,0 +1,492 @@
+{
+    "schema_version": "ui-bootstrap/v1",
+    "snapshot_format": "flexcrm.cross-cell-shell-snapshot.v1",
+    "compiled_from": "architecture/manifests/modules.json",
+    "cells": [
+        "central",
+        "crm",
+        "files",
+        "messenger",
+        "feed",
+        "ai"
+    ],
+    "modules_count": 36,
+    "modules": [
+        {
+            "id": "AgentRuntime",
+            "slug": "agent_runtime",
+            "cell": "ai",
+            "composer_package": "flexcrm/mod-agent-runtime",
+            "placements": [
+                {
+                    "placementId": "ai.nav.assistant",
+                    "appSlug": "ai",
+                    "slot": "left_nav_apps",
+                    "surfaceMode": "native_vue",
+                    "title": "AI Ассистент",
+                    "entrypoint": "/ai/assistant",
+                    "requiredAppSlot": null,
+                    "requiredPermission": null,
+                    "targetEntityTypes": [],
+                    "sortOrder": 80
+                }
+            ]
+        },
+        {
+            "id": "ExternalEgress",
+            "slug": "external-egress",
+            "cell": "ai",
+            "composer_package": "flexcrm/mod-external-egress",
+            "placements": []
+        },
+        {
+            "id": "KnowledgeRag",
+            "slug": "knowledge_rag",
+            "cell": "ai",
+            "composer_package": "flexcrm/mod-knowledge-rag",
+            "placements": []
+        },
+        {
+            "id": "McpHub",
+            "slug": "mcp_hub",
+            "cell": "ai",
+            "composer_package": "flexcrm/mod-mcp-hub",
+            "placements": []
+        },
+        {
+            "id": "OfficeAiBridge",
+            "slug": "office_ai_bridge",
+            "cell": "ai",
+            "composer_package": "flexcrm/mod-office-ai-bridge",
+            "placements": []
+        },
+        {
+            "id": "AiMetering",
+            "slug": "ai-metering",
+            "cell": "central",
+            "composer_package": "flexcrm/mod-ai-metering",
+            "placements": []
+        },
+        {
+            "id": "Billing",
+            "slug": "billing",
+            "cell": "central",
+            "composer_package": "flexcrm/mod-billing",
+            "placements": []
+        },
+        {
+            "id": "Entitlements",
+            "slug": "entitlements",
+            "cell": "central",
+            "composer_package": "flexcrm/mod-entitlements",
+            "placements": []
+        },
+        {
+            "id": "Identity",
+            "slug": "identity",
+            "cell": "central",
+            "composer_package": "flexcrm/mod-identity",
+            "placements": []
+        },
+        {
+            "id": "Provisioning",
+            "slug": "provisioning",
+            "cell": "central",
+            "composer_package": "flexcrm/mod-provisioning",
+            "placements": []
+        },
+        {
+            "id": "Access",
+            "slug": "access",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-access",
+            "placements": []
+        },
+        {
+            "id": "Attendance",
+            "slug": "attendance",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-attendance",
+            "placements": []
+        },
+        {
+            "id": "Boards",
+            "slug": "boards",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-boards",
+            "placements": []
+        },
+        {
+            "id": "Calendar",
+            "slug": "calendar",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-calendar",
+            "placements": []
+        },
+        {
+            "id": "Commerce",
+            "slug": "commerce",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-commerce",
+            "placements": []
+        },
+        {
+            "id": "Construction",
+            "slug": "construction",
+            "cell": "crm",
+            "composer_package": "flexcrm/vertical-construction",
+            "placements": []
+        },
+        {
+            "id": "EntityDirectory",
+            "slug": "entity-directory",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-entity-directory",
+            "placements": []
+        },
+        {
+            "id": "Hospitality",
+            "slug": "hospitality",
+            "cell": "crm",
+            "composer_package": "flexcrm/vertical-hospitality",
+            "placements": []
+        },
+        {
+            "id": "Organization",
+            "slug": "organization",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-organization",
+            "placements": []
+        },
+        {
+            "id": "Projects",
+            "slug": "projects",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-projects",
+            "placements": []
+        },
+        {
+            "id": "Sales",
+            "slug": "sales",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-sales",
+            "placements": []
+        },
+        {
+            "id": "SavedViews",
+            "slug": "saved-views",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-saved-views",
+            "placements": []
+        },
+        {
+            "id": "Settings",
+            "slug": "settings",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-settings",
+            "placements": []
+        },
+        {
+            "id": "Sites",
+            "slug": "sites",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-sites",
+            "placements": []
+        },
+        {
+            "id": "SmartProcesses",
+            "slug": "smart-processes",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-smart-processes",
+            "placements": []
+        },
+        {
+            "id": "Tasks",
+            "slug": "tasks",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-tasks",
+            "placements": []
+        },
+        {
+            "id": "VerticalHost",
+            "slug": "vertical-host",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-vertical-host",
+            "placements": []
+        },
+        {
+            "id": "Workflows",
+            "slug": "workflows",
+            "cell": "crm",
+            "composer_package": "flexcrm/mod-workflows",
+            "placements": []
+        },
+        {
+            "id": "Audit",
+            "slug": "audit",
+            "cell": "feed",
+            "composer_package": "flexcrm/mod-audit",
+            "placements": []
+        },
+        {
+            "id": "Feed",
+            "slug": "feed",
+            "cell": "feed",
+            "composer_package": "flexcrm/mod-feed",
+            "placements": [
+                {
+                    "placementId": "feed.nav.stream",
+                    "appSlug": "feed",
+                    "slot": "left_nav_primary",
+                    "surfaceMode": "native_vue",
+                    "title": "Лента",
+                    "entrypoint": "/feed/all",
+                    "requiredAppSlot": null,
+                    "requiredPermission": null,
+                    "targetEntityTypes": [],
+                    "sortOrder": 25
+                }
+            ]
+        },
+        {
+            "id": "Collab",
+            "slug": "collab",
+            "cell": "files",
+            "composer_package": "flexcrm/mod-collab",
+            "placements": []
+        },
+        {
+            "id": "DocumentTemplates",
+            "slug": "document_templates",
+            "cell": "files",
+            "composer_package": "flexcrm/mod-document-templates",
+            "placements": []
+        },
+        {
+            "id": "DocumentVault",
+            "slug": "document_vault",
+            "cell": "files",
+            "composer_package": "flexcrm/mod-document-vault",
+            "placements": [
+                {
+                    "placementId": "files.nav.drive",
+                    "appSlug": "files",
+                    "slot": "left_nav_primary",
+                    "surfaceMode": "native_vue",
+                    "title": "Диск",
+                    "entrypoint": "/drive/files",
+                    "requiredAppSlot": null,
+                    "requiredPermission": null,
+                    "targetEntityTypes": [],
+                    "sortOrder": 30
+                }
+            ]
+        },
+        {
+            "id": "Spreadsheets",
+            "slug": "spreadsheets",
+            "cell": "files",
+            "composer_package": "flexcrm/mod-spreadsheets",
+            "placements": []
+        },
+        {
+            "id": "Messenger",
+            "slug": "messenger",
+            "cell": "messenger",
+            "composer_package": "flexcrm/mod-messenger",
+            "placements": [
+                {
+                    "placementId": "messenger.nav.chats",
+                    "appSlug": "messenger",
+                    "slot": "left_nav_primary",
+                    "surfaceMode": "native_vue",
+                    "title": "Мессенджер",
+                    "entrypoint": "/messenger/chats",
+                    "requiredAppSlot": null,
+                    "requiredPermission": null,
+                    "targetEntityTypes": [],
+                    "sortOrder": 20
+                }
+            ]
+        },
+        {
+            "id": "Notifications",
+            "slug": "notifications",
+            "cell": "messenger",
+            "composer_package": "flexcrm/mod-notifications",
+            "placements": []
+        }
+    ],
+    "navigation": {
+        "groups": [
+            {
+                "id": "primary",
+                "labelKey": "shell.nav.group.primary",
+                "fallbackLabel": "Primary",
+                "after": null,
+                "before": null,
+                "icon": null,
+                "priority": 0,
+                "collapsible": true
+            },
+            {
+                "id": "teamwork",
+                "labelKey": "shell.nav.group.teamwork",
+                "fallbackLabel": "Teamwork",
+                "after": "primary",
+                "before": null,
+                "icon": null,
+                "priority": 0,
+                "collapsible": true
+            },
+            {
+                "id": "secondary",
+                "labelKey": "shell.nav.group.secondary",
+                "fallbackLabel": "Management",
+                "after": "teamwork",
+                "before": null,
+                "icon": null,
+                "priority": 0,
+                "collapsible": true
+            },
+            {
+                "id": "more",
+                "labelKey": "shell.nav.group.more",
+                "fallbackLabel": "More",
+                "after": "secondary",
+                "before": null,
+                "icon": null,
+                "priority": 0,
+                "collapsible": true
+            }
+        ],
+        "items": [
+            {
+                "id": "messenger.nav.chats",
+                "groupId": "primary",
+                "labelKey": "shell.nav.messenger.nav.chats",
+                "target": {
+                    "kind": "spa",
+                    "target": "/messenger/chats",
+                    "parameters": []
+                },
+                "fallbackLabel": "Мессенджер",
+                "icon": "message-circle",
+                "requiredPermission": null,
+                "requiredFeature": null,
+                "after": null,
+                "sort": 20
+            },
+            {
+                "id": "feed.nav.stream",
+                "groupId": "primary",
+                "labelKey": "shell.nav.feed.nav.stream",
+                "target": {
+                    "kind": "spa",
+                    "target": "/feed/all",
+                    "parameters": []
+                },
+                "fallbackLabel": "Лента",
+                "icon": "newspaper",
+                "requiredPermission": null,
+                "requiredFeature": null,
+                "after": null,
+                "sort": 25
+            },
+            {
+                "id": "files.nav.drive",
+                "groupId": "primary",
+                "labelKey": "shell.nav.files.nav.drive",
+                "target": {
+                    "kind": "spa",
+                    "target": "/drive/files",
+                    "parameters": []
+                },
+                "fallbackLabel": "Диск",
+                "icon": "hard-drive",
+                "requiredPermission": null,
+                "requiredFeature": null,
+                "after": null,
+                "sort": 30
+            },
+            {
+                "id": "ai.nav.assistant",
+                "groupId": "more",
+                "labelKey": "shell.nav.ai.nav.assistant",
+                "target": {
+                    "kind": "spa",
+                    "target": "/ai/assistant",
+                    "parameters": []
+                },
+                "fallbackLabel": "AI Ассистент",
+                "icon": "sparkles",
+                "requiredPermission": null,
+                "requiredFeature": null,
+                "after": null,
+                "sort": 80
+            }
+        ]
+    },
+    "placements": [
+        {
+            "placementId": "messenger.nav.chats",
+            "appSlug": "messenger",
+            "slot": "left_nav_primary",
+            "surfaceMode": "native_vue",
+            "title": "Мессенджер",
+            "entrypoint": "/messenger/chats",
+            "requiredAppSlot": null,
+            "requiredPermission": null,
+            "targetEntityTypes": [],
+            "sortOrder": 20
+        },
+        {
+            "placementId": "feed.nav.stream",
+            "appSlug": "feed",
+            "slot": "left_nav_primary",
+            "surfaceMode": "native_vue",
+            "title": "Лента",
+            "entrypoint": "/feed/all",
+            "requiredAppSlot": null,
+            "requiredPermission": null,
+            "targetEntityTypes": [],
+            "sortOrder": 25
+        },
+        {
+            "placementId": "files.nav.drive",
+            "appSlug": "files",
+            "slot": "left_nav_primary",
+            "surfaceMode": "native_vue",
+            "title": "Диск",
+            "entrypoint": "/drive/files",
+            "requiredAppSlot": null,
+            "requiredPermission": null,
+            "targetEntityTypes": [],
+            "sortOrder": 30
+        },
+        {
+            "placementId": "ai.nav.assistant",
+            "appSlug": "ai",
+            "slot": "left_nav_apps",
+            "surfaceMode": "native_vue",
+            "title": "AI Ассистент",
+            "entrypoint": "/ai/assistant",
+            "requiredAppSlot": null,
+            "requiredPermission": null,
+            "targetEntityTypes": [],
+            "sortOrder": 80
+        }
+    ],
+    "settings_hierarchy": {
+        "levels": [
+            "global",
+            "plan_app",
+            "account",
+            "company",
+            "department",
+            "active_role",
+            "user"
+        ],
+        "default_level": "global"
+    }
+}

@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Entitlements\EntitlementDecision;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\VerticalHost\Application\Actions\RevokeSiblingSessionsAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\RevokeSiblingSessionsInput;
 use FlexCrm\Modules\VerticalHost\Application\Services\SiblingSsoDelegationService;
@@ -22,8 +22,8 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\ProxymaSiblingGateway;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\Ed25519SiblingTokenIssuer;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -418,21 +418,22 @@ final class SiblingRevocationRecoveryC36bTest extends TestCase
     private function makeContext(string $accountId): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString($accountId),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_A),
-            companyMode: 'single',
-            visibleCompanyIds: [self::COMPANY_A],
-            actorUserId: SdkUuidV7::fromString(self::USER_A),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_A),
+            scopeMode: 'single',
+            visibleScopeIds: [self::COMPANY_A],
+            actorId: SdkUuidV7::fromString(self::USER_A),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_A),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: ['app:accounting'],
             policyEpoch: 4,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: 'rest',
-            callerCell: null,
+            callerApp: null,
         );
     }
 }

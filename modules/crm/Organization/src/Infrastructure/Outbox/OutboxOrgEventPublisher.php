@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Organization\Infrastructure\Outbox;
 
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use FlexChassis\Kernel\Events\DomainEvent;
-use FlexChassis\Outbox\Writer\OutboxWriter;
+use Flex\Kernel\Events\DomainEvent;
+use Flex\Outbox\Writer\OutboxWriter;
 use FlexCrm\Modules\Organization\Application\Ports\OrgOutbox;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
 use FlexCrm\Modules\Organization\Domain\OrgIdentifier;

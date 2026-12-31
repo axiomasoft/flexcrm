@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Sales;
 
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Entitlements\Application\Snapshot\SnapshotPolicy;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories\SalesSavedViewEntityExecutor;
@@ -14,7 +14,7 @@ use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewEntityExecutor;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewExecutorRegistry;
 use FlexCrm\Modules\SavedViews\Infrastructure\Persistence\InMemoryEntityFieldCatalog;
 use FlexCrm\Modules\SavedViews\Infrastructure\SavedViewsModuleManifest;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\EntityTypeKey;
 use FlexCrm\Tests\CrmCore\Feature\AccessControl\AccessHttpPostgresTestCase;
 use Illuminate\Database\Events\QueryExecuted;
 use PHPUnit\Framework\Attributes\Group;

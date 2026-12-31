@@ -7,10 +7,10 @@ namespace FlexCrm\Apps\Crm\Tests\Security;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Client\WireInTransactionException;
+use Flex\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Actions\AssignRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\AssignRoleInput;
 use FlexCrm\Modules\Access\Application\Actions\ReleaseAppSeatAction;
@@ -39,11 +39,11 @@ use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionEntry;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
 use FlexCrm\Modules\Access\Infrastructure\AccessModuleManifest;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\Placements\AppPlacementDescriptor;
-use FlexCrm\Sdk\Placements\PlacementSlot;
-use FlexCrm\Sdk\Placements\PlacementSurfaceMode;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Config\Repository as ConfigRepository;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\DatabaseManager;
@@ -1201,13 +1201,13 @@ final class SevenContourAccessTariffFlsAcceptanceTest extends TestCase
         self::assertFalse($epochBumped->fromCache);
         self::assertSame($key11, $epochBumped->cacheKey);
 
-        // S04 guard: Redis cache read/write inside an open DB transaction MUST throw WireInTransactionException
+        // S04 guard: Redis cache read/write inside an open DB transaction MUST throw WireError(bus_in_transaction)
         $txConn->level = 1;
         try {
             $_ = $wiredResolver->resolve($accountId, $actorId, $roleAId);
-            self::fail('Expected WireInTransactionException when PlacementResolver accesses Redis inside open DB TX.');
-        } catch (WireInTransactionException $e) {
-            self::assertSame('wire.in_transaction', $e->errorCode);
+            self::fail('Expected WireError(bus_in_transaction) when PlacementResolver accesses Redis inside open DB TX.');
+        } catch (WireError $e) {
+            self::assertSame('bus_in_transaction', $e->error);
         } finally {
             $txConn->level = 0;
             $redisClient->command('DEL', [$key10]);
@@ -1358,19 +1358,20 @@ final class SevenContourAccessTariffFlsAcceptanceTest extends TestCase
         ?string $activeRoleId,
     ): OperationContext {
         return new OperationContext(
+            appId: 'crm',
             accountId: new UuidV7($accountId),
-            activeCompanyId: new UuidV7($companyId),
-            companyMode: 'single',
-            visibleCompanyIds: $visibleCompanies,
-            actorUserId: new UuidV7($actorId),
+            activeScopeId: new UuidV7($companyId),
+            scopeMode: 'single',
+            visibleScopeIds: $visibleCompanies,
+            actorId: new UuidV7($actorId),
             activeRoleId: $activeRoleId !== null ? new UuidV7($activeRoleId) : null,
-            orgScopeLtree: 'root.sales',
+            scopePath: 'root.sales',
             licensedAppSlots: ['plan:base', 'app:construction', 'app:accounting'],
             policyEpoch: 1,
             operationId: new UuidV7(KernelUuidV7::generate()),
             idempotencyKey: 'idemp-'.KernelUuidV7::generate(),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
     }

@@ -332,7 +332,7 @@ final class FetchPrivateTest extends TestCase
             $this->assertStringStartsWith('^13.44', (string) ($composer['require']['laravel/framework'] ?? ''));
             $this->assertSame('^1.0', $composer['require']['brick/math'] ?? null);
             $this->assertSame(['*'], $composer['extra']['laravel']['dont-discover'] ?? null);
-            $this->assertSame('*', $composer['conflict']['axiomasoft/corex'] ?? null);
+            $this->assertArrayNotHasKey('axiomasoft/corex', $composer['conflict'] ?? [], "Legacy corex conflict must be removed in {$cell}");
 
             foreach (array_merge(array_keys($composer['require'] ?? []), array_keys($composer['require-dev'] ?? [])) as $pkg) {
                 $this->assertFalse(str_starts_with($pkg, 'axiomasoft/corex'), "Forbidden corex package in {$cell}: {$pkg}");
@@ -357,10 +357,10 @@ final class FetchPrivateTest extends TestCase
 
             $bootstrapApp = (string) file_get_contents($cellDir . '/bootstrap/app.php');
             $this->assertTrue(
-                str_contains($bootstrapApp, 'Service::configure') || str_contains($bootstrapApp, 'CellBootstrap::create'),
-                "Bootstrap in {$cell} must use Service::configure or CellBootstrap::create",
+                str_contains($bootstrapApp, 'Service::configure') || str_contains($bootstrapApp, 'AppBootstrap::create'),
+                "Bootstrap in {$cell} must use Service::configure or AppBootstrap::create",
             );
-            $runtimeService = (string) file_get_contents($this->repoRoot . '/packages/runtime/src/Service.php');
+            $runtimeService = (string) file_get_contents($this->repoRoot . '/apps/crm/vendor/flexcms/runtime/src/Service.php');
             $this->assertStringContainsString('withEvents(discover: false)', $runtimeService);
 
             $cacheCfgRaw = (string) file_get_contents($cellDir . '/config/cache.php');

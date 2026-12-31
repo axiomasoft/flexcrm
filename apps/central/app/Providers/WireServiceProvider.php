@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Central\Providers;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Wire\Client\CurlWireTransport;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Wire\Client\CurlWireTransport;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Identity\Contracts\TenantInvitationAcceptor;
 use FlexCrm\Modules\Identity\Infrastructure\IdentityWireEndpoint;
 use Illuminate\Contracts\Redis\Factory;

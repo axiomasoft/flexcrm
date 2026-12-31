@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Messenger\Application\Actions;
 
-use FlexChassis\Kernel\Problem\{DomainProblem, ProblemCategory};
+use Flex\Kernel\Problem\{DomainProblem, ProblemCategory};
 use FlexCrm\Modules\Messenger\Application\Dto\{MarkChannelReadInput, MarkChannelReadOutput};
 use FlexCrm\Modules\Messenger\Application\Ports\MessageIndex;
-use FlexCrm\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\{ExposeMcp, ExposeRest, ExposeWire, HitlPolicy, HttpMethod, IdempotencyPolicy, Operation, RequiresEntitlement, RequiresPermission};
+use Flex\Sdk\Operations\OperationContext;
 use Ramsey\Uuid\Uuid;
 
 #[Operation(
@@ -37,7 +37,7 @@ final readonly class MarkChannelReadAction
             throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.index_unavailable', 'Message index is unavailable.');
         }
 
-        $this->index->markRead($input->channelId, $ctx->actorUserId->value, $input->messageId);
+        $this->index->markRead($input->channelId, $ctx->actorId->value, $input->messageId);
 
         return new MarkChannelReadOutput($input->channelId, $input->messageId);
     }

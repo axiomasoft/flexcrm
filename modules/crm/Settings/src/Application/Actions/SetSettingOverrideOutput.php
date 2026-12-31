@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Application\Actions;
 
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 
 final readonly class SetSettingOverrideOutput
 {

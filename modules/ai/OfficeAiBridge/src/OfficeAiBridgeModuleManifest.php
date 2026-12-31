@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OfficeAiBridge;
 
 use FlexCrm\Modules\OfficeAiBridge\Application\Queries\ExecuteOfficeProtocolQuery;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `OfficeAiBridge` module manifest for the `ai` cell (1 native MCP tool).
  */
-final readonly class OfficeAiBridgeModuleManifest implements ModuleManifest
+final readonly class OfficeAiBridgeModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -68,4 +68,8 @@ final readonly class OfficeAiBridgeModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

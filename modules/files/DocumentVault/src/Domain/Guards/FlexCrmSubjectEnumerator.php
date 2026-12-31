@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\DocumentVault\Domain\Guards;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\ErasureJobRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use LogicException;
 
 /**
@@ -57,25 +57,25 @@ final readonly class FlexCrmSubjectEnumerator
     public function enumerate(OperationContext $ctx): array
     {
         $subjects = [
-            ['kind' => 'org_user', 'id' => $ctx->actorUserId->value],
+            ['kind' => 'org_user', 'id' => $ctx->actorId->value],
         ];
 
         if ($ctx->activeRoleId !== null) {
             $subjects[] = ['kind' => 'acc_role', 'id' => $ctx->activeRoleId->value];
         }
 
-        if ($ctx->activeCompanyId !== null) {
-            $subjects[] = ['kind' => 'org_company', 'id' => $ctx->activeCompanyId->value];
+        if ($ctx->activeScopeId !== null) {
+            $subjects[] = ['kind' => 'org_company', 'id' => $ctx->activeScopeId->value];
         }
 
-        if ($ctx->orgScopeLtree !== null) {
-            $subjects[] = ['kind' => 'principal_urn', 'id' => 'urn:flex:org:dept:'.$ctx->orgScopeLtree];
+        if ($ctx->scopePath !== null) {
+            $subjects[] = ['kind' => 'principal_urn', 'id' => 'urn:flex:org:dept:'.$ctx->scopePath];
         }
 
-        if ($this->directory !== null && $ctx->activeCompanyId !== null && $ctx->activeRoleId !== null) {
+        if ($this->directory !== null && $ctx->activeScopeId !== null && $ctx->activeRoleId !== null) {
             $departments = $this->directory->departments(
-                $ctx->activeCompanyId->value,
-                $ctx->actorUserId->value,
+                $ctx->activeScopeId->value,
+                $ctx->actorId->value,
                 $ctx->activeRoleId->value,
             );
             if (is_array($departments)) {

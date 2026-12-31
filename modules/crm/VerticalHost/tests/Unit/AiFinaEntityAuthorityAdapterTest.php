@@ -6,15 +6,15 @@ namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\ExternalEntityLinkRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\ExternalEntityLink;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaEntityAuthorityAdapter;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
-use FlexCrm\Sdk\Entity\EntityAccessRequestItem;
-use FlexCrm\Sdk\Entity\EntityRef;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Entity\EntityAccessRequestItem;
+use Flex\Sdk\Entity\EntityRef;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -523,19 +523,20 @@ final class AiFinaEntityAuthorityAdapterTest extends TestCase
         int $policyEpoch,
     ): OperationContext {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString($visibleCompanyIds[0]),
-            companyMode: 'single',
-            visibleCompanyIds: $visibleCompanyIds,
-            actorUserId: SdkUuidV7::fromString($actorId),
+            activeScopeId: SdkUuidV7::fromString($visibleCompanyIds[0]),
+            scopeMode: 'single',
+            visibleScopeIds: $visibleCompanyIds,
+            actorId: SdkUuidV7::fromString($actorId),
             activeRoleId: SdkUuidV7::fromString(self::ROLE_ID),
-            orgScopeLtree: 'root.hq',
+            scopePath: 'root.hq',
             licensedAppSlots: $licensedSlots,
             policyEpoch: $policyEpoch,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: self::TRACEPARENT,
-            deadlineMonotonicNs: 90_000_000_000,
+            deadline: 90_000_000_000,
             channel: 'rest',
         );
     }

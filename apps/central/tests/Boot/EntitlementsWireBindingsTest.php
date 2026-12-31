@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\ControlPlane;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireResponse;
-use FlexChassis\Wire\WireResult;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireResponse;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\Billing\Application\Actions\CreateAmendmentDraftAction;
 use FlexCrm\Modules\Billing\Application\Queries\CalculateQuoteQuery;
 use FlexCrm\Modules\Entitlements\Infrastructure\Wire\EntitlementsWireEndpoint;

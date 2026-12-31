@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\ControlPlane\Tests\Feature\Entitlements;
 
 use Closure;
-use FlexChassis\Kernel\Database\DirectStateMutationException;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Testing\GuardedPostgresProvisioner;
-use FlexChassis\Testing\PostgresAdmin;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestRunJournal;
+use Flex\Kernel\Database\DirectStateMutationException;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Testing\GuardedPostgresProvisioner;
+use Flex\Testing\PostgresAdmin;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestRunJournal;
 use FlexCrm\Modules\Entitlements\Application\Services\SnapshotLifecycleService;
 use FlexCrm\Modules\Entitlements\Application\TariffCatalogSeeder;
 use FlexCrm\Modules\Entitlements\Domain\TariffCatalog;
@@ -543,8 +543,8 @@ final class EntitlementsDatabaseFixture
         $this->database = $name;
         $dbAdmin = (new PostgresAdmin($host, $port, $name, $user, $password))->catalog()->pdo();
         $dbAdmin->exec('ALTER DATABASE "'.$name.'" OWNER TO cp_owner');
-        $dbAdmin->exec('CREATE SCHEMA integration AUTHORIZATION cp_owner');
-        $dbAdmin->exec('GRANT USAGE, CREATE ON SCHEMA integration TO cp_migrator');
+        $dbAdmin->exec('CREATE SCHEMA cp_integration AUTHORIZATION cp_owner');
+        $dbAdmin->exec('GRANT USAGE, CREATE ON SCHEMA cp_integration TO cp_migrator');
         $dbAdmin->exec('CREATE SCHEMA provisioning AUTHORIZATION cp_owner');
         $dbAdmin->exec('GRANT USAGE, CREATE ON SCHEMA provisioning TO cp_migrator');
 

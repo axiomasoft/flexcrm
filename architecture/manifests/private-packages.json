@@ -12,7 +12,7 @@
     "php_floor_shared_packages": ">=8.4 <8.7",
     "php_floor_cells_and_php86_only_packages": "^8.6",
     "laravel_floor": "^13.44",
-    "packman_version": "0.1.2",
+    "packman_version": "0.1.4",
     "brick_math_version": "^1.0",
     "s21_auto_load_migrations": false,
     "forbidden_cell_packages": {
@@ -49,20 +49,20 @@
       "options": {
         "reference": "config",
         "versions": {
-          "axiomasoft/packman": "0.1.2",
-          "axiomasoft/packman-schema": "0.1.2",
-          "axiomasoft/packman-plugins": "0.1.2",
-          "axiomasoft/packman-modules": "0.1.2",
-          "axiomasoft/packman-panels": "0.1.2",
-          "axiomasoft/packman-devtools": "0.1.2",
-          "axiomasoft/packman-testkit": "0.1.2"
+          "axiomasoft/packman": "0.1.4",
+          "axiomasoft/packman-schema": "0.1.4",
+          "axiomasoft/packman-plugins": "0.1.4",
+          "axiomasoft/packman-modules": "0.1.4",
+          "axiomasoft/packman-panels": "0.1.4",
+          "axiomasoft/packman-devtools": "0.1.4",
+          "axiomasoft/packman-testkit": "0.1.4"
         }
       },
       "packages": [
         {
           "name": "axiomasoft/packman",
           "subdir": "packages/core",
-          "version": "0.1.2",
+          "version": "0.1.4",
           "consumers": [
             "central",
             "crm",
@@ -75,7 +75,7 @@
         {
           "name": "axiomasoft/packman-schema",
           "subdir": "packages/schema",
-          "version": "0.1.2",
+          "version": "0.1.4",
           "consumers": [
             "central",
             "crm",
@@ -88,7 +88,7 @@
         {
           "name": "axiomasoft/packman-plugins",
           "subdir": "packages/plugins",
-          "version": "0.1.2",
+          "version": "0.1.4",
           "consumers": [
             "central",
             "crm",
@@ -101,7 +101,7 @@
         {
           "name": "axiomasoft/packman-modules",
           "subdir": "packages/modules",
-          "version": "0.1.2",
+          "version": "0.1.4",
           "consumers": [
             "crm"
           ]
@@ -109,7 +109,7 @@
         {
           "name": "axiomasoft/packman-panels",
           "subdir": "packages/panels",
-          "version": "0.1.2",
+          "version": "0.1.4",
           "consumers": [
             "crm"
           ]
@@ -117,7 +117,7 @@
         {
           "name": "axiomasoft/packman-devtools",
           "subdir": "packages/devtools",
-          "version": "0.1.2",
+          "version": "0.1.4",
           "dev_only": true,
           "consumers": [
             "central",
@@ -131,7 +131,7 @@
         {
           "name": "axiomasoft/packman-testkit",
           "subdir": "packages/testkit",
-          "version": "0.1.2",
+          "version": "0.1.4",
           "dev_only": true,
           "consumers": [
             "central",
@@ -155,7 +155,7 @@
       "local_path": "~/projects/packages/tenant",
       "url": "https://github.com/axiomasoft/tenant.git",
       "base_sha": "6325c62d5a9c0afe1f7bce769b32b7b24c726294",
-      "commit": "d68d86d1343d2b8d0f27d059c1e6525c8be3a520",
+      "commit": "6f29e3f6d51c0c31b6046cedb8321281c1f30f25",
       "token_env": "TENANT_TOKEN",
       "consumers": [
         "central",
@@ -177,7 +177,7 @@
       "packages": [
         {
           "name": "axiomasoft/tenant",
-          "subdir": "packages/core",
+          "subdir": "php/core",
           "version": "1.0.0",
           "consumers": [
             "central",
@@ -190,7 +190,7 @@
         },
         {
           "name": "axiomasoft/tenant-laravel",
-          "subdir": "packages/laravel",
+          "subdir": "php/laravel",
           "version": "1.0.0",
           "consumers": [
             "central",
@@ -203,7 +203,7 @@
         },
         {
           "name": "axiomasoft/tenant-postgres",
-          "subdir": "packages/postgres",
+          "subdir": "php/postgres",
           "version": "1.0.0",
           "consumers": [
             "central"
@@ -211,7 +211,7 @@
         },
         {
           "name": "axiomasoft/tenant-panels",
-          "subdir": "packages/panels",
+          "subdir": "php/panels",
           "version": "1.0.0",
           "consumers": [
             "crm"
@@ -219,7 +219,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "9f5d339ca71d13606bba502aba2733c60679ee70",
+      "tree_sha256": "e9b53b752c1368cadf0eec6ae3193400d31e57c1",
       "branch": "main",
       "worktree_clean": true
     },
@@ -230,7 +230,7 @@
       "local_path": "~/projects/packages/azguard",
       "url": "https://github.com/axiomasoft/azguard.git",
       "base_sha": "42bdb639d3ab4ea2571c3026113cac7727c88b18",
-      "commit": "9b03ad132ea60d6adb7565ac11d99a0f59c9e8aa",
+      "commit": "098d2fc66831b326a1dc481503beb439d559a060",
       "token_env": "AZGUARD_TOKEN",
       "consumers": [
         "crm",
@@ -272,7 +272,7 @@
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "adcc5ed653d8bc7206085ac8a47087ff693a7d78",
+      "tree_sha256": "c27d839534d50df2c09dd8817fe1a1052bc027a2",
       "branch": "main",
       "worktree_clean": true
     },

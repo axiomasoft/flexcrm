@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\EditorPro;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Collab\Application\Exchange\Actions\QueueDocxExchangeAction as LegacyQueueDocxExchangeAction;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeDispatcher;
 use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;

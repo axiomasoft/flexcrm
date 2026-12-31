@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Domain\Entities;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
 use InvalidArgumentException;
 
 /**
@@ -29,6 +29,8 @@ final readonly class RegisteredEntityType
     public const string RUNTIME_KEY_PATTERN = '/^sp\.[a-z][a-z0-9_]{1,39}$/D';
 
     private const string VERTICAL_DOMAIN_PATTERN = '/^vert(?:_[a-z0-9_]+)?$/D';
+
+    public const array CANONICAL_CELLS = ['central', 'crm', 'files', 'messenger', 'feed', 'ai'];
 
     private const string MODULE_PATTERN = '/^[a-z][a-z0-9_]{1,63}$/D';
 
@@ -64,7 +66,7 @@ final readonly class RegisteredEntityType
         if (preg_match(EntityTypeKey::PATTERN, $capabilityPrefix) !== 1) {
             throw self::invalid(sprintf('Capability prefix "%s" must match <domain>.<entity>.', $capabilityPrefix));
         }
-        if (! in_array($ownerCell, EntityTypeDescriptor::OWNER_CELLS, true)) {
+        if (! in_array($ownerCell, self::CANONICAL_CELLS, true)) {
             throw self::invalid(sprintf('Owner cell "%s" is not a canonical cell.', $ownerCell));
         }
         if (preg_match(self::MODULE_PATTERN, $ownerModule) !== 1) {
@@ -91,12 +93,20 @@ final readonly class RegisteredEntityType
             ? self::SOURCE_AOT_VERTICAL
             : self::SOURCE_AOT_CORE;
 
+        $discussionProfile = $descriptor->extensions['discussionProfile'] ?? null;
+        $discussionEnabled = is_object($discussionProfile) && property_exists($discussionProfile, 'enabled')
+            ? (bool) $discussionProfile->enabled
+            : false;
+        $readOnlyOnMerge = is_object($discussionProfile) && property_exists($discussionProfile, 'readOnlyOnMerge')
+            ? (bool) $discussionProfile->readOnlyOnMerge
+            : true;
+
         return new self(
             typeKey: $descriptor->typeKey,
             sourceKind: $kind,
             capabilityPrefix: $descriptor->typeKey->value,
             companyId: null,
-            ownerCell: $descriptor->ownerCell,
+            ownerCell: $descriptor->ownerApp,
             ownerModule: $ownerModule,
             displayName: $descriptor->displayName,
             displayNamePlural: $descriptor->displayName,
@@ -104,8 +114,8 @@ final readonly class RegisteredEntityType
             requiresAppSeat: false,
             isActive: true,
             schemaVersion: 1,
-            discussionEnabled: $descriptor->discussionProfile->enabled,
-            readOnlyOnMerge: $descriptor->discussionProfile->readOnlyOnMerge,
+            discussionEnabled: $discussionEnabled,
+            readOnlyOnMerge: $readOnlyOnMerge,
         );
     }
 

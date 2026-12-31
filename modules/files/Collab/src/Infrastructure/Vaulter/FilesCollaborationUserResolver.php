@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Infrastructure\Vaulter;
 
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\SubjectDirectory;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\DatabaseManager;

@@ -15,11 +15,9 @@
         "axiomasoft/controllm-contracts": "0.1.0",
         "axiomasoft/controllm-laravel": "0.1.0",
         "axiomasoft/controllm-tariffler": "0.1.0",
-        "axiomasoft/flex-sdk": "1.0.0",
-        "axiomasoft/flex-wire": "1.0.0",
-        "axiomasoft/packman": "0.1.2",
-        "axiomasoft/packman-plugins": "0.1.2",
-        "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/packman": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-plugins": "0.1.4 as 0.1.2",
+        "axiomasoft/packman-schema": "0.1.4 as 0.1.2",
         "axiomasoft/tariffler": "0.1.0",
         "axiomasoft/tariffler-quotas": "0.1.0",
         "axiomasoft/tariffler-sponsorship": "0.1.0",
@@ -31,6 +29,11 @@
         "ext-filter": "*",
         "ext-redis": "*",
         "ext-sodium": "*",
+        "flexcms/kernel": "3.0.0",
+        "flexcms/runtime": "3.0.0",
+        "flexcms/sdk": "3.0.0",
+        "flexcms/wire": "3.0.0",
+        "flexcrm/crm-sdk": "1.0.0",
         "flexcrm/mod-ai-metering": "*@dev",
         "flexcrm/mod-billing": "*@dev",
         "flexcrm/mod-entitlements": "*@dev",
@@ -41,10 +44,10 @@
         "php": "^8.6"
     },
     "require-dev": {
-        "axiomasoft/billium-testkit": "0.1.0"
+        "axiomasoft/billium-testkit": "0.1.0",
+        "flexcms/testing": "3.0.0"
     },
     "conflict": {
-        "axiomasoft/corex": "*",
         "axiomasoft/commerz-subscriptions": "*"
     },
     "extra": {
@@ -56,18 +59,17 @@
     },
     "repositories": [
         {
+            "type": "artifact",
+            "url": "../../.private-platform/flexcms/dist"
+        },
+        {
             "type": "path",
-            "url": "../../packages/*",
+            "url": "../../modules/crm/Sdk",
             "options": {
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/flex-kernel": "1.0.0",
-                    "axiomasoft/flex-outbox": "1.0.0",
-                    "axiomasoft/flex-runtime": "1.0.0",
-                    "axiomasoft/flex-sdk": "1.0.0",
-                    "axiomasoft/flex-testing": "1.0.0",
-                    "axiomasoft/flex-wire": "1.0.0"
+                    "flexcrm/crm-sdk": "1.0.0"
                 }
             }
         },
@@ -225,7 +227,18 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman": "0.1.2"
+                    "axiomasoft/packman": "0.1.4"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/modules",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-modules": "0.1.4"
                 }
             }
         },
@@ -236,7 +249,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-panels": "0.1.2"
+                    "axiomasoft/packman-panels": "0.1.4"
                 }
             }
         },
@@ -247,7 +260,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-plugins": "0.1.2"
+                    "axiomasoft/packman-plugins": "0.1.4"
                 }
             }
         },
@@ -258,7 +271,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-schema": "0.1.2"
+                    "axiomasoft/packman-schema": "0.1.4"
                 }
             }
         },
@@ -308,7 +321,7 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/core",
+            "url": "../../.private-vendor/tenant/php/core",
             "options": {
                 "symlink": true,
                 "reference": "config",
@@ -319,7 +332,7 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/laravel",
+            "url": "../../.private-vendor/tenant/php/laravel",
             "options": {
                 "symlink": true,
                 "reference": "config",
@@ -330,7 +343,7 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/postgres",
+            "url": "../../.private-vendor/tenant/php/postgres",
             "options": {
                 "symlink": true,
                 "reference": "config",
@@ -352,12 +365,12 @@
         "test:ai-metering": [
             "@putenv APP_ENV=testing",
             "@putenv TEST_SERVICE_PATH=apps/central",
-            "../../tools/vendor/bin/phpunit --no-configuration --bootstrap ../../packages/testing/tests/integration-bootstrap.php --do-not-cache-result --fail-on-warning --fail-on-risky ../../modules/central/AiMetering/tests"
+            "../../tools/vendor/bin/phpunit --no-configuration --bootstrap ../../tools/testing/integration-bootstrap.php --do-not-cache-result --fail-on-warning --fail-on-risky ../../modules/central/AiMetering/tests"
         ],
         "test:billing": [
             "@putenv APP_ENV=testing",
             "@putenv TEST_SERVICE_PATH=apps/central",
-            "../../tools/vendor/bin/phpunit --no-configuration --bootstrap ../../packages/testing/tests/integration-bootstrap.php --do-not-cache-result --fail-on-warning --fail-on-risky ../../modules/central/Billing/tests"
+            "../../tools/vendor/bin/phpunit --no-configuration --bootstrap ../../tools/testing/integration-bootstrap.php --do-not-cache-result --fail-on-warning --fail-on-risky ../../modules/central/Billing/tests"
         ]
     },
     "autoload": {

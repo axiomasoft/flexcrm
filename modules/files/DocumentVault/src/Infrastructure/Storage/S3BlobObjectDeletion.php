@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Storage;
 
 use Aws\Exception\AwsException;
-use FlexChassis\Kernel\Database\LocalPortTransactionGuard;
+use Flex\Kernel\Database\LocalPortTransactionGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobObjectDeletion;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobDeletion;
 use Illuminate\Database\DatabaseManager;

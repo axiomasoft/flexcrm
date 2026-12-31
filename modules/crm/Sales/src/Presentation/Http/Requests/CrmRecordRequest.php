@@ -10,7 +10,7 @@ use FlexCrm\Modules\Sales\Application\Company\Actions\CreateCrmRecordAction;
 use FlexCrm\Modules\Sales\Application\Company\Actions\ReadCrmRecordsAction;
 use FlexCrm\Modules\Sales\Application\Duplicate\Services\DuplicateMatcher;
 use FlexCrm\Modules\Sales\Application\Merge\Services\EntityMergeService;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use FlexCrm\Modules\Sales\Presentation\Http\Resources\CrmRecordResource;

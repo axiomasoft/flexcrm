@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Tests\Unit;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaOutboxDispatcher;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
@@ -20,24 +22,6 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/kernel/src/Identifiers/UuidV7.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JsonObject.php';
-require_once $repoRoot.'/packages/kernel/src/Json/DuplicateJsonKeyException.php';
-require_once $repoRoot.'/packages/kernel/src/Json/StreamingJsonLexer.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JcsCanonicalizer.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JcsDigest.php';
-require_once $repoRoot.'/packages/kernel/src/Events/EventEnvelope.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/ProblemCategory.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/FieldViolation.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/DomainProblem.php';
-require_once $repoRoot.'/packages/sdk/src/ValueObjects/UuidV7.php';
-require_once $repoRoot.'/packages/sdk/src/Entity/EntityTypeKey.php';
-require_once $repoRoot.'/packages/sdk/src/Entity/EntityRef.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/ExposeWire.php';
-require_once $repoRoot.'/packages/sdk/src/Events/Finance/FinanceDocumentKind.php';
-require_once $repoRoot.'/packages/sdk/src/Events/Finance/VatRateCode.php';
-require_once $repoRoot.'/packages/sdk/src/Events/Finance/FinanceDocumentLineV1.php';
-require_once $repoRoot.'/packages/sdk/src/Events/Finance/FinanceDocumentReadyV1.php';
 require_once $repoRoot.'/modules/crm/VerticalHost/src/Infrastructure/Federation/AiFinaOutboxDispatcher.php';
 require_once $repoRoot.'/modules/verticals/Construction/src/Domain/ValueObjects/KsDocumentStatus.php';
 require_once $repoRoot.'/modules/verticals/Construction/src/Domain/Entities/Ks2Act.php';

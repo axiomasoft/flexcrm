@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Feature\DocumentVault;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use Symfony\Component\HttpFoundation\Response;
 
 require_once __DIR__.'/WorkspaceDriveIsolationTest.php';

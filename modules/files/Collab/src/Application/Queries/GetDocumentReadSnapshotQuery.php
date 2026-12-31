@@ -7,13 +7,13 @@ namespace FlexCrm\Modules\Collab\Application\Queries;
 use Closure;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Wire #10 (`files.documents.get_read_snapshot`) — fetches an authorized snapshot from `vaulter-collab-hub`
@@ -66,7 +66,7 @@ final readonly class GetDocumentReadSnapshotQuery
             throw CollabProblems::fromCode('validation_failed', 422, detail: sprintf('Snapshot limit must be between 1 and %d.', self::MAX_LIMIT));
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
         $snapshot = ($this->hubSnapshotFetcher)(
             $ctx->accountId->value,
             $companyId,
@@ -102,7 +102,7 @@ final readonly class GetDocumentReadSnapshotQuery
             key: self::resolveAeadKey($this->aeadKey),
             accountId: $ctx->accountId->value,
             companyId: $companyId,
-            actorUserId: $ctx->actorUserId->value,
+            actorUserId: $ctx->actorId->value,
             nodeId: strtolower($input->nodeId),
             revisionId: $revisionId,
             issuedAt: $now,
@@ -164,7 +164,7 @@ final readonly class GetDocumentReadSnapshotQuery
         int $now,
     ): array {
         $resolvedKey = self::resolveAeadKey($key);
-        $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
         $raw = base64_decode(strtr($token, '-_', '+/'), true);
         $nonceLen = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
         if ($raw === false || strlen($raw) <= $nonceLen) {
@@ -188,7 +188,7 @@ final readonly class GetDocumentReadSnapshotQuery
         if (! is_array($claims)
             || ($claims['acc'] ?? null) !== strtolower($ctx->accountId->value)
             || ($claims['cmp'] ?? null) !== strtolower($companyId)
-            || ($claims['act'] ?? null) !== strtolower($ctx->actorUserId->value)
+            || ($claims['act'] ?? null) !== strtolower($ctx->actorId->value)
             || ($claims['nod'] ?? null) !== strtolower($nodeId)
             || ! is_int($claims['iat'] ?? null)
             || ! is_int($claims['exp'] ?? null)) {

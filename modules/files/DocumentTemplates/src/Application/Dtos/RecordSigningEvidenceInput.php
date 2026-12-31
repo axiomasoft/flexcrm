@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentTemplates\Application\Dtos;
 
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Wire\WireError;
 use Illuminate\Support\Str;
 
 final readonly class RecordSigningEvidenceInput

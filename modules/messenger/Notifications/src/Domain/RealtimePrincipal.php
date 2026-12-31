@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Notifications\Domain;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use InvalidArgumentException;
 
 /** Constructed at the authenticated HTTP boundary from a verified session or current token identity. */

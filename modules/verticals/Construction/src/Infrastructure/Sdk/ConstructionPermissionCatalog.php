@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Infrastructure\Sdk;
 
-use FlexCrm\Sdk\Access\FieldAccessMode;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
+use Flex\Sdk\Access\FieldAccessMode;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
 use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;
 
 /**

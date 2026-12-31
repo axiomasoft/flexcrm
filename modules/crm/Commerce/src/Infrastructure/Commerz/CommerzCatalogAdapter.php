@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Commerce\Infrastructure\Commerz;
 
 use Axiomasoft\Commerz\Contracts\CommerzException;
 use Closure;
-use FlexChassis\Kernel\Money\ZeroFloatAssertion;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Money\ZeroFloatAssertion;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Commerce\Domain\Contracts\CommerzCatalogGateway;
 use FlexCrm\Modules\Commerce\Domain\Problems\CommerceProblems;
 use Illuminate\Database\ConnectionInterface;

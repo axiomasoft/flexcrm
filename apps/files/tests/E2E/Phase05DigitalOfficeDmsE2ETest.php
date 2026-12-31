@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\E2E;
 
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\LaravelDestructiveGuard;
-use FlexChassis\Testing\ServiceComponentTestCase;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\LaravelDestructiveGuard;
+use Flex\Testing\ServiceComponentTestCase;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Storage\S3ConditionalPutProbe;
 use GuzzleHttp\Client;
 use Illuminate\Database\DatabaseManager;

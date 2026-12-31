@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\DriveRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\UploadSessionRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Creates a TUS 1.0.0 upload session (`Wire #6`, `files.uploads.create_session`).
@@ -99,14 +99,14 @@ final readonly class CreateUploadSessionAction
             throw DocumentVaultProblems::fromCode('quota_exceeded', 507, detail: 'Storage quota exceeded.');
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $drive = $this->drives->findById($ctx->accountId->value, $companyId, $input->driveId);
         if ($drive === null) {
             throw DocumentVaultProblems::fromCode('drive_not_found', 404);
         }
         $this->guard->assertCanWriteDrive($drive, $ctx);
 
-        $callerService = $ctx->callerCell ?? $input->callerService;
+        $callerService = $ctx->callerApp ?? $input->callerService;
         $clientUploadKey = $input->clientUploadKey !== '' ? $input->clientUploadKey : ($ctx->idempotencyKey ?? $ctx->operationId->value);
 
         $jcsKey = JcsDigest::ofCanonical($this->jcs->canonicalizeValue([
@@ -128,7 +128,7 @@ final readonly class CreateUploadSessionAction
             expectedSha256: $input->sha256 !== null ? strtolower($input->sha256) : null,
             callerService: $callerService,
             clientUploadKey: $clientUploadKey,
-            actorUserId: $ctx->actorUserId->value,
+            actorUserId: $ctx->actorId->value,
             chunkSizeBytes: self::CHUNK_SIZE_BYTES,
             jcsDigest: $jcsKey,
             ttlSeconds: self::SESSION_TTL_SECONDS,

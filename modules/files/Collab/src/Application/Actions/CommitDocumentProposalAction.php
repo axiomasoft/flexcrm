@@ -7,16 +7,16 @@ namespace FlexCrm\Modules\Collab\Application\Actions;
 use Closure;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * MCP `office_commit_document_proposal` (`[HITL]`) — commits an approved document proposal
@@ -74,7 +74,7 @@ final readonly class CommitDocumentProposalAction
             throw CollabProblems::validation('Valid proposalId UUID is required.');
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
         $this->assertHitlApproved($input, $ctx, $companyId);
         $proposal = ($this->proposalReader)($ctx->accountId->value, $companyId, strtolower($input->proposalId));
 
@@ -94,7 +94,7 @@ final readonly class CommitDocumentProposalAction
             'company_id' => $companyId,
             'node_id' => (string) ($proposal['node_id'] ?? ''),
             'proposal_id' => strtolower($input->proposalId),
-            'actor_user_id' => $ctx->actorUserId->value,
+            'actor_user_id' => $ctx->actorId->value,
             'server_client_id' => $serverClientId,
             'digest' => $input->digest,
         ]);
@@ -126,7 +126,7 @@ final readonly class CommitDocumentProposalAction
         $verified = ($this->approvalVerifier)([
             'account_id' => $ctx->accountId->value,
             'company_id' => $companyId,
-            'actor_user_id' => $ctx->actorUserId->value,
+            'actor_user_id' => $ctx->actorId->value,
             'proposal_id' => strtolower($input->proposalId),
             'digest' => $input->digest,
             'confirmation_token' => $token,

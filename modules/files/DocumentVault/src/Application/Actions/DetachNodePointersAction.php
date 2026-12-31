@@ -7,13 +7,13 @@ namespace FlexCrm\Modules\DocumentVault\Application\Actions;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmNodeDeletionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Detaches owner-cell blob pointers (`Wire #2`, `files.nodes.detach_pointers`), enforcing
@@ -60,14 +60,14 @@ final readonly class DetachNodePointersAction
             }
         }
 
-        if ($ctx->callerCell === null) {
+        if ($ctx->callerApp === null) {
             throw DocumentVaultProblems::fromCode(
                 'caller_cell_forbidden',
                 403,
                 detail: 'Detach pointers requires a verified callerCell.',
             );
         }
-        $callerCell = $ctx->callerCell;
+        $callerCell = $ctx->callerApp;
         if ($input->ownerCell !== $callerCell) {
             throw DocumentVaultProblems::fromCode(
                 'caller_cell_forbidden',
@@ -76,7 +76,7 @@ final readonly class DetachNodePointersAction
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
 
         $existingNodes = $this->nodes->findManyByIds($ctx->accountId->value, $companyId, $input->pointerIds);
         foreach ($existingNodes as $node) {

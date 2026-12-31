@@ -2,7 +2,18 @@ import * as v from 'valibot'
 import { SwitchRoleResponseSchema } from '~/core/contracts/auth.contracts'
 import { ApiError } from '~/core/contracts/problem.contracts'
 import { ShellBootstrapSchema } from '~/core/contracts/shell.contracts'
+import {
+  ProjectSchema,
+  projectDetails,
+  projectRole,
+  projectState,
+  projectSwitches,
+  projectVisibility,
+} from '~/core/contracts/project.schema'
+import { unavailable } from './apiHelpers'
 import type { ApiContextHeaders } from './transport'
+
+export { ProjectSchema, unavailable }
 
 const uuid = v.pipe(v.string(), v.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/))
 const epoch = v.pipe(v.number(), v.safeInteger(), v.minValue(1))
@@ -121,30 +132,7 @@ function operation<I extends v.GenericSchema, O extends v.GenericSchema, M exten
 }
 
 const projectsPath = '/api/v1/tasks/projects'
-const projectVisibility = v.picklist(['private', 'internal_company', 'public_portal'])
-const projectState = v.picklist(['provisioning', 'degraded', 'ready'])
-const projectRole = v.picklist(['project_member', 'project_moderator', 'external_guest'])
 const projectMember = v.strictObject({ userId: uuid, role: projectRole })
-const projectSwitches = v.strictObject({
-  tasks: v.boolean(), drive: v.boolean(), chat: v.boolean(), feed: v.boolean(), notifications: v.optional(v.boolean()),
-})
-const projectDetails = {
-  goal: v.nullish(v.string()), description: v.nullish(v.string()), tags: v.optional(v.array(v.string())),
-  startsOn: v.nullish(v.string()), endsOn: v.nullish(v.string()), guestScope: v.optional(v.literal('assigned_or_followed_only')),
-}
-const resourceId = v.pipe(v.string(), v.uuid())
-export const ProjectSchema = v.strictObject({
-  id: uuid, company_id: uuid, code: v.optional(v.string()), name: v.optional(v.string()), ...projectDetails,
-  department_id: v.nullish(uuid), group_id: v.nullish(uuid), default_task_type_id: v.nullish(uuid),
-  auto_schedule_dag: v.optional(v.boolean()), owner_id: v.optional(uuid), switches: v.optional(projectSwitches),
-  status: v.optional(v.picklist(['active', 'archived'])), visibility: v.optional(projectVisibility),
-  version: v.optional(epoch), acl_epoch: v.optional(epoch), provisioning_state: v.optional(projectState),
-  operation_id: v.nullish(uuid), fence_pending: v.optional(v.boolean()),
-  resources: v.optional(v.strictObject({ drive: projectState, chat: projectState, feed: projectState })),
-  capabilities: v.optional(v.array(v.picklist(['tasks', 'chat', 'files', 'feed', 'calendar', 'manage', 'members', 'join']))),
-  drive_id: v.optional(resourceId), chat_space_id: v.optional(resourceId), feed_group_id: v.optional(uuid),
-  memberRefs: v.optional(v.array(v.strictObject({ userId: uuid, role: v.union([projectRole, v.literal('project_owner')]) }))),
-})
 const projectCreate = v.strictObject({
   ...projectDetails, code: v.pipe(v.string(), v.regex(/^[A-Z0-9][A-Z0-9_-]{1,15}$/)),
   name: v.pipe(v.string(), v.nonEmpty(), v.maxLength(160)), visibility: projectVisibility,
@@ -496,15 +484,6 @@ export type CellCall = <T extends Operation>(
   context: Context<T>,
   signal?: AbortSignal,
 ) => Promise<v.InferOutput<Registry[T]['response']>>
-
-export function unavailable(): ApiError {
-  return new ApiError({
-    status: 404,
-    type: 'about:blank',
-    title: 'Действие недоступно в этой рабочей области.',
-    error_code: 'operation_unavailable',
-  })
-}
 
 function contextChanged(): ApiError {
   return new ApiError({ status: 409, type: 'about:blank', title: 'Рабочая область изменилась' })

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Infrastructure\Persistence;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewEntityExecutor;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\SavedViewExecutorRegistry;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\EntityTypeKey;
 
 /**
  * In-memory registry dispatching SavedView execution to the domain-registered `SavedViewEntityExecutor`.

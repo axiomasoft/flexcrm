@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Tests\Unit;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Contracts\ExternalEgressGateway;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
@@ -13,8 +13,8 @@ use FlexCrm\Modules\Workflows\Domain\Enums\StepOutcomeState;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\CreateTaskRobot;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\HttpRequestProxymaRobot;
 use FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots\SendChatMessageRobot;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__.'/bootstrap.php';
@@ -127,19 +127,20 @@ final class PlaceholderFillTest extends TestCase
     private function context(string $companyId, string $accountId): OperationContext
     {
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString($accountId),
-            activeCompanyId: SdkUuidV7::fromString($companyId),
-            companyMode: 'single',
-            visibleCompanyIds: [$companyId],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: SdkUuidV7::fromString($companyId),
+            scopeMode: 'single',
+            visibleScopeIds: [$companyId],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'idem-'.UuidV7::generate(),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: 5_000_000_000,
+            deadline: 5_000_000_000,
             channel: 'in_process',
         );
     }

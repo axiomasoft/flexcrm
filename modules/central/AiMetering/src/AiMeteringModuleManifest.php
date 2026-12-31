@@ -11,15 +11,15 @@ use FlexCrm\Modules\AiMetering\Application\Actions\SettleAiUsageAction;
 use FlexCrm\Modules\AiMetering\Application\Queries\GetAiCreditBalanceQuery;
 use FlexCrm\Modules\AiMetering\Application\Queries\ListRateCardsQuery;
 use FlexCrm\Modules\AiMetering\Infrastructure\AiMeteringServiceProvider;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
-use FlexCrm\Sdk\ModuleManifest;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `AiMetering` module manifest for the Control Plane cell (`ADR-N02`, `ADR-N08`, `ADR-N17`, `ADR-N33`).
  */
-final readonly class AiMeteringModuleManifest implements ModuleManifest, PermissionCatalogContributor
+final readonly class AiMeteringModuleManifest implements CellModuleManifest, PermissionCatalogContributor
 {
     public function moduleSlug(): string
     {
@@ -165,4 +165,8 @@ final readonly class AiMeteringModuleManifest implements ModuleManifest, Permiss
             ],
         ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

@@ -7,16 +7,16 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure\ExternalApps;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\DuplicateJsonKeyException;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Services\ExternalAppSecurityPolicyEvaluator;
 use FlexCrm\Modules\VerticalHost\Domain\Contracts\InstalledAppRepository;
 use FlexCrm\Modules\VerticalHost\Domain\Entities\InstalledApp;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use JsonException;
 use SensitiveParameter;
 
@@ -222,7 +222,7 @@ final readonly class PartnerOAuth21PkceService
                 'pkce_s256' => $codeChallenge,
             ],
             'act' => [
-                'sub' => $ctx->actorUserId->value,
+                'sub' => $ctx->actorId->value,
                 'role_id' => $ctx->activeRoleId?->value,
             ],
             'flexcrm_partner' => [

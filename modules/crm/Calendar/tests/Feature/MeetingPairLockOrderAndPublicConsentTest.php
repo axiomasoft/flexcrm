@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Calendar\Tests\Feature;
 
 use App\Tenancy\CalendarCredentialAdmission;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Runtime\Http\ContextRequestBoundaryMiddleware;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
 use FlexCrm\Modules\Access\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\Calendar\Contracts\PublicBookingRateLimiter;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;

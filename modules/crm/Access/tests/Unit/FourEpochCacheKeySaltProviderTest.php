@@ -9,14 +9,14 @@ use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\ActorRef;
 use AzGuard\Kernel\Identity\AssignmentScopeRef;
 use AzGuard\Kernel\Identity\TenantRef;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Testing\ContractDouble;
-use FlexChassis\Wire\Testing\DoubleServer;
-use FlexChassis\Wire\Testing\FaultMode;
-use FlexChassis\Wire\Tests\Support\WireFixture;
-use FlexChassis\Wire\WireOperation;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Testing\ContractDouble;
+use Flex\Wire\Testing\DoubleServer;
+use Flex\Wire\Testing\FaultMode;
+use FlexCrm\Tools\Testing\WireFixture;
+use Flex\Wire\WireOperation;
 use FlexCrm\Modules\Access\Domain\Contracts\EpochFenceRepository;
 use FlexCrm\Modules\Access\Domain\ValueObjects\AuthzContextToken;
 use FlexCrm\Modules\Access\Domain\ValueObjects\EpochVector;
@@ -216,7 +216,7 @@ final class FourEpochCacheKeySaltProviderTest extends TestCase
         $cacheWithWireClient = new RedisAuthzEpochCache(
             redis: $failingRedis,
             wireClient: $wireClient,
-            wireContextResolver: static fn (): \FlexChassis\Wire\Signing\WireContext => $fixture->context([
+            wireContextResolver: static fn (): \Flex\Wire\Signing\WireContext => $fixture->context([
                 'account_id' => self::ACCOUNT_ID,
                 'actor_id' => self::ACTOR_ID,
             ]),
@@ -240,7 +240,7 @@ final class FourEpochCacheKeySaltProviderTest extends TestCase
         $cacheWithFailingWire = new RedisAuthzEpochCache(
             redis: $failingRedis,
             wireClient: $unavailableWireClient,
-            wireContextResolver: static fn (): \FlexChassis\Wire\Signing\WireContext => $fixture->context(),
+            wireContextResolver: static fn (): \Flex\Wire\Signing\WireContext => $fixture->context(),
         );
         try {
             $cacheWithFailingWire->resolveOrEvaluateBatchFallback(

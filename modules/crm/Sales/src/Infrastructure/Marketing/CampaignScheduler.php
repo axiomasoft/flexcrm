@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Sales\Infrastructure\Marketing;
 
 use App\Operations\CrmOperationIntentRepository;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 
 /**
  * Schedules `sales.campaign.deliver` intents via the F1.11 scoped CRM operation queue.

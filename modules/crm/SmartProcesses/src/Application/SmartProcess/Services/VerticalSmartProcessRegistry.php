@@ -9,7 +9,7 @@ use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Actions\CreateSmartP
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\VerticalBlueprintRepository;
 use FlexCrm\Modules\SmartProcesses\Contracts\VerticalSmartProcessRegistry as VerticalSmartProcessRegistryApi;
 use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\EntityBlueprint;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 

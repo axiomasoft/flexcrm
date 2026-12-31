@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Audit\Application\Actions\AppendAuditRecordAction;
 use FlexCrm\Modules\Audit\Domain\AuditCanonicalRow;
 use FlexCrm\Modules\Audit\Domain\AuditRedactor;

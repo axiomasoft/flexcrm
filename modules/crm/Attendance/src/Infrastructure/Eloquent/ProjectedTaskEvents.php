@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Attendance\Infrastructure\Eloquent;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Attendance\Application\TaskTimelogProjectionHandler;
 use FlexCrm\Modules\Tasks\Application\Task\Ports\TaskEventPublisher;
 

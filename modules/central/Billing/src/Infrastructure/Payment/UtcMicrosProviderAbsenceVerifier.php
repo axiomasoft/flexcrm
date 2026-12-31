@@ -10,7 +10,7 @@ use Billium\Execution\Data\FrozenBinding;
 use Billium\Execution\Internal\Authority\AuthorityClaims;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use Psr\Clock\ClockInterface;
 

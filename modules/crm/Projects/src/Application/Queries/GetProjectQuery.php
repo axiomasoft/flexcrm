@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectAssignedEntityReader;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectDepartmentBindingRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectEntityLinkRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectMemberRepository;
 use FlexCrm\Modules\Projects\Domain\Contracts\ProjectRepository;
 use FlexCrm\Modules\Projects\Domain\Services\ProjectAccessEvaluator;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 #[Operation(
     id: 'projects.projects.get',
@@ -55,7 +55,7 @@ final readonly class GetProjectQuery
             throw new DomainProblem(ProblemCategory::NotFound, 'projects.project_not_found', 'Project not found.');
         }
 
-        $directMember = $this->members->findMember($project->id, $ctx->actorUserId->value);
+        $directMember = $this->members->findMember($project->id, $ctx->actorId->value);
         $deptBindings = $this->departmentBindings->listByProject($project->id);
         $decision = $this->accessEvaluator->evaluateProjectAccess($project, $ctx, $directMember, $deptBindings);
 

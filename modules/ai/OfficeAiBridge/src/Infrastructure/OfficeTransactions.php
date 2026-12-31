@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OfficeAiBridge\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Database\TenantSqlTransaction;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext};
+use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext};
 use FlexCrm\Modules\DocumentVault\Infrastructure\AiBridge\OfficeExecutionScope;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;

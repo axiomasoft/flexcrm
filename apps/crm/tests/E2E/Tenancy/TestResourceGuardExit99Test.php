@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\E2E\Tenancy;
 
-use FlexChassis\Testing\DatabaseCatalog;
+use Flex\Testing\DatabaseCatalog;
 use FlexCrm\Modules\Provisioning\Infrastructure\TenantDatabaseCloner;
 use FlexCrm\Tools\ProvisionSim\ProvisionSimTeardown;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestResourceGuard;
-use FlexChassis\Testing\UnsafeDatabaseTargetException;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestResourceGuard;
+use Flex\Testing\UnsafeDatabaseTargetException;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 

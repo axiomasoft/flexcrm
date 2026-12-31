@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Manifest;
 
-use FlexChassis\Runtime\Operations\BoundarySchemaPolicy;
-use FlexChassis\Runtime\Operations\CompiledModuleSpec;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\ManifestCompilerConfig;
-use FlexChassis\Runtime\Operations\SchemaCompiler;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
+use Flex\Runtime\Operations\BoundarySchemaPolicy;
+use Flex\Runtime\Operations\CompiledModuleSpec;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\ManifestCompilerConfig;
+use Flex\Runtime\Operations\SchemaCompiler;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\FederatedModuleContract;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Placements\AppPlacementDescriptor;
+use FlexCrm\Sdk\CellModuleManifest;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
 use FlexCrm\Sdk\VerticalModuleContract;
 use InvalidArgumentException;
 use ReflectionClass;
@@ -29,7 +29,7 @@ use ReflectionUnionType;
 
 /**
  * Product-specific host bridge adapting declarative `FlexCrm\Sdk\*` manifests and PHP 8.6
- * operation attributes into domain-neutral `FlexChassis\Runtime\Operations\*` specs (S17).
+ * operation attributes into domain-neutral `Flex\Runtime\Operations\*` specs (S17).
  */
 final readonly class SdkManifestBridge
 {
@@ -118,7 +118,7 @@ final readonly class SdkManifestBridge
     }
 
     /**
-     * @param list<ModuleManifest|FederatedModuleContract> $manifests
+     * @param list<CellModuleManifest|FederatedModuleContract> $manifests
      * @return list<CompiledModuleSpec>
      */
     #[\NoDiscard]
@@ -126,11 +126,11 @@ final readonly class SdkManifestBridge
     {
         $specs = [];
         foreach ($manifests as $manifest) {
-            if ($manifest instanceof ModuleManifest) {
+            if ($manifest instanceof CellModuleManifest) {
                 $spec = $this->bridgeModuleManifest($manifest);
                 if ($spec->cellId !== $expectedCellId) {
                     throw new InvalidArgumentException(sprintf(
-                        'ModuleManifest "%s" declared cell "%s", expected "%s".',
+                        'CellModuleManifest "%s" declared cell "%s", expected "%s".',
                         $spec->moduleSlug,
                         $spec->cellId,
                         $expectedCellId,
@@ -154,7 +154,7 @@ final readonly class SdkManifestBridge
     }
 
     #[\NoDiscard]
-    public function bridgeModuleManifest(ModuleManifest $manifest): CompiledModuleSpec
+    public function bridgeModuleManifest(CellModuleManifest $manifest): CompiledModuleSpec
     {
         $cellId = $manifest->cellId();
         if (! in_array($cellId, self::CANONICAL_CELLS, true)) {
@@ -267,7 +267,7 @@ final readonly class SdkManifestBridge
     }
 
     /**
-     * Discovers concrete first-party `ModuleManifest` and `FederatedModuleContract`
+     * Discovers concrete first-party `CellModuleManifest` and `FederatedModuleContract`
      * implementations for `$cellId` under `$repoRoot/modules`.
      * Returns an empty list if legacy modules in the cell have not yet been migrated.
      *
@@ -327,7 +327,7 @@ final readonly class SdkManifestBridge
 
             foreach ($candidateFiles as $manifestFile) {
                 $rawSource = file_get_contents($manifestFile);
-                if (! is_string($rawSource) || preg_match('/\b(?:ModuleManifest|VerticalModule|FederatedModule)/', $rawSource) !== 1) {
+                if (! is_string($rawSource) || preg_match('/\b(?:CellModuleManifest|VerticalModule|FederatedModule)/', $rawSource) !== 1) {
                     continue;
                 }
 
@@ -345,7 +345,7 @@ final readonly class SdkManifestBridge
                 }
 
                 $ref = new ReflectionClass($fqcn);
-                $isModuleManifest = $ref->implementsInterface(ModuleManifest::class);
+                $isModuleManifest = $ref->implementsInterface(CellModuleManifest::class);
                 $isFederated = $ref->implementsInterface(FederatedModuleContract::class);
                 if ($ref->isAbstract() || $ref->isInterface() || (! $isModuleManifest && ! $isFederated)) {
                     continue;
@@ -357,7 +357,7 @@ final readonly class SdkManifestBridge
                 }
 
                 $instance = $ref->newInstance();
-                if ($instance instanceof ModuleManifest) {
+                if ($instance instanceof CellModuleManifest) {
                     if ($instance->cellId() === $cellId) {
                         $manifests[] = $instance;
                     }

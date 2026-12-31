@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Collab\Application\Actions;
 
 use Closure;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Collab\Application\Queries\GetDocumentReadSnapshotQuery;
 use FlexCrm\Modules\Collab\Domain\Problems\CollabProblems;
 use FlexCrm\Modules\Collab\Domain\Revocation\PermissionScope;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Wire #11 (`files.documents.apply_proposal`) — verifies AEAD `read_token`, JCS `(account_id, node_id, proposal_id)`
@@ -76,7 +76,7 @@ final readonly class ApplyDocumentProposalAction
             throw CollabProblems::fromCode('validation_failed', 422, detail: 'Valid node_id, proposal_id, and SHA-256 digest are required.');
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw CollabProblems::fromCode('scope_required', 403);
         $now = $this->clockSeconds !== null ? ($this->clockSeconds)() : time();
 
         if ($input->readToken === null || trim($input->readToken) === '') {
@@ -188,7 +188,7 @@ final readonly class ApplyDocumentProposalAction
         $verified = ($this->approvalVerifier)([
             'account_id' => $ctx->accountId->value,
             'company_id' => $companyId,
-            'actor_user_id' => $ctx->actorUserId->value,
+            'actor_user_id' => $ctx->actorId->value,
             'node_id' => strtolower($input->nodeId),
             'proposal_id' => strtolower($input->proposalId),
             'digest' => $input->digest,

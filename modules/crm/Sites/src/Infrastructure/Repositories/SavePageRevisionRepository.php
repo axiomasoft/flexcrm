@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Sites\Infrastructure\Repositories;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Sites\Application\Dtos\SavePageRevisionInput;
 use FlexCrm\Modules\Sites\Application\Dtos\SiteBlockInput;
 use Illuminate\Database\ConnectionInterface;

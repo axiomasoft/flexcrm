@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Quotas;
 
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Redis\Connections\Connection;
 use InvalidArgumentException;

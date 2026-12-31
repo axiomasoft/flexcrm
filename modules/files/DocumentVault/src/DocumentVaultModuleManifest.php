@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault;
 
 use FlexCrm\Modules\DocumentVault\Infrastructure\Consumers\InitialFilesDirectoryConsumer;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Events\ConsumerRegistration;
 
 use FlexCrm\Modules\DocumentVault\Application\Actions\BindBlobPointerAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\CopyNodeToEntityDriveAction;
@@ -28,10 +28,13 @@ use FlexCrm\Modules\DocumentVault\Application\Queries\ListFolderQuery;
 use FlexCrm\Modules\DocumentVault\Application\Queries\ResolveFilesAccessBatchQuery;
 use FlexCrm\Modules\DocumentVault\Application\Queries\SearchNodesQuery;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Providers\DocumentVaultServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\Access\RolePresetGrant;
+use FlexCrm\Sdk\CellModuleManifest;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use Flex\Sdk\Access\RolePresetGrant;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Modules\DocumentVault\Application\Actions\ReadDrivePageAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\SelectRevisionAction;
 use FlexCrm\Modules\DocumentVault\Application\Actions\RecordNodeViewAction;
@@ -46,7 +49,7 @@ use FlexCrm\Modules\DocumentVault\Presentation\Wire\GrantSiteReleaseMediaWireHan
 /**
  * Declarative `DocumentVault` module manifest for the `files` cell (10 MCP tools + Wire/REST operations).
  */
-final readonly class DocumentVaultModuleManifest implements ModuleManifest, PermissionCatalogContributor
+final readonly class DocumentVaultModuleManifest implements CellModuleManifest, PermissionCatalogContributor
 {
     public function moduleSlug(): string
     {
@@ -240,6 +243,20 @@ final readonly class DocumentVaultModuleManifest implements ModuleManifest, Perm
 
     public function placements(): array
     {
-        return [];
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'files.nav.drive',
+                appSlug: 'files',
+                slot: PlacementSlot::LEFT_NAV_PRIMARY,
+                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
+                title: 'Диск',
+                entrypoint: '/drive/files',
+                sortOrder: 30,
+            ),
+        ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

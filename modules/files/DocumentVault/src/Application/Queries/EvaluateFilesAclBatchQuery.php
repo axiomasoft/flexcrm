@@ -8,13 +8,13 @@ use Closure;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Zero-Lag batch ACL evaluation for up to 40 RAG chunks/nodes (`files.acl.evaluate_batch`, Wire #14 / 13+).
@@ -74,7 +74,7 @@ final readonly class EvaluateFilesAclBatchQuery
             throw DocumentVaultProblems::fromCode('validation_failed', 422, detail: sprintf('Unsupported ACL ability "%s".', $input->ability));
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
 
         if ($input->expectedAccountId !== null && strtolower($input->expectedAccountId) !== strtolower($ctx->accountId->value)) {
             throw DocumentVaultProblems::fromCode('tenant_mismatch', 403, detail: 'Expected account_id mismatches verified OperationContext.');
@@ -141,9 +141,9 @@ final readonly class EvaluateFilesAclBatchQuery
      */
     private function actorPrincipalUrns(OperationContext $ctx, string $companyId): array
     {
-        $urns = ['urn:flex:org:user:'.strtolower($ctx->actorUserId->value)];
-        if ($ctx->orgScopeLtree !== null) {
-            $ltree = strtolower($ctx->orgScopeLtree);
+        $urns = ['urn:flex:org:user:'.strtolower($ctx->actorId->value)];
+        if ($ctx->scopePath !== null) {
+            $ltree = strtolower($ctx->scopePath);
             $urns[] = 'urn:flex:org:dept:'.$ltree;
             $urns[] = 'urn:flex:org:dept:'.$ltree.':*';
         }
@@ -151,7 +151,7 @@ final readonly class EvaluateFilesAclBatchQuery
             $urns[] = 'urn:flex:acc:role:'.strtolower($ctx->activeRoleId->value);
         }
         if ($this->actorMembershipUrnResolver !== null) {
-            foreach (($this->actorMembershipUrnResolver)($ctx->accountId->value, $companyId, $ctx->actorUserId->value, $ctx) as $urn) {
+            foreach (($this->actorMembershipUrnResolver)($ctx->accountId->value, $companyId, $ctx->actorId->value, $ctx) as $urn) {
                 $normalized = strtolower(trim((string) $urn));
                 if ($normalized !== '') {
                     $urns[] = $normalized;

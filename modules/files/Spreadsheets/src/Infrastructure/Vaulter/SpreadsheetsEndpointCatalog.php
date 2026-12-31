@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Spreadsheets\Infrastructure\Vaulter;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Http\OperationRouteRegistrar;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Http\ProblemProjectorConfig;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\OperationRouteRegistrar;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
 use FlexCrm\Modules\Collab\Contracts\PermissionVersionReader;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\CommitSheetCommandsAction;
 use FlexCrm\Modules\Spreadsheets\Application\Actions\IssueSheetCollabTokenAction;
@@ -31,8 +31,8 @@ use Vaulter\Documents\DocumentsManager;
 use Vaulter\Sheets\Types\SpreadsheetDocumentType;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\Repositories\VaulterSheetProjectionPublisher;
 use FlexCrm\Modules\Spreadsheets\Infrastructure\Persistence\SheetScopeContext;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -109,19 +109,20 @@ final class SpreadsheetsEndpointCatalog
             $zero = UuidV7::fromString('00000000-0000-7000-8000-000000000000');
 
             return new OperationContext(
+                appId: 'files',
                 accountId: UuidV7::fromString($scope->accountId),
-                activeCompanyId: UuidV7::fromString($scope->scopeId ?? (string) $zero),
-                companyMode: 'company',
-                visibleCompanyIds: $scope->visibleScopeIds !== [] ? $scope->visibleScopeIds : [$scope->scopeId ?? (string) $zero],
-                actorUserId: UuidV7::fromString($scope->actorId ?? (string) $zero),
+                activeScopeId: UuidV7::fromString($scope->scopeId ?? (string) $zero),
+                scopeMode: 'company',
+                visibleScopeIds: $scope->visibleScopeIds !== [] ? $scope->visibleScopeIds : [$scope->scopeId ?? (string) $zero],
+                actorId: UuidV7::fromString($scope->actorId ?? (string) $zero),
                 activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString($scope->activeRoleId) : null,
-                orgScopeLtree: null,
+                scopePath: null,
                 licensedAppSlots: $actor->seatPoolEpoch === null ? [] : ['plan:base'],
                 policyEpoch: $actor->versions['policy_epoch'],
                 operationId: $zero,
                 idempotencyKey: is_string($key) && $key !== '' ? $key : null,
                 traceparent: (string) $request->header('traceparent', '00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01'),
-                deadlineMonotonicNs: (int) hrtime(true) + 5_000_000_000,
+                deadline: (int) hrtime(true) + 5_000_000_000,
                 channel: 'rest',
             );
         };

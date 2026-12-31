@@ -1,10 +1,10 @@
 import { defineNuxtPlugin, navigateTo } from '#app'
 import { defineAsyncComponent, defineComponent, h, onMounted, onScopeDispose, ref, shallowReactive, shallowRef, type PropType } from 'vue'
 import { useWorkspace } from '~/composables/useWorkspace'
-import { usePanelStackStore } from '~/stores/panelStack.store'
 import { useSessionStore } from '~/stores/session.store'
 import * as v from 'valibot'
-import { ProjectSchema, unavailable } from '~/core/api/cellTransport'
+import { unavailable } from '~/core/api/apiHelpers'
+import { ProjectSchema } from '~/core/contracts/project.schema'
 import { getApiClient } from '~/core/api/clientSingleton'
 import { workspaceExtensions, type CalendarEventLaunch, type DiscussionExtension, type DiscussionMessageRef, type DiscussionSubject, type PanelAccess } from '~/core/contracts/extensions'
 import { WorkspaceSchema } from '~/core/contracts/workspace'
@@ -185,15 +185,24 @@ export default defineNuxtPlugin({
       DrivePicker: defineAsyncComponent(() => drive().then(m => m.DrivePicker)),
       calendarLaunch(payload: CalendarEventLaunch, trigger?: HTMLElement) {
         if (payload.source?.kind === 'task' && payload.mode !== 'create') {
-          void usePanelStackStore().open({ kind: 'task', id: payload.source.id }, trigger)
+          const id = payload.source.id
+          void import('~/stores/panelStack.store').then(({ usePanelStackStore }) =>
+            usePanelStackStore().open({ kind: 'task', id }, trigger),
+          )
           return
         }
         if (payload.source?.kind === 'project' && payload.mode !== 'create') {
-          void usePanelStackStore().open({ kind: 'project', id: payload.source.id }, trigger)
+          const id = payload.source.id
+          void import('~/stores/panelStack.store').then(({ usePanelStackStore }) =>
+            usePanelStackStore().open({ kind: 'project', id }, trigger),
+          )
           return
         }
         if (payload.source?.kind === 'deal' && payload.mode !== 'create') {
-          void usePanelStackStore().open({ kind: 'deal', id: payload.source.id }, trigger)
+          const id = payload.source.id
+          void import('~/stores/panelStack.store').then(({ usePanelStackStore }) =>
+            usePanelStackStore().open({ kind: 'deal', id }, trigger),
+          )
           return
         }
         const query: Record<string, string> = {}

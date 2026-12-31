@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Operations;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Operations\CompiledOperationSpec;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use Illuminate\Database\ConnectionInterface;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Contracts;
 
-use FlexChassis\Wire\Server\WireCall;
+use Flex\Wire\Server\WireCall;
 
 interface GovernedEgress
 {

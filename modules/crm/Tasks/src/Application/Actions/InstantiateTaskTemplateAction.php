@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Tasks\Application\Actions;
 
 use DateTimeImmutable;
 use Exception;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Tasks\Application\Services\WorkdayScheduleMathService;
 use FlexCrm\Modules\Tasks\Domain\Contracts\DependencyGraphRepository;
 use FlexCrm\Modules\Tasks\Domain\Contracts\TaskRepository;
@@ -19,17 +19,17 @@ use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\Enums\TaskStatus;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\DurationSeconds;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\LagWorkMinutes;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\FromRoute;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\FromRoute;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class RoleBindingOverrideInput
 {
@@ -116,7 +116,7 @@ final readonly class InstantiateTaskTemplateAction
     #[\NoDiscard]
     public function execute(InstantiateTaskTemplateInput $in, OperationContext $ctx): InstantiateTaskTemplateOutput
     {
-        $companyId = ($ctx->activeCompanyId ?? throw new DomainProblem(
+        $companyId = ($ctx->activeScopeId ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'tasks.active_company_required',
             detail: 'Instantiating a task template requires an active company.',
@@ -168,10 +168,10 @@ final readonly class InstantiateTaskTemplateAction
         foreach ($template->nodesParentFirst() as $node) {
             $nodeKey = $node['node_key'];
             $offsetWorkdays = max(0, (int) ($node['relative_offset_workdays'] ?? 0));
-            $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, $offsetWorkdays, $ctx->deadlineMonotonicNs);
+            $dueAt = $this->scheduleMath->addWorkDays($companyId, $anchor, $offsetWorkdays, $ctx->deadline);
 
             $roleSlot = $node['role_slot'] ?? null;
-            $assigneeId = $roleSlot !== null ? ($effectiveBindings[$roleSlot] ?? $ctx->actorUserId->value) : $ctx->actorUserId->value;
+            $assigneeId = $roleSlot !== null ? ($effectiveBindings[$roleSlot] ?? $ctx->actorId->value) : $ctx->actorId->value;
 
             $parentKey = $node['parent_node_key'] ?? null;
             $parentTaskId = $parentKey !== null ? $instantiatedByNode[$parentKey]->taskId : null;
@@ -179,14 +179,14 @@ final readonly class InstantiateTaskTemplateAction
             $task = new Task(
                 id: UuidV7::generate(),
                 companyId: $companyId,
-                creatorUserId: $ctx->actorUserId->value,
+                creatorUserId: $ctx->actorId->value,
                 title: $node['title'],
                 status: TaskStatus::Open,
                 priority: 2,
                 projectId: $projectId,
                 parentTaskId: $parentTaskId,
                 assigneeUserId: $assigneeId,
-                deptPath: $ctx->orgScopeLtree ?? 'root',
+                deptPath: $ctx->scopePath ?? 'root',
                 requiresAcceptance: (bool) ($node['requires_acceptance'] ?? false),
                 plannedStartAt: $anchor,
                 dueAt: $dueAt,

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Tasks\Tests\Integration;
 
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Tasks\Application\Checklist\Actions\ToggleChecklistItemAction;
 use FlexCrm\Modules\Tasks\Application\Task\Actions\TransitionTaskAction;
 use FlexCrm\Modules\Tasks\Domain\Task\TaskTransition;

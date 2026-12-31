@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Sales\Contracts\EntityMergeRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 use Illuminate\Database\Connection;

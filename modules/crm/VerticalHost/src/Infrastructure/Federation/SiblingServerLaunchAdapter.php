@@ -7,14 +7,14 @@ namespace FlexCrm\Modules\VerticalHost\Infrastructure\Federation;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenAction;
 use FlexCrm\Modules\VerticalHost\Application\Actions\IssueSiblingLaunchTokenInput;
 use FlexCrm\Modules\VerticalHost\Application\Services\SiblingSsoDelegationService;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Security\ParitoneSiblingConfirmationV1;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 use Illuminate\Database\ConnectionInterface;
 use Throwable;
 
@@ -246,7 +246,7 @@ final class SiblingServerLaunchAdapter
         $nowUnix = $now->getTimestamp();
 
         $internalCtx = $this->toInternalWireContext($ctx);
-        $companyId = $internalCtx->activeCompanyId !== null ? $internalCtx->activeCompanyId->value : '';
+        $companyId = $internalCtx->activeScopeId !== null ? $internalCtx->activeScopeId->value : '';
         $roleId = $internalCtx->activeRoleId !== null ? $internalCtx->activeRoleId->value : '';
         if ($companyId === '' || $roleId === '') {
             throw new DomainProblem(
@@ -262,7 +262,7 @@ final class SiblingServerLaunchAdapter
             'context_handle' => null,
             'account_id' => $internalCtx->accountId->value,
             'company_id' => $companyId,
-            'actor_user_id' => $internalCtx->actorUserId->value,
+            'actor_user_id' => $internalCtx->actorId->value,
             'app_slug' => $appSlug,
             'placement_code' => $placementCode,
             'status' => 'pending',
@@ -319,7 +319,7 @@ final class SiblingServerLaunchAdapter
                 $this->purgeMatchingContexts(
                     $internalCtx->accountId->value,
                     $companyId,
-                    $internalCtx->actorUserId->value,
+                    $internalCtx->actorId->value,
                     $appSlug,
                     'redeem_uncertain',
                 );
@@ -335,7 +335,7 @@ final class SiblingServerLaunchAdapter
             $this->purgeMatchingContexts(
                 $internalCtx->accountId->value,
                 $companyId,
-                $internalCtx->actorUserId->value,
+                $internalCtx->actorId->value,
                 $appSlug,
                 'redeem_uncertain',
             );
@@ -368,7 +368,7 @@ final class SiblingServerLaunchAdapter
             || ($oboExp - $oboIat) > SiblingSsoDelegationService::OBO_ACCESS_TOKEN_TTL_SECONDS
             || $nowUnix < ($oboIat - SiblingSsoDelegationService::CLOCK_SKEW_SECONDS)
             || $nowUnix >= $oboExp
-            || ! hash_equals($internalCtx->actorUserId->value, $oboSub)
+            || ! hash_equals($internalCtx->actorId->value, $oboSub)
         ) {
             $this->failExchangeClosed($exchangeId, 'auth.sibling_obo_claims_invalid', $correlationId, $internalCtx, $appSlug, $placementCode, $startedAt);
             throw new DomainProblem(
@@ -621,9 +621,9 @@ final class SiblingServerLaunchAdapter
 
         if (
             ! hash_equals($entry['account_id'], $ctx->accountId->value)
-            || ! hash_equals($entry['actor_user_id'], $ctx->actorUserId->value)
-            || $ctx->activeCompanyId === null
-            || ! hash_equals($entry['company_id'], $ctx->activeCompanyId->value)
+            || ! hash_equals($entry['actor_user_id'], $ctx->actorId->value)
+            || $ctx->activeScopeId === null
+            || ! hash_equals($entry['company_id'], $ctx->activeScopeId->value)
             || $ctx->activeRoleId === null
             || ! hash_equals($entry['active_role_id'], $ctx->activeRoleId->value)
             || $ctx->policyEpoch !== $entry['crm_policy_epoch']
@@ -1649,7 +1649,7 @@ final class SiblingServerLaunchAdapter
                 $appSlug = $preEntry['app_slug'];
                 $placementCode = $preEntry['placement_code'];
             }
-            $preCompany = $ctx->activeCompanyId?->value;
+            $preCompany = $ctx->activeScopeId?->value;
             $preRole = $ctx->activeRoleId?->value;
             $prePolicy = $ctx->policyEpoch;
             $preContextVersions = $preEntry !== null ? [
@@ -1782,26 +1782,27 @@ final class SiblingServerLaunchAdapter
 
     private function toInternalWireContext(OperationContext $ctx): OperationContext
     {
-        if ($ctx->channel === 'wire' && $ctx->callerCell === 'crm') {
+        if ($ctx->channel === 'wire' && $ctx->callerApp === 'crm') {
             return $ctx;
         }
 
         return new OperationContext(
+            appId: 'crm',
             accountId: $ctx->accountId,
-            activeCompanyId: $ctx->activeCompanyId,
-            companyMode: $ctx->companyMode,
-            visibleCompanyIds: $ctx->visibleCompanyIds,
-            actorUserId: $ctx->actorUserId,
+            activeScopeId: $ctx->activeScopeId,
+            scopeMode: $ctx->scopeMode,
+            visibleScopeIds: $ctx->visibleScopeIds,
+            actorId: $ctx->actorId,
             activeRoleId: $ctx->activeRoleId,
-            orgScopeLtree: $ctx->orgScopeLtree,
+            scopePath: $ctx->scopePath,
             licensedAppSlots: $ctx->licensedAppSlots,
             policyEpoch: $ctx->policyEpoch,
             operationId: $ctx->operationId,
             idempotencyKey: $ctx->idempotencyKey,
             traceparent: $ctx->traceparent,
-            deadlineMonotonicNs: $ctx->deadlineMonotonicNs,
+            deadline: $ctx->deadline,
             channel: 'wire',
-            callerCell: 'crm',
+            callerApp: 'crm',
         );
     }
 
@@ -1890,10 +1891,10 @@ final class SiblingServerLaunchAdapter
 
         $seatExpiry = $this->parseUtcTimestamp($live['seat_expires_at']);
         if (
-            $ctx->activeCompanyId === null
+            $ctx->activeScopeId === null
             || $ctx->activeRoleId === null
             || ! hash_equals($ctx->accountId->value, $oboAccountId)
-            || ! hash_equals($ctx->activeCompanyId->value, $oboCompanyId)
+            || ! hash_equals($ctx->activeScopeId->value, $oboCompanyId)
             || ! hash_equals($ctx->activeRoleId->value, $oboRoleId)
             || ! hash_equals($oboCompanyId, $live['active_company_id'])
             || ! hash_equals($oboRoleId, $live['active_role_id'])
@@ -2069,8 +2070,8 @@ final class SiblingServerLaunchAdapter
             'error_code' => $errorCode,
             'context_handle' => $contextHandle,
             'account_id' => $ctx->accountId->value,
-            'company_id' => $ctx->activeCompanyId?->value,
-            'actor_user_id' => $ctx->actorUserId->value,
+            'company_id' => $ctx->activeScopeId?->value,
+            'actor_user_id' => $ctx->actorId->value,
             'app_slug' => $appSlug,
             'placement_code' => $placementCode,
             'crm_policy_epoch' => $versions['crm_policy_epoch'] ?? $ctx->policyEpoch,

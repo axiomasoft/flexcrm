@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Application\Actions;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\DuplicateJsonKeyException;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\StreamingJsonLexer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\FieldViolation;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\DuplicateJsonKeyException;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\StreamingJsonLexer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\FieldViolation;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Settings\Application\Services\SettingsWarmupService;
 use FlexCrm\Modules\Settings\Domain\Contracts\DepartmentHierarchyReader;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingDefinitionCatalog;
@@ -19,17 +19,17 @@ use FlexCrm\Modules\Settings\Domain\Contracts\SettingSecretCipher;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
 use FlexCrm\Modules\Settings\Domain\Services\JsonSchemaValueValidator;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\ExposeRest;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\HttpMethod;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\ExposeRest;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\HttpMethod;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use JsonException;
 
 #[Operation(
@@ -86,7 +86,7 @@ final readonly class SetSettingOverrideAction
         if (
             $input->scopeLevel->value < $definition->minEditableLevel->value
             || $input->scopeLevel->value > $definition->maxOverrideLevel->value
-            || ($definition->secret && $input->scopeLevel === SettingsScopeLevel::SYSTEM)
+            || ($definition->secret && $input->scopeLevel === SettingsScopeLevel::GLOBAL)
         ) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
@@ -110,10 +110,10 @@ final readonly class SetSettingOverrideAction
         $chainRecords = $this->overrides->findCascadeChain($definition->key, [
             'account_id' => $ctx->accountId->value,
             'plan_app_refs' => $ctx->licensedAppSlots,
-            'company_id' => $companyId ?? $ctx->activeCompanyId?->value,
-            'dept_path' => $deptPath ?? $ctx->orgScopeLtree,
+            'company_id' => $companyId ?? $ctx->activeScopeId?->value,
+            'dept_path' => $deptPath ?? $ctx->scopePath,
             'active_role_id' => $input->targetRoleId ?? $ctx->activeRoleId?->value,
-            'user_id' => $input->targetUserId ?? $ctx->actorUserId->value,
+            'user_id' => $input->targetUserId ?? $ctx->actorId->value,
         ]);
 
         $existingOverrides = array_map(SettingOverride::fromRecord(...), $chainRecords);
@@ -159,7 +159,7 @@ final readonly class SetSettingOverrideAction
             version: ($input->expectedVersion ?? 0) + 1,
             scopeRef: $scopeRef,
             accountId: $accountId,
-            updatedBy: $ctx->actorUserId->value,
+            updatedBy: $ctx->actorId->value,
             secretCiphertext: $secretCiphertext,
             secretNonce: $secretNonce,
             secretKeyVersion: $secretKeyVersion,
@@ -231,7 +231,7 @@ final readonly class SetSettingOverrideAction
         string $settingKey,
     ): array {
         return match ($input->scopeLevel) {
-            SettingsScopeLevel::SYSTEM => [null, null, null, 'system', null],
+            SettingsScopeLevel::GLOBAL => [null, null, null, 'global', null],
             SettingsScopeLevel::PLAN_APP => (function () use ($input, $ctx): array {
                 $slot = $input->scopeRef ?? ($ctx->licensedAppSlots[0] ?? 'plan:base');
                 $refUuid = preg_match(self::UUID_PATTERN, $slot) === 1 ? strtolower($slot) : self::deterministicSlotUuid($slot);
@@ -294,7 +294,7 @@ final readonly class SetSettingOverrideAction
             })(),
             SettingsScopeLevel::USER => (function () use ($input, $ctx, $settingKey): array {
                 $companyId = strtolower($this->requireActiveCompany($ctx, $settingKey, 'user'));
-                $userId = $input->targetUserId ?? $input->scopeRef ?? $ctx->actorUserId->value;
+                $userId = $input->targetUserId ?? $input->scopeRef ?? $ctx->actorId->value;
                 if (preg_match(self::UUID_PATTERN, $userId) !== 1) {
                     throw new DomainProblem(
                         category: ProblemCategory::Validation,
@@ -312,7 +312,7 @@ final readonly class SetSettingOverrideAction
 
     private function requireActiveCompany(OperationContext $ctx, string $settingKey, string $scopeName): string
     {
-        if ($ctx->activeCompanyId === null) {
+        if ($ctx->activeScopeId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
                 errorCode: 'settings.scope_not_allowed',
@@ -324,7 +324,7 @@ final readonly class SetSettingOverrideAction
             );
         }
 
-        return $ctx->activeCompanyId->value;
+        return $ctx->activeScopeId->value;
     }
 
     public static function deterministicSlotUuid(string $token): string

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\SavedViews\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\SavedViews\Domain\Contracts\CursorPage;
@@ -21,9 +21,9 @@ use FlexCrm\Modules\SavedViews\Domain\Entities\SavedViewShare;
 use FlexCrm\Modules\SavedViews\Domain\Services\ViewAstFlsSanitizer;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\FlsQuerySanitizeMode;
 use FlexCrm\Modules\SavedViews\Domain\ValueObjects\ShareTargetKind;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Orchestrates SavedView authorization, pre-SQL FLS sanitization, AST compilation,
@@ -141,10 +141,10 @@ final readonly class SavedViewExecutionService
         // Aliases are resolved by the catalog. A denial must never trigger a second authorization.
         $permission = 'crm.'.substr($entityType->value, 6).'.view';
         $grant = $this->access->prepare($permission, [], collection: true);
-        if ($grant->accountId !== $ctx->accountId->value || $grant->companyId !== $ctx->activeCompanyId?->value
-            || $grant->actorId !== $ctx->actorUserId->value || $grant->activeRoleId !== $ctx->activeRoleId?->value
+        if ($grant->accountId !== $ctx->accountId->value || $grant->companyId !== $ctx->activeScopeId?->value
+            || $grant->actorId !== $ctx->actorId->value || $grant->activeRoleId !== $ctx->activeRoleId?->value
             || $grant->policyEpoch !== $ctx->policyEpoch || !in_array($company, $grant->companyScopeIds, true)
-            || !in_array($company, $ctx->visibleCompanyIds, true)) {
+            || !in_array($company, $ctx->visibleScopeIds, true)) {
             throw new DomainProblem(ProblemCategory::Authorization, 'views.access_denied', 'Saved view authorization mismatch.');
         }
 
@@ -153,7 +153,7 @@ final readonly class SavedViewExecutionService
 
     private function assertViewReadable(SavedView $view, OperationContext $ctx): void
     {
-        if (! in_array($view->companyId, $ctx->visibleCompanyIds, true)) {
+        if (! in_array($view->companyId, $ctx->visibleScopeIds, true)) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,
                 errorCode: 'views.access_denied',
@@ -162,7 +162,7 @@ final readonly class SavedViewExecutionService
             );
         }
 
-        if ($view->isOwnedBy($ctx->actorUserId->value)) {
+        if ($view->isOwnedBy($ctx->actorId->value)) {
             return;
         }
 
@@ -178,12 +178,12 @@ final readonly class SavedViewExecutionService
         foreach ($this->shares->findByViewId($view->id) as $shareRecord) {
             $share = SavedViewShare::fromRecord($shareRecord);
             $matched = match ($share->targetKind) {
-                ShareTargetKind::User => strtolower($share->targetRef) === strtolower($ctx->actorUserId->value),
+                ShareTargetKind::User => strtolower($share->targetRef) === strtolower($ctx->actorId->value),
                 ShareTargetKind::Role => $ctx->activeRoleId !== null
                     && strtolower($share->targetRef) === strtolower($ctx->activeRoleId->value),
                 ShareTargetKind::Company => strtolower($share->targetRef) === strtolower($view->companyId),
-                ShareTargetKind::Department => $ctx->orgScopeLtree !== null
-                    && ($ctx->orgScopeLtree === $share->targetRef || str_starts_with($ctx->orgScopeLtree, $share->targetRef.'.')),
+                ShareTargetKind::Department => $ctx->scopePath !== null
+                    && ($ctx->scopePath === $share->targetRef || str_starts_with($ctx->scopePath, $share->targetRef.'.')),
             };
 
             if ($matched) {

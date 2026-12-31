@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Quotas;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\PreparedEntityCap;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\PreparedEntityCap;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\WireError;
 use Illuminate\Database\QueryException;
 use InvalidArgumentException;
 use LogicException;

@@ -287,9 +287,10 @@ final class GrantsApplier
                 $pdo->exec("GRANT SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO {$utilities}");
                 $pdo->exec("REVOKE USAGE, UPDATE ON ALL SEQUENCES IN SCHEMA {$qSchema} FROM flexcrm_archiver");
 
+                $isOutboxSchema = in_array($schemaName, ['integration', 'cp_integration'], true);
                 if ($schemaName === 'identity') {
                     self::applyIdentityGrants($pdo);
-                } elseif ($schemaName !== 'integration') {
+                } elseif (!$isOutboxSchema) {
                     $pdo->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {$qSchema} TO {$runtime}, {$worker}, {$maintenance}");
                     $pdo->exec("REVOKE TRUNCATE ON ALL TABLES IN SCHEMA {$qSchema} FROM {$runtime}, {$worker}");
                     $pdo->exec("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {$qSchema} TO {$runtime}, {$worker}, {$maintenance}");
@@ -305,7 +306,7 @@ final class GrantsApplier
                     $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");
                     if ($schemaName === 'identity') {
                         self::restrictIdentityDefaults($pdo, $creator);
-                    } elseif ($schemaName !== 'integration') {
+                    } elseif (!$isOutboxSchema) {
                         $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {$runtime}, {$worker}, {$maintenance}");
                         $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$creator} IN SCHEMA {$qSchema} GRANT USAGE, SELECT ON SEQUENCES TO {$runtime}, {$worker}, {$maintenance}");
                     } else {
@@ -315,7 +316,7 @@ final class GrantsApplier
                 }
 
                 if (($target !== 'control' && in_array($schemaName, self::PARTITIONED_TENANT_SCHEMAS, true))
-                    || ($target === 'control' && $schemaName === 'integration')) {
+                    || ($target === 'control' && $schemaName === 'cp_integration')) {
                     $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT SELECT ON TABLES TO {$utilities}");
                     $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} GRANT SELECT ON SEQUENCES TO {$utilities}");
                     $pdo->exec("ALTER DEFAULT PRIVILEGES FOR ROLE {$maintenance} IN SCHEMA {$qSchema} REVOKE USAGE, UPDATE ON SEQUENCES FROM flexcrm_archiver");

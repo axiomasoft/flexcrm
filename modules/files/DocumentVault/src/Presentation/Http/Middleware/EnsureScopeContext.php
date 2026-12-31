@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentVault\Presentation\Http\Middleware;
 
 use Closure;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
@@ -102,19 +102,20 @@ final class EnsureScopeContext
             : '00-'.bin2hex(random_bytes(16)).'-'.bin2hex(random_bytes(8)).'-01';
 
         return new OperationContext(
+            appId: 'files',
             accountId: UuidV7::fromString(strtolower($scope->accountId)),
-            activeCompanyId: UuidV7::fromString(strtolower($scope->scopeId)),
-            companyMode: $scope->scopeMode->value,
-            visibleCompanyIds: $scope->visibleScopeIds !== [] ? $scope->visibleScopeIds : [strtolower($scope->scopeId)],
-            actorUserId: UuidV7::fromString(strtolower($scope->actorId)),
+            activeScopeId: UuidV7::fromString(strtolower($scope->scopeId)),
+            scopeMode: $scope->scopeMode->value,
+            visibleScopeIds: $scope->visibleScopeIds !== [] ? $scope->visibleScopeIds : [strtolower($scope->scopeId)],
+            actorId: UuidV7::fromString(strtolower($scope->actorId)),
             activeRoleId: $scope->activeRoleId !== null ? UuidV7::fromString(strtolower($scope->activeRoleId)) : null,
-            orgScopeLtree: null,
+            scopePath: null,
             licensedAppSlots: $slots,
             policyEpoch: $policyEpoch,
             operationId: $operationId,
             idempotencyKey: null,
             traceparent: $traceparent,
-            deadlineMonotonicNs: (int) hrtime(true) + 30_000_000_000,
+            deadline: (int) hrtime(true) + 30_000_000_000,
             channel: 'rest',
         );
     }

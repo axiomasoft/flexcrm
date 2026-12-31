@@ -93,7 +93,7 @@ namespace Illuminate\Support {
 namespace FlexCrm\Tools\Bin {
 
 use Composer\Autoload\ClassLoader;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -128,9 +128,7 @@ $repoRoot = dirname(__DIR__, 2);
             // Production loaders may be authoritative. Tooling and the selected module sources
             // have their own PSR-4 loader for the duration of this build process.
             $buildLoader = new ClassLoader();
-            $buildLoader->addPsr4('FlexChassis\\Kernel\\', [$root.'/packages/kernel/src/']);
-            $buildLoader->addPsr4('FlexChassis\\Runtime\\', [$root.'/packages/runtime/src/']);
-            $buildLoader->addPsr4('FlexCrm\\Sdk\\', [$root.'/packages/sdk/src/']);
+            $buildLoader->addPsr4('FlexCrm\\Sdk\\', [$root.'/modules/crm/Sdk/src/']);
             $buildLoader->addPsr4('FlexCrm\\Tools\\Manifest\\', [$root.'/tools/src/Manifest/']);
             $moduleComposerFiles = array_merge(
                 glob($root.'/modules/*/composer.json') ?: [],
@@ -172,58 +170,7 @@ $repoRoot = dirname(__DIR__, 2);
         return;
     }
 
-    require_once $root.'/packages/runtime/src/bootstrap.php';
-
-    $requireDir = static function (string $dir): void {
-        if (! is_dir($dir)) {
-            return;
-        }
-        $files = [];
-        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir));
-        /** @var SplFileInfo $item */
-        foreach ($iterator as $item) {
-            if ($item->isFile() && $item->getExtension() === 'php') {
-                $files[] = $item->getPathname();
-            }
-        }
-        sort($files, SORT_STRING);
-        foreach ($files as $phpFile) {
-            require_once $phpFile;
-        }
-    };
-
-    foreach ([
-        $root.'/packages/kernel/src/Json/JsonObject.php',
-        $root.'/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-        $root.'/packages/kernel/src/Json/StreamingJsonLexer.php',
-        $root.'/packages/kernel/src/Json/JcsCanonicalizer.php',
-        $root.'/packages/kernel/src/Json/JcsDigest.php',
-        $root.'/packages/kernel/src/Problem/ProblemCategory.php',
-        $root.'/packages/kernel/src/Problem/FieldViolation.php',
-        $root.'/packages/kernel/src/Problem/DomainProblem.php',
-    ] as $kernelFile) {
-        require_once $kernelFile;
-    }
-
-    // Load SDK interfaces first so concrete/extended contracts resolve cleanly
-    foreach ([
-        $root.'/packages/sdk/src/ModuleManifest.php',
-        $root.'/packages/sdk/src/VerticalModuleContract.php',
-        $root.'/packages/sdk/src/FederatedModuleContract.php',
-        $root.'/packages/sdk/src/Access/PermissionCatalogContributor.php',
-        $root.'/packages/sdk/src/Entity/EntityTypeContributor.php',
-        $root.'/packages/sdk/src/Settings/ModuleSettingsContributor.php',
-        $root.'/packages/sdk/src/Verticals/VerticalEntityTypeContributor.php',
-        $root.'/packages/sdk/src/Verticals/VerticalLifecycleHook.php',
-        $root.'/packages/sdk/src/Verticals/VerticalModule.php',
-        $root.'/packages/sdk/src/Federation/FederatedModule.php',
-    ] as $sdkInterfaceFile) {
-        require_once $sdkInterfaceFile;
-    }
-
-    $requireDir($root.'/packages/sdk/src');
-    $requireDir($root.'/packages/runtime/src/Json');
-    $requireDir($root.'/packages/runtime/src/Operations');
+    require_once $root.'/tools/testing/autoload-platform.php';
     require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
 
     $moduleDirs = array_merge(
@@ -292,13 +239,13 @@ $repoRoot = dirname(__DIR__, 2);
                             : ($uses[$firstSeg] ?? ($ns !== '' ? $ns.'\\'.$name : $name));
                         if (str_contains($resolved, '\\')
                             && ! str_starts_with($resolved, 'FlexCrm\\')
-                            && ! str_starts_with($resolved, 'FlexChassis\\')
+                            && ! str_starts_with($resolved, 'Flex\\')
                             && $resolved !== 'Illuminate\\Support\\ServiceProvider'
                             && ! class_exists($resolved, false)
                             && ! interface_exists($resolved, false)) {
                             return ['skip' => true, 'hard' => [], 'soft' => []];
                         }
-                        if (str_starts_with($resolved, 'FlexCrm\\') || str_starts_with($resolved, 'FlexChassis\\')) {
+                        if (str_starts_with($resolved, 'FlexCrm\\') || str_starts_with($resolved, 'Flex\\')) {
                             $hard[] = $resolved;
                         }
                     }
@@ -308,7 +255,7 @@ $repoRoot = dirname(__DIR__, 2);
 
         $soft = [];
         foreach ($uses as $fqcn) {
-            if (str_starts_with($fqcn, 'FlexCrm\\') || str_starts_with($fqcn, 'FlexChassis\\')) {
+            if (str_starts_with($fqcn, 'FlexCrm\\') || str_starts_with($fqcn, 'Flex\\')) {
                 $soft[] = $fqcn;
             }
         }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Tasks\Infrastructure\Wakeup;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
+use Flex\Runtime\Tenancy\TenantRefBridge;
 use Illuminate\Contracts\Cache\Factory;
 use Tenant\Data\Context\ExtensionRef;
 use Tenant\Data\Context\IsolationIdentity;

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Qualification;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Attendance\Domain\T13TimesheetAggregator;
 use FlexCrm\Modules\Calendar\Application\Services\BookResourceHandler;
@@ -13,7 +13,7 @@ use FlexCrm\Modules\Calendar\Contracts\CalendarDirectoryStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarEventStore;
 use FlexCrm\Modules\Calendar\Contracts\CalendarQuery;
 use FlexCrm\Modules\Calendar\Contracts\ResourceBooking;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Calendar\Domain\ResourceBookingConflictMapper;
 use FlexCrm\Modules\Tasks\Contracts\WakeupScheduler;
 use FlexCrm\Verticals\Construction\Domain\Problems\ConstructionProblems;

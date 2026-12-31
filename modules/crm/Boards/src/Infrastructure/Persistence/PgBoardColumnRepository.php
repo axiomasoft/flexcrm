@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Boards\Infrastructure\Persistence;
 
 use Closure;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Boards\Domain\Contracts\BoardColumnRepository;
 use FlexCrm\Modules\Boards\Domain\Entities\BoardColumn;
 use Illuminate\Database\ConnectionInterface;

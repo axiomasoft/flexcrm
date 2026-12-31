@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Presentation\Wire;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireResult;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\WireError;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories\PgEntityAclProjectionRepository;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Str;

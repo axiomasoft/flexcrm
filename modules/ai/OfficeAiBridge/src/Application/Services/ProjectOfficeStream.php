@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\OfficeAiBridge\Application\Services;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\AgentRuntime\Application\Services\StreamingPiiDemasker;
 use FlexCrm\Modules\OfficeAiBridge\Domain\Contracts\RealtimeBroker;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Outbox-cursor-backed Office AI stream projector combining `StreamingPiiDemasker`
@@ -76,7 +76,7 @@ final readonly class ProjectOfficeStream
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value;
+        $companyId = $ctx->activeScopeId?->value;
         if ($companyId === null) {
             throw new DomainProblem(
                 category: ProblemCategory::Authorization,

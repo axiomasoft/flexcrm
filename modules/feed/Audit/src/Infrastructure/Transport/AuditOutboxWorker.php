@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Outbox\Consumer\FencedConsumer;
-use FlexChassis\Outbox\Contracts\DirtySetSignalInterface;
-use FlexChassis\Runtime\ConnectionHygiene;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Outbox\Consumer\FencedConsumer;
+use Flex\Outbox\Contracts\DirtySetSignalInterface;
+use Flex\Runtime\ConnectionHygiene;
 use FlexCrm\Modules\Audit\Application\Ports\AuditOutboxCarrier;
 use FlexCrm\Modules\Audit\Domain\AuditScope;
 use Illuminate\Database\ConnectionInterface;

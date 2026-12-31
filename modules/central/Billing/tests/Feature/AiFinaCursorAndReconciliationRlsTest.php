@@ -7,7 +7,7 @@ namespace FlexCrm\Modules\Billing\Tests\Feature;
 use Billium\Platform\Data\Accounting\AccountingSourceRecord;
 use Billium\Platform\Internal\Accounting\AccountingFactMapper;
 use DateTimeImmutable;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Application\AckAiFinaCursorHandler;
 use FlexCrm\Modules\Billing\Application\ExportAiFinaFactsHandler;
 use FlexCrm\Modules\Billing\Domain\Accounting\SourceFactRefGenerator;

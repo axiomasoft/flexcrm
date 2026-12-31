@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Quotas;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
-use FlexChassis\Kernel\Entitlements\LocalEntityCapPort;
-use FlexChassis\Kernel\Entitlements\PreparedEntityCap;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Entitlements\LocalEntityCapPort;
+use Flex\Kernel\Entitlements\PreparedEntityCap;
+use Flex\Kernel\Entitlements\TariffGatePort;
 
 final readonly class LocalEntityCapLimiter implements LocalEntityCapPort
 {

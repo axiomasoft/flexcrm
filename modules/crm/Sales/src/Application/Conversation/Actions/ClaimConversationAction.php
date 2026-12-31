@@ -8,7 +8,7 @@ use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Conversation\Ports\ConversationRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesCommandReplay;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
 
 final readonly class ClaimConversationAction

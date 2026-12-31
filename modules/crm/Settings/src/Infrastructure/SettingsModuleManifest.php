@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure;
 
 use Closure;
-use FlexChassis\Kernel\Database\TransactionState;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
-use FlexChassis\Runtime\TenantSqlGuard;
+use Flex\Kernel\Database\TransactionState;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
+use Flex\Runtime\TenantSqlGuard;
 use FlexCrm\Modules\Settings\Application\Actions\ResetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Application\Queries\ExplainSettingsCascadeQuery;
@@ -29,14 +29,18 @@ use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Cache\RedisEffectiveSettingsCache;
 use FlexCrm\Modules\Settings\Infrastructure\Crypto\SodiumSettingSecretCipher;
 use FlexCrm\Modules\Settings\Infrastructure\Organization\OrganizationDepartmentHierarchyAdapter;
+use Flex\Panels\Registries\SettingsSchemaRegistry;
+use FlexCrm\Modules\Settings\Infrastructure\Panels\CrmSettingsSchemaRegistrar;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepository;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingOverrideRepository;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Access\PermissionDefinition;
-use FlexCrm\Sdk\ModuleManifest;
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Access\PermissionDefinition;
+use FlexCrm\Sdk\CellModuleManifest;
+use Flex\Sdk\Settings\CrmSettingsHierarchy;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingsScopeHierarchy;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
@@ -45,7 +49,7 @@ use Illuminate\Support\ServiceProvider;
 use RuntimeException;
 use Tenant\Laravel\Configuration\TenantOptions;
 
-final class SettingsModuleManifest extends ServiceProvider implements ModuleManifest, ModuleSettingsContributor, PermissionCatalogContributor
+final class SettingsModuleManifest extends ServiceProvider implements CellModuleManifest, ModuleSettingsContributor, PermissionCatalogContributor
 {
     public const string CONTRIBUTOR_TAG = 'flexcrm.settings.contributors';
 
@@ -143,6 +147,18 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
                 : null,
         ));
 
+        $this->app->singleton(CrmSettingsHierarchy::class, static fn (): CrmSettingsHierarchy => new CrmSettingsHierarchy());
+        $this->app->alias(CrmSettingsHierarchy::class, SettingsScopeHierarchy::class);
+        $this->app->singleton(CrmSettingsSchemaRegistrar::class, static fn (Application $c): CrmSettingsSchemaRegistrar => new CrmSettingsSchemaRegistrar(
+            hierarchy: $c->make(SettingsScopeHierarchy::class),
+        ));
+        $this->app->singleton(SettingsSchemaRegistry::class, static function (Application $c): SettingsSchemaRegistry {
+            $registry = new SettingsSchemaRegistry();
+            /** @var iterable<ModuleSettingsContributor> $tagged */
+            $tagged = $c->tagged(self::CONTRIBUTOR_TAG);
+
+            return $c->make(CrmSettingsSchemaRegistrar::class)->registerContributors($registry, $tagged);
+        });
         $this->app->singleton(SettingsCascadeResolver::class);
         $this->app->singleton(JsonSchemaValueValidator::class);
         $this->app->singleton(SettingsWarmupService::class, static fn (Application $c): SettingsWarmupService => new SettingsWarmupService(
@@ -391,4 +407,8 @@ final class SettingsModuleManifest extends ServiceProvider implements ModuleMani
             binding: new TenantBindingExpectation($binding->resourceRef, $binding->incarnation, $frame->recoveryGeneration),
         );
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

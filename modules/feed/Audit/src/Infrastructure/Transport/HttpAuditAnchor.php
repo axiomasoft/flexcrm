@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Infrastructure\Transport;
 
-use FlexChassis\Runtime\ConnectionHygiene;
-use FlexChassis\Runtime\FileSecrets;
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\FileSecrets;
 use FlexCrm\Modules\Audit\Contracts\AuditAnchor;
 use Illuminate\Http\Client\Factory;
 use RuntimeException;

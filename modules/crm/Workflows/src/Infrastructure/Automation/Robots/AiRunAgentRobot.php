@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Workflows\Infrastructure\Automation\Robots;
 
 use Closure;
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Workflows\Domain\Contracts\AiCreditBudgetGuard;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRule;
 use FlexCrm\Modules\Workflows\Domain\Entities\AutomationRun;
 use FlexCrm\Modules\Workflows\Domain\ValueObjects\RobotStepResult;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * AI robot `ai.run_agent` enforcing:
@@ -90,7 +90,7 @@ final readonly class AiRunAgentRobot extends AbstractCoreRobot
 
             if ($autoMode && ($openWorld || $destructive)) {
                 if ((bool) ($actionConfig['escalate_to_hitl'] ?? false)) {
-                    $assignee = $this->resolveHitlAssignee($actionConfig, $ctx->actorUserId->value);
+                    $assignee = $this->resolveHitlAssignee($actionConfig, $ctx->actorId->value);
                     $hitlTokenId = $this->hitlTicketIssuer !== null
                         ? ($this->hitlTicketIssuer)($run->id, $assignee)
                         : UuidV7::generate();

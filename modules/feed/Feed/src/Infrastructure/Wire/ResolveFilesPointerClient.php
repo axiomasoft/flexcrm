@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Feed\Infrastructure\Wire;
 
-use FlexChassis\Wire\{WireOperation, WireOutcome};
+use Flex\Wire\{WireOperation, WireOutcome};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use Ramsey\Uuid\Uuid;
 use RuntimeException;

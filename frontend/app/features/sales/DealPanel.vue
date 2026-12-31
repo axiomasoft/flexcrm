@@ -279,11 +279,11 @@ import {
   saveDealReturnContext,
   type F1DealReturnContext,
   type F1InvoiceOpenTarget,
+  type F1ReadActionHost,
   type F1ScopeDescriptor,
   type HostInvoiceRoute,
 } from '~/core/navigation/verticals'
 import { useSessionStore } from '~/stores/session.store'
-import type { F1ReadActionHost } from '~/features/aifina/f1ReadActionReceiver'
 import ActivityTimeline, { type DealTimelineEntry } from './ActivityTimeline.vue'
 import ClientPicker, { emptyClientPickerValue, formatMinorAmount, newSalesIdempotencyKey, type SalesApi } from './ClientPicker.vue'
 import NextActivity from './NextActivity.vue'

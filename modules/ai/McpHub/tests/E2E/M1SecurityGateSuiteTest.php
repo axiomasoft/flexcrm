@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\McpHub\Tests\E2E;
 
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Testing\PostgresCatalog;
-use FlexChassis\Testing\TestGuardConfig;
-use FlexChassis\Testing\TestResourceGuard;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Testing\PostgresCatalog;
+use Flex\Testing\TestGuardConfig;
+use Flex\Testing\TestResourceGuard;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\KnowledgeRag\Infrastructure\Database\AnnQuery;
 use FlexCrm\Modules\McpHub\Application\Services\ProgressiveToolContributor;
 use FlexCrm\Modules\McpHub\Console\ExportFrozenMcpCatalogCommand;

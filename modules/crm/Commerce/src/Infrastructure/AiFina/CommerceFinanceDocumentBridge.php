@@ -6,15 +6,15 @@ namespace FlexCrm\Modules\Commerce\Infrastructure\AiFina;
 
 use Closure;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Json\JcsDigest;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
 use FlexCrm\Modules\Commerce\Domain\Entities\QuoteLineItem;
-use FlexCrm\Sdk\Entity\EntityRef;
+use Flex\Sdk\Entity\EntityRef;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentLineV1;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentReadyV1;
@@ -206,7 +206,7 @@ final readonly class CommerceFinanceDocumentBridge
      */
     #[\NoDiscard]
     public function resolveDraftBasisFromEvent(
-        \FlexChassis\Kernel\Events\EventEnvelope $envelope,
+        \Flex\Kernel\Events\EventEnvelope $envelope,
         AuthoritativeInvoiceSnapshotSource $source,
         string $accountId,
         string $companyId,

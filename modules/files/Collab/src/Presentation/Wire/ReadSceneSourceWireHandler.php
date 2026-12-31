@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Collab\Presentation\Wire;
 
-use FlexChassis\Wire\Server\AuthzSnapshot;
-use FlexChassis\Wire\Server\WireCall;
-use FlexChassis\Wire\Server\WireKernel;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResult;
+use Flex\Wire\Server\AuthzSnapshot;
+use Flex\Wire\Server\WireCall;
+use Flex\Wire\Server\WireKernel;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResult;
 use FlexCrm\Modules\Collab\Application\Actions\ReadSceneSourceAction;
 use FlexCrm\Modules\Collab\Application\Dtos\ReadSceneSourceInput;
 use Illuminate\Contracts\Container\Container;

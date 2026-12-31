@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Tests\Integration;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\OperationChannel;
-use FlexChassis\Runtime\Operations\OperationPipeline;
-use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
-use FlexChassis\Runtime\Operations\PipelineHooks;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\OperationChannel;
+use Flex\Runtime\Operations\OperationPipeline;
+use Flex\Runtime\Operations\OperationRequestEnvelope;
+use Flex\Runtime\Operations\PipelineHooks;
 use FlexCrm\Modules\Commerce\Application\Actions\IssueOrderFromQuoteAction;
 use FlexCrm\Modules\Commerce\Application\Actions\IssueOrderFromQuoteInput;
 use FlexCrm\Modules\Commerce\Application\Actions\UpdateCustomerSubscriptionAction;
@@ -26,15 +26,15 @@ use FlexCrm\Modules\Commerce\Domain\Entities\CommercialInvoice;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialOrder;
 use FlexCrm\Modules\Commerce\Domain\Entities\CommercialQuote;
 use FlexCrm\Modules\Commerce\Presentation\Manifest\CommerceModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 
 $root = dirname(__DIR__, 5);
-require_once $root.'/packages/testing/tests/bootstrap.php';
+require_once $root.'/tools/testing/bootstrap.php';
 require_once $root.'/tools/src/Manifest/SdkManifestBridge.php';
 foreach ([
     '/modules/crm/Commerce/src/Domain/Problems/CommerceProblems.php',
@@ -274,19 +274,20 @@ final class CommerceMcpAndEntitlementGateTest extends TestCase
         $companyId = SdkUuidV7::fromString(UuidV7::generate());
 
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(UuidV7::generate()),
-            activeCompanyId: $companyId,
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId->value],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: $companyId,
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId->value],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['app:commerce'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: $idempotencyKey,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'mcp',
         );
     }

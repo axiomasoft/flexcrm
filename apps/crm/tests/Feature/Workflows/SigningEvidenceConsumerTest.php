@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Crm\Feature\Workflows;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireTransportInterface;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\NonceReplayStoreInterface;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireTransportInterface;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\NonceReplayStoreInterface;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
 use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
 use FlexCrm\Modules\Workflows\Infrastructure\Wire\FilesSigningEvidenceClient;
 use Illuminate\Database\ConnectionInterface;
@@ -112,12 +112,12 @@ final class SigningEvidenceConsumerTest extends TestCase
         $db->method('getConnections')->willReturn(['pgsql' => $conn]);
 
         $keyRing = new class implements KeyRingInterface {
-            public function signingKey(string $issuerCell): \FlexChassis\Wire\Signing\WireKey
+            public function signingKey(string $issuerCell): \Flex\Wire\Signing\WireKey
             {
                 throw new RuntimeException('Should not be called.');
             }
 
-            public function verificationKey(string $issuerCell, string $kid): ?\FlexChassis\Wire\Signing\WireKey
+            public function verificationKey(string $issuerCell, string $kid): ?\Flex\Wire\Signing\WireKey
             {
                 return null;
             }

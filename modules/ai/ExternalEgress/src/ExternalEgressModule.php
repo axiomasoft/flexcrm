@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\ExternalEgress;
 
 use FlexCrm\Modules\ExternalEgress\Infrastructure\ExternalEgressServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 
-final readonly class ExternalEgressModule implements ModuleManifest
+final readonly class ExternalEgressModule implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -68,4 +68,8 @@ final readonly class ExternalEgressModule implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

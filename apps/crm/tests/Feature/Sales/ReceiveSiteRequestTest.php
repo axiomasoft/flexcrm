@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Feature\Sales;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Sales\Application\Actions\ReceiveSiteRequestAction;
 use FlexCrm\Modules\Sales\Application\Dtos\ReceiveSiteRequestInput;
 use FlexCrm\Modules\Sales\Infrastructure\Repositories\ReceiveSiteRequestRepository;

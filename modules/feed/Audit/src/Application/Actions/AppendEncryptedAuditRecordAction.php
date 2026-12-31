@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Audit\Application\Actions;
 
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Audit\Application\Ports\AuditEncryptionIntents;
 use FlexCrm\Modules\Audit\Contracts\AuditSubjectEncryption;
 use FlexCrm\Modules\Audit\Domain\AuditRedactor;

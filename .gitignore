@@ -2,6 +2,8 @@
 /vendor/
 vendor/
 /.private-vendor/
+/.private-platform/
+.private-platform/
 /composer.lock
 packages/*/vendor/
 apps/*/vendor/

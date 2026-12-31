@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Tests\Integration;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\OperationChannel;
-use FlexChassis\Runtime\Operations\OperationPipeline;
-use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
-use FlexChassis\Runtime\Operations\PipelineHooks;
-use FlexChassis\Wire\Client\WireClient;
-use FlexChassis\Wire\Client\WireTransportInterface;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\WireProtocol;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\OperationChannel;
+use Flex\Runtime\Operations\OperationPipeline;
+use Flex\Runtime\Operations\OperationRequestEnvelope;
+use Flex\Runtime\Operations\OperationResultEnvelope;
+use Flex\Runtime\Operations\PipelineHooks;
+use Flex\Wire\Client\WireClient;
+use Flex\Wire\Client\WireTransportInterface;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\WireProtocol;
 use FlexCrm\Modules\Sales\Application\Actions\IngestOmnichannelConversationAction;
 use FlexCrm\Modules\Sales\Application\Actions\IngestOmnichannelConversationInput;
 use FlexCrm\Modules\Sales\Application\Actions\LogActivityAction;
@@ -43,8 +43,8 @@ use FlexCrm\Modules\Sales\Infrastructure\Persistence\Pg\PgDealRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Persistence\Pg\PgTimelineRepository;
 use FlexCrm\Modules\Sales\Infrastructure\Wire\WireEntityRelationGateway;
 use FlexCrm\Modules\Sales\Presentation\Manifest\SalesModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
@@ -165,10 +165,10 @@ final class SalesOperationsPipelineTest extends TestCase
         $connWithDeal = $this->createStub(ConnectionInterface::class);
         $connWithDeal->method('selectOne')->willReturn((object) [
             'id' => $dealId,
-            'company_id' => $ctx->activeCompanyId?->value,
+            'company_id' => $ctx->activeScopeId?->value,
             'pipeline_id' => UuidV7::generate(),
             'stage_id' => UuidV7::generate(),
-            'owner_user_id' => $ctx->actorUserId->value,
+            'owner_user_id' => $ctx->actorId->value,
             'dept_path' => 'root',
             'title' => 'Deal',
             'status' => 'open',
@@ -215,8 +215,8 @@ final class SalesOperationsPipelineTest extends TestCase
         $pgCompanies = new PgCompanyRepository($upsertConn);
         $res = $pgCompanies->upsertByIdentifier(
             $ctx->accountId->value,
-            (string) $ctx->activeCompanyId?->value,
-            $ctx->actorUserId->value,
+            (string) $ctx->activeScopeId?->value,
+            $ctx->actorId->value,
             'inn',
             '7707083893',
             ['title' => 'Test Co', 'inn' => '7707083893', 'ogrn' => '1027700132195'],
@@ -241,8 +241,8 @@ final class SalesOperationsPipelineTest extends TestCase
         });
         $res2 = (new PgCompanyRepository($existingConn))->upsertByIdentifier(
             $ctx->accountId->value,
-            (string) $ctx->activeCompanyId?->value,
-            $ctx->actorUserId->value,
+            (string) $ctx->activeScopeId?->value,
+            $ctx->actorId->value,
             'inn',
             '7707083893',
             ['title' => 'Test Co', 'inn' => '7707083893', 'ogrn' => '1027700132195'],
@@ -368,7 +368,7 @@ final class SalesOperationsPipelineTest extends TestCase
         $expiredCtx = $this->makeContext('rest', deadlineOffsetNs: 50_000_000);
         try {
             $_rel = $gateway->linkRelation(
-                companyId: (string) $expiredCtx->activeCompanyId?->value,
+                companyId: (string) $expiredCtx->activeScopeId?->value,
                 sourceType: 'sales.contact',
                 sourceId: UuidV7::generate(),
                 targetType: 'sales.company',
@@ -448,21 +448,22 @@ final class SalesOperationsPipelineTest extends TestCase
         $companyId = SdkUuidV7::fromString(UuidV7::generate());
 
         return new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(UuidV7::generate()),
-            activeCompanyId: $companyId,
-            companyMode: 'scoped',
-            visibleCompanyIds: [$companyId->value],
-            actorUserId: SdkUuidV7::fromString(UuidV7::generate()),
+            activeScopeId: $companyId,
+            scopeMode: 'scoped',
+            visibleScopeIds: [$companyId->value],
+            actorId: SdkUuidV7::fromString(UuidV7::generate()),
             activeRoleId: SdkUuidV7::fromString(UuidV7::generate()),
-            orgScopeLtree: $orgScopeLtree,
+            scopePath: $orgScopeLtree,
             licensedAppSlots: ['plan:base'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString(UuidV7::generate()),
             idempotencyKey: 'int-'.UuidV7::generate(),
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + $deadlineOffsetNs,
+            deadline: hrtime(true) + $deadlineOffsetNs,
             channel: $channel,
-            callerCell: $callerCell,
+            callerApp: $callerCell,
         );
     }
 }

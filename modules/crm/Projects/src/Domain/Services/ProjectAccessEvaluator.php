@@ -9,7 +9,7 @@ use FlexCrm\Modules\Projects\Domain\Entities\ProjectDepartmentBinding;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectEntityLink;
 use FlexCrm\Modules\Projects\Domain\Entities\ProjectMember;
 use FlexCrm\Modules\Projects\Domain\ValueObjects\ProjectPrincipalUrn;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Operations\OperationContext;
 
 /**
  * Evaluates 7-contour project workspace access (`ADR-N16`, `domains/03` §5.1):
@@ -39,8 +39,8 @@ final readonly class ProjectAccessEvaluator
         ?string $requiredTariffSlot = 'plan:base',
     ): array {
         return $this->evaluateForDepartment(
-            $project, $ctx->actorUserId->value, $ctx->visibleCompanyIds, $ctx->licensedAppSlots,
-            $ctx->orgScopeLtree, $directMember, $departmentBindings, $activeRoleAllows, $requiredTariffSlot,
+            $project, $ctx->actorId->value, $ctx->visibleScopeIds, $ctx->licensedAppSlots,
+            $ctx->scopePath, $directMember, $departmentBindings, $activeRoleAllows, $requiredTariffSlot,
         );
     }
 

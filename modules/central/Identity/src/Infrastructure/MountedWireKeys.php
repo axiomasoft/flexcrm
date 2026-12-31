@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Identity\Infrastructure;
 
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Wire\MountedWireKeys as RuntimeMountedWireKeys;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireKey;
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Wire\MountedWireKeys as RuntimeMountedWireKeys;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireKey;
 
 final readonly class MountedWireKeys implements KeyRingInterface
 {

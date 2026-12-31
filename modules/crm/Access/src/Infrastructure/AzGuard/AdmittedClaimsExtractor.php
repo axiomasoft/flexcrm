@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
 use App\Tenancy\OrgScopeFacility;
-use FlexChassis\Runtime\Tenancy\ActiveScopeFrame;
-use FlexChassis\Runtime\Tenancy\TenantRefBridge;
-use FlexChassis\Wire\WireError;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
+use Flex\Runtime\Tenancy\TenantRefBridge;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Infrastructure\Wire\CrmWireRoleProof;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use Illuminate\Contracts\Container\Container;

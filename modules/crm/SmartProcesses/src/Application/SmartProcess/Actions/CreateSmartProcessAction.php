@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Actions;
 
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\DynamicPermissionRegistrar;
 use FlexCrm\Modules\SmartProcesses\Application\Schema\Services\FieldSchema;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessQuota;
@@ -12,7 +12,7 @@ use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Ports\SmartProcessRe
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\EntityCatalog;
 use FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services\SmartProcessAccess;
 use FlexCrm\Modules\SmartProcesses\Domain\SmartProcess\EntityBlueprint;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\SmartProcesses\Domain\Problems\SmartProcessesProblems;
 use Illuminate\Database\ConnectionInterface;
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Analysis;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\Collector;
@@ -116,13 +116,13 @@ final class McpToolBindingCollector implements Collector
         $hasExposeMcp = isset($attributes['exposemcp']);
         $hasMcpTool = isset($attributes['mcptool']);
         $isDescriptor = $orig instanceof Node\Stmt\ClassLike
-            && ($class->isSubclassOf('FlexCrm\\Sdk\\Operations\\OperationDescriptor') || str_ends_with($name, 'OperationDescriptor'));
+            && ($class->isSubclassOf('Flex\\Sdk\\Operations\\OperationDescriptor') || str_ends_with($name, 'OperationDescriptor'));
 
         $isTool = $hasExposeMcp
             || $hasMcpTool
             || $isDescriptor
             || preg_match('/Mcp.*(?:Input|Dto|Tool)$/i', $name) === 1
-            || $class->implementsInterface('FlexChassis\\Kernel\\Ports\\McpToolPort');
+            || $class->implementsInterface('Flex\\Kernel\\Ports\\McpToolPort');
 
         if (! $isTool) {
             return null;

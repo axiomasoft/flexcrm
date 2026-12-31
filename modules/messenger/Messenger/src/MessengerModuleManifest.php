@@ -29,10 +29,13 @@ use FlexCrm\Modules\Messenger\Application\Queries\{
 use FlexCrm\Modules\Messenger\Application\Services\EntityDiscussionSyncService;
 use FlexCrm\Modules\Messenger\Domain\MessengerPermissionCatalogContributor;
 use FlexCrm\Modules\Messenger\Presentation\Wire\ApplyProjectFenceHandler;
-use FlexCrm\Sdk\Events\ConsumerRegistration;
-use FlexCrm\Sdk\ModuleManifest;
+use Flex\Sdk\Events\ConsumerRegistration;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
+use Flex\Sdk\Placements\PlacementSlot;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
+use FlexCrm\Sdk\CellModuleManifest;
 
-final readonly class MessengerModuleManifest implements ModuleManifest
+final readonly class MessengerModuleManifest implements CellModuleManifest
 {
     // These REST operations run through the MessengerAccess admission and owner transactions.
     public const string ENTITY_ATTACHMENT_BIND = 'comms.entity_discussions.attachments.bind';
@@ -127,6 +130,20 @@ final readonly class MessengerModuleManifest implements ModuleManifest
 
     public function placements(): array
     {
-        return [];
+        return [
+            new AppPlacementDescriptor(
+                placementId: 'messenger.nav.chats',
+                appSlug: 'messenger',
+                slot: PlacementSlot::LEFT_NAV_PRIMARY,
+                surfaceMode: PlacementSurfaceMode::NATIVE_VUE,
+                title: 'Мессенджер',
+                entrypoint: '/messenger/chats',
+                sortOrder: 20,
+            ),
+        ];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

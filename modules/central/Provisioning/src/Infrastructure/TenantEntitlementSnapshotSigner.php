@@ -6,9 +6,9 @@ namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
-use FlexChassis\Wire\Jcs\JcsDigest;
+use Flex\Runtime\FileSecrets;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsDigest;
 use RuntimeException;
 
 /**

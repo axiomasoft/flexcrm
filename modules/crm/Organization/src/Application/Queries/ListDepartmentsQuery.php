@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Organization\Application\Queries;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Organization\Application\Ports\DepartmentRepository;
-use FlexCrm\Sdk\Attributes\ExposeMcp;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Operations\OperationContext;
+use Flex\Sdk\Attributes\ExposeMcp;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Operations\OperationContext;
 
 final readonly class ListDepartmentsInput
 {
@@ -69,7 +69,7 @@ final readonly class ListDepartmentsQuery
     #[\NoDiscard]
     public function execute(ListDepartmentsInput $in, OperationContext $ctx): ListDepartmentsOutput
     {
-        $companyId = $ctx->activeCompanyId?->value ?? throw new DomainProblem(
+        $companyId = $ctx->activeScopeId?->value ?? throw new DomainProblem(
             category: ProblemCategory::Authorization,
             errorCode: 'org.active_company_required',
             detail: 'Listing departments requires an active company context.',
@@ -83,7 +83,7 @@ final readonly class ListDepartmentsQuery
             );
         }
 
-        $rootPath = $ctx->orgScopeLtree ?? 'root';
+        $rootPath = $ctx->scopePath ?? 'root';
         if ($in->parentDepartmentId !== null && $in->parentDepartmentId !== '') {
             $parent = $this->departments->findById($companyId, $in->parentDepartmentId);
             if ($parent === null) {

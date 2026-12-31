@@ -6,8 +6,8 @@ namespace FlexCrm\Modules\Entitlements\Tests\Integration;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Wire\WireError;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Wire\WireError;
 use FlexCrm\Modules\Entitlements\Application\AuthorityContext;
 use FlexCrm\Modules\Entitlements\Application\Ports\DeadlineClock;
 use FlexCrm\Modules\Entitlements\Infrastructure\Database\CentralDatabase;
@@ -672,7 +672,7 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
             CREATE SCHEMA IF NOT EXISTS identity;
             CREATE SCHEMA IF NOT EXISTS billing;
             CREATE SCHEMA IF NOT EXISTS ai_metering;
-            CREATE SCHEMA IF NOT EXISTS integration;
+            CREATE SCHEMA IF NOT EXISTS cp_integration;
             CREATE SCHEMA IF NOT EXISTS ext;
             CREATE TABLE IF NOT EXISTS entitlements.trf_plan_versions (id uuid PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS entitlements.trf_stream_windows (id uuid PRIMARY KEY);
@@ -686,11 +686,11 @@ final class TarifflerSeatOccupancyS09PostgresTest extends TestCase
                 END IF;
             END
             $$;
-            GRANT USAGE ON SCHEMA entitlements, provisioning, identity, billing, ai_metering, integration, ext TO cp_runtime;
+            GRANT USAGE ON SCHEMA entitlements, provisioning, identity, billing, ai_metering, cp_integration, ext TO cp_runtime;
             GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA entitlements TO cp_runtime;
             SQL);
 
-        $searchPath = 'provisioning, identity, entitlements, billing, ai_metering, integration, ext, pg_temp';
+        $searchPath = 'provisioning, identity, entitlements, billing, ai_metering, cp_integration, ext, pg_temp';
         $cpMainPdo = new PDO($this->dsn, 'cp_runtime', 'cp_runtime_s09_test', [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         ]);

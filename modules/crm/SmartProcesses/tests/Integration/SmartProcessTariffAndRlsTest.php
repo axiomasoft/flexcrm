@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Tests\Integration;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Identifiers\UuidV7;
 use Illuminate\Database\PostgresConnection;
 
 require_once __DIR__.'/SmartProcessPostgresTestCase.php';

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Billing\Tests\Unit;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Billing\Application\Services\HamiltonTariffPriceCalculator;
 use FlexCrm\Modules\Billing\Application\Services\MultiSellerOrderSplitterService;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\BillingCycle;

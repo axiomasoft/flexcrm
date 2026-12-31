@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Repositories;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Entitlements\Contracts\ProvisioningPayment;
 use FlexCrm\Modules\Provisioning\Application\Ports\ProvisionAccountStore;
 use FlexCrm\Modules\Provisioning\Contracts\ProvisionAccountCommand;

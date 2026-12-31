@@ -7,11 +7,11 @@ namespace FlexCrm\Modules\SmartProcesses\Domain\Services;
 use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\SmartProcesses\Domain\Entities\CustomFieldDefinition;
-use FlexCrm\Sdk\ValueObjects\DateRangeValue;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\ValueObjects\DateRangeValue;
+use Flex\Sdk\Entity\EntityTypeKey;
 use InvalidArgumentException;
 use Normalizer;
 

@@ -4,14 +4,9 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "axiomasoft/flex-kernel": "1.0.0",
-        "axiomasoft/flex-outbox": "1.0.0",
-        "axiomasoft/flex-runtime": "1.0.0",
-        "axiomasoft/flex-sdk": "1.0.0",
-        "axiomasoft/flex-wire": "1.0.0",
-        "axiomasoft/packman": "0.1.2",
-        "axiomasoft/packman-plugins": "0.1.2",
-        "axiomasoft/packman-schema": "0.1.2",
+        "axiomasoft/packman": "0.1.4",
+        "axiomasoft/packman-plugins": "0.1.4",
+        "axiomasoft/packman-schema": "0.1.4",
         "axiomasoft/sockit": "0.1.0",
         "axiomasoft/sockit-groups": "0.1.0",
         "axiomasoft/sockit-posts": "0.1.0",
@@ -19,13 +14,16 @@
         "axiomasoft/tenant": "^1.0",
         "axiomasoft/tenant-laravel": "^1.0",
         "brick/math": "^1.0",
+        "flexcms/kernel": "3.0.0",
+        "flexcms/outbox": "3.0.0",
+        "flexcms/runtime": "3.0.0",
+        "flexcms/sdk": "3.0.0",
+        "flexcms/wire": "3.0.0",
+        "flexcrm/crm-sdk": "1.0.0",
         "flexcrm/mod-audit": "*@dev",
         "flexcrm/mod-feed": "*@dev",
         "laravel/framework": "^13.44",
         "php": "^8.6"
-    },
-    "conflict": {
-        "axiomasoft/corex": "*"
     },
     "extra": {
         "laravel": {
@@ -36,18 +34,17 @@
     },
     "repositories": [
         {
+            "type": "artifact",
+            "url": "../../.private-platform/flexcms/dist"
+        },
+        {
             "type": "path",
-            "url": "../../packages/*",
+            "url": "../../modules/crm/Sdk",
             "options": {
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/flex-kernel": "1.0.0",
-                    "axiomasoft/flex-outbox": "1.0.0",
-                    "axiomasoft/flex-runtime": "1.0.0",
-                    "axiomasoft/flex-sdk": "1.0.0",
-                    "axiomasoft/flex-testing": "1.0.0",
-                    "axiomasoft/flex-wire": "1.0.0"
+                    "flexcrm/crm-sdk": "1.0.0"
                 }
             }
         },
@@ -80,7 +77,18 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman": "0.1.2"
+                    "axiomasoft/packman": "0.1.4"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/packman/packages/modules",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "axiomasoft/packman-modules": "0.1.4"
                 }
             }
         },
@@ -91,7 +99,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-panels": "0.1.2"
+                    "axiomasoft/packman-panels": "0.1.4"
                 }
             }
         },
@@ -102,7 +110,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-plugins": "0.1.2"
+                    "axiomasoft/packman-plugins": "0.1.4"
                 }
             }
         },
@@ -113,7 +121,7 @@
                 "symlink": true,
                 "reference": "config",
                 "versions": {
-                    "axiomasoft/packman-schema": "0.1.2"
+                    "axiomasoft/packman-schema": "0.1.4"
                 }
             }
         },
@@ -163,7 +171,7 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/core",
+            "url": "../../.private-vendor/tenant/php/core",
             "options": {
                 "symlink": true,
                 "reference": "config",
@@ -174,7 +182,7 @@
         },
         {
             "type": "path",
-            "url": "../../.private-vendor/tenant/packages/laravel",
+            "url": "../../.private-vendor/tenant/php/laravel",
             "options": {
                 "symlink": true,
                 "reference": "config",
@@ -197,5 +205,8 @@
             "FlexCrm\\Feed\\": "bootstrap/",
             "App\\Console\\": "app/Console/"
         }
+    },
+    "require-dev": {
+        "flexcms/testing": "3.0.0"
     }
 }

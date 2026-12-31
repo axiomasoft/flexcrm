@@ -6,10 +6,10 @@ namespace FlexCrm\Modules\AiMetering\Infrastructure\Repositories;
 
 use Closure;
 use Brick\Math\BigInteger;
-use FlexChassis\Kernel\Database\StateMachineSqlGuard;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Outbox\Writer\OutboxWriter;
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Kernel\Database\StateMachineSqlGuard;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Outbox\Writer\OutboxWriter;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\AiMetering\Application\Ports\MeteringLedger;
 use FlexCrm\Modules\AiMetering\Domain\Problems\AiMeteringProblems;
 use FlexCrm\Modules\AiMetering\Domain\MeteringRequest;
@@ -199,7 +199,7 @@ final readonly class PostgresMeteringLedger implements MeteringLedger
         $prior = BigInteger::of($this->monthlyUsage($route, $record->id, $record->created_at)['committed'])->multipliedBy(100);
         $next = $prior->plus(BigInteger::of($credits)->multipliedBy(100));
         $capAmount = BigInteger::of($cap);
-        $writer = new OutboxWriter();
+        $writer = new OutboxWriter(schema: 'cp_integration');
         $sequence = 0;
         foreach ([80 => 'threshold_80', 95 => 'threshold_95', 100 => 'exhausted'] as $percent => $suffix) {
             $threshold = $capAmount->multipliedBy($percent);

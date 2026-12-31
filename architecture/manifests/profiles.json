@@ -1,0 +1,204 @@
+{
+  "$schema": "../schemas/profiles.schema.json",
+  "schema_version": 1,
+  "profiles": {
+    "distributed": {
+      "id": "distributed",
+      "topology": "distributed",
+      "cells": [
+        "central",
+        "crm",
+        "files",
+        "messenger",
+        "feed",
+        "ai"
+      ],
+      "control_plane_cell": "central",
+      "compose_path": "compose.prod.yaml",
+      "runtime": {
+        "pm_max_requests": 1,
+        "octane_forbidden": true,
+        "dockerfile": "docker/app.Dockerfile",
+        "fpm_pool_template": "docker/php/fpm-pool.conf.tmpl"
+      }
+    },
+    "modular-box": {
+      "id": "modular-box",
+      "topology": "modular-box",
+      "app_path": "apps/box",
+      "compose_path": "docker/box/compose.yaml",
+      "cells": [
+        "crm",
+        "files",
+        "messenger",
+        "feed",
+        "ai"
+      ],
+      "control_plane": {
+        "mode": "box_control_plane",
+        "module": "modules/box/ControlPlane",
+        "forbidden_modules": [
+          "modules/central/*"
+        ],
+        "tenant_binding_creator": "apps/crm/database/migrations/2026_01_01_000001_create_tenant_meta_journal_and_binding.php",
+        "skip_migrations": [
+          "apps/crm/database/migrations/2026_01_01_000002_create_tenant_org_and_rls_helpers.php#public.tenant_binding"
+        ],
+        "signing": {
+          "algorithm": "ed25519",
+          "key_path": "storage/app/box/binding.key",
+          "pub_path": "storage/app/box/binding.pub",
+          "verifier": "FlexCrm\\Box\\ControlPlane\\TenantBindingVerifier"
+        }
+      },
+      "box_modules": [
+        {
+          "id": "BoxControlPlane",
+          "composer_name": "flexcrm/mod-box-control-plane",
+          "path": "modules/box/ControlPlane",
+          "namespace": "FlexCrm\\Box\\ControlPlane"
+        },
+        {
+          "id": "BridgeSitesFlexCms",
+          "composer_name": "flexcrm/bridge-sites-flexcms",
+          "path": "modules/box/BridgeSitesFlexCms",
+          "namespace": "FlexCrm\\Box\\BridgeSitesFlexCms"
+        }
+      ],
+      "database": {
+        "engine": "postgresql",
+        "major_version": 19,
+        "single_database": true,
+        "database_name": "flexcrm_box",
+        "rls_mode": "enable_and_force",
+        "tenant_postgres_forbidden": true,
+        "createdb_required": false,
+        "schemas_by_cell": {
+          "crm": [
+            "meta",
+            "org",
+            "access",
+            "crm",
+            "sales",
+            "tasks",
+            "smart_process",
+            "workflows",
+            "office_ops",
+            "calendar",
+            "attendance",
+            "commerce",
+            "sites",
+            "mod",
+            "vert_construction",
+            "settings",
+            "entities",
+            "views",
+            "projects",
+            "boards",
+            "vert_hospitality"
+          ],
+          "files": [
+            "files"
+          ],
+          "messenger": [
+            "messenger",
+            "notifications"
+          ],
+          "feed": [
+            "feed",
+            "audit",
+            "integration"
+          ],
+          "ai": [
+            "ai",
+            "ai_agt",
+            "ai_knk",
+            "ai_pxm"
+          ]
+        },
+        "roles_by_cell": {
+          "crm": {
+            "prefix": "crm_core",
+            "roles": [
+              "crm_core_owner",
+              "crm_core_migrator",
+              "crm_core_maintenance",
+              "crm_core_runtime",
+              "crm_core_worker"
+            ]
+          },
+          "files": {
+            "prefix": "office_files",
+            "roles": [
+              "office_files_owner",
+              "office_files_migrator",
+              "office_files_maintenance",
+              "office_files_runtime",
+              "office_files_worker"
+            ]
+          },
+          "messenger": {
+            "prefix": "messenger",
+            "roles": [
+              "messenger_owner",
+              "messenger_migrator",
+              "messenger_maintenance",
+              "messenger_runtime",
+              "messenger_worker"
+            ]
+          },
+          "feed": {
+            "prefix": "feed",
+            "roles": [
+              "feed_owner",
+              "feed_migrator",
+              "feed_maintenance",
+              "feed_runtime",
+              "feed_worker"
+            ]
+          },
+          "ai": {
+            "prefix": "ai_gateway",
+            "roles": [
+              "ai_gateway_owner",
+              "ai_gateway_migrator",
+              "ai_gateway_maintenance",
+              "ai_gateway_runtime",
+              "ai_gateway_worker"
+            ]
+          }
+        },
+        "cms_roles": {
+          "prefix": "cms",
+          "roles": [
+            "cms_owner",
+            "cms_migrator",
+            "cms_runtime"
+          ],
+          "search_path": [
+            "public"
+          ],
+          "s21_exception_id": "box-cms-public-migrations"
+        }
+      },
+      "runtime": {
+        "pm_max_requests": 1,
+        "octane_forbidden": true,
+        "dockerfile": "docker/app.Dockerfile",
+        "fpm_pool_template": "docker/php/fpm-pool.conf.tmpl",
+        "processes": [
+          "http",
+          "worker",
+          "realtime",
+          "scheduler",
+          "console"
+        ]
+      },
+      "editions": {
+        "box-crm": "editions/box-crm/edition.json",
+        "box-crm-cms": "editions/box-crm-cms/edition.json",
+        "box-crm-cms-store": "editions/box-crm-cms-store/edition.json"
+      }
+    }
+  }
+}

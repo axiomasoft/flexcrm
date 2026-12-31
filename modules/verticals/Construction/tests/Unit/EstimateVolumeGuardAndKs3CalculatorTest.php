@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Sdk\Events\Finance\VatRateCode;
 use FlexCrm\Verticals\Construction\Domain\Entities\EstimateItem;
 use FlexCrm\Verticals\Construction\Domain\Policies\EstimateVolumeGuard;
@@ -13,10 +15,6 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/kernel/src/Problem/ProblemCategory.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/FieldViolation.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/DomainProblem.php';
-require_once $repoRoot.'/packages/sdk/src/Events/Finance/VatRateCode.php';
 require_once $repoRoot.'/modules/verticals/Construction/src/Domain/Entities/EstimateItem.php';
 require_once $repoRoot.'/modules/verticals/Construction/src/Domain/Policies/EstimateVolumeGuard.php';
 require_once $repoRoot.'/modules/verticals/Construction/src/Domain/Policies/Ks3CumulativeCalculator.php';

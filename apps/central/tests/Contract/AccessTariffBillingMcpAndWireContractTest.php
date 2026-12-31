@@ -8,32 +8,32 @@ use Closure;
 use Composer\Autoload\ClassLoader;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7 as KernelUuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Runtime\Http\ProblemProjector;
-use FlexChassis\Runtime\Operations\CompiledOperationSpec;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
-use FlexChassis\Runtime\Operations\OperationChannel;
-use FlexChassis\Runtime\Operations\OperationPipeline;
-use FlexChassis\Runtime\Operations\OperationRequestEnvelope;
-use FlexChassis\Runtime\Operations\OperationResultEnvelope;
-use FlexChassis\Runtime\Operations\PipelineHooks;
-use FlexChassis\Wire\Signing\InMemoryRingNonceStore;
-use FlexChassis\Wire\Signing\KeyRingInterface;
-use FlexChassis\Wire\Signing\WireContext;
-use FlexChassis\Wire\Signing\WireHeaderConfig;
-use FlexChassis\Wire\Signing\WireKey;
-use FlexChassis\Wire\WireError;
-use FlexChassis\Wire\WireOperation;
-use FlexChassis\Wire\WireOutcome;
-use FlexChassis\Wire\WireProtocol;
-use FlexChassis\Wire\WireRequest;
-use FlexChassis\Wire\WireResponse;
+use Flex\Kernel\Identifiers\UuidV7 as KernelUuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Operations\CompiledOperationSpec;
+use Flex\Runtime\Operations\ManifestCompiler;
+use Flex\Runtime\Operations\OperationChannel;
+use Flex\Runtime\Operations\OperationPipeline;
+use Flex\Runtime\Operations\OperationRequestEnvelope;
+use Flex\Runtime\Operations\OperationResultEnvelope;
+use Flex\Runtime\Operations\PipelineHooks;
+use Flex\Wire\Signing\InMemoryRingNonceStore;
+use Flex\Wire\Signing\KeyRingInterface;
+use Flex\Wire\Signing\WireContext;
+use Flex\Wire\Signing\WireHeaderConfig;
+use Flex\Wire\Signing\WireKey;
+use Flex\Wire\WireError;
+use Flex\Wire\WireOperation;
+use Flex\Wire\WireOutcome;
+use Flex\Wire\WireProtocol;
+use Flex\Wire\WireRequest;
+use Flex\Wire\WireResponse;
 use FlexCrm\Modules\Access\Application\Actions\CreateRoleAction;
 use FlexCrm\Modules\Access\Application\Queries\EvaluateAccessBatchQuery;
 use FlexCrm\Modules\Access\Infrastructure\AccessModuleManifest;
@@ -52,8 +52,8 @@ use FlexCrm\Modules\Billing\Domain\Contracts\InvoiceRepository;
 use FlexCrm\Modules\Billing\Domain\Contracts\PricingQuoteRepository;
 use FlexCrm\Modules\Entitlements\Application\Actions\AssignAppSeatAction;
 use FlexCrm\Modules\Entitlements\Infrastructure\EntitlementsModuleManifest;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Illuminate\Database\ConnectionInterface;
 use PHPUnit\Framework\TestCase;
@@ -723,19 +723,20 @@ final class AccessTariffBillingMcpAndWireContractTest extends TestCase
         $company = UuidV7::fromString(KernelUuidV7::generate());
 
         return new OperationContext(
+            appId: 'central',
             accountId: UuidV7::fromString(KernelUuidV7::generate()),
-            activeCompanyId: $company,
-            companyMode: 'single',
-            visibleCompanyIds: [$company->value],
-            actorUserId: UuidV7::fromString(KernelUuidV7::generate()),
+            activeScopeId: $company,
+            scopeMode: 'single',
+            visibleScopeIds: [$company->value],
+            actorId: UuidV7::fromString(KernelUuidV7::generate()),
             activeRoleId: UuidV7::fromString(KernelUuidV7::generate()),
-            orgScopeLtree: 'root.sales',
+            scopePath: 'root.sales',
             licensedAppSlots: ['plan:base', 'app:construction'],
             policyEpoch: 1,
             operationId: UuidV7::fromString(KernelUuidV7::generate()),
             idempotencyKey: 'idemp-'.KernelUuidV7::generate(),
             traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
-            deadlineMonotonicNs: hrtime(true) + ($remainingMs * 1_000_000),
+            deadline: hrtime(true) + ($remainingMs * 1_000_000),
             channel: $channel,
         );
     }

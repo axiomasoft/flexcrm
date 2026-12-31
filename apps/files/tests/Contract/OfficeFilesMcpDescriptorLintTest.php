@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\OfficeFiles\Contract;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Runtime\Operations\RecursiveBoundarySchemaValidator;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Runtime\Operations\RecursiveBoundarySchemaValidator;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use InvalidArgumentException;
 use Opis\JsonSchema\Errors\ErrorFormatter;
@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 use stdClass;
 
 $repoRoot = dirname(__DIR__, 4);
-require_once $repoRoot.'/packages/runtime/src/bootstrap.php';
+require_once $repoRoot.'/tools/testing/autoload-platform.php';
 if (! class_exists(SdkManifestBridge::class)) {
     require_once $repoRoot.'/tools/src/Manifest/SdkManifestBridge.php';
 }

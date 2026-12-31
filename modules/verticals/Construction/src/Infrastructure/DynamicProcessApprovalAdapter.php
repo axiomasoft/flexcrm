@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Verticals\Construction\Infrastructure;
 
-use FlexChassis\Kernel\Database\ScopedDatabasePort;
+use Flex\Kernel\Database\ScopedDatabasePort;
 use FlexCrm\Verticals\Construction\Domain\ConstructionVerticalModule;
 use Packman\Modules\Contracts\Lifecycle\EnableHook;
 use Packman\Modules\Data\Lifecycle\ModuleRuntimeContext;

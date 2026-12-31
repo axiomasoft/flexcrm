@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\VerticalHost\Tests\Unit;
 
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Entitlements\EntitlementDecision;
-use FlexChassis\Kernel\Entitlements\TariffGatePort;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Entitlements\EntitlementDecision;
+use Flex\Kernel\Entitlements\TariffGatePort;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\VerticalHost\Application\Queries\ResolvePlacementsInput;
@@ -28,16 +30,16 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\CompiledVerticalRegistry;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Packman\PackmanVerticalAdapter;
 use FlexCrm\Modules\VerticalHost\Presentation\SduiPayloadSanitizer;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use Flex\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
-use FlexCrm\Sdk\Entity\EntityTypeDescriptor;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Entity\RetentionProfile;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
-use FlexCrm\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
+use Flex\Sdk\Entity\EntityTypeDescriptor;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Entity\RetentionProfile;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\Settings\ModuleSettingsContributor;
+use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 use FlexCrm\Sdk\Verticals\VerticalEntityTypeContributor;
 use FlexCrm\Sdk\Verticals\VerticalLifecycleHook;
@@ -48,40 +50,6 @@ use ReflectionClass;
 use ReflectionNamedType;
 
 $repoRoot = dirname(__DIR__, 5);
-require_once $repoRoot.'/packages/kernel/src/Identifiers/UuidV7.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JsonObject.php';
-require_once $repoRoot.'/packages/kernel/src/Json/DuplicateJsonKeyException.php';
-require_once $repoRoot.'/packages/kernel/src/Json/StreamingJsonLexer.php';
-require_once $repoRoot.'/packages/kernel/src/Json/JcsCanonicalizer.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/ProblemCategory.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/FieldViolation.php';
-require_once $repoRoot.'/packages/kernel/src/Problem/DomainProblem.php';
-require_once $repoRoot.'/packages/kernel/src/Entitlements/EntitlementDecision.php';
-require_once $repoRoot.'/packages/kernel/src/Entitlements/TariffGatePort.php';
-require_once $repoRoot.'/packages/sdk/src/ValueObjects/UuidV7.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/HttpMethod.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/IdempotencyPolicy.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/HitlPolicy.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/Operation.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/ExposeRest.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/ExposeWire.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/ExposeMcp.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/RequiresEntitlement.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/RequiresPermission.php';
-require_once $repoRoot.'/packages/sdk/src/Attributes/FromQuery.php';
-require_once $repoRoot.'/packages/sdk/src/Operations/OperationContext.php';
-require_once $repoRoot.'/packages/sdk/src/Access/PermissionCatalogContributor.php';
-require_once $repoRoot.'/packages/sdk/src/Settings/ModuleSettingsContributor.php';
-require_once $repoRoot.'/packages/sdk/src/Entity/EntityTypeKey.php';
-require_once $repoRoot.'/packages/sdk/src/Entity/DiscussionProfile.php';
-require_once $repoRoot.'/packages/sdk/src/Entity/DriveProfile.php';
-require_once $repoRoot.'/packages/sdk/src/Entity/RetentionProfile.php';
-require_once $repoRoot.'/packages/sdk/src/Entity/EntityTypeContributor.php';
-require_once $repoRoot.'/packages/sdk/src/Entity/EntityTypeDescriptor.php';
-require_once $repoRoot.'/packages/sdk/src/Verticals/PurgeBlocker.php';
-require_once $repoRoot.'/packages/sdk/src/Verticals/VerticalEntityTypeContributor.php';
-require_once $repoRoot.'/packages/sdk/src/Verticals/VerticalLifecycleHook.php';
-require_once $repoRoot.'/packages/sdk/src/Verticals/VerticalModule.php';
 require_once $repoRoot.'/modules/crm/Access/src/Contracts/FieldPolicyMode.php';
 require_once $repoRoot.'/modules/crm/Access/src/Contracts/ResolvedFieldPolicy.php';
 require_once $repoRoot.'/modules/crm/Access/src/Contracts/FieldPolicyEnforcer.php';
@@ -301,19 +269,20 @@ final class PlacementResolverTest extends TestCase
         $resolver = new PlacementResolver($this->singleAppRepo($installed, $calls), $this->makeSanitizer());
 
         $opCtx = new OperationContext(
+            appId: 'crm',
             accountId: SdkUuidV7::fromString(self::ACCOUNT_ID),
-            activeCompanyId: SdkUuidV7::fromString(self::COMPANY_ID),
-            companyMode: 'company',
-            visibleCompanyIds: [self::COMPANY_ID],
-            actorUserId: SdkUuidV7::fromString(self::OWNER_ID),
+            activeScopeId: SdkUuidV7::fromString(self::COMPANY_ID),
+            scopeMode: 'company',
+            visibleScopeIds: [self::COMPANY_ID],
+            actorId: SdkUuidV7::fromString(self::OWNER_ID),
             activeRoleId: SdkUuidV7::fromString('0194f3a0-0901-7000-8000-000000000021'),
-            orgScopeLtree: 'root',
+            scopePath: 'root',
             licensedAppSlots: ['plan:base', 'app:accounting'],
             policyEpoch: 1,
             operationId: SdkUuidV7::fromString('0194f3a0-0901-7000-8000-000000000022'),
             idempotencyKey: null,
             traceparent: '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
-            deadlineMonotonicNs: hrtime(true) + 5_000_000_000,
+            deadline: hrtime(true) + 5_000_000_000,
             channel: 'rest',
         );
 
@@ -332,8 +301,8 @@ final class PlacementResolverTest extends TestCase
             $resolver,
             static fn (OperationContext $c, ResolvePlacementsInput $in): PlacementMatchContext => new PlacementMatchContext(
                 accountId: $c->accountId->value,
-                actorUserId: $c->actorUserId->value,
-                activeCompanyId: $c->activeCompanyId?->value ?? $c->accountId->value,
+                actorUserId: $c->actorId->value,
+                activeCompanyId: $c->activeScopeId?->value ?? $c->accountId->value,
                 slot: $in->slot,
                 entityRef: $in->entity_ref,
                 activeCapabilities: ['aifina.ledger.read'],
@@ -990,14 +959,16 @@ final class PlacementResolverTest extends TestCase
                         return [
                             new EntityTypeDescriptor(
                                 typeKey: EntityTypeKey::fromString('construction.site'),
-                                ownerCell: 'crm',
+                                ownerApp: 'crm',
                                 qualifiedTable: 'vert_construction.cns_sites',
                                 displayName: 'Construction Site',
-                                discussionProfile: new DiscussionProfile(enabled: true),
-                                driveProfile: new DriveProfile(enabled: true),
                                 retentionProfile: new RetentionProfile(),
                                 supportsBoards: true,
                                 supportsSavedViews: true,
+                                extensions: [
+                                    'discussionProfile' => new DiscussionProfile(enabled: true),
+                                    'driveProfile' => new DriveProfile(enabled: true),
+                                ],
                             ),
                         ];
                     }

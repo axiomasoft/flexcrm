@@ -8,9 +8,9 @@ declare(strict_types=1);
  */
 
 $repoRoot = dirname(__DIR__, 2);
-require_once $repoRoot.'/packages/runtime/src/bootstrap.php';
+require_once $repoRoot.'/tools/testing/autoload-platform.php';
 
-use FlexChassis\Runtime\FileSecrets;
+use Flex\Runtime\FileSecrets;
 
 $verifySecretRotation = false;
 $secretsDir = null;
@@ -239,7 +239,7 @@ if ($strictCompose && !$uploadProgressDisabled) {
     $errors[] = 'docker/php/runtime.ini or FPM pool config must enforce session.upload_progress.enabled = 0.';
 }
 
-$runtime = $repoRoot.'/packages/runtime/src';
+$runtime = $repoRoot.'/apps/crm/vendor/flexcms/runtime/src';
 $provider = (string) @file_get_contents($runtime.'/RuntimeServiceProvider.php');
 $bindings = (string) @file_get_contents($runtime.'/Bootstrap/RuntimePlatformBindings.php');
 $hygieneWired = str_contains($provider, 'RuntimePlatformBindings::register($this->app)')
@@ -251,7 +251,7 @@ $hygieneWired = str_contains($provider, 'RuntimePlatformBindings::register($this
     && str_contains($bindings, '->singleton(OtelPiiRedactor::class');
 $checks['connection_hygiene'] = $hygieneWired;
 if (!$hygieneWired) {
-    $errors[] = 'ConnectionHygiene, FpmChildHygieneGuard, and OtelPiiRedactor must be present and registered in packages/runtime.';
+    $errors[] = 'ConnectionHygiene, FpmChildHygieneGuard, and OtelPiiRedactor must be present and registered in flexcms/runtime.';
 }
 
 $nginxDefault = (string) @file_get_contents($repoRoot.'/docker/nginx/default.conf');

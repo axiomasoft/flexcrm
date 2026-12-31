@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Messenger;
 
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
-use FlexChassis\Runtime\FileSecrets;
-use FlexChassis\Runtime\Tenancy\CellHttpTenantAdmission;
-use FlexChassis\Runtime\Wire\MountedWireKeys;
-use FlexChassis\Testing\{ServiceComponentTestCase, TestGuardConfig};
-use FlexChassis\Wire\Signing\{WireContext, WireHeaderConfig};
-use FlexChassis\Wire\{WireOperation, WireOutcome, WireProtocol, WireResponse, WireResult};
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode, TenantBindingExpectation};
+use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
+use Flex\Runtime\Wire\MountedWireKeys;
+use Flex\Testing\{ServiceComponentTestCase, TestGuardConfig};
+use Flex\Wire\Signing\{WireContext, WireHeaderConfig};
+use Flex\Wire\{WireOperation, WireOutcome, WireProtocol, WireResponse, WireResult};
 use FlexCrm\Modules\Messenger\Application\Actions\EnsureProjectSpaceAction;
 use FlexCrm\Modules\Messenger\Application\Ports\MessengerTransaction;
 use FlexCrm\Modules\Messenger\Domain\MessengerAccess;
@@ -137,7 +137,7 @@ trait ProjectWireFixture
         $process = new Process([PHP_BINARY, '-r', <<<'PHP'
             require 'tools/vendor/autoload.php';
             (new PHPUnit\TextUI\Configuration\Builder())->build(['phpunit', '--no-configuration']);
-            require 'packages/testing/tests/integration-bootstrap.php';
+            require 'tools/testing/integration-bootstrap.php';
             require $argv[1];
             echo (new FlexCrm\Tests\Messenger\ProjectWireAdmissionTest('peer'))->peer();
             PHP, __FILE__], dirname(__DIR__, 5));

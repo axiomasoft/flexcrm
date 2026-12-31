@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Notifications\Tests\Unit;
 
 use DateTimeImmutable;
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Scope\SchemaSearchPath;
-use FlexChassis\Kernel\Scope\ScopeContext;
-use FlexChassis\Kernel\Scope\ScopeMode;
-use FlexChassis\Kernel\Scope\TenantBindingExpectation;
-use FlexChassis\Outbox\Contracts\ConsumedDelivery;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Scope\SchemaSearchPath;
+use Flex\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Scope\ScopeMode;
+use Flex\Kernel\Scope\TenantBindingExpectation;
+use Flex\Outbox\Contracts\ConsumedDelivery;
 use FlexCrm\Modules\Notifications\Application\Actions\DispatchNotificationBatchHandler;
 use FlexCrm\Modules\Notifications\Application\Actions\UpdateNotificationPreferenceAction;
 use FlexCrm\Modules\Notifications\Application\Ports\NotificationEventStore;

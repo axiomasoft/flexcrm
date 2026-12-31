@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Persistence\Repositories;
 
-use FlexChassis\Kernel\Events\EventEnvelope;
-use FlexChassis\Kernel\Hierarchy\LtreePathCodec;
-use FlexChassis\Kernel\Scope\ScopeContext;
+use Flex\Kernel\Events\EventEnvelope;
+use Flex\Kernel\Hierarchy\LtreePathCodec;
+use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\DocumentVault\Domain\Acl\OrgProjectionRepository;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Vaulter\OfficeFilesTransactionContext;
 use Illuminate\Database\Connection;

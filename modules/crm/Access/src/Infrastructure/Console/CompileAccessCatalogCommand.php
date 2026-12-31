@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\Console;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
 use FlexCrm\Modules\Access\Domain\ValueObjects\CompiledPermissionCatalog;
-use FlexCrm\Sdk\Access\PermissionCatalogContributor;
-use FlexCrm\Sdk\ModuleManifest;
+use Flex\Sdk\Access\PermissionCatalogContributor;
+use FlexCrm\Sdk\CellModuleManifest;
 use Illuminate\Console\Command;
 use ReflectionClass;
 use RuntimeException;
@@ -117,6 +117,9 @@ final class CompileAccessCatalogCommand extends Command
 
         foreach ($manifestPatterns as $pattern) {
             foreach (glob($pattern) ?: [] as $file) {
+                if (str_contains($file, '/modules/crm/Sdk/')) {
+                    continue;
+                }
                 $manifestFiles[] = $file;
             }
         }
@@ -163,9 +166,9 @@ final class CompileAccessCatalogCommand extends Command
                 }
 
                 $ref = new ReflectionClass($fqcn);
-                if ($ref->isAbstract() || $ref->isInterface() || !$ref->implementsInterface(ModuleManifest::class)) {
+                if ($ref->isAbstract() || $ref->isInterface() || !$ref->implementsInterface(CellModuleManifest::class)) {
                     if ($strict) {
-                        throw new RuntimeException(sprintf('Class "%s" in "%s" is not a concrete ModuleManifest implementation.', $fqcn, $file));
+                        throw new RuntimeException(sprintf('Class "%s" in "%s" is not a concrete CellModuleManifest implementation.', $fqcn, $file));
                     }
                     continue;
                 }
@@ -178,7 +181,7 @@ final class CompileAccessCatalogCommand extends Command
                     continue;
                 }
 
-                /** @var ModuleManifest $manifest */
+                /** @var CellModuleManifest $manifest */
                 $manifest = $ref->newInstance();
                 $moduleName = self::moduleNameFromFqcn($fqcn);
 

@@ -7,10 +7,10 @@ namespace FlexCrm\Tools\ProvisionSim;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
-use FlexChassis\Kernel\Identifiers\UuidV7;
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Runtime\Operations\ManifestCompiler;
+use Flex\Kernel\Identifiers\UuidV7;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Operations\ManifestCompiler;
 use FlexCrm\Modules\Access\Application\Services\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Application\Services\LeakproofQueryCompiler;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
@@ -38,7 +38,7 @@ use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaExportPort;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\LegacyAiFinaExportFacade;
 use FlexCrm\Sdk\FederatedModuleContract;
-use FlexCrm\Sdk\Placements\PlacementSurfaceMode;
+use Flex\Sdk\Placements\PlacementSurfaceMode;
 use Generator;
 use Illuminate\Database\ConnectionInterface;
 use InvalidArgumentException;
@@ -447,7 +447,9 @@ final readonly class ProvisionSimulator
         $compiler = new ManifestCompiler();
         $module = new AiFinaFederatedModule();
         $manifestJson = (string) file_get_contents($module->manifestPath());
-        $validatedManifest = $compiler->validateAppManifestV2($manifestJson);
+        $schemaPath = dirname(__DIR__, 3).'/contracts/_shared/app-manifest.v2.schema.json';
+        $schemaJson = (string) file_get_contents($schemaPath);
+        $validatedManifest = $compiler->validateAppManifestV2($manifestJson, $schemaJson);
         $rawManifest = $module->readManifestJson();
 
         $externalDbIsolated = ($validatedManifest['database'] ?? null) === null

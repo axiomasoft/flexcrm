@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Domain\Services;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
-use FlexChassis\Kernel\Problem\ProblemCategory;
+use Flex\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Settings\Domain\Entities\CascadeResolutionStep;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
-use FlexCrm\Sdk\Settings\CascadeEvaluator;
-use FlexCrm\Sdk\Settings\SettingDefinition;
-use FlexCrm\Sdk\Settings\SettingOverrideLayer;
-use FlexCrm\Sdk\Settings\SettingsScopeLevel;
+use Flex\Sdk\Settings\CascadeEvaluator;
+use Flex\Sdk\Settings\CrmSettingsHierarchy;
+use Flex\Sdk\Settings\SettingDefinition;
+use Flex\Sdk\Settings\SettingOverrideLayer;
+use Flex\Sdk\Settings\SettingsScopeHierarchy;
+use Flex\Sdk\Settings\SettingsScopeLevel;
 
 final readonly class SettingsCascadeResolver
 {
@@ -19,11 +21,17 @@ final readonly class SettingsCascadeResolver
 
     public function __construct(
         private CascadeEvaluator $evaluator = new CascadeEvaluator(),
+        private SettingsScopeHierarchy $hierarchy = new CrmSettingsHierarchy(),
     ) {}
 
+    public function hierarchy(): SettingsScopeHierarchy
+    {
+        return $this->hierarchy;
+    }
+
     /**
-     * Evaluates the 7-level cascade (`System -> Plan/App -> Account -> Company -> Department(ltree) -> ActiveRole -> User`)
-     * delegating top-level precedence to `FlexCrm\Sdk\Settings\CascadeEvaluator`.
+     * Evaluates the 7-level cascade (`global -> plan_app -> account -> company -> department(ltree) -> active_role -> user`)
+     * delegating top-level precedence to `Flex\Sdk\Settings\CascadeEvaluator`.
      *
      * @param list<SettingOverride> $overrides
      * @return array{
@@ -345,12 +353,12 @@ final readonly class SettingsCascadeResolver
         foreach (SettingsScopeLevel::cases() as $level) {
             $bucket = $grouped[$level->value] ?? [];
 
-            if ($level === SettingsScopeLevel::SYSTEM && $bucket === []) {
+            if ($level === SettingsScopeLevel::GLOBAL && $bucket === []) {
                 $steps[] = new CascadeResolutionStep(
-                    scopeLevel: SettingsScopeLevel::SYSTEM,
-                    scopeRef: 'system',
+                    scopeLevel: SettingsScopeLevel::GLOBAL,
+                    scopeRef: $this->hierarchy->defaultLevel(),
                     deptPath: null,
-                    applied: $winningOverride === null && $effectiveLevel === SettingsScopeLevel::SYSTEM,
+                    applied: $winningOverride === null && $effectiveLevel === SettingsScopeLevel::GLOBAL,
                     locked: false,
                     ignoredDueToParentLock: false,
                     rawOrMaskedValue: ($definition->secret && $maskSecrets) ? self::REDACTED_SECRET : $definition->defaultValue,

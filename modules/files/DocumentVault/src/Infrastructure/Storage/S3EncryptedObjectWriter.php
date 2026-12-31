@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Infrastructure\Storage;
 
-use FlexChassis\Kernel\Database\LocalPortTransactionGuard;
+use Flex\Kernel\Database\LocalPortTransactionGuard;
 use FlexCrm\Modules\DocumentVault\Contracts\BlobReader;
 use FlexCrm\Modules\DocumentVault\Contracts\EncryptedObjectWriter;
 use FlexCrm\Modules\DocumentVault\Contracts\StagedUpload;

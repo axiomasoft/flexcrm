@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Tests\Unit;
 
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Projects\Domain\ValueObjects\DeterministicSpaceIds;
 use FlexCrm\Modules\Projects\Domain\ValueObjects\ProjectPrincipalUrn;
 use PHPUnit\Framework\TestCase;

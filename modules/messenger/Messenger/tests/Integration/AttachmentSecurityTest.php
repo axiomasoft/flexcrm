@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Messenger\Tests\Integration;
 
 use Closure;
-use FlexChassis\Kernel\Problem\DomainProblem;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Messenger\Application\Ports\AttachmentRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ChannelRepository;
 use FlexCrm\Modules\Messenger\Application\Ports\ContentAddressedStorage;
@@ -133,9 +133,9 @@ final class AttachmentSecurityTest extends TestCase
     public function testAnAdmittedNonMemberCannotObtainAnAccelerationHeader(): void
     {
         $app = MessengerApplication::boot();
-        $tariffs = $this->createStub(\FlexChassis\Kernel\Entitlements\TariffGatePort::class);
+        $tariffs = $this->createStub(\Flex\Kernel\Entitlements\TariffGatePort::class);
         $tariffs->method('hasFeature')->willReturn(true);
-        $app->instance(\FlexChassis\Kernel\Entitlements\TariffGatePort::class, $tariffs);
+        $app->instance(\Flex\Kernel\Entitlements\TariffGatePort::class, $tariffs);
         $transactions = $this->createStub(MessengerTransaction::class);
         $transactions->method('run')->willReturnCallback(static fn ($scope, Closure $work) => $work());
         $app->instance(MessengerTransaction::class, $transactions);

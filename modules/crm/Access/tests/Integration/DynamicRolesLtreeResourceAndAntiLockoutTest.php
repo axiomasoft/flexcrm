@@ -19,7 +19,7 @@ use AzGuard\Panels\PanelSettings;
 use AzGuard\Panels\Reads;
 use AzGuard\Panels\StateRefresh;
 use DateTimeImmutable;
-use FlexChassis\Kernel\Database\RlsPolicyBuilder;
+use Flex\Kernel\Database\RlsPolicyBuilder;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\OrgLtreeAssignmentScopeEvaluator;
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantRoleAndGrantSource;
 use FlexCrm\Modules\Access\Infrastructure\Persistence\PgActiveRoleSessionRepository;

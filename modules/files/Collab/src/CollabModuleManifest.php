@@ -17,12 +17,12 @@ use FlexCrm\Modules\Collab\Application\Queries\ListDocumentCommentsQuery;
 use FlexCrm\Modules\Collab\Application\Queries\ReadDocumentExcerptQuery;
 use FlexCrm\Modules\Collab\Application\Queries\SearchDocumentContentQuery;
 use FlexCrm\Modules\Collab\Infrastructure\Providers\OfficeCollabServiceProvider;
-use FlexCrm\Sdk\ModuleManifest;
+use FlexCrm\Sdk\CellModuleManifest;
 
 /**
  * Declarative `Collab` module manifest for the `files` cell (8 MCP tools + Wire/REST operations).
  */
-final readonly class CollabModuleManifest implements ModuleManifest
+final readonly class CollabModuleManifest implements CellModuleManifest
 {
     public function moduleSlug(): string
     {
@@ -91,4 +91,8 @@ final readonly class CollabModuleManifest implements ModuleManifest
     {
         return [];
     }
+
+    public function homeApp(): ?string { return $this->cellId(); }
+    public function slotContributions(): array { return []; }
+    public function adminAssets(): array { return []; }
 }

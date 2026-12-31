@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\ExternalEgress\Tests\Unit;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
-use FlexChassis\Kernel\Problem\DomainProblem;
+
+require_once dirname(__DIR__, 5).'/tools/testing/autoload-platform.php';
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\ExternalEgress\Application\Services\PinnedExternalMcpGateway;
 use FlexCrm\Modules\ExternalEgress\Domain\ValueObjects\ExternalMcpPinnedTool;
 use FlexCrm\Modules\ExternalEgress\Domain\ValueObjects\ExternalTrustTaintMark;
@@ -16,13 +18,6 @@ use PHPUnit\Framework\TestCase;
 
 $repoRoot = dirname(__DIR__, 5);
 foreach ([
-    '/packages/kernel/src/Json/JsonObject.php',
-    '/packages/kernel/src/Json/DuplicateJsonKeyException.php',
-    '/packages/kernel/src/Json/StreamingJsonLexer.php',
-    '/packages/kernel/src/Json/JcsCanonicalizer.php',
-    '/packages/kernel/src/Problem/ProblemCategory.php',
-    '/packages/kernel/src/Problem/FieldViolation.php',
-    '/packages/kernel/src/Problem/DomainProblem.php',
     '/modules/ai/ExternalEgress/src/Domain/ValueObjects/ExternalTrustTaintMark.php',
     '/modules/ai/ExternalEgress/src/Domain/ValueObjects/ExternalMcpPinnedTool.php',
     '/modules/ai/ExternalEgress/src/Domain/Contracts/ExternalMcpTransport.php',

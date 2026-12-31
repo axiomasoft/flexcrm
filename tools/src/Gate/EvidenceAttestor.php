@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Gate;
 
-use FlexChassis\Kernel\Json\JcsCanonicalizer;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use InvalidArgumentException;
 use RuntimeException;
 

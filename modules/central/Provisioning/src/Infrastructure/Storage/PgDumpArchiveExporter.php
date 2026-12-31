@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure\Storage;
 
-use FlexChassis\Runtime\PostgresIdentity;
-use FlexChassis\Wire\Jcs\JcsCanonicalizer;
+use Flex\Runtime\PostgresIdentity;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Provisioning\Domain\ClusterRoleCatalog;
 use PDO;
 use Pdo\Pgsql;

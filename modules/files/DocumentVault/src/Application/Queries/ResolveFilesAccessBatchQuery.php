@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\DocumentVault\Application\Queries;
 
-use FlexChassis\Wire\Client\WireDeadlineBudget;
+use Flex\Wire\Client\WireDeadlineBudget;
 use FlexCrm\Modules\DocumentVault\Domain\Contracts\NodeRepository;
 use FlexCrm\Modules\DocumentVault\Domain\Guards\FlexCrmDrivePermissionGuard;
 use FlexCrm\Modules\DocumentVault\Domain\Problems\DocumentVaultProblems;
-use FlexCrm\Sdk\Attributes\ExposeWire;
-use FlexCrm\Sdk\Attributes\HitlPolicy;
-use FlexCrm\Sdk\Attributes\IdempotencyPolicy;
-use FlexCrm\Sdk\Attributes\Operation;
-use FlexCrm\Sdk\Attributes\RequiresEntitlement;
-use FlexCrm\Sdk\Attributes\RequiresPermission;
-use FlexCrm\Sdk\Entity\EntityAccessDecision;
-use FlexCrm\Sdk\Entity\EntityTypeKey;
-use FlexCrm\Sdk\Operations\OperationContext;
-use FlexCrm\Sdk\ValueObjects\UuidV7;
+use Flex\Sdk\Attributes\ExposeWire;
+use Flex\Sdk\Attributes\HitlPolicy;
+use Flex\Sdk\Attributes\IdempotencyPolicy;
+use Flex\Sdk\Attributes\Operation;
+use Flex\Sdk\Attributes\RequiresEntitlement;
+use Flex\Sdk\Attributes\RequiresPermission;
+use Flex\Sdk\Entity\EntityAccessDecision;
+use Flex\Sdk\Entity\EntityTypeKey;
+use Flex\Sdk\Operations\OperationContext;
+use Flex\Sdk\ValueObjects\UuidV7;
 
 /**
  * EntityAuthority #1 (`files.entities.resolve_access_batch`) — batched access resolution for 1..100 file/folder entities.
@@ -70,7 +70,7 @@ final readonly class ResolveFilesAccessBatchQuery
             );
         }
 
-        $companyId = $ctx->activeCompanyId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
+        $companyId = $ctx->activeScopeId?->value ?? throw DocumentVaultProblems::fromCode('scope_required', 403);
         $ids = array_map(static fn (FilesEntityRefItemDto $item): string => $item->id, $input->items);
         $found = $this->nodes->findManyByIds($ctx->accountId->value, $companyId, $ids);
         $readable = $this->guard->filterReadable($found, $ctx, 'view');
@@ -94,8 +94,8 @@ final readonly class ResolveFilesAccessBatchQuery
 
             $profile = strtolower((string) ($row['drive_profile'] ?? $row['profile'] ?? 'entity_drive'));
             if (in_array($profile, ['personal', FlexCrmDrivePermissionGuard::PROFILE_PERSONAL], true)
-                && $ctx->callerCell !== null
-                && $ctx->callerCell !== 'files') {
+                && $ctx->callerApp !== null
+                && $ctx->callerApp !== 'files') {
                 $decisions[] = self::fromSdkDecision(EntityAccessDecision::hidden($typeKey, $uuid));
                 continue;
             }
