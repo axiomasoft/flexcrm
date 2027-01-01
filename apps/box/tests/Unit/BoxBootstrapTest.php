@@ -49,6 +49,8 @@ echo json_encode([
     'control_plane' => $cp::class,
     'crm_route' => $routes->resolve('crm.leads.create'),
     'cms_route' => $routes->resolve('cms.publication.publish_release'),
+    'unknown_route' => $routes->resolve('missing.module.operation'),
+    'compiled_apps' => $app->make(Flex\Runtime\Topology\CompiledTopology::class)->appSlugs,
     'compiled_topology' => $app->make(Flex\Runtime\Topology\CompiledTopology::class)->topology->value,
 ], JSON_THROW_ON_ERROR);
 PHP;
@@ -73,6 +75,8 @@ PHP;
         self::assertSame(BoxControlPlane::class, $payload['control_plane']);
         self::assertSame('local', $payload['crm_route']);
         self::assertSame('local', $payload['cms_route']);
+        self::assertNull($payload['unknown_route']);
+        self::assertSame(['box'], $payload['compiled_apps']);
         self::assertSame('modular-box', $payload['compiled_topology']);
     }
 }

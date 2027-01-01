@@ -3,8 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'topology' => 'modular-box',
-    'app_slugs' => ['box'],
+    'apps' => ['box'],
     'routes' => [
         'access.*' => 'local',
         'ai.*' => 'local',
