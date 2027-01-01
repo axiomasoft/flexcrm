@@ -93,6 +93,13 @@ final class CellsManifestSyncTest extends TestCase
         self::assertNotSame(0, $failCode);
         self::assertStringContainsString('redis_prefix', $failErr);
 
+        // A unique prefix still has to match the one derived by the platform.
+        $badRedis['cells'][4]['redis_prefix'] = 'other_cell_';
+        writeJson($cellsPath, $badRedis);
+        [$failCode, , $failErr] = $this->runPhp([ROOT.'/tools/bin/sync-cells', '--check', '--root='.$fixture]);
+        self::assertNotSame(0, $failCode);
+        self::assertStringContainsString("implies redis_prefix 'feed_'", $failErr);
+
         // 3. Colliding owned_schemas in same plane must fail G-CELL-02.
         $badSchema = $origCells;
         $badSchema['cells'][4]['owned_schemas'][] = 'messenger';

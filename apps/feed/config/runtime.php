@@ -6,8 +6,6 @@ return [
     'secrets_dir' => env('FLEXCRM_SECRETS_DIR', '/run/secrets/feed'),
     'cells' => ['central', 'crm', 'files', 'messenger', 'feed', 'ai'],
     'control_plane_cell' => 'central',
-    'redis_prefix' => 'feed_',
-    'queue_namespace' => 'feed',
     'role_to_cell_map' => [
         'crm_core_runtime' => 'crm',
         'crm_core_worker' => 'crm',

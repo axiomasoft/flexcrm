@@ -540,7 +540,7 @@ final class ProvisionTenantCommand extends Command
         }
         $redis->select(0);
         $baseKey = sprintf('{ent:%s}:snapshot:v2', $accountId);
-        foreach (['', 'crm_', 'comms_'] as $prefix) {
+        foreach (['', 'crm_', 'messenger_'] as $prefix) {
             $redis->setEx($prefix.$baseKey, max(1, $ttlSeconds), $signedSnapshotV2Json);
         }
         $redis->select(1);
