@@ -71,7 +71,7 @@ final class PgSheetCommandJournal implements SheetCommandJournal
     {
         $db = VaulterSheetLockedMutation::connection($mutation);
         $confirmation = $input->detachFormatting && $row->state === 'rejected'
-            && $row->error_code === 'CF_SHIFT_GATE_CUSTOM_FORMULA' && hash_equals($row->fingerprint, $input->confirmationHash);
+            && $row->error_code === SpreadsheetsProblems::CONFIRM_FORMULA_SHIFT && hash_equals($row->fingerprint, $input->confirmationHash);
         if (!hash_equals($row->fingerprint, $input->inputHash) && !$confirmation) {
             throw SpreadsheetsProblems::fromCode('idempotency_conflict', 409);
         }

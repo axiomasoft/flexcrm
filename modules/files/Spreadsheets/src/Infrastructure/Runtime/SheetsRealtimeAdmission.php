@@ -90,12 +90,12 @@ final readonly class SheetsRealtimeAdmission
         } catch (NodeNotFoundException|PermissionDeniedException) {
             return new JsonResponse(['code' => 'resource_unavailable'], 404);
         } catch (DomainProblem $problem) {
-            $code = $problem->legacyV1Code() ?? $problem->errorCode;
-            $status = $code === 'STALE_PERMISSION_VERSION' ? 403 : $problem->httpStatus();
+            $code = $problem->errorCode;
+            $status = $code === SpreadsheetsProblems::STALE_PERMISSION_VERSION ? 403 : $problem->httpStatus();
 
             return new JsonResponse(['code' => $code, 'detail' => $problem->context], $status);
         } catch (WorkbookProblem $problem) {
-            $status = $problem->problem === 'STALE_PERMISSION_VERSION' ? 403 : $problem->status;
+            $status = $problem->problem === SpreadsheetsProblems::STALE_PERMISSION_VERSION ? 403 : $problem->status;
 
             return new JsonResponse(['code' => $problem->problem, 'detail' => $problem->detail], $status);
         } finally {

@@ -78,7 +78,7 @@ final class RenderIdempotencyTariffTest extends TestCase
 
     public function testSignedSoloPolicyDeniesAnyPrincipal(): void
     {
-        $this->assertTariffDecision(false, null, 'tariff_feature_disabled', 403);
+        $this->assertTariffDecision(false, null, 'templates.tariff_feature_disabled', 403);
     }
 
     public function testSignedAllowedPolicyReturnsExactStorageLimit(): void
@@ -88,7 +88,7 @@ final class RenderIdempotencyTariffTest extends TestCase
 
     public function testKillSwitchWinsAgainstSignedAllowedPolicy(): void
     {
-        $this->assertTariffDecision(true, null, 'tariff_feature_disabled', 403, featureKill: '1');
+        $this->assertTariffDecision(true, null, 'templates.tariff_feature_disabled', 403, featureKill: '1');
     }
 
     private function assertTariffDecision(
@@ -139,7 +139,7 @@ final class RenderIdempotencyTariffTest extends TestCase
                     $policy->storageLimit($account);
                     self::fail('The denied tariff was admitted.');
                 } catch (DomainProblem $refusal) {
-                    self::assertSame($problem, $refusal->legacyV1Code());
+                    self::assertSame($problem, $refusal->errorCode);
                     self::assertSame($status, $refusal->httpStatus());
                 }
             }

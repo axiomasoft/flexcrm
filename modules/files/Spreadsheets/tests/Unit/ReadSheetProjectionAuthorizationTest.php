@@ -50,7 +50,7 @@ final class ReadSheetProjectionAuthorizationTest extends TestCase
             self::fail('An active role is required.');
         } catch (DomainProblem $problem) {
             self::assertSame(403, $problem->httpStatus());
-            self::assertSame('forbidden', $problem->legacyV1Code());
+            self::assertSame('sheets.forbidden', $problem->errorCode);
         }
     }
 
@@ -107,7 +107,7 @@ final class ReadSheetProjectionAuthorizationTest extends TestCase
         $fence = new PgSheetPermissionFence($tx);
 
         $this->expectException(DomainProblem::class);
-        $this->expectExceptionMessage('STALE_PERMISSION_VERSION');
+        $this->expectExceptionMessage('sheets.stale_permission_version');
         $fence->assertCurrent(
             new FilesSheetScope($scope),
             new SheetsCallTarget('drive-1', 'company-1', 'user-1', 'org_user', 'NODE-1'),

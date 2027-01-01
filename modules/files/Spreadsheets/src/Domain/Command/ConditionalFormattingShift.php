@@ -89,7 +89,7 @@ final class ConditionalFormattingShift
             return $workbook;
         }
         if (!$detach) {
-            throw SpreadsheetsProblems::fromCode('CF_SHIFT_GATE_CUSTOM_FORMULA', 409, ['conflicts' => $conflicts]);
+            throw SpreadsheetsProblems::fromCode(SpreadsheetsProblems::CONFIRM_FORMULA_SHIFT, 409, ['conflicts' => $conflicts]);
         }
 
         $copy = clone $workbook;

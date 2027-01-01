@@ -105,7 +105,7 @@ final readonly class ReadSealedSigningRevisionWireHandler
             $reply = $protocol->response($call, $protocol->failure($error, $call->traceparent));
         } catch (DomainProblem $problem) {
             $reply = $protocol->response($call, $protocol->failure(
-                new WireError($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), 'Sealed revision verification failed.'),
+                new WireError($problem->errorCode, $problem->httpStatus(), 'Sealed revision verification failed.'),
                 $call->traceparent,
             ));
         } catch (Throwable) {

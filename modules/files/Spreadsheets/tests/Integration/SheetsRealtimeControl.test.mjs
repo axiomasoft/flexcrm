@@ -101,9 +101,9 @@ test('Redis rechecks role changes and Sheets tariff downgrades before periodic p
 
     const first = await peer('first');
     const second = await peer('second');
-    await expectEjection(first, 'STALE_PERMISSION_VERSION', {
+    await expectEjection(first, 'sheets.stale_permission_version', {
         scope: 'drive', drive_id: null, type: 'revoke_subject', subject_type: 'org_user', subject_id: 'first',
     });
     assert.equal(second.socket.readyState, WebSocket.OPEN);
-    await expectEjection(second, 'tariff_feature_disabled', {scope: 'global', drive_id: null});
+    await expectEjection(second, 'sheets.tariff_feature_disabled', {scope: 'global', drive_id: null});
 });

@@ -13,6 +13,10 @@ use Flex\Kernel\Problem\ProblemCategory;
  */
 final class SpreadsheetsProblems
 {
+    // These codes also drive the persisted confirmation gate and the realtime revocation response.
+    public const string CONFIRM_FORMULA_SHIFT = 'sheets.cf_shift_gate_custom_formula';
+    public const string STALE_PERMISSION_VERSION = 'sheets.stale_permission_version';
+
     /**
      * @param  array<string, mixed>  $detailContext
      */
@@ -61,7 +65,6 @@ final class SpreadsheetsProblems
             detail: $detail ?? ucfirst(str_replace('_', ' ', $reason)).' ('.$code.').',
             context: $safeContext,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

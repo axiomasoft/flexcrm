@@ -47,7 +47,7 @@ final readonly class RequireSheetsEntitlement
 
             return $next($request);
         } catch (DomainProblem $problem) {
-            return new JsonResponse(['code' => $problem->legacyV1Code() ?? $problem->errorCode, 'detail' => $problem->context], $problem->httpStatus());
+            return new JsonResponse(['code' => $problem->errorCode, 'detail' => $problem->context], $problem->httpStatus());
         } catch (WorkbookProblem $problem) {
             return new JsonResponse(['code' => $problem->problem, 'detail' => $problem->detail], $problem->status);
         }

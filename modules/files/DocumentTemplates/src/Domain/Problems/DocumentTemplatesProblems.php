@@ -43,7 +43,6 @@ final class DocumentTemplatesProblems
             detail: $detail ?? ucfirst(str_replace('_', ' ', $reason)).' ('.$code.').',
             retryable: $retryable,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

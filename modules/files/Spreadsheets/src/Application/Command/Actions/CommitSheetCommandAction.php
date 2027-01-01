@@ -105,7 +105,7 @@ final readonly class CommitSheetCommandAction
                     'state' => 'rejected',
                     'command_id' => $input->command->id,
                     'error' => [
-                        'code' => $problem?->legacyV1Code() ?? $problem?->errorCode ?? 'runtime_failed',
+                        'code' => $problem?->errorCode ?? 'runtime_failed',
                         'status' => $problem?->httpStatus() ?? 503,
                         'detail' => $problem?->context ?? [],
                     ],

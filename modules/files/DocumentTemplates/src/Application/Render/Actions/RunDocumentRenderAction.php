@@ -41,11 +41,10 @@ final readonly class RunDocumentRenderAction
             $artifact = $this->renderer->render($claim, $source);
             $this->artifacts->save($scope, $claim, $artifact, $limit, $started + 210_000_000_000);
         } catch (DomainProblem $failure) {
-            $legacy = $failure->legacyV1Code() ?? $failure->errorCode;
-            if ($failure->httpStatus() >= 500 || in_array($legacy, ['render_storage_busy', 'render_lease_expired'], true)) {
+            if ($failure->httpStatus() >= 500 || in_array($failure->errorCode, ['templates.render_storage_busy', 'templates.render_lease_expired'], true)) {
                 throw $failure;
             }
-            $this->jobs->fail($scope, $claim, $legacy);
+            $this->jobs->fail($scope, $claim, $failure->errorCode);
         } catch (UploadRefusal $failure) {
             if ($failure->status >= 500) {
                 throw $failure;
