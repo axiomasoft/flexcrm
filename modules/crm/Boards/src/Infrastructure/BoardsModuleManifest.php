@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Boards\Infrastructure;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use DateTimeImmutable;
 use Flex\Kernel\Problem\DomainProblem;
@@ -335,12 +336,14 @@ final class BoardsModuleManifest extends ServiceProvider implements CellModuleMa
                 domain: 'boards',
                 title: 'View boards and cards',
                 description: 'Allows listing boards and reading ordered columns, cards, and FLS-redacted totals.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'boards.board.configure',
                 domain: 'boards',
                 title: 'Configure board columns and WIP limits',
                 description: 'Allows configuring board columns, WIP limits, stage bindings, and auto_mutations.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
             new PermissionDefinition(
@@ -348,12 +351,14 @@ final class BoardsModuleManifest extends ServiceProvider implements CellModuleMa
                 domain: 'boards',
                 title: 'Move board cards and manage dependencies',
                 description: 'Allows moving cards across/within columns and linking FS/SS/FF/SF dependencies.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'boards.sprint.plan',
                 domain: 'boards',
                 title: 'Plan Scrum sprints',
                 description: 'Allows planning sprints by assigning backlog items to sprint columns.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
         ];
     }

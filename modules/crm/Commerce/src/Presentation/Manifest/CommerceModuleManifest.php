@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Commerce\Presentation\Manifest;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use FlexCrm\Modules\Commerce\Application\Actions\{ApplyPaymentReceiptAction, AutoIssueOrderOnDealWonAction, CheckoutTenantCartAction, CreateQuoteFromDealAction, GenerateInvoicePdfAction, IssueOrderFromQuoteAction, QuoteTenantCartAction, ReceiveOrderReturnAction, ReconcileStockOrderAction, ReturnOrderLinesAction, StartOrderPaymentAction, SubmitQuoteForApprovalAction, SyncDealQuoteItemsAction, UpdateCustomerSubscriptionAction};
 use FlexCrm\Modules\Commerce\Application\Queries\{CheckWarehouseStockQuery, GetQuoteQuery, ListOrderReturnsQuery, ListOrdersQuery, ReadOrderPaymentAttemptQuery, ReadPublicOrderReceiptQuery, ReadPublicStoreCatalogQuery, ReadPublicStoreProductQuery, ResolveProductPriceQuery, SearchCommerceCatalogQuery};
@@ -93,6 +94,7 @@ final readonly class CommerceModuleManifest implements CellModuleManifest, Permi
                 domain: 'commerce',
                 title: $p[1],
                 description: $p[1],
+                supportedScopes: PermissionScopes::WORKSPACE,
                 requiredAppSlot: 'app:commerce',
             ),
             [

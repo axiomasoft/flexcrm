@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Presentation\Manifest;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use FlexCrm\Modules\Workflows\Application\Actions\{CancelSigningAttemptAction, CancelWorkflowExecutionAction, ConfigureOooDelegationAction, CreateAutomationRuleAction, CreateSigningEnvelopeAction, CreateWorkflowDraftAction, DecidePersonnelDraftAction, DispatchAutomationEventAction, PreparePersonnelCaseAction, ReconcileSigningAttemptAction, RegisterSigningEnvelopeAction, SavePersonnelDraftAction, SaveSigningProfileAction, SignalWorkflowExecutionAction, StartSigningAttemptAction, StartWorkflowAction, StopPersonnelBatchAction, SubmitApprovalDecisionAction, UpdateAutomationRuleAction};
 use FlexCrm\Modules\Workflows\Application\Queries\{DryRunAutomationRuleQuery, ExplainAutomationRunQuery, ExportSigningRegistryQuery, GetWorkflowExecutionStatusQuery, ListAutomationRulesQuery, ListPendingApprovalsQuery, ListPersonnelCasesQuery, ListSigningProfilesQuery, ListWorkflowDefinitionsQuery, ReadPersonnelBatchQuery, ReadPersonnelCaseQuery, ReadSigningAttemptQuery, ReadSigningEnvelopeQuery, ReadSigningRegistryQuery};
 use FlexCrm\Modules\Workflows\Infrastructure\Consumers\SigningEvidenceConsumer;
@@ -94,7 +95,7 @@ final readonly class WorkflowsModuleManifest implements CellModuleManifest, Perm
     public function permissions(): array
     {
         return array_map(
-            static fn (array $p): PermissionDefinition => new PermissionDefinition($p[0], 'workflows', $p[1], $p[1], sensitive: $p[2]),
+            static fn (array $p): PermissionDefinition => new PermissionDefinition($p[0], 'workflows', $p[1], $p[1], supportedScopes: PermissionScopes::WORKSPACE, sensitive: $p[2]),
             [
                 ['workflows.definition.view', 'View workflow definitions', false],
                 ['workflows.definition.edit', 'Create and edit workflow drafts', false],

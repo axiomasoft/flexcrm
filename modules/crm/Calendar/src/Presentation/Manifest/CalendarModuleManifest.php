@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Calendar\Presentation\Manifest;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use DateTimeImmutable;
 use Flex\Kernel\Identifiers\UuidV7;
@@ -364,21 +365,21 @@ final class CalendarModuleManifest extends ServiceProvider implements CellModule
     public function permissions(): array
     {
         return [
-            new PermissionDefinition('calendar.calendar.view', 'calendar', 'View calendars', 'Allows listing visible calendars and reading RF production calendar ranges.'),
-            new PermissionDefinition('calendar.calendar.share', 'calendar', 'Share calendars', 'Allows sharing calendars with users, departments, or groups via HITL ConfirmationGate.', sensitive: true),
-            new PermissionDefinition('calendar.event.view', 'calendar', 'View events', 'Allows reading calendar events and attendees.'),
-            new PermissionDefinition('calendar.event.view_busy', 'calendar', 'View free/busy availability', 'Allows querying opaque free/busy slots without reading private event titles.'),
-            new PermissionDefinition('calendar.event.create', 'calendar', 'Create events', 'Allows scheduling new calendar events.'),
-            new PermissionDefinition('calendar.event.edit', 'calendar', 'Edit events', 'Allows rescheduling or modifying calendar events.'),
-            new PermissionDefinition('calendar.event.respond', 'calendar', 'Respond to event RSVP', 'Allows accepting, declining, or tentatively responding to invitations.'),
-            new PermissionDefinition('calendar.event.cancel', 'calendar', 'Cancel events', 'Allows cancelling events via HITL ConfirmationGate.', sensitive: true),
-            new PermissionDefinition('calendar.resource.view', 'calendar', 'View bookable resources', 'Allows listing meeting rooms, equipment, and vehicles.'),
-            new PermissionDefinition('calendar.resource.book', 'calendar', 'Book resources', 'Allows reserving meeting rooms and equipment protected by GiST EXCLUDE.'),
-            new PermissionDefinition('calendar.resource.manage', 'calendar', 'Manage resource bookings', 'Allows releasing or managing confirmed resource bookings via HITL ConfirmationGate.', sensitive: true),
-            new PermissionDefinition('calendar.booking.view', 'calendar', 'View booking slots', 'Allows inspecting active booking slots for resources.'),
-            new PermissionDefinition('calendar.reminder.view', 'calendar', 'View personal reminders', 'Allows listing own personal reminders in the calendar workspace.'),
-            new PermissionDefinition('calendar.reminder.manage', 'calendar', 'Manage personal reminders', 'Allows creating, rescheduling, and cancelling own personal reminders.'),
-            new PermissionDefinition('calendar.work_calendar.manage', 'calendar', 'Manage production calendar exceptions', 'Allows maintaining regional holiday exceptions on Calendar-owned work calendars.', sensitive: true),
+            new PermissionDefinition('calendar.calendar.view', 'calendar', 'View calendars', 'Allows listing visible calendars and reading RF production calendar ranges.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.calendar.share', 'calendar', 'Share calendars', 'Allows sharing calendars with users, departments, or groups via HITL ConfirmationGate.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('calendar.event.view', 'calendar', 'View events', 'Allows reading calendar events and attendees.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.event.view_busy', 'calendar', 'View free/busy availability', 'Allows querying opaque free/busy slots without reading private event titles.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.event.create', 'calendar', 'Create events', 'Allows scheduling new calendar events.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.event.edit', 'calendar', 'Edit events', 'Allows rescheduling or modifying calendar events.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.event.respond', 'calendar', 'Respond to event RSVP', 'Allows accepting, declining, or tentatively responding to invitations.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.event.cancel', 'calendar', 'Cancel events', 'Allows cancelling events via HITL ConfirmationGate.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('calendar.resource.view', 'calendar', 'View bookable resources', 'Allows listing meeting rooms, equipment, and vehicles.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.resource.book', 'calendar', 'Book resources', 'Allows reserving meeting rooms and equipment protected by GiST EXCLUDE.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.resource.manage', 'calendar', 'Manage resource bookings', 'Allows releasing or managing confirmed resource bookings via HITL ConfirmationGate.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('calendar.booking.view', 'calendar', 'View booking slots', 'Allows inspecting active booking slots for resources.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.reminder.view', 'calendar', 'View personal reminders', 'Allows listing own personal reminders in the calendar workspace.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.reminder.manage', 'calendar', 'Manage personal reminders', 'Allows creating, rescheduling, and cancelling own personal reminders.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('calendar.work_calendar.manage', 'calendar', 'Manage production calendar exceptions', 'Allows maintaining regional holiday exceptions on Calendar-owned work calendars.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
         ];
     }
 

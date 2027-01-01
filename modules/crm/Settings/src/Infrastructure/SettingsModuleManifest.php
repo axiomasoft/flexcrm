@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Infrastructure;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use Flex\Kernel\Database\TransactionState;
 use Flex\Kernel\Scope\SchemaSearchPath;
@@ -307,24 +308,28 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
                 domain: 'settings',
                 title: 'View setting definitions',
                 description: 'Allows listing declarative module setting definitions and schemas.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'settings.value.view',
                 domain: 'settings',
                 title: 'Resolve effective settings',
                 description: 'Allows reading effective cascaded setting values with secret redaction.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'settings.value.explain',
                 domain: 'settings',
                 title: 'Explain settings cascade',
                 description: 'Allows inspecting the 7-level settings cascade trace and parent locks.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'settings.value.manage',
                 domain: 'settings',
                 title: 'Manage setting overrides',
                 description: 'Allows creating, locking, and resetting setting overrides.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
         ];

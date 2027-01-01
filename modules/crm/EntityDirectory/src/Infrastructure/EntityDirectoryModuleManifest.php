@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\EntityDirectory\Infrastructure;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use Flex\Kernel\Database\TenantSqlTransaction;
 use Flex\Kernel\Database\TransactionState;
@@ -236,12 +237,14 @@ final class EntityDirectoryModuleManifest extends ServiceProvider implements Cel
                 domain: 'entities',
                 title: 'View entity types',
                 description: 'Allows listing AOT and runtime smart-process entity types.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'entities.type.manage',
                 domain: 'entities',
                 title: 'Register runtime entity types',
                 description: 'Allows registering runtime sp.<slug> entity types (catalog rows, zero DDL).',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
             new PermissionDefinition(
@@ -249,18 +252,21 @@ final class EntityDirectoryModuleManifest extends ServiceProvider implements Cel
                 domain: 'entities',
                 title: 'Search entities',
                 description: 'Allows global entity search filtered by the EntityAuthority.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'entities.relation.view',
                 domain: 'entities',
                 title: 'View entity relations',
                 description: 'Allows listing relations whose both ends are visible.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'entities.relation.link',
                 domain: 'entities',
                 title: 'Link and unlink entities',
                 description: 'Allows creating and archiving relations between visible entities.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'wire.entities.resolve_access',

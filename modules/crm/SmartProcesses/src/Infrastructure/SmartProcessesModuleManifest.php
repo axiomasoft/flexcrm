@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Infrastructure;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use DateTimeImmutable;
 use FlexCrm\Modules\SmartProcesses\Application\Actions\CreateBlueprintAction;
@@ -205,30 +206,35 @@ final class SmartProcessesModuleManifest extends ServiceProvider implements Cell
                 domain: 'smart_process',
                 title: 'View smart-process types and schemas',
                 description: 'Allows listing and describing dynamic smart processes and entity custom-field schemas.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'smart_process.record.view',
                 domain: 'smart_process',
                 title: 'View smart-process records',
                 description: 'Allows searching records through leakproof sidecar indexes and reading FLS-projected cards.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'smart_process.record.create',
                 domain: 'smart_process',
                 title: 'Create smart-process records',
                 description: 'Allows creating records inside dynamic smart processes.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'smart_process.record.edit',
                 domain: 'smart_process',
                 title: 'Edit smart-process records',
                 description: 'Allows updating records inside dynamic smart processes.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'smart_process.record.move_stage',
                 domain: 'smart_process',
                 title: 'Move smart-process record stage',
                 description: 'Allows transitioning smart-process records across pipeline stages.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
             new PermissionDefinition(
@@ -236,6 +242,7 @@ final class SmartProcessesModuleManifest extends ServiceProvider implements Cell
                 domain: 'smart_process',
                 title: 'Delete smart-process records',
                 description: 'Allows deleting smart-process records and purging their sidecar indexes.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
             new PermissionDefinition(
@@ -243,6 +250,7 @@ final class SmartProcessesModuleManifest extends ServiceProvider implements Cell
                 domain: 'smart_process',
                 title: 'Manage smart-process schemas and custom fields',
                 description: 'Allows evolving sp.<slug> types, defining custom fields, and configuring stage gates/FLS.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
             new PermissionDefinition(
@@ -250,6 +258,7 @@ final class SmartProcessesModuleManifest extends ServiceProvider implements Cell
                 domain: 'smart_process',
                 title: 'Manage CardLayouts',
                 description: 'Allows configuring CardLayout profiles per entity type, pipeline, and role.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
             new PermissionDefinition(
@@ -257,6 +266,7 @@ final class SmartProcessesModuleManifest extends ServiceProvider implements Cell
                 domain: 'smart_process',
                 title: 'Manage blueprints',
                 description: 'Allows creating task and project template blueprints.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
             new PermissionDefinition(
@@ -264,6 +274,7 @@ final class SmartProcessesModuleManifest extends ServiceProvider implements Cell
                 domain: 'smart_process',
                 title: 'Instantiate blueprints',
                 description: 'Allows instantiating task and project blueprints with work-calendar date calculations.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
         ];
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Attendance\Presentation\Manifest;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use Flex\Kernel\Identifiers\UuidV7;
 use Flex\Kernel\Problem\DomainProblem;
@@ -426,20 +427,20 @@ final class AttendanceModuleManifest extends ServiceProvider implements CellModu
     public function permissions(): array
     {
         return [
-            new PermissionDefinition('attendance.calendar.view', 'attendance', 'View production calendar', 'Allows reading RF production calendar from Calendar via Attendance.'),
-            new PermissionDefinition('attendance.schedule.view', 'attendance', 'View work schedules', 'Allows listing company work schedules.'),
-            new PermissionDefinition('attendance.schedule.assign', 'attendance', 'Assign work schedules', 'Allows assigning employee work schedules via ConfirmationGate HITL.', sensitive: true),
-            new PermissionDefinition('attendance.timesheet.view_own', 'attendance', 'View own timesheet', 'Allows viewing authenticated employee monthly timesheet.'),
-            new PermissionDefinition('attendance.timesheet.view_others', 'attendance', 'View employee timesheets', 'Allows viewing team availability, employee timesheets, and Form T-13 previews.'),
-            new PermissionDefinition('attendance.timesheet.export', 'attendance', 'Lock and export Form T-13', 'Allows locking accounting period, rendering t-13.typ PDF/A-2b, and placing 402-FZ Legal Hold.', sensitive: true),
-            new PermissionDefinition('attendance.day_session.record', 'attendance', 'Record workday sessions', 'Allows starting, pausing, and stopping own workday sessions.'),
-            new PermissionDefinition('attendance.day_session.confirm', 'attendance', 'Confirm workday sessions', 'Allows viewing pending confirmations and confirming workday sessions via HITL.', sensitive: true),
-            new PermissionDefinition('attendance.absence.request', 'attendance', 'Request absence', 'Allows submitting vacation, sick leave, and other absence requests.'),
-            new PermissionDefinition('attendance.absence.approve', 'attendance', 'Approve absence', 'Allows approving or rejecting absence requests via HITL.', sensitive: true),
-            new PermissionDefinition('attendance.absence.view_medical_code', 'attendance', 'View medical absence codes (FLS)', '4-contour FLS gate permitting unmasked viewing and filtering of medical codes Б/19 and Р/14.', sensitive: true),
-            new PermissionDefinition('attendance.correction.request', 'attendance', 'Request time correction', 'Allows requesting retroactive workday corrections via HITL.'),
-            new PermissionDefinition('attendance.correction.approve', 'attendance', 'Approve time correction', 'Allows approving time correction requests via HITL.', sensitive: true),
-            new PermissionDefinition('attendance.override.record', 'attendance', 'Record day override', 'Allows recording manual T-13 day overrides via HITL.', sensitive: true),
+            new PermissionDefinition('attendance.calendar.view', 'attendance', 'View production calendar', 'Allows reading RF production calendar from Calendar via Attendance.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('attendance.schedule.view', 'attendance', 'View work schedules', 'Allows listing company work schedules.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('attendance.schedule.assign', 'attendance', 'Assign work schedules', 'Allows assigning employee work schedules via ConfirmationGate HITL.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('attendance.timesheet.view_own', 'attendance', 'View own timesheet', 'Allows viewing authenticated employee monthly timesheet.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('attendance.timesheet.view_others', 'attendance', 'View employee timesheets', 'Allows viewing team availability, employee timesheets, and Form T-13 previews.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('attendance.timesheet.export', 'attendance', 'Lock and export Form T-13', 'Allows locking accounting period, rendering t-13.typ PDF/A-2b, and placing 402-FZ Legal Hold.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('attendance.day_session.record', 'attendance', 'Record workday sessions', 'Allows starting, pausing, and stopping own workday sessions.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('attendance.day_session.confirm', 'attendance', 'Confirm workday sessions', 'Allows viewing pending confirmations and confirming workday sessions via HITL.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('attendance.absence.request', 'attendance', 'Request absence', 'Allows submitting vacation, sick leave, and other absence requests.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('attendance.absence.approve', 'attendance', 'Approve absence', 'Allows approving or rejecting absence requests via HITL.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('attendance.absence.view_medical_code', 'attendance', 'View medical absence codes (FLS)', '4-contour FLS gate permitting unmasked viewing and filtering of medical codes Б/19 and Р/14.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('attendance.correction.request', 'attendance', 'Request time correction', 'Allows requesting retroactive workday corrections via HITL.', supportedScopes: PermissionScopes::WORKSPACE),
+            new PermissionDefinition('attendance.correction.approve', 'attendance', 'Approve time correction', 'Allows approving time correction requests via HITL.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
+            new PermissionDefinition('attendance.override.record', 'attendance', 'Record day override', 'Allows recording manual T-13 day overrides via HITL.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
         ];
     }
 
