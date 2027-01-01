@@ -51,16 +51,7 @@ return [
             'search_path' => $searchPath,
             'sslmode' => env('DB_SSLMODE', 'verify-full'),
         ],
-        'central' => [
-            ...$connection,
-            'url' => null,
-            'host' => env('DB_CENTRAL_HOST', $connection['host']),
-            'port' => env('DB_CENTRAL_PORT', '5432'),
-            'database' => env('DB_CENTRAL_DATABASE'),
-            'username' => env('DB_CENTRAL_USERNAME'),
-            'password' => env('DB_CENTRAL_PASSWORD'),
-            'search_path' => 'integration,ext,pg_temp',
-        ],
+        'central' => require dirname(__DIR__, 2).'/queue-store.php',
     ],
     'migrations' => 'meta.schema_migrations',
     'redis' => [

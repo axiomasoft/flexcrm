@@ -10,6 +10,7 @@ if (!is_string($username) || trim($username) === '') {
 return [
     'default' => env('DB_CONNECTION', 'pgsql'),
     'connections' => [
+        'central' => require dirname(__DIR__, 2).'/queue-store.php',
         'pgsql' => [
             'driver' => 'pgsql',
             'url' => env('DB_URL'),
