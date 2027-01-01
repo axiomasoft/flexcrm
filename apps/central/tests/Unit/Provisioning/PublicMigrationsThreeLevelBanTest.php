@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\ControlPlane\Tests\Unit\Provisioning;
 
-use Flex\Kernel\KernelServiceProvider;
+use Flex\Kernel\Console\ArtisanMigrationGuard;
 use FlexCrm\Modules\Provisioning\Infrastructure\Migrations\LaravelTenantMigrationExecutor;
 use FlexCrm\Modules\Provisioning\Infrastructure\Provisioning\GrantsApplier;
 use LogicException;
@@ -33,9 +33,10 @@ final class PublicMigrationsThreeLevelBanTest extends TestCase
     public function test_level_2_artisan_migrate_is_blocked_outside_central(): void
     {
         foreach (['crm', 'files', 'messenger', 'feed', 'ai'] as $tenantCell) {
+            $guard = new ArtisanMigrationGuard($tenantCell);
             foreach (['migrate', 'migrate:fresh', 'migrate:rollback', 'migrate:install'] as $cmd) {
                 try {
-                    KernelServiceProvider::assertArtisanCommandAllowed($cmd, $tenantCell);
+                    $guard->assertAllowed($cmd);
                     self::fail("Expected LogicException for {$cmd} in {$tenantCell}.");
                 } catch (LogicException $e) {
                     self::assertStringContainsString($cmd, $e->getMessage());
@@ -44,9 +45,10 @@ final class PublicMigrationsThreeLevelBanTest extends TestCase
         }
 
         // Control plane `central` and non-migrate commands in tenant cells remain allowed.
-        KernelServiceProvider::assertArtisanCommandAllowed('migrate', 'central');
-        KernelServiceProvider::assertArtisanCommandAllowed('migrate:status', 'central');
-        KernelServiceProvider::assertArtisanCommandAllowed('cache:clear', 'crm');
+        $central = new ArtisanMigrationGuard('central');
+        $central->assertAllowed('migrate');
+        $central->assertAllowed('migrate:status');
+        (new ArtisanMigrationGuard('crm'))->assertAllowed('cache:clear');
         $this->addToAssertionCount(1);
     }
 
