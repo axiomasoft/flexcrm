@@ -7,11 +7,11 @@ namespace FlexCrm\Tests\CrmCore\Tenancy;
 use App\Tenancy\OrgScopeExtensionDecoder;
 use App\Tenancy\OrgScopeFacility;
 use Flex\Runtime\ConnectionHygiene;
-use Flex\Runtime\FileSecrets;
 use Flex\Runtime\QueueRegistry;
 use Flex\Runtime\Tenancy\RecoveryGenerationFence;
 use Flex\Runtime\Tenancy\TenantBindingAdapter;
 use Flex\Runtime\Tenancy\TenantRefBridge;
+use FlexCrm\Tools\Testing\SignedQueueFixture;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\Connectors\PostgresConnector;
@@ -188,7 +188,7 @@ abstract class RuntimeTestCase extends TestCase
             'active' => 'test', 'keys' => ['test' => base64_encode(random_bytes(32))],
         ], JSON_THROW_ON_ERROR));
 
-        return [new QueueRegistry(new FileSecrets($directory), $hygiene), $directory];
+        return [SignedQueueFixture::synchronous($directory, $hygiene), $directory];
     }
 
     protected function removeKeys(string $directory): void

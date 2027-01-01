@@ -10,11 +10,12 @@ use Flex\Kernel\Entitlements\TariffGatePort;
 use Flex\Kernel\Problem\DomainProblem;
 use Flex\Kernel\Scope\{SchemaSearchPath, ScopeContext, ScopeMode};
 use Flex\Outbox\Contracts\ConsumedDelivery;
-use Flex\Runtime\{ConnectionHygiene, FileSecrets, QueueRegistry};
+use Flex\Runtime\ConnectionHygiene;
 use Flex\Wire\Client\WireClient;
 use Flex\Wire\Server\WireCall;
 use Flex\Wire\Signing\{WireContext, WireHeaderConfig};
 use Flex\Wire\Testing\{ContractDouble, DoubleServer, FaultMode};
+use FlexCrm\Tools\Testing\SignedQueueFixture;
 use FlexCrm\Tools\Testing\WireFixture as F;
 use Flex\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Audit\Application\Webhooks\Actions\DeliverOutboundWebhookJob;
@@ -79,7 +80,7 @@ final class OutboundWebhookDeliveryTest extends TestCase
         $db = $this->createStub(DatabaseManager::class);
         $db->method('getConnections')->willReturn([]);
         $hygiene = new ConnectionHygiene($db);
-        $queue = new QueueRegistry(new FileSecrets(sys_get_temp_dir()), $hygiene);
+        $queue = SignedQueueFixture::synchronous(sys_get_temp_dir(), $hygiene);
         $consumer = new OutboundWebhookOutboxConsumer($fanout, $queue, $hygiene, static fn (): ScopeContext => $scope);
 
         self::assertSame('audit.webhook_outbound', $consumer->consumerName());

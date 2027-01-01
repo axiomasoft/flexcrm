@@ -9,12 +9,13 @@ use Flex\Kernel\Entitlements\TariffGatePort;
 use Flex\Kernel\Scope\{ScopeContext, ScopeMode, TenantBindingExpectation};
 use Flex\Outbox\Consumer\FencedConsumer;
 use Flex\Outbox\Writer\OutboxWriter;
-use Flex\Runtime\{ConnectionHygiene, FileSecrets, QueueContextBoundary, QueueRegistry};
+use Flex\Runtime\ConnectionHygiene;
 use Flex\Testing\{LaravelDestructiveGuard, ServiceComponentTestCase};
 use Flex\Wire\Client\WireClient;
 use Flex\Wire\Server\WireCall;
 use Flex\Wire\Signing\{WireContext, WireHeaderConfig};
 use Flex\Wire\Testing\{ContractDouble, DoubleServer};
+use FlexCrm\Tools\Testing\SignedQueueFixture;
 use FlexCrm\Tools\Testing\WireFixture;
 use Flex\Wire\{WireOperation, WireProtocol, WireResult};
 use FlexCrm\Modules\Audit\Application\Erasure\ErasureRequest;
@@ -174,15 +175,13 @@ final class AuditWebhookAndErasureRlsTest extends ServiceComponentTestCase
         $keyPath = $dir.'/queue-hmac.json';
         file_put_contents($keyPath, json_encode(['active' => 'test', 'keys' => ['test' => base64_encode(random_bytes(32))]], JSON_THROW_ON_ERROR));
         try {
-            $this->app->make('config')->set('queue.default', 'sync');
             $hygiene = new ConnectionHygiene($worker);
-            $queue = new QueueRegistry(new FileSecrets($dir), $hygiene);
+            $queue = SignedQueueFixture::synchronous($dir, $hygiene);
             $queue->register(OutboundWebhookOutboxConsumer::JOB, static function (array $input) use ($job, $system): string {
                 $job->handle($system, $input['delivery_id']);
 
                 return $input['delivery_id'];
             });
-            $this->app->instance(QueueContextBoundary::class, new QueueContextBoundary($queue, $hygiene));
             $consumer = new OutboundWebhookOutboxConsumer(new PgWebhookFanoutStore($db, new OutboundWebhookProjection(), $gate),
                 $queue, $hygiene, static fn (): ScopeContext => $system);
             $result = (new FencedConsumer())->consumeBatch($db, $consumer, 'qualification-'.$eventId);
