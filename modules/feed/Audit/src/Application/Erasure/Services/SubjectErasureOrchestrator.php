@@ -45,7 +45,6 @@ final readonly class SubjectErasureOrchestrator
                 ProblemCategory::Unavailable,
                 $failed ? 'audit.preflight_failed' : 'audit.erasure_dependency_unavailable',
                 $failed ? 'Erasure preflight failed.' : 'Erasure dependency unavailable.',
-                legacyCode: $failed ? 'preflight_failed' : 'erasure_dependency_unavailable',
             );
         }
 

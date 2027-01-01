@@ -794,7 +794,6 @@ final readonly class McpStreamableHttpController
             default => -32603,
         };
 
-        $publicCode = $problem->legacyV1Code() ?? $problem->errorCode;
         $headers = [
             'Cache-Control' => 'no-store',
             'Content-Type' => 'application/json',
@@ -805,7 +804,7 @@ final readonly class McpStreamableHttpController
 
         $data = ['error_code' => $problem->errorCode];
         foreach ($problem->context as $k => $v) {
-            if ($k !== 'www_authenticate') {
+            if ($k !== 'www_authenticate' && $k !== 'error_code') {
                 $data[$k] = $v;
             }
         }
@@ -813,7 +812,6 @@ final readonly class McpStreamableHttpController
         $body = [
             'jsonrpc' => '2.0',
             'id' => $id,
-            'code' => $publicCode,
             'error_code' => $problem->errorCode,
             'error' => [
                 'code' => $rpcCode,

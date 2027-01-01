@@ -118,10 +118,16 @@ final readonly class OrgCommand
                     $receipt = $this->remember($call, $finalize($company, $allocation));
                 },
             );
-        } catch (WireError|DomainProblem $error) {
-            $rawCode = $error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode;
-            $code = $rawCode === 'idempotency_payload_mismatch' ? 'idempotency_key_conflict' : $rawCode;
-            throw OrganizationProblems::fromCode($code, ($error instanceof DomainProblem ? $error->httpStatus() : $error->status), ($error instanceof DomainProblem ? $error->isRetryable() : $error->retryable));
+        } catch (DomainProblem $error) {
+            if ($error->errorCode !== 'org.idempotency_payload_mismatch') {
+                throw $error;
+            }
+
+            throw OrganizationProblems::fromCode('idempotency_key_conflict', 409, previous: $error);
+        } catch (WireError $error) {
+            $code = $error->errorCode === 'idempotency_payload_mismatch' ? 'idempotency_key_conflict' : $error->errorCode;
+
+            throw OrganizationProblems::fromCode($code, $error->status, $error->retryable, previous: $error);
         }
         if ($applied && $receipt !== null) {
             return $this->response($receipt, false);

@@ -63,7 +63,7 @@ final readonly class ClamAvScanner implements MalwareScanner
         return match (true) {
             $response === 'stream: OK' => true,
             preg_match('/\Astream: [^\x00\r\n]+ FOUND\z/', $response) === 1 => false,
-            default => throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.malware_scan_unavailable', 'Malware scanner returned an unexpected response.', legacyCode: 'malware_scan_unavailable'),
+            default => throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.malware_scan_unavailable', 'Malware scanner returned an unexpected response.'),
         };
     }
 
@@ -128,6 +128,6 @@ final readonly class ClamAvScanner implements MalwareScanner
 
     private function unavailable(): DomainProblem
     {
-        return new DomainProblem(ProblemCategory::Unavailable, 'messenger.malware_scan_unavailable', 'Malware scanner is unavailable.', legacyCode: 'malware_scan_unavailable');
+        return new DomainProblem(ProblemCategory::Unavailable, 'messenger.malware_scan_unavailable', 'Malware scanner is unavailable.');
     }
 }

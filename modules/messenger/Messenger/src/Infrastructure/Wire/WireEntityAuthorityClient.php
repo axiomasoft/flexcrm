@@ -199,7 +199,6 @@ final readonly class WireEntityAuthorityClient implements EntityAuthorityResolve
             ProblemCategory::Unavailable,
             'messenger.entity_authority_unavailable',
             'Entity authority is unavailable.',
-            legacyCode: 'acl_authority_unavailable',
         );
     }
 }

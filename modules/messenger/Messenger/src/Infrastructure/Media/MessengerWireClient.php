@@ -44,7 +44,7 @@ final readonly class MessengerWireClient
         ?string $idempotencyKey,
         array $body,
     ): WireResult {
-        $claims = $access->wireClaims ?? throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.authority_unavailable', 'Messenger wire claims are unavailable.', legacyCode: 'messenger_authority_unavailable');
+        $claims = $access->wireClaims ?? throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.authority_unavailable', 'Messenger wire claims are unavailable.');
         $claims['audience_cell'] = $audience;
         try {
             $context = WireContext::fromClaims($claims, $this->headers);
@@ -59,7 +59,7 @@ final readonly class MessengerWireClient
 
             return $receipt->result;
         } catch (RuntimeException | \InvalidArgumentException) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.authority_unavailable', 'Messenger wire call failed.', legacyCode: 'messenger_authority_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.authority_unavailable', 'Messenger wire call failed.');
         }
     }
 }

@@ -11,6 +11,8 @@ use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Kernel\Problem\DomainProblem;
 use Flex\Kernel\Problem\ProblemCategory;
 use Flex\Runtime\Http\OperationRouteRegistrar;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
 use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
@@ -318,7 +320,6 @@ final class SavedViewsEndpointCatalog
                                 retryable: true,
                                 httpStatusOverride: 409,
                                 retryAfterSeconds: 1,
-                                legacyCode: 'command_in_progress',
                             );
                         }
                         if ($outcome === 'mismatch') {
@@ -327,7 +328,6 @@ final class SavedViewsEndpointCatalog
                                 errorCode: 'views.idempotency_conflict',
                                 detail: 'The idempotency key was already used with a different request payload.',
                                 httpStatusOverride: 409,
-                                legacyCode: 'idempotency_conflict',
                             );
                         }
                         if ($outcome === 'replay') {
@@ -430,17 +430,8 @@ final class SavedViewsEndpointCatalog
         $traceId = self::traceId($request);
 
         if ($error instanceof DomainProblem) {
-            $status = $error->httpStatus();
-            $code = self::normalizeCode($error->legacyV1Code() ?? $error->errorCode);
-
-            return self::problem(
-                status: $status,
-                code: $code,
-                detail: $error->getMessage(),
-                retryable: $error->isRetryable(),
-                traceId: $traceId,
-                retryAfter: $error->retryAfterSeconds,
-            );
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse($error, $traceId, $request->getPathInfo());
         }
 
         if ($error instanceof WireError) {

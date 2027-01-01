@@ -47,14 +47,14 @@ final class ApprovalRulesTest extends TestCase
 
     public function testDelegationCycleReturns422(): void
     {
-        $this->assertThrowsLegacyCode('approval_delegation_cycle', static function (): void {
+        $this->assertProblemCode('workflows.approval_delegation_cycle', static function (): void {
             DelegationChain::extend(['B'], 'A', 'B', 'A');
         });
     }
 
     public function testDelegationDepthFourthHopFails(): void
     {
-        $this->assertThrowsLegacyCode('approval_delegation_depth_exceeded', static function (): void {
+        $this->assertProblemCode('workflows.approval_delegation_depth_exceeded', static function (): void {
             DelegationChain::extend(['B', 'C', 'D'], 'A', 'D', 'E');
         });
     }
@@ -76,7 +76,7 @@ final class ApprovalRulesTest extends TestCase
         $directory = $this->createStub(ApproverDirectory::class);
         $directory->method('candidates')->willReturn(['initiator']);
         $directory->method('isActive')->willReturn(true);
-        $this->assertThrowsLegacyCode('NO_ELIGIBLE_APPROVER', function () use ($directory): void {
+        $this->assertProblemCode('workflows.no_eligible_approver', function () use ($directory): void {
             (new ApproverResolver($directory, $this->createStub(AbsenceLookup::class)))->local(
                 $this->createStub(ConnectionInterface::class), 'company', 'initiator', null,
                 ApprovalSpec::parse(['approvers' => [['type' => 'department_head']]], static fn (): bool => false));
@@ -91,19 +91,19 @@ final class ApprovalRulesTest extends TestCase
         $absence = $this->createStub(AbsenceLookup::class);
         $absence->method('active')->willReturnCallback(static fn ($company, $user): array => ['id' => $user, 'deputy_id' => $user === 'A' ? 'B' : 'A']);
         $db = $this->createStub(ConnectionInterface::class);
-        $this->assertThrowsLegacyCode('OOO_CHAIN_CYCLE', static function () use ($directory, $absence, $db): void {
+        $this->assertProblemCode('workflows.ooo_chain_cycle', static function () use ($directory, $absence, $db): void {
             (new ApproverResolver($directory, $absence))->prepare(static fn ($read) => $read($db), 'company', 'initiator', null,
                 ApprovalSpec::parse(['approvers' => [['type' => 'department_head']]], static fn (): bool => false));
         });
     }
 
-    private function assertThrowsLegacyCode(string $expectedCode, callable $fn): void
+    private function assertProblemCode(string $expectedCode, callable $fn): void
     {
         try {
             $fn();
-            self::fail("Expected DomainProblem with legacy code {$expectedCode}.");
+            self::fail("Expected DomainProblem with code {$expectedCode}.");
         } catch (DomainProblem $problem) {
-            self::assertSame($expectedCode, $problem->legacyV1Code());
+            self::assertSame($expectedCode, $problem->errorCode);
         }
     }
 

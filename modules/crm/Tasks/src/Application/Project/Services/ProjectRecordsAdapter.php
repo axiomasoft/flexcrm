@@ -72,7 +72,6 @@ final readonly class ProjectRecordsAdapter implements ProjectRecords
                 detail: $failure->getMessage(),
                 retryable: $failure->retryable,
                 httpStatusOverride: $failure->status,
-                legacyCode: $failure->errorCode,
                 previous: $failure,
             );
         }

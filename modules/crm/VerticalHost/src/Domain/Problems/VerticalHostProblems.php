@@ -20,7 +20,6 @@ final class VerticalHostProblems
             errorCode: 'vertical_host.purge_hold_active',
             detail: $detail,
             httpStatusOverride: 423,
-            legacyCode: 'vertical_legal_hold',
         );
     }
 
@@ -50,7 +49,6 @@ final class VerticalHostProblems
             errorCode: 'vertical_host.'.$reason,
             detail: $detail ?? ucfirst(str_replace('_', ' ', $reason)).'.',
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

@@ -112,7 +112,6 @@ final readonly class LockAndExportT13Action
                 errorCode: 'attendance.confirmation_required',
                 detail: 'Locking and exporting Form T-13 requires AlwaysTwoPhase HITL confirmation (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 

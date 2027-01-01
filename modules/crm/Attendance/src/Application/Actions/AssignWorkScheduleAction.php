@@ -85,7 +85,6 @@ final readonly class AssignWorkScheduleAction
                 errorCode: 'attendance.confirmation_required',
                 detail: 'Assigning a work schedule requires a ConfirmationGate ticket (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 

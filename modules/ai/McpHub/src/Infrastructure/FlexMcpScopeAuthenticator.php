@@ -263,7 +263,6 @@ final readonly class FlexMcpScopeAuthenticator
                         'www_authenticate' => $this->buildWwwAuthenticateHeader('invalid_request'),
                     ],
                     httpStatusOverride: 401,
-                    legacyCode: 'invalid_request',
                 );
             }
         }

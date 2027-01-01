@@ -92,7 +92,7 @@ final readonly class PgMessageIndex implements MessageIndex
             ->whereColumn('message.position', '<=', 'scope.last_message_seq')
             ->first(['message.position', 'scope.company_id']);
         if ($row === null) {
-            throw new DomainProblem(ProblemCategory::NotFound, 'messenger.message_not_found', 'Message not found.', legacyCode: 'message_not_found');
+            throw new DomainProblem(ProblemCategory::NotFound, 'messenger.message_not_found', 'Message not found.');
         }
 
         $database->statement(<<<'SQL'

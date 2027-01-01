@@ -86,7 +86,6 @@ final readonly class UpdateCustomerSubscriptionAction
                 errorCode: 'commerce.confirmation_required',
                 detail: 'Managing a customer subscription requires an AlwaysTwoPhase HITL ticket (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 

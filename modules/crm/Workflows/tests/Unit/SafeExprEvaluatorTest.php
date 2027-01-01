@@ -42,9 +42,9 @@ final class SafeExprEvaluatorTest extends TestCase
     {
         try {
             (new SafeExprEvaluator())->evaluate($syntax, []);
-            self::fail('Expected DomainProblem with legacy code WFL_GRAPH_INVALID_EXPR.');
+            self::fail('Expected DomainProblem with code workflows.graph_invalid_expr.');
         } catch (DomainProblem $problem) {
-            self::assertSame('WFL_GRAPH_INVALID_EXPR', $problem->legacyV1Code());
+            self::assertSame('workflows.graph_invalid_expr', $problem->errorCode);
         }
     }
 

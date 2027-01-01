@@ -31,7 +31,7 @@ final readonly class VerifiedRecipientDirectory implements RecipientDirectory
             return [];
         }
         if ($result->outcome !== WireOutcome::Applied || $result->status !== 200 || $result->data === null) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.recipient_directory_unavailable', 'Recipient directory is unavailable.', legacyCode: 'recipient_directory_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.recipient_directory_unavailable', 'Recipient directory is unavailable.');
         }
         if (($result->data->status ?? null) !== 'active') {
             return [];
@@ -39,11 +39,11 @@ final readonly class VerifiedRecipientDirectory implements RecipientDirectory
 
         $companies = $result->data->company_ids ?? null;
         if (!is_array($companies) || !array_is_list($companies) || ($result->data->org_epoch ?? null) !== $access->wireClaims['org_epoch']) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.recipient_directory_unavailable', 'Recipient directory is unavailable.', legacyCode: 'recipient_directory_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.recipient_directory_unavailable', 'Recipient directory is unavailable.');
         }
         foreach ($companies as $company) {
             if (!is_string($company) || preg_match(WireContext::UUID_V7, $company) !== 1) {
-                throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.recipient_directory_unavailable', 'Recipient directory is unavailable.', legacyCode: 'recipient_directory_unavailable');
+                throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.recipient_directory_unavailable', 'Recipient directory is unavailable.');
             }
         }
 

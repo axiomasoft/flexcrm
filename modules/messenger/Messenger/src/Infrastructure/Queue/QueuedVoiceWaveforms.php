@@ -17,7 +17,7 @@ final readonly class QueuedVoiceWaveforms implements VoiceWaveforms
     {
         $binding = $scope->binding;
         if (config('queue.default') === 'sync' || $binding === null || $binding->recoveryGeneration === null) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.voice_worker_unavailable', 'Voice waveform worker is unavailable.', legacyCode: 'voice_worker_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.voice_worker_unavailable', 'Voice waveform worker is unavailable.');
         }
 
         $result = $this->queue->dispatch(VoiceWaveformJob::TYPE, [
@@ -28,7 +28,7 @@ final readonly class QueuedVoiceWaveforms implements VoiceWaveforms
             'recovery_generation' => $binding->recoveryGeneration,
         ], 'comms:comms-messages');
         if ($result === null || $result === false) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.voice_worker_unavailable', 'Voice waveform worker is unavailable.', legacyCode: 'voice_worker_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.voice_worker_unavailable', 'Voice waveform worker is unavailable.');
         }
     }
 }

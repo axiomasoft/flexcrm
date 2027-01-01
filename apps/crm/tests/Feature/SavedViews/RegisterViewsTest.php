@@ -191,7 +191,7 @@ final class RegisterViewsTest extends CanonicalTaskHttpTestCase
             ['Idempotency-Key' => $idemKey],
         );
         $conflictBody = self::json($conflictRes, 409);
-        self::assertSame('idempotency_conflict', $conflictBody['error_code']);
+        self::assertSame('views.idempotency_conflict', $conflictBody['error_code']);
         self::assertSame(1, $this->admin->table('views.saved_views')->where('company_id', $this->activeCompany)->count());
 
         // List visible saved views -> 200

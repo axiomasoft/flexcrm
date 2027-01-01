@@ -81,7 +81,6 @@ final readonly class ApproveAbsenceAction
                 errorCode: 'attendance.confirmation_required',
                 detail: 'Approving an absence requires a ConfirmationGate ticket (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 

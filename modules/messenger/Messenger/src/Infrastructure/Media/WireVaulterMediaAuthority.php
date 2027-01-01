@@ -37,25 +37,25 @@ final readonly class WireVaulterMediaAuthority implements VaulterMediaAuthority
             'pointer' => $pointer,
         ]);
         if ($result->outcome === WireOutcome::NotApplied && in_array($result->status, [403, 404], true)) {
-            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.');
         }
 
         $allowed = $result->data->allowed_ids ?? null;
         if ($result->outcome !== WireOutcome::Applied || $result->status !== 200 || !is_array($allowed)) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.media_authority_unavailable', 'Vaulter media authority is unavailable.', legacyCode: 'vaulter_media_authority_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.media_authority_unavailable', 'Vaulter media authority is unavailable.');
         }
         // A node-level ACL decision must also prove the requested immutable revision is clean.
         if (!in_array($media->nodeId, $allowed, true)
             || ($result->data->pointer ?? null) !== $pointer
             || ($result->data->scan_status ?? null) !== 'clean') {
-            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.');
         }
     }
 
     public function openVoice(ScopeContext $workerScope, string $pointer): mixed
     {
         if (!$workerScope->scopeMode->isSystem() || !$workerScope->verifyBinding || $workerScope->binding === null) {
-            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.');
         }
 
         return $this->voice->open(VaulterPointer::parse($pointer)->objectKey($workerScope->accountId));
@@ -76,7 +76,7 @@ final readonly class WireVaulterMediaAuthority implements VaulterMediaAuthority
         ]);
         if ($result->outcome !== WireOutcome::Applied || $result->status !== 200
             || ($result->data->pointer ?? null) !== $pointer || ($result->data->scan_status ?? null) !== $status) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.media_authority_unavailable', 'Vaulter media authority is unavailable.', legacyCode: 'vaulter_media_authority_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.media_authority_unavailable', 'Vaulter media authority is unavailable.');
         }
     }
 }

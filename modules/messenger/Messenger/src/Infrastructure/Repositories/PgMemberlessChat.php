@@ -48,7 +48,7 @@ final readonly class PgMemberlessChat implements SpaceChatGateway
         if ($cursor !== null) {
             $position = filter_var($cursor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             if ($position === false) {
-                throw new DomainProblem(ProblemCategory::Validation, 'messenger.validation_failed', 'Cursor validation failed.', legacyCode: 'validation_failed');
+                throw new DomainProblem(ProblemCategory::Validation, 'messenger.validation_failed', 'Cursor validation failed.');
             }
             $query->where('position', '<', $position);
         }
@@ -204,7 +204,7 @@ final readonly class PgMemberlessChat implements SpaceChatGateway
             ->whereNull('archived_at')->whereNull('locked_at')->where('frozen', false)->lockForUpdate()
             ->first(['next_message_position']);
         if ($channel === null) {
-            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.channel_unavailable', 'Channel is unavailable.', legacyCode: 'channel_unavailable');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.channel_unavailable', 'Channel is unavailable.');
         }
 
         $existing = $db->table($messages)->useWritePdo()->where('channel_id', $channelId)->where('sender_type', 'user')
@@ -212,7 +212,7 @@ final readonly class PgMemberlessChat implements SpaceChatGateway
             ->first([...self::MESSAGE_FIELDS, 'status']);
         if ($existing !== null) {
             if ($existing->deleted_at !== null || !in_array($existing->status, ['sent', 'delivered', 'read'], true) || $existing->body !== $body || $existing->reply_to_id !== $replyTo) {
-                throw new DomainProblem(ProblemCategory::Conflict, 'messenger.message_replay_conflict', 'Message client_message_id replay conflict.', legacyCode: 'message_replay_conflict');
+                throw new DomainProblem(ProblemCategory::Conflict, 'messenger.message_replay_conflict', 'Message client_message_id replay conflict.');
             }
 
             return $this->project($existing);

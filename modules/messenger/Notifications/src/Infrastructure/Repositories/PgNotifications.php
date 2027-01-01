@@ -271,7 +271,7 @@ final readonly class PgNotifications implements Notifications
             ])->first();
             if ($prior !== null) {
                 if ($prior->company_id !== $scope->scopeId || $prior->role_id !== $scope->activeRoleId || !hash_equals($prior->input_hash, $inputHash)) {
-                    throw new DomainProblem(ProblemCategory::Conflict, 'notifications.idempotency_conflict', 'Preference request key is already in use.', legacyCode: 'idempotency_conflict');
+                    throw new DomainProblem(ProblemCategory::Conflict, 'notifications.idempotency_conflict', 'Preference request key is already in use.');
                 }
 
                 return self::publicMatrix(json_decode($prior->response_items, true, flags: JSON_THROW_ON_ERROR));
@@ -319,7 +319,7 @@ final readonly class PgNotifications implements Notifications
             $prior = $db->table('notifications.ntf_test_intents')->useWritePdo()->where($where)->first();
             if ($prior !== null) {
                 if ($prior->role_id !== $scope->activeRoleId || !hash_equals($prior->input_hash, $inputHash)) {
-                    throw new DomainProblem(ProblemCategory::Conflict, 'notifications.idempotency_conflict', 'Test request key is already in use.', legacyCode: 'idempotency_conflict');
+                    throw new DomainProblem(ProblemCategory::Conflict, 'notifications.idempotency_conflict', 'Test request key is already in use.');
                 }
 
                 return [$prior->id, null];

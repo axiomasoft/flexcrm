@@ -19,7 +19,6 @@ final class CalendarProblems
             category: ProblemCategory::Authorization,
             errorCode: 'calendar.permission_denied',
             detail: $detail,
-            legacyCode: 'authorization_denied',
         );
     }
 
@@ -29,7 +28,6 @@ final class CalendarProblems
             category: ProblemCategory::NotFound,
             errorCode: 'calendar.event_not_found',
             detail: $detail,
-            legacyCode: 'resource_not_found',
         );
     }
 
@@ -39,7 +37,6 @@ final class CalendarProblems
             category: ProblemCategory::Conflict,
             errorCode: 'calendar.slot_conflict',
             detail: $detail,
-            legacyCode: 'command_in_progress',
         );
     }
 
@@ -49,7 +46,6 @@ final class CalendarProblems
             category: ProblemCategory::Validation,
             errorCode: 'calendar.invalid_rrule',
             detail: $detail,
-            legacyCode: 'cal.rrule.dos_or_invalid',
         );
     }
 
@@ -59,7 +55,6 @@ final class CalendarProblems
             category: ProblemCategory::Validation,
             errorCode: 'calendar.validation_failed',
             detail: $detail,
-            legacyCode: 'validation_failed',
         );
     }
 
@@ -104,7 +99,6 @@ final class CalendarProblems
             errorCode: 'calendar.'.$reason,
             detail: $detail,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

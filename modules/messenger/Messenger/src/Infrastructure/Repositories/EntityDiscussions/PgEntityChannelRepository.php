@@ -63,7 +63,7 @@ final readonly class PgEntityChannelRepository implements EntityChannelRepositor
 
         if ($row === null) {
             // A writer outside the lock protocol won. Roll back the vendor channel as well.
-            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.entity_provisioning_conflict', 'Entity channel provisioning conflict.', legacyCode: 'entity_provisioning_conflict');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.entity_provisioning_conflict', 'Entity channel provisioning conflict.');
         }
 
         return new EntityChannel($row->chatom_channel_id, (int) $row->acl_version, 'active');

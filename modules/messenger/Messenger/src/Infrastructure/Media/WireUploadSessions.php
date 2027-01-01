@@ -31,24 +31,24 @@ final readonly class WireUploadSessions implements UploadSessions
         ]);
 
         if ($result->status === 402) {
-            throw new DomainProblem(ProblemCategory::EntitlementRequired, 'messenger.quota_storage_exceeded', 'Storage quota exceeded.', legacyCode: 'quota_storage_exceeded');
+            throw new DomainProblem(ProblemCategory::EntitlementRequired, 'messenger.quota_storage_exceeded', 'Storage quota exceeded.');
         }
         if ($result->outcome !== WireOutcome::Applied || $result->status !== 200) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.upload_session_unavailable', 'Files upload session service is unavailable.', legacyCode: 'files_upload_session_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.upload_session_unavailable', 'Files upload session service is unavailable.');
         }
         $data = $result->data;
         if (!is_string($data?->pointer) || !is_string($data->upload_url ?? null)
             || str_contains($data->upload_url, "\r") || str_contains($data->upload_url, "\n")) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.upload_session_unavailable', 'Invalid upload session payload.', legacyCode: 'files_upload_session_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.upload_session_unavailable', 'Invalid upload session payload.');
         }
 
         try {
             $pointer = VaulterPointer::parse($data->pointer);
         } catch (InvalidArgumentException) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.upload_session_unavailable', 'Invalid Vaulter pointer.', legacyCode: 'files_upload_session_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.upload_session_unavailable', 'Invalid Vaulter pointer.');
         }
         if (!hash_equals($file['sha256'], $pointer->blobRef)) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.upload_session_unavailable', 'Vaulter pointer digest mismatch.', legacyCode: 'files_upload_session_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.upload_session_unavailable', 'Vaulter pointer digest mismatch.');
         }
         $prior = $data->prior_clean_definitions ?? null;
 

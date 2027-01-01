@@ -90,7 +90,6 @@ final readonly class IssueOrderFromQuoteAction
                 errorCode: 'commerce.confirmation_required',
                 detail: 'Issuing an order from a quote requires an AlwaysTwoPhase HITL ticket (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 

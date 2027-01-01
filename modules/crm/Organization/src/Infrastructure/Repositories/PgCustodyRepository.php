@@ -112,7 +112,7 @@ final readonly class PgCustodyRepository implements CustodyEffectStore, CustodyI
         }
         if ($error instanceof DomainProblem) {
             return !$error->isRetryable() && $error->httpStatus() < 500 && $error->errorCode !== 'org.concurrency_conflict'
-                ? ($error->legacyV1Code() ?? $error->errorCode)
+                ? $error->errorCode
                 : null;
         }
         if ($error instanceof WireError) {

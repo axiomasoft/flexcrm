@@ -20,7 +20,6 @@ final class ConstructionProblems
                 category: ProblemCategory::Conflict,
                 errorCode: 'construction.overbilling_limit_exceeded',
                 detail: 'Construction act exceeds approved estimate or change order headroom.',
-                legacyCode: 'cns_overbilling_limit_exceeded',
             );
         }
         if ($state === '55000' && str_contains($message, 'CNS_LEGAL_HOLD_402FZ')) {
@@ -29,7 +28,6 @@ final class ConstructionProblems
                 errorCode: 'construction.legal_hold_402fz',
                 detail: 'Construction act is locked under statutory retention hold (402-FZ).',
                 httpStatusOverride: 423,
-                legacyCode: 'cns_legal_hold_402fz',
             );
         }
 
@@ -71,7 +69,6 @@ final class ConstructionProblems
             errorCode: 'construction.'.$reason,
             detail: $detail ?? ucfirst(str_replace('_', ' ', $reason)).'.',
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

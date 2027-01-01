@@ -132,7 +132,7 @@ final readonly class NotificationController
         } catch (InvalidArgumentException|JsonException|\TypeError) {
             return $this->invalid();
         } catch (DomainProblem $problem) {
-            return $this->json(['code' => $problem->legacyV1Code() ?? $problem->errorCode], $problem->httpStatus());
+            return $this->json(['code' => $problem->errorCode], $problem->httpStatus());
         }
 
         return $this->preferences($request);
@@ -171,7 +171,7 @@ final readonly class NotificationController
         } catch (InvalidArgumentException|JsonException|\TypeError) {
             return $this->invalid();
         } catch (DomainProblem $problem) {
-            return $this->json(['code' => $problem->legacyV1Code() ?? $problem->errorCode], $problem->httpStatus());
+            return $this->json(['code' => $problem->errorCode], $problem->httpStatus());
         }
     }
 
