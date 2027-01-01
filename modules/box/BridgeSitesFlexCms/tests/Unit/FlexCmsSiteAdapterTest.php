@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\BridgeSitesFlexCms\Tests\Unit;
 
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Kernel\Scope\SchemaSearchPath;
 use Flex\Kernel\Scope\ScopeContext;
 use Flex\Kernel\Scope\ScopeMode;
@@ -93,7 +94,7 @@ final class FlexCmsSiteAdapterTest extends TestCase
         $pdo->beginTransaction();
         $conn = new BridgeFakeConnection($pdo, $log, txLevel: 1);
 
-        $guard = new BusInTransactionGuard(static fn (): array => [$conn], topology: 'modular-box');
+        $guard = new BusInTransactionGuard(static fn (): array => [$conn], topology: RuntimeTopology::ModularBox);
         $executor = new BoxLocalOperationExecutor(new BoxOperationRoleResolver(cmsEnabled: true), $guard);
         $adapter = new FlexCmsSiteAdapter(executor: $executor);
 

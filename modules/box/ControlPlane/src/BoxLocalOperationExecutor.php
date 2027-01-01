@@ -7,6 +7,7 @@ namespace FlexCrm\Box\ControlPlane;
 use Closure;
 use Flex\Kernel\Database\IsolationLevel;
 use Flex\Kernel\Database\TenantSqlTransaction;
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Kernel\Scope\ScopeContext;
 use Flex\Operations\Bus\BusInTransactionGuard;
 use Illuminate\Database\ConnectionInterface;
@@ -28,7 +29,7 @@ final class BoxLocalOperationExecutor
 
     public function __construct(
         private readonly BoxOperationRoleResolver $roleResolver,
-        private readonly BusInTransactionGuard $transactionGuard = new BusInTransactionGuard(topology: 'modular-box'),
+        private readonly BusInTransactionGuard $transactionGuard = new BusInTransactionGuard(topology: RuntimeTopology::ModularBox),
     ) {}
 
     /**
@@ -57,7 +58,7 @@ final class BoxLocalOperationExecutor
 
         (new BusInTransactionGuard(
             static fn (): array => [$connection],
-            topology: 'modular-box',
+            topology: RuntimeTopology::ModularBox,
         ))->assertDispatchAllowed(
             operationId: $operationId,
             route: 'local',

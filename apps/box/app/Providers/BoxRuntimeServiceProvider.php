@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\Providers;
 
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Operations\Bus\BusInTransactionGuard;
 use Flex\Operations\Bus\OperationRouteResolver;
-use Flex\Runtime\Enums\RuntimeTopology;
 use Flex\Runtime\Topology\CompiledTopology;
 use Flex\Runtime\Topology\TopologyCompiler;
 use FlexCrm\Box\ControlPlane\BoxControlPlane;
@@ -72,7 +72,7 @@ final class BoxRuntimeServiceProvider extends ServiceProvider
     {
         return new BusInTransactionGuard(
             static fn (): array => array_values($app->make(DatabaseManager::class)->getConnections()),
-            topology: RuntimeTopology::ModularBox->value,
+            topology: RuntimeTopology::ModularBox,
         );
     }
 

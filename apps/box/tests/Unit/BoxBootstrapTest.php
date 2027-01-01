@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\Tests\Unit;
 
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Operations\Bus\OperationRouteResolver;
-use Flex\Runtime\Enums\RuntimeTopology;
 use Flex\Runtime\Topology\CompiledTopology;
 use FlexCrm\Box\BridgeSitesFlexCms\FlexCmsSiteAdapter;
 use FlexCrm\Box\ControlPlane\BoxControlPlane;

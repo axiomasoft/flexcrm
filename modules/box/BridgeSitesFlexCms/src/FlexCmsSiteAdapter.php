@@ -7,6 +7,7 @@ namespace FlexCrm\Box\BridgeSitesFlexCms;
 use Closure;
 use Flex\Foundation\Context\ExecutionContext;
 use Flex\Foundation\Context\ScopeDimension;
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Kernel\Scope\ScopeContext;
 use Flex\Operations\Exceptions\BusInTransactionException;
 use Flex\Operations\OperationBus;
@@ -163,7 +164,7 @@ final readonly class FlexCmsSiteAdapter implements PublicSitePublisherPort
         }
 
         if ($connection !== null && $connection->transactionLevel() > 0) {
-            throw new BusInTransactionException($operationId, 'local', 'modular-box');
+            throw new BusInTransactionException($operationId, 'local', RuntimeTopology::ModularBox);
         }
 
         return [

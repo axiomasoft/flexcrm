@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\Box;
 
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Kernel\Scope\SchemaSearchPath;
 use Flex\Kernel\Scope\ScopeContext;
 use Flex\Kernel\Scope\ScopeMode;
@@ -120,7 +121,7 @@ final class FlexCrmBoxSmokeTest extends TestCase
         $openConn = new SmokeFakeConnection($pdo, $log, txLevel: 1);
         $guardedExecutor = new BoxLocalOperationExecutor(
             new BoxOperationRoleResolver(cmsEnabled: true),
-            new BusInTransactionGuard(static fn (): array => [$openConn], topology: 'modular-box'),
+            new BusInTransactionGuard(static fn (): array => [$openConn], topology: RuntimeTopology::ModularBox),
         );
         $guardedAdapter = new FlexCmsSiteAdapter(executor: $guardedExecutor);
 
