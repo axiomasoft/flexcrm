@@ -31,7 +31,7 @@ use Flex\Sdk\Operations\OperationContext;
     summary: 'Bind a malware-scanned clean blob pointer to a Vault node and revision.',
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/files/blobs/bind-pointer')]
-// Sub-cell logical callers (templates, verticals) map to canonical macro-cells (files, crm) per ExposeWire::ALLOWED_CALLER_CELLS.
+// Sub-cell logical callers (templates, verticals) map to canonical macro-cells (files, crm).
 #[ExposeWire(
     path: '/internal/v1/files/blobs/bind-pointer',
     allowedCallers: ['messenger', 'feed', 'crm', 'files'],

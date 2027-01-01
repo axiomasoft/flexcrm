@@ -116,7 +116,7 @@ final class McpToolBindingCollector implements Collector
         $hasExposeMcp = isset($attributes['exposemcp']);
         $hasMcpTool = isset($attributes['mcptool']);
         $isDescriptor = $orig instanceof Node\Stmt\ClassLike
-            && ($class->isSubclassOf('Flex\\Sdk\\Operations\\OperationDescriptor') || str_ends_with($name, 'OperationDescriptor'));
+            && str_ends_with($name, 'OperationDescriptor');
 
         $isTool = $hasExposeMcp
             || $hasMcpTool

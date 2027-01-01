@@ -20,7 +20,7 @@ use Flex\Sdk\Attributes\RequiresEntitlement;
 use Flex\Sdk\Attributes\RequiresPermission;
 use Flex\Sdk\Operations\OperationContext;
 
-#[Operation(id: 'tasks.schedule.apply', mutation: true, idempotency: IdempotencyPolicy::REQUIRED, summary: 'Apply a previewed task schedule plan atomically')]
+#[Operation(id: 'tasks.schedule.apply', mutation: true, idempotency: IdempotencyPolicy::REQUIRED_JCS_24H, summary: 'Apply a previewed task schedule plan atomically')]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/tasks/{id}/schedule/apply', successStatus: 200)]
 #[RequiresPermission('tasks.task.edit')]
 #[RequiresEntitlement(featureKey: 'tasks.recurrence_dependencies_kpi.enabled')]
