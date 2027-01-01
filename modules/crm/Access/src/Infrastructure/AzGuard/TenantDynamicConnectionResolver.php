@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
-use App\Tenancy\OrgScopeFacility;
 use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use AzGuard\Storage\Contracts\ConnectionResolverInterface;
 use Illuminate\Contracts\Container\Container;
@@ -20,7 +19,7 @@ final readonly class TenantDynamicConnectionResolver implements ConnectionResolv
 
     public function connectionName(): string
     {
-        $frame = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
+        $frame = $this->app->bound(ActiveScopeFrame::class) ? $this->app->make(ActiveScopeFrame::class) : null;
         if (!$frame instanceof ActiveScopeFrame || $this->app->make(TenantRuntime::class)->current()->context != $frame->isolation
             || !str_starts_with($frame->resource->route['database'] ?? '', 'acc_')) {
             throw new ContextDenied();

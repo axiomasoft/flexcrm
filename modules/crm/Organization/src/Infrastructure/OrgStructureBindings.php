@@ -9,7 +9,6 @@ use FlexCrm\Modules\Organization\Application\Ports\OrgDirectoryWriter;
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgOrgDirectoryRepository;
 use FlexCrm\Modules\Organization\Infrastructure\Repositories\PgOrgDirectoryWriter;
 use App\Tenancy\FlexCrmTenantSqlTransaction;
-use App\Tenancy\OrgScopeFacility;
 use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Kernel\Database\ScopedDatabasePort;
 use Flex\Kernel\Database\TenantBindingMismatchException;
@@ -111,7 +110,7 @@ final class OrgStructureBindings
         $config->set('cache.limiter', $config->get('cache.limiter') ?? 'central');
         $app->singleton(PgConnectionResolver::class, static fn (Application $c): PgConnectionResolver => new PgConnectionResolver(
             static function () use ($c): Connection {
-                if (!$c->bound(OrgScopeFacility::ACTIVE)
+                if (!$c->bound(ActiveScopeFrame::class)
                     || $c->make('config')->get('database.connections.tenant.driver') !== 'tenant-guarded-pgsql') {
                     throw new ContextDenied();
                 }
@@ -238,7 +237,7 @@ final class OrgStructureBindings
             new FileSecrets((string) config('org_structure.entitlement_public_keys', '/run/secrets/crm/tariffler-ed25519')));
         $app->singleton(TenantEntitlementCacheRepository::class, static fn (Application $c): TenantEntitlementCacheRepository =>
             new TenantEntitlementCacheRepository(static function (string $accountId) use ($c): array {
-                $frame = $c->bound(OrgScopeFacility::ACTIVE) ? $c->make(OrgScopeFacility::ACTIVE) : null;
+                $frame = $c->bound(ActiveScopeFrame::class) ? $c->make(ActiveScopeFrame::class) : null;
                 if (!$frame instanceof ActiveScopeFrame || $frame->isolation->identity->id !== $accountId
                     || ($binding = $frame->isolation->binding) === null) {
                     throw new TenantBindingMismatchException('No active entitlement cache binding.');

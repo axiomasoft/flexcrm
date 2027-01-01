@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Tenancy;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
-use App\Tenancy\OrgScopeFacility;
 use Flex\Runtime\ConnectionHygiene;
 use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Runtime\Tenancy\RecoveryGenerationFence;
 use Flex\Runtime\Tenancy\TenantBindingAdapter;
 use Flex\Runtime\Tenancy\TenantRefBridge;
@@ -242,7 +242,7 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
         $runtime = $app->make(TenantRuntime::class);
         $app['router']->get('/_tenant_probe', static function () use ($app, $runtime): string {
             self::assertSame(self::ACCOUNT, $runtime->current()->context->identity->id);
-            self::assertSame('auditor', $app->make(OrgScopeFacility::ACTIVE)->isolation->extensions[0]->refs['activeRoleSlug']);
+            self::assertSame('auditor', $app->make(ActiveScopeFrame::class)->isolation->extensions[0]->refs['activeRoleSlug']);
 
             return 'tenant admitted';
         });
@@ -260,7 +260,7 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
         $kernel->terminate($request, $response);
         self::assertSame(1, $connections);
         self::assertSame(ContextKind::Missing, $runtime->current()->kind);
-        self::assertFalse($app->bound(OrgScopeFacility::ACTIVE));
+        self::assertFalse($app->bound(ActiveScopeFrame::class));
     }
 
     #[Group('postgres')]
@@ -389,7 +389,7 @@ final class SafeTenantRuntimeL1L2Test extends RuntimeTestCase
             self::assertInstanceOf(ContextRestoreFailed::class, $restore);
             self::assertInstanceOf(RuntimePoisoned::class, $restore->causes()[0]);
         }
-        self::assertFalse($app->bound(OrgScopeFacility::ACTIVE));
+        self::assertFalse($app->bound(ActiveScopeFrame::class));
         $this->expectException(RuntimePoisoned::class);
         $runtime->run($this->selection(), new Purpose('tenant:http'), static fn () => self::fail('Poisoned runtime entered a new frame.'));
     }

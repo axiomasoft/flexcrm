@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace FlexCrm\Feed;
 
+use Flex\Runtime\ConnectionHygiene;
+use Flex\Runtime\Tenancy\ActiveScopeParticipant;
 use Flex\Runtime\Tenancy\CellHttpTenantAdmission;
 use Flex\Runtime\Tenancy\CellTenantRuntimeFactory;
 use Illuminate\Contracts\Http\Kernel;
@@ -22,10 +24,16 @@ final class FeedTenantBoundaryServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->singleton(FeedPublicationScopeFacility::RUNTIME, static fn (Application $app): TenantRuntime => CellTenantRuntimeFactory::buildRuntime(
+        $this->app->singleton(FeedPublicationScope::RUNTIME, static fn (Application $app): TenantRuntime => CellTenantRuntimeFactory::buildRuntime(
             static fn () => FeedHttpTenantResolver::deployedBinding($app),
-            $app->make(FeedPublicationScopeFacility::class)->database(...),
-            FeedPublicationScopeFacility::declaration($app),
+            $app->make(FeedPublicationScope::class)->database(...),
+            ActiveScopeParticipant::declaration(
+                'flexcrm:feed-scope',
+                $app,
+                $app->make(ConnectionHygiene::class),
+                FeedPublicationScope::validate(...),
+                FeedPublicationScope::FRAME,
+            ),
         ));
 
         $this->app->singleton(TenantRuntime::class, static fn (Application $app): TenantRuntime => CellTenantRuntimeFactory::buildRuntime(

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tenancy;
 
+use Flex\Runtime\ConnectionHygiene;
 use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
+use Flex\Runtime\Tenancy\ActiveScopeParticipant;
 use Flex\Runtime\Tenancy\QueueBoundaryFactory;
 use Flex\Runtime\Tenancy\TenantBindingAdapter;
 use Flex\Runtime\Tenancy\TenantSelectionMode;
@@ -25,6 +28,7 @@ use Tenant\Contracts\Context\ContextResolver;
 use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Contracts\Verification\FacetAccessFactory;
 use Tenant\Contracts\Verification\RuntimeConnectionVerifier;
+use Tenant\Data\Context\IsolationContext;
 use Tenant\Data\Context\Selection;
 use Tenant\Exceptions\Context\ScopeRequired;
 use Tenant\Laravel\Http\ContextRequestBoundary;
@@ -34,21 +38,26 @@ final class TenantRuntimeServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(CalendarCredentialRouting::class, CalendarCredentialAdmission::class);
-        $this->app->singleton('tenant.decorate', static fn () => OrgScopeFacility::decorate(...));
+        $this->app->singleton('tenant.decorate', static fn () => static fn (TenantRuntime $runtime): TenantRuntime => new OrgScopeRuntime($runtime));
         $this->app->singleton(QueueBoundaryFactory::class, static fn (Application $app) => new QueueBoundaryFactory(
             $app->make(QueueRegistry::class), $app->make(TenantRuntime::class),
-            static fn (): string => $app->make(OrgScopeFacility::ACTIVE)->recoveryGeneration,
+            static fn (): string => $app->make(ActiveScopeFrame::class)->recoveryGeneration,
         ));
         $this->app->singleton(TenantBindingAdapter::class, static fn () => new TenantBindingAdapter(config('database.tenant_route_keys')));
         $this->app->alias(TenantBindingAdapter::class, RuntimeConnectionVerifier::class);
         $this->app->alias(TenantBindingAdapter::class, FacetAccessFactory::class);
-        $this->app->bindIf(ContextResolver::class, static fn (Application $app) => OrgScopeFacility::contextResolver($app));
+        $this->app->bindIf(ContextResolver::class, OrgScopeRouteResolver::class);
         $this->app->singleton('tenant.services', static fn () => [[
             'id' => 'flexcrm:org-scope-decoder', 'slot' => 'tenant:extension/flexcrm:org_scope/1',
             'spiVersion' => 1, 'service' => new OrgScopeExtensionDecoder(), 'capabilities' => [],
         ]]);
         $this->app->singleton('tenant.compose', static fn () => static function (CompositionBuilder $builder, Application $app): void {
-            $builder->register(OrgScopeFacility::declaration($app));
+            $builder->register(ActiveScopeParticipant::declaration(
+                'flexcrm:org-scope', $app, $app->make(ConnectionHygiene::class),
+                static function (IsolationContext $scope): void {
+                    OrgScopeExtensionDecoder::requiredScope($scope);
+                },
+            ));
         });
         $this->app->singleton(ContextRequestBoundary::class, static fn (Application $app) => new ContextRequestBoundary(
             $app->make(TenantRuntime::class),

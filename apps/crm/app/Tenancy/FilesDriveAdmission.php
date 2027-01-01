@@ -6,6 +6,7 @@ namespace App\Tenancy;
 
 use Flex\Kernel\Identifiers\UuidV7;
 use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Wire\Client\WireDeadlineBudget;
 use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Wire\Signing\WireSignatureVerifier;
@@ -271,7 +272,7 @@ final readonly class FilesDriveAdmission
         try {
             [$challenge, $digest, $expires, $budget] = $request->attributes->get(self::class);
             $actor = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
-            $frame = $this->app->make(OrgScopeFacility::ACTIVE);
+            $frame = $this->app->make(ActiveScopeFrame::class);
             if ((!in_array($challenge['path'], [self::RESOLVE, self::RETAIN], true)
                     && $frame->recoveryGeneration !== $challenge['recovery_generation'])
                 || !$frame->recoveryGeneration || !$budget->remainingMs()) {

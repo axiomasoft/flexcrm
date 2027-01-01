@@ -7,10 +7,10 @@ namespace FlexCrm\Tests\CrmCore\E2E\Security;
 use AzGuard\AzGuard;
 use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\TenantRef;
-use App\Tenancy\OrgScopeFacility;
 use Flex\Kernel\Identifiers\UuidV7;
 use Flex\Runtime\ConnectionHygiene;
 use Flex\Runtime\QueueContextBoundary;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Runtime\Tenancy\QueueBoundaryFactory;
 use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
@@ -148,7 +148,7 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
             $hygiene = new ConnectionHygiene($this->app['db']);
             $registry = SignedQueueFixture::synchronous($keys, $hygiene);
             $factory = new QueueBoundaryFactory($registry, $this->app->make(TenantRuntime::class),
-                fn (): string => $this->app->make(OrgScopeFacility::ACTIVE)->recoveryGeneration);
+                fn (): string => $this->app->make(ActiveScopeFrame::class)->recoveryGeneration);
             $admission = static fn (array $job): OrgAccessProof => new OrgAccessProof(
                 self::ACCOUNT, self::COMPANY, self::ACTOR, $job['role_id'], 'spa', self::ACTOR,
                 $job['access_epoch'], $proof->policyEpoch, $proof->orgEpoch, ['crm.deal.view'],

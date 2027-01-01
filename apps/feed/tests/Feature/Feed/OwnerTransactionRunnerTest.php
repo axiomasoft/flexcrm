@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\Feed;
 
 use Flex\Testing\ServiceComponentTestCase;
-use FlexCrm\Feed\FeedPublicationScopeFacility;
+use FlexCrm\Feed\FeedPublicationScope;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedOwnerTransactionRunner, FeedPanelProvider, SocKitActor, SocKitGate};
 use FlexCrm\Modules\Feed\Tests\Integration\FeedPostgresFixture;
@@ -67,11 +67,11 @@ final class OwnerTransactionRunnerTest extends ServiceComponentTestCase
             'SELECT account_id, resource_ref, incarnation, recovery_generation FROM public.tenant_binding WHERE singleton'));
         $this->expectException(ContextDenied::class);
         try {
-            $this->app->make(FeedPublicationScopeFacility::class)->run($access, new Purpose('tenant:queue'), ['signature' => 'forged'],
+            $this->app->make(FeedPublicationScope::class)->run($access, new Purpose('tenant:queue'), ['signature' => 'forged'],
                 static fn () => self::fail('Unsigned delegation accepted.'));
         } finally {
             self::assertFalse($this->app->bound(SocKitActor::READER));
-            self::assertFalse($this->app->bound(FeedPublicationScopeFacility::ACTIVE));
+            self::assertFalse($this->app->bound(FeedPublicationScope::FRAME));
         }
     }
 }

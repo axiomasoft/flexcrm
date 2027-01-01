@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Tenancy;
 
-use App\Tenancy\OrgScopeFacility;
 use Flex\Runtime\ConnectionHygiene;
 use Flex\Runtime\QueueContextBoundary;
 use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Runtime\Tenancy\QueueBoundaryFactory;
 use Flex\Runtime\Tenancy\RecoveryGenerationFence;
 use Illuminate\Contracts\Http\Kernel;
@@ -60,7 +60,7 @@ final class RecoveryGenerationFenceTest extends RuntimeTestCase
             $this->removeKeys($directory);
         }
         self::assertSame(ContextKind::Missing, $runtime->current()->kind);
-        self::assertFalse($app->bound(OrgScopeFacility::ACTIVE));
+        self::assertFalse($app->bound(ActiveScopeFrame::class));
     }
 
     private function republishAnchorGeneration(\Illuminate\Contracts\Cache\Repository $cache): void

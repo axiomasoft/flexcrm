@@ -8,7 +8,6 @@ use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
 use FlexCrm\Modules\Organization\Contracts\AccessProof;
 use App\Tenancy\OrgScopeExtensionDecoder;
-use App\Tenancy\OrgScopeFacility;
 use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use FlexCrm\Modules\Organization\Application\Ports\OrgTransaction;
 use FlexCrm\Modules\Organization\Contracts\Data\OrgActorContext;
@@ -27,7 +26,7 @@ final readonly class OrgHttpContext
 
     public function actor(Request $request, ?string $capability = null, bool $spa = false): OrgActorContext
     {
-        $frame = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
+        $frame = $this->app->bound(ActiveScopeFrame::class) ? $this->app->make(ActiveScopeFrame::class) : null;
         // The admission adapter constructs this object after authenticating the assertion/session and
         // authorizing the active role. Request headers and JSON are never a source of these claims.
         $proof = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);

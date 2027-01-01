@@ -56,8 +56,6 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
 
     private const string ORG_DEPT_LOOKUP_BINDING = 'flexcrm.org.department_path_lookup';
 
-    private const string ACTIVE_ORG_SCOPE_BINDING = 'crm.tenancy.org_scope';
-
     public function __construct(mixed $app = null)
     {
         if ($app instanceof Application) {
@@ -94,8 +92,8 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
                 }
             }
 
-            if ($c->bound(self::ACTIVE_ORG_SCOPE_BINDING)) {
-                $frame = $c->make(self::ACTIVE_ORG_SCOPE_BINDING);
+            if ($c->bound(ActiveScopeFrame::class)) {
+                $frame = $c->make(ActiveScopeFrame::class);
                 if ($frame instanceof ActiveScopeFrame) {
                     return self::scopeFromActiveFrame($c, $frame);
                 }

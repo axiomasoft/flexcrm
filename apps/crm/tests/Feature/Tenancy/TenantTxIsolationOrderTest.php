@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Tests\CrmCore\Tenancy;
 
 use App\Tenancy\FlexCrmTenantSqlTransaction;
-use App\Tenancy\OrgScopeFacility;
 use Flex\Kernel\Database\IsolationLevel;
 use Flex\Kernel\Database\TenantBindingMismatchException;
 use Flex\Kernel\Database\TenantConnectionLostException;
@@ -109,21 +108,21 @@ final class TenantTxIsolationOrderTest extends RuntimeTestCase
     {
         [$pdo, $database] = $this->postgresFixture();
         [$service, $db, $app] = $this->boundTransaction($pdo, $database);
-        $frame = $app->make(OrgScopeFacility::ACTIVE);
+        $frame = $app->make(ActiveScopeFrame::class);
         $changedScope = $this->scopeRef([...$this->liveScope()->refs, 'activeRoleId' => $roleId]);
         $isolation = new IsolationContext(IsolationMode::Tenant, new IsolationIdentity('account', $accountId),
             $frame->isolation->profile, $frame->isolation->binding, [$changedScope]);
         $changed = new ActiveScopeFrame($isolation, $this->resource($database, $gucs), $frame->recoveryGeneration);
 
         $service->run(function () use ($service, $db, $app, $frame, $changed): void {
-            $app->instance(OrgScopeFacility::ACTIVE, $changed);
+            $app->instance(ActiveScopeFrame::class, $changed);
             try {
                 $service->run(static fn () => self::fail('A different scope entered the transaction.'));
                 self::fail('Expected the changed frame to be rejected.');
             } catch (TenantContextSwitchException) {
                 self::assertSame(1, $db->transactionLevel());
             } finally {
-                $app->instance(OrgScopeFacility::ACTIVE, $frame);
+                $app->instance(ActiveScopeFrame::class, $frame);
             }
         });
         self::assertFalse($pdo->inTransaction());
@@ -220,9 +219,9 @@ final class TenantTxIsolationOrderTest extends RuntimeTestCase
         $app = new Container();
         $app->instance(ContainerContract::class, $app);
         $app->singleton(TenantSqlGuard::class);
-        $app->instance(OrgScopeFacility::ACTIVE, new ActiveScopeFrame($isolation, $this->resource($database), $marker['recovery_generation']));
+        $app->instance(ActiveScopeFrame::class, new ActiveScopeFrame($isolation, $this->resource($database), $marker['recovery_generation']));
         $runtime = $this->createStub(TenantRuntime::class);
-        $runtime->method('current')->willReturnCallback(static fn () => ContextState::active($app->make(OrgScopeFacility::ACTIVE)->isolation));
+        $runtime->method('current')->willReturnCallback(static fn () => ContextState::active($app->make(ActiveScopeFrame::class)->isolation));
         $app->instance(TenantRuntime::class, $runtime);
         $app->instance(TenantOptions::class, TenantOptions::fromArray(require dirname(__DIR__, 3).'/config/tenant.php'));
         $connection = new PostgresConnection($pdo, $database);
