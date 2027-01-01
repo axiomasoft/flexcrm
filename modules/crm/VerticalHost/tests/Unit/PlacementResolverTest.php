@@ -962,7 +962,7 @@ final class PlacementResolverTest extends TestCase
                                 ownerApp: 'crm',
                                 qualifiedTable: 'vert_construction.cns_sites',
                                 displayName: 'Construction Site',
-                                retentionProfile: new RetentionProfile(),
+                                retentionProfile: new RetentionProfile(defaultLegalBasis: '152fz_art21'),
                                 supportsBoards: true,
                                 supportsSavedViews: true,
                                 extensions: [

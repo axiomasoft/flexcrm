@@ -227,7 +227,7 @@ final class EntityTypeRegistryTest extends TestCase
         $squatter = new class implements EntityTypeContributor {
             public function entityTypes(): array
             {
-                return [new EntityTypeDescriptor(EntityTypeKey::fromString('sp.contract'), 'crm', 'smart_process.records', 'Contract', new RetentionProfile(), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(false)])];
+                return [new EntityTypeDescriptor(EntityTypeKey::fromString('sp.contract'), 'crm', 'smart_process.records', 'Contract', new RetentionProfile(defaultLegalBasis: '152fz_art21'), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(false)])];
             }
         };
         self::assertProblem('entities.invalid_entity_type', static fn (): array => (new EntityTypeRegistry([$squatter], $catalog))->aotTypes());
@@ -283,7 +283,7 @@ final class EntityTypeRegistryTest extends TestCase
                     'crm',
                     $table,
                     $name,
-                    new RetentionProfile(),
+                    new RetentionProfile(defaultLegalBasis: '152fz_art21'),
                     extensions: [
                         'discussionProfile' => new DiscussionProfile(true),
                         'driveProfile' => new DriveProfile(true),
@@ -309,7 +309,7 @@ final class EntityTypeRegistryTest extends TestCase
                     'crm',
                     'vert_construction.objects',
                     'Construction object',
-                    new RetentionProfile(),
+                    new RetentionProfile(defaultLegalBasis: '152fz_art21'),
                     requiredAppSlot: 'app:construction',
                     extensions: [
                         'discussionProfile' => new DiscussionProfile(true),

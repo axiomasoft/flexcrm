@@ -456,7 +456,7 @@ final class AttendanceModuleManifest extends ServiceProvider implements CellModu
                 ownerApp: 'crm',
                 qualifiedTable: 'attendance.timesheet_periods',
                 displayName: 'Timesheet Period (T-13)',
-                retentionProfile: new RetentionProfile(supportsLegalHold402Fz: true),
+                retentionProfile: new RetentionProfile(defaultLegalBasis: '152fz_art21', supportsLegalHold: true),
                 supportsBoards: false,
                 supportsSavedViews: false,
                 extensions: [

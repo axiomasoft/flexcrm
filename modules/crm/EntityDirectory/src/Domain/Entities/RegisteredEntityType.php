@@ -57,7 +57,7 @@ final readonly class RegisteredEntityType
         if ($sourceKind === self::SOURCE_RUNTIME_SP && ! $isRuntimeKey) {
             throw self::invalid(sprintf('Runtime entity type "%s" must match sp.<slug> (2..40 chars).', $typeKey->value));
         }
-        if ($sourceKind !== self::SOURCE_RUNTIME_SP && $typeKey->isSmartProcess()) {
+        if ($sourceKind !== self::SOURCE_RUNTIME_SP && $typeKey->domain() === 'sp') {
             throw self::invalid(sprintf('AOT entity type "%s" must not use the reserved runtime "sp" domain.', $typeKey->value));
         }
         if ($sourceKind === self::SOURCE_RUNTIME_SP && $companyId === null) {

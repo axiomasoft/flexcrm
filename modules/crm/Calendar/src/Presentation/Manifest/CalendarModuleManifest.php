@@ -427,7 +427,7 @@ final class CalendarModuleManifest extends ServiceProvider implements CellModule
                 ownerApp: 'crm',
                 qualifiedTable: 'calendar.events',
                 displayName: 'Calendar Event',
-                retentionProfile: new RetentionProfile(supportsLegalHold402Fz: false),
+                retentionProfile: new RetentionProfile(defaultLegalBasis: '152fz_art21', supportsLegalHold: false),
                 supportsBoards: false,
                 supportsSavedViews: false,
                 extensions: [

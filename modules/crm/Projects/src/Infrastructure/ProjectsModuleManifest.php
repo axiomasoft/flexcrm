@@ -424,7 +424,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements CellModule
                 displayName: 'Project',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_art21',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                 ),
                 supportsBoards: true,
                 supportsSavedViews: true,

@@ -671,7 +671,7 @@ JSON;
                 displayName: self::ENTITY_DISPLAY_NAMES[$typeKey] ?? $typeKey,
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: $retentionDays,
                 ),
                 supportsBoards: false,

@@ -187,7 +187,7 @@ final class VerticalCoreWiringOrchestrator
             'audit_privacy_152fz' => [
                 'auditable' => true,
                 'default_legal_basis' => $descriptor->retentionProfile->defaultLegalBasis,
-                'supports_statutory_legal_hold' => $descriptor->retentionProfile->supportsLegalHold402Fz,
+                'supports_statutory_legal_hold' => $descriptor->retentionProfile->supportsLegalHold,
                 'min_retention_days' => $descriptor->retentionProfile->minRetentionDays,
             ],
         ];
