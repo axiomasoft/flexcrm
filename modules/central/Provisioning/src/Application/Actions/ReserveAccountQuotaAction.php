@@ -34,7 +34,7 @@ final readonly class ReserveAccountQuotaAction
             }
 
             return $this->placements->advanceSaga($saga, SagaState::Compensating, [
-                'last_error_code' => $failure->legacyV1Code() ?? $failure->errorCode,
+                'last_error_code' => $failure->errorCode,
             ]);
         }
 

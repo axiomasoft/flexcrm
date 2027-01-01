@@ -74,6 +74,6 @@ final readonly class AssertionAdmissionService
 
     private static function revoked(): DomainProblem
     {
-        return IdentityProblems::forCode('identity_revoked', 401);
+        return IdentityProblems::revoked();
     }
 }

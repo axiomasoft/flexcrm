@@ -35,11 +35,11 @@ final class IdentityDatabase
         $db = DB::connection('control_plane');
         $role = $db->getConfig('username');
         if (!in_array($role, ['cp_runtime', 'cp_worker'], true)) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
         if ($db->transactionLevel() > 0) {
             if ($db !== $this->transaction) {
-                throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+                throw IdentityProblems::proofUnavailable();
             }
             $row = $db->selectOne('SELECT pg_catalog.current_database() AS database, session_user AS login, current_user AS role', [], false);
             $this->assertTarget($db, $row);
@@ -51,7 +51,7 @@ final class IdentityDatabase
                 }
                 PostgresIdentity::verify($pdo, $db->getDatabaseName(), $role, true);
             } catch (RuntimeException) {
-                throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+                throw IdentityProblems::proofUnavailable();
             }
         }
 
@@ -91,14 +91,14 @@ final class IdentityDatabase
         SQL, [$account ?? '', $actor ?? '', $company ?? '', $role ?? ''], false);
         $this->assertTarget($db, $row);
         if ($row->supported_version !== true) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
     }
 
     private function assertTarget(Connection $db, ?object $row): void
     {
         if ($row?->database !== $db->getDatabaseName() || $row->login !== $db->getConfig('username') || $row->role !== $row->login) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
     }
 }

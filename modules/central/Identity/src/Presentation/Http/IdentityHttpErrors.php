@@ -43,8 +43,8 @@ final class IdentityHttpErrors
                 return null;
             }
             $status = $problem->httpStatus();
-            $code = $problem->legacyV1Code() ?? $problem->errorCode;
-            if ($status === 503 || in_array($code, ['unauthenticated', 'identity_revoked', 'token_reuse_detected', 'identity.unauthenticated', 'identity.revoked', 'identity.token_reuse_detected'], true)) {
+            $code = $problem->errorCode;
+            if ($status === 503 || in_array($code, ['identity.unauthenticated', 'identity.revoked', 'identity.token_reuse_detected'], true)) {
                 IdentityAuthBindings::clearSession($request);
             }
             $projector = new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:'));

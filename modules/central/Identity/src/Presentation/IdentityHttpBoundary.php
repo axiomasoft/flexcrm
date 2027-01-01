@@ -26,7 +26,7 @@ final readonly class IdentityHttpBoundary
         if ($origin !== null && !self::originAllowed($origin)) {
             return IdentityHttpErrors::problem('origin_not_allowed', 403);
         }
-        $this->transactions->refuseInsideTransaction('identity_proof_unavailable');
+        $this->transactions->refuseInsideTransaction('proof_unavailable');
         $response = $this->stateful->handle($request, function (Request $request) use ($next, $mode): Response {
             if ($mode === 'spa' && !$request->hasSession()) {
                 return IdentityHttpErrors::problem('stateful_spa_required', 403);

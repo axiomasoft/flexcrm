@@ -92,7 +92,6 @@ final class PresetCapabilityLookupAndSeatActionTest extends TestCase
                     self::fail(sprintf('Expected 403 DomainProblem for role slug "%s" on %s.', (string) $deniedSlug, $op));
                 } catch (DomainProblem $problem) {
                     self::assertSame('entitlements.unverifiable', $problem->errorCode);
-                    self::assertSame('entitlement_unverifiable', $problem->legacyV1Code());
                     self::assertSame(403, $problem->httpStatus());
                 }
             }

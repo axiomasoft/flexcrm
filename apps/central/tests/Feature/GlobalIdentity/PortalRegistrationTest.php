@@ -70,7 +70,7 @@ final class PortalRegistrationTest extends TestCase
             self::assertNull($fixture->db->table('identity.cp_registration_challenges')->value('ciphertext'));
             $replay = $fixture->call('POST', '/api/v1/auth/verify-email', $verification, spa: false);
             self::assertSame(422, $replay->getStatusCode(), $replay->getContent());
-            self::assertSame('registration_token_invalid', $fixture->body($replay)['legacy_error_code']);
+            self::assertSame('identity.registration_token_invalid', $fixture->body($replay)['error_code']);
 
             $login = $fixture->login(self::EMAIL, IdentityFeatureHarness::PASSWORD);
             self::assertSame($identity->id, $login['identity_id']);
@@ -97,7 +97,7 @@ final class PortalRegistrationTest extends TestCase
 
             $collision = $fixture->call('POST', '/api/v1/auth/verify-email', self::credentials($token), spa: false);
             self::assertSame(422, $collision->getStatusCode(), $collision->getContent());
-            self::assertSame('registration_token_invalid', $fixture->body($collision)['legacy_error_code']);
+            self::assertSame('identity.registration_token_invalid', $fixture->body($collision)['error_code']);
             self::assertSame(1, $fixture->db->table('identity.cp_identities')->where('email_normalized', $knownEmail)->count());
             self::assertSame($originalHash, $fixture->db->table('identity.cp_identities')->where('id', $existing)->value('password_hash'));
 
@@ -113,7 +113,7 @@ final class PortalRegistrationTest extends TestCase
             (clone $jobs)->where('id', $challenge->id)->update(['expires_at' => now()->subMinute()]);
             $expired = $fixture->call('POST', '/api/v1/auth/verify-email', self::credentials($token), spa: false);
             self::assertSame(422, $expired->getStatusCode(), $expired->getContent());
-            self::assertSame('registration_token_invalid', $fixture->body($expired)['legacy_error_code']);
+            self::assertSame('identity.registration_token_invalid', $fixture->body($expired)['error_code']);
             $worker->pruneExpired();
             self::assertFalse((clone $jobs)->where('id', $challenge->id)->exists());
             self::assertSame(0, $fixture->db->table('identity.cp_identities')->where('primary_email', self::EMAIL)->count());

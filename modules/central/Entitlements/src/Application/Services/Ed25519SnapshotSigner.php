@@ -393,7 +393,6 @@ final readonly class Ed25519SnapshotSigner
                 detail: 'EntitlementSnapshot v2 has passed stale_until and failed closed.',
                 retryable: true,
                 httpStatusOverride: 503,
-                legacyCode: 'entitlement_snapshot_stale',
             );
         }
 

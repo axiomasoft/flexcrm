@@ -44,7 +44,6 @@ final class ProvisioningProblems
             detail: $detail,
             retryable: $retryable,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
             retryAfterSeconds: $retryAfter,
         );
     }
@@ -56,7 +55,6 @@ final class ProvisioningProblems
             category: ProblemCategory::Conflict,
             errorCode: 'provisioning.activated_database_drop_forbidden',
             detail: $detail,
-            legacyCode: 'activated_database_drop_forbidden',
         );
     }
 

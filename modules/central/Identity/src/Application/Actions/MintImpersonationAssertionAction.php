@@ -25,7 +25,7 @@ final readonly class MintImpersonationAssertionAction
 
     public function execute(string $grant, string $authenticatedSupport): string
     {
-        $this->transactions->refuseInsideTransaction('identity_proof_unavailable');
+        $this->transactions->refuseInsideTransaction('proof_unavailable');
         $key = $this->assertions->prepare();
 
         try {

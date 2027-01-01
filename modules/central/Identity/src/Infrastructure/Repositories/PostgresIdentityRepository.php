@@ -29,7 +29,7 @@ final readonly class PostgresIdentityRepository implements IdentityRepository
         } catch (QueryException $error) {
             if (($error->errorInfo[0] ?? null) === '23505'
                 && str_contains((string) ($error->errorInfo[2] ?? ''), 'uq_cp_identities_email_active')) {
-                throw IdentityProblems::forCode('identity_email_exists', 409);
+                throw IdentityProblems::forCode('email_exists', 409);
             }
             throw $error;
         }
@@ -87,7 +87,7 @@ final readonly class PostgresIdentityRepository implements IdentityRepository
             false,
         );
         if ($row === null || !isset($row->global_revocation_epoch)) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
 
         return (int) $row->global_revocation_epoch;

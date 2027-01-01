@@ -111,7 +111,6 @@ final class ProvisioningRealTarifflerWiringTest extends TestCase
                 self::fail('M1 accepted the unavailable funding mode.');
             } catch (DomainProblem $problem) {
                 self::assertSame('provisioning.funding_mode_unavailable', $problem->errorCode);
-                self::assertSame('funding_mode_unavailable', $problem->legacyV1Code());
                 self::assertFalse($problem->isRetryable());
             }
             $admission = $fixture->admit($body);

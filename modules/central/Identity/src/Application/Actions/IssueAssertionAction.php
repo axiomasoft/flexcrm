@@ -69,7 +69,7 @@ final readonly class IssueAssertionAction
                 ?? throw IdentityProblems::forCode('unauthenticated', 401);
             $membership = $this->memberships->requireActiveAccount($identity, $account);
             if ((int) $token->issued_account_epoch !== (int) $membership->account_revocation_epoch) {
-                throw IdentityProblems::forCode('identity_revoked', 401);
+                throw IdentityProblems::revoked();
             }
             $abilities = PatPolicy::abilities(json_decode((string) $token->abilities, true, flags: JSON_THROW_ON_ERROR));
             $assertion = $this->assertions->issue(
