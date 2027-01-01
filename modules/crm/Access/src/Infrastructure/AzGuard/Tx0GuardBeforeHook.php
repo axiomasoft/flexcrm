@@ -19,7 +19,7 @@ use Illuminate\Database\ConnectionInterface;
 /**
  * Live `AzGuard\Contracts\Authorization\BeforeHook` enforcing `S04` (`Tx0` authority isolation):
  * rejects any authorization evaluation initiated inside an open database transaction (`transactionLevel() > 0`)
- * with canonical `access.authority_in_open_transaction` (`legacyCode: authority_in_open_transaction`).
+ * with canonical `access.authority_in_open_transaction`.
  */
 final readonly class Tx0GuardBeforeHook implements BeforeHook, FiltersAccessQueries
 {

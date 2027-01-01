@@ -31,7 +31,6 @@ final class BillingProblems
             errorCode: 'billing.admission_denied',
             detail: $detail,
             httpStatusOverride: 403,
-            legacyCode: 'billing_admission_denied',
         );
     }
 }

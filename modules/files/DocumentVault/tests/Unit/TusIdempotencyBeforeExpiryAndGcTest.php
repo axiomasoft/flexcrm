@@ -82,7 +82,7 @@ final class TusIdempotencyBeforeExpiryAndGcTest extends TestCase
             self::assertSame(422, $response->getStatusCode());
             $problem = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
             self::assertSame('files.upload_session_expired', $problem['error_code']);
-            self::assertSame('upload_session_expired', $problem['legacy_error_code']);
+            self::assertArrayNotHasKey('legacy_error_code', $problem);
             self::assertFalse($problem['retryable']);
         });
     }

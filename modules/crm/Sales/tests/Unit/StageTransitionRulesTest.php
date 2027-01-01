@@ -37,17 +37,17 @@ final class StageTransitionRulesTest extends TestCase
             (new StageTransitionRules())->dealChanges($changes + self::deal(), $target + self::openStage(), $reason, null, $authorized);
             self::fail('Expected the stage gate to reject the transition.');
         } catch (DomainProblem $error) {
-            self::assertSame($expected, $error->legacyV1Code());
+            self::assertSame($expected, $error->errorCode);
         }
     }
 
     public static function blockedDeals(): iterable
     {
-        yield 'linked order' => [['status' => 'won', 'commerz_order_id' => 'order'], [], 'needed', true, 'deal_locked_by_order'];
-        yield 'workflow' => [['pending_gate_stage_id' => 'blocked'], [], null, false, 'stage_workflow_gate_pending'];
-        yield 'loss reason' => [[], ['semantics' => 'lost'], null, true, 'lost_reason_required'];
-        yield 'reopen reason' => [['status' => 'won'], [], '', true, 'deal_reopen_invalid'];
-        yield 'reopen permission' => [['status' => 'won'], [], 'needed', false, 'authorization_denied'];
+        yield 'linked order' => [['status' => 'won', 'commerz_order_id' => 'order'], [], 'needed', true, 'sales.deal_locked_by_order'];
+        yield 'workflow' => [['pending_gate_stage_id' => 'blocked'], [], null, false, 'sales.stage_workflow_gate_pending'];
+        yield 'loss reason' => [[], ['semantics' => 'lost'], null, true, 'sales.lost_reason_required'];
+        yield 'reopen reason' => [['status' => 'won'], [], '', true, 'sales.deal_reopen_invalid'];
+        yield 'reopen permission' => [['status' => 'won'], [], 'needed', false, 'sales.authorization_denied'];
     }
 
     public function testStrictGraphRejectsUnlinkedStage(): void

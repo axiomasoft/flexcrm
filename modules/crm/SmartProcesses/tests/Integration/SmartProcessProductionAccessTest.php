@@ -23,7 +23,7 @@ final class SmartProcessProductionAccessTest extends AccessHttpPostgresTestCase
     {
         return new SnapshotPolicy('active', 'none', 'holding', null,
             ['base:plan' => ['state' => 'active', 'plan_version' => 'smb_pro@1']],
-            ['attributes.entities.custom_create' => true, 'tasks.dynamic_workflows' => true],
+            ['attributes.entities.custom_create' => true, 'tasks.dynamic_workflows.enabled' => true],
             ['attributes.entities.custom_create' => '5']);
     }
 

@@ -88,7 +88,6 @@ final readonly class ApproveTimeCorrectionAction
                 errorCode: 'attendance.confirmation_required',
                 detail: 'Approving a time correction requires a ConfirmationGate ticket (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 

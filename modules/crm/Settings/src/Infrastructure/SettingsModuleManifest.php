@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Infrastructure;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use Flex\Kernel\Database\TransactionState;
 use Flex\Kernel\Scope\SchemaSearchPath;
@@ -29,18 +30,18 @@ use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Cache\RedisEffectiveSettingsCache;
 use FlexCrm\Modules\Settings\Infrastructure\Crypto\SodiumSettingSecretCipher;
 use FlexCrm\Modules\Settings\Infrastructure\Organization\OrganizationDepartmentHierarchyAdapter;
-use Flex\Panels\Registries\SettingsSchemaRegistry;
+use Flex\Panels\Registries\SettingsFormRegistry;
 use FlexCrm\Modules\Settings\Infrastructure\Panels\CrmSettingsSchemaRegistrar;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepository;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingOverrideRepository;
 use Flex\Sdk\Access\PermissionCatalogContributor;
 use Flex\Sdk\Access\PermissionDefinition;
 use FlexCrm\Sdk\CellModuleManifest;
-use Flex\Sdk\Settings\CrmSettingsHierarchy;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
-use Flex\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\CrmSettingsHierarchy;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\SettingDefinition;
 use Flex\Sdk\Settings\SettingsScopeHierarchy;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
@@ -54,8 +55,6 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
     public const string CONTRIBUTOR_TAG = 'flexcrm.settings.contributors';
 
     private const string ORG_DEPT_LOOKUP_BINDING = 'flexcrm.org.department_path_lookup';
-
-    private const string ACTIVE_ORG_SCOPE_BINDING = 'crm.tenancy.org_scope';
 
     public function __construct(mixed $app = null)
     {
@@ -93,8 +92,8 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
                 }
             }
 
-            if ($c->bound(self::ACTIVE_ORG_SCOPE_BINDING)) {
-                $frame = $c->make(self::ACTIVE_ORG_SCOPE_BINDING);
+            if ($c->bound(ActiveScopeFrame::class)) {
+                $frame = $c->make(ActiveScopeFrame::class);
                 if ($frame instanceof ActiveScopeFrame) {
                     return self::scopeFromActiveFrame($c, $frame);
                 }
@@ -152,8 +151,9 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
         $this->app->singleton(CrmSettingsSchemaRegistrar::class, static fn (Application $c): CrmSettingsSchemaRegistrar => new CrmSettingsSchemaRegistrar(
             hierarchy: $c->make(SettingsScopeHierarchy::class),
         ));
-        $this->app->singleton(SettingsSchemaRegistry::class, static function (Application $c): SettingsSchemaRegistry {
-            $registry = new SettingsSchemaRegistry();
+        // Preserve the host's schema registry and its environment-locked settings.
+        $this->app->singletonIf(SettingsFormRegistry::class);
+        $this->app->extend(SettingsFormRegistry::class, static function (SettingsFormRegistry $registry, Application $c): SettingsFormRegistry {
             /** @var iterable<ModuleSettingsContributor> $tagged */
             $tagged = $c->tagged(self::CONTRIBUTOR_TAG);
 
@@ -306,24 +306,28 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
                 domain: 'settings',
                 title: 'View setting definitions',
                 description: 'Allows listing declarative module setting definitions and schemas.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'settings.value.view',
                 domain: 'settings',
                 title: 'Resolve effective settings',
                 description: 'Allows reading effective cascaded setting values with secret redaction.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'settings.value.explain',
                 domain: 'settings',
                 title: 'Explain settings cascade',
                 description: 'Allows inspecting the 7-level settings cascade trace and parent locks.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'settings.value.manage',
                 domain: 'settings',
                 title: 'Manage setting overrides',
                 description: 'Allows creating, locking, and resetting setting overrides.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
         ];

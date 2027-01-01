@@ -85,7 +85,7 @@ abstract class SmartProcessPostgresTestCase extends TasksCorePostgresTestCase
         $tariff->method('requireFeature')->willReturnCallback(function (string $account, string $feature): EntitlementDecision {
             self::assertSame(0, $this->runtime->transactionLevel());
             self::assertSame($this->account, $account);
-            self::assertContains($feature, ['attributes.entities.custom_create', 'tasks.dynamic_workflows']);
+            self::assertContains($feature, ['attributes.entities.custom_create', 'tasks.dynamic_workflows.enabled']);
             if ($feature === 'attributes.entities.custom_create' && !$this->featureEnabled) {
                 throw new WireError('tariff_feature_disabled', 403, 'The fixture plan disables Smart Processes.');
             }

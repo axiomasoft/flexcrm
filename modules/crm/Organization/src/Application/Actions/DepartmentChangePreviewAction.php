@@ -154,7 +154,7 @@ final readonly class DepartmentChangePreviewAction
                 $treeMove = $this->moves->planMove($source['id'], $source['path'], $targetId, $target['path'] ?? null, $paths);
                 $rewrites = $input->change === 'move' ? $treeMove['rewrites'] : $this->closingPaths($children, $paths, $target);
             } catch (DomainProblem $error) {
-                if ($error->legacyV1Code() === 'cycle_detected') {
+                if ($error->errorCode === 'org.hierarchy_cycle') {
                     throw OrganizationProblems::fromCode('cycle_detected', 409);
                 }
                 throw $error;

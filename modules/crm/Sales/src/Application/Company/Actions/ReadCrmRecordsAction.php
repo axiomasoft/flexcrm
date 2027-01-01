@@ -8,6 +8,7 @@ use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
+use FlexCrm\Modules\Sales\Application\Services\SalesReadFailure;
 use FlexCrm\Modules\Sales\Contracts\CrmRecordRepository;
 use FlexCrm\Modules\Sales\Contracts\RecordType;
 
@@ -38,7 +39,7 @@ final readonly class ReadCrmRecordsAction
             try {
                 $visible[] = $this->read($type, $fields, $row);
             } catch (DomainProblem $error) {
-                if (!in_array($error->legacyV1Code() ?? $error->errorCode, ['authorization_denied', 'resource_not_found'], true)) {
+                if (!SalesReadFailure::hidesRecord($error)) {
                     throw $error;
                 }
             }

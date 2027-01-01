@@ -25,9 +25,9 @@ use FlexCrm\Sdk\Federation\FederatedModule;
 use Flex\Sdk\Placements\AppPlacementDescriptor;
 use Flex\Sdk\Placements\PlacementSlot;
 use Flex\Sdk\Placements\PlacementSurfaceMode;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
-use Flex\Sdk\Settings\SettingDefinition;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use RuntimeException;
 
 /**
@@ -463,7 +463,7 @@ final readonly class AiFinaFederatedModule implements FederatedModule
                 displayName: self::ENTITY_DISPLAY_NAMES[$typeKey] ?? $typeKey,
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: $retentionDays,
                 ),
                 supportsBoards: false,

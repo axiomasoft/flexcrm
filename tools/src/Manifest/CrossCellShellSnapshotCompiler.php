@@ -9,8 +9,9 @@ use Flex\Panels\Data\NavItemContribution;
 use Flex\Panels\Data\NavTarget;
 use Flex\Panels\Registries\AppPlacementRegistry;
 use Flex\Panels\Registries\NavigationRegistry;
+use Flex\Sdk\Placements\AppPlacementDescriptor;
 use Flex\Sdk\Placements\PlacementSlot;
-use Flex\Sdk\Settings\CrmSettingsHierarchy;
+use FlexCrm\Sdk\Settings\CrmSettingsHierarchy;
 use FlexCrm\Sdk\CellModuleManifest;
 use ReflectionClass;
 use RuntimeException;
@@ -102,7 +103,7 @@ final readonly class CrossCellShellSnapshotCompiler
 
             $serializedPlacements = [];
             foreach ($manifest->placements() as $placement) {
-                $serializedPlacements[] = AppPlacementRegistry::serializePlacement($placement);
+                $serializedPlacements[] = $placement->toArray();
                 $placementRegistry->register($placement);
 
                 $groupId = match ($placement->slot) {
@@ -159,7 +160,8 @@ final readonly class CrossCellShellSnapshotCompiler
             'modules_count' => count($moduleEntries),
             'modules' => $moduleEntries,
             'navigation' => $navigationRegistry->compile(),
-            'placements' => $placementRegistry->toUiBootstrapPayload()['placements'],
+            // The build includes every declaration. Only a request can evaluate user grants.
+            'placements' => array_map(static fn (AppPlacementDescriptor $item): array => $item->toArray(), $placementRegistry->all()),
             'settings_hierarchy' => [
                 'levels' => $hierarchy->levels(),
                 'default_level' => $hierarchy->defaultLevel(),

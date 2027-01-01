@@ -19,7 +19,6 @@ final class CommerceProblems
             category: ProblemCategory::Authorization,
             errorCode: 'commerce.denied',
             detail: $detail,
-            legacyCode: 'authorization_denied',
         );
     }
 
@@ -29,7 +28,6 @@ final class CommerceProblems
             category: ProblemCategory::NotFound,
             errorCode: 'commerce.missing',
             detail: $detail,
-            legacyCode: 'resource_not_found',
         );
     }
 
@@ -39,7 +37,6 @@ final class CommerceProblems
             category: ProblemCategory::Validation,
             errorCode: 'commerce.invalid',
             detail: $detail,
-            legacyCode: 'validation_failed',
         );
     }
 
@@ -49,7 +46,6 @@ final class CommerceProblems
             category: ProblemCategory::Conflict,
             errorCode: 'commerce.conflict',
             detail: $detail,
-            legacyCode: 'commerce_state_conflict',
         );
     }
 
@@ -59,7 +55,6 @@ final class CommerceProblems
             category: ProblemCategory::Conflict,
             errorCode: 'commerce.persistence_failure',
             detail: $detail,
-            legacyCode: 'commerce_persistence_failure',
         );
     }
 
@@ -86,7 +81,6 @@ final class CommerceProblems
             errorCode: 'commerce.'.$reason,
             detail: $detail ?? ucfirst(str_replace('_', ' ', $reason)).'.',
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

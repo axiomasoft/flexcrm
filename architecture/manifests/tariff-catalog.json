@@ -263,7 +263,7 @@
       "terms": {
         "org.holding_mode": false,
         "crm.account_health.enabled": false,
-        "tasks.dynamic_workflows": false,
+        "tasks.dynamic_workflows.enabled": false,
         "tasks.approvals": false,
         "tasks.recurrence_dependencies_kpi": false,
         "attributes.entities.custom_create": false,
@@ -327,7 +327,7 @@
       "terms": {
         "org.holding_mode": true,
         "crm.account_health.enabled": false,
-        "tasks.dynamic_workflows": true,
+        "tasks.dynamic_workflows.enabled": true,
         "tasks.approvals": true,
         "tasks.recurrence_dependencies_kpi": true,
         "attributes.entities.custom_create": true,
@@ -391,7 +391,7 @@
       "terms": {
         "org.holding_mode": true,
         "crm.account_health.enabled": true,
-        "tasks.dynamic_workflows": true,
+        "tasks.dynamic_workflows.enabled": true,
         "tasks.approvals": true,
         "tasks.recurrence_dependencies_kpi": true,
         "attributes.entities.custom_create": true,
@@ -578,7 +578,7 @@
       "slot": "base:plan"
     },
     {
-      "key": "tasks.dynamic_workflows",
+      "key": "tasks.dynamic_workflows.enabled",
       "quota_class": "A",
       "exempts_super_admin": false,
       "default_enabled": false,

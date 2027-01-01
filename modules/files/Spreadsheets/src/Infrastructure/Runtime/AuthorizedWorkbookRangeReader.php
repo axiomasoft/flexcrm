@@ -44,7 +44,7 @@ final readonly class AuthorizedWorkbookRangeReader implements WorkbookRangeReade
         } catch (InvalidArgumentException) {
             throw new WorkbookProblem('invalid_command', 422);
         } catch (DomainProblem $problem) {
-            throw new WorkbookProblem($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->context);
+            throw new WorkbookProblem($problem->errorCode, $problem->httpStatus(), $problem->context);
         }
 
         return [

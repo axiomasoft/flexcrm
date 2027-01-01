@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Access\Infrastructure\AzGuard;
 
 use App\Tenancy\OrgScopeExtensionDecoder;
-use App\Tenancy\OrgScopeFacility;
 use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Runtime\Tenancy\TenantRefBridge;
 use Flex\Wire\WireError;
@@ -21,7 +20,7 @@ final readonly class AdmittedClaimsExtractor
     /** @return array<string, mixed> */
     public function extract(string $delegationAttribute): array
     {
-        $frame = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
+        $frame = $this->app->bound(ActiveScopeFrame::class) ? $this->app->make(ActiveScopeFrame::class) : null;
         $request = $this->app->make('request');
         $proof = $request instanceof Request ? $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE) : null;
         if (!$frame instanceof ActiveScopeFrame || !$proof instanceof AccessProof) {

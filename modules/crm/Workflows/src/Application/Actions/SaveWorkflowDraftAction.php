@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Workflows\Application\Draft\Actions\SaveWorkflowDraftAction as LegacySaveWorkflowDraftAction;
 use FlexCrm\Modules\Workflows\Application\Dtos\SaveWorkflowDraftInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
@@ -29,7 +30,7 @@ use Flex\Sdk\Operations\OperationContext;
     description: 'Create or save a workflow studio draft definition.',
 )]
 #[RequiresPermission('workflows.definition.edit')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows.enabled')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class SaveWorkflowDraftAction
 {
     public function __construct(private LegacySaveWorkflowDraftAction $drafts) {}

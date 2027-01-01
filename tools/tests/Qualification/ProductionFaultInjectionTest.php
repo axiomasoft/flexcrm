@@ -30,6 +30,7 @@ use Flex\Outbox\Intent\IntentState;
 use Flex\Outbox\Intent\IntentWorker;
 use Flex\Outbox\Schema\OutboxSchemaConfig;
 use Flex\Outbox\Schema\PartitionMaintainer;
+use FlexCrm\Tools\Testing\CellDatabaseFixture;
 use FlexCrm\Tools\Testing\OutboxPgAndRedisTestSupport;
 use Flex\Outbox\Writer\OutboxWriter;
 use Flex\Runtime\Database\DatabaseConfigFactory;
@@ -99,17 +100,11 @@ final class ProductionFaultInjectionTest extends TestCase
     public function testPgBouncerPoolExhaustionRecoveryAndTenantABAlternation(): void
     {
         // 1. Verify runtime factory & PgBouncer 1.26.1 transaction pooling configuration
-        $env = [
-            'DB_HOST' => 'postgres',
-            'DB_PGBOUNCER_HOST' => 'pgbouncer',
-            'DB_PGBOUNCER_PORT' => '6432',
-            'DB_DATABASE' => 'acc_01950000',
-            'DB_USERNAME' => 'crm_core_runtime',
-            'DB_PASSWORD' => 'secret',
-            'DB_SSLMODE' => 'verify-full',
-        ];
-        $_ = DatabaseConfigFactory::pdoOptions();
-        $dbConfigs = DatabaseConfigFactory::make('crm', 'org,access,crm', $env);
+        $dbConfigs = DatabaseConfigFactory::make(
+            'crm',
+            SchemaSearchPath::from(['org', 'access', 'crm']),
+            CellDatabaseFixture::crm(),
+        );
 
         self::assertSame(6432, $dbConfigs['tenant']['port']);
         self::assertSame(5432, $dbConfigs['pgsql_direct']['port']);

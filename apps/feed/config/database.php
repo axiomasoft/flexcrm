@@ -20,6 +20,7 @@ return [
     'default' => env('DB_CONNECTION', 'pgsql'),
     'tenant_route_keys' => is_array($routeKeys) ? $routeKeys : [],
     'connections' => [
+        'central' => require dirname(__DIR__, 2).'/queue-store.php',
         'pgsql' => [
             'driver' => 'pgsql',
             'url' => env('DB_URL'),

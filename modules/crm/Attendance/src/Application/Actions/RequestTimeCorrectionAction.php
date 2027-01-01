@@ -85,7 +85,6 @@ final readonly class RequestTimeCorrectionAction
                 errorCode: 'attendance.confirmation_required',
                 detail: 'Requesting a time correction requires a ConfirmationGate ticket (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 

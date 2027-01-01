@@ -124,7 +124,7 @@ final readonly class IdentityController
         try {
             $signing = $this->assertions->prepare();
         } catch (\Throwable) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
         try {
             [$result, $replayed] = $this->commands->execute($actor, 'switch-account:'.$session, $idempotencyKey, $input,

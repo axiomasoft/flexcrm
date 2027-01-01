@@ -7,12 +7,10 @@ namespace FlexCrm\Tests\CrmCore\E2E\Security;
 use AzGuard\AzGuard;
 use AzGuard\Kernel\Identity\AccessScope;
 use AzGuard\Kernel\Identity\TenantRef;
-use App\Tenancy\OrgScopeFacility;
 use Flex\Kernel\Identifiers\UuidV7;
 use Flex\Runtime\ConnectionHygiene;
-use Flex\Runtime\FileSecrets;
 use Flex\Runtime\QueueContextBoundary;
-use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Runtime\Tenancy\QueueBoundaryFactory;
 use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\ActiveRoleSwitchService;
@@ -23,6 +21,7 @@ use FlexCrm\Modules\Access\Infrastructure\AzGuard\Panels\FlexCrmAccessPanelProvi
 use FlexCrm\Modules\Access\Infrastructure\AzGuard\TenantDynamicConnectionResolver;
 use FlexCrm\Modules\Access\Infrastructure\Seeders\SystemRoleCatalogSeeder;
 use FlexCrm\Modules\Organization\Presentation\Http\Requests\OrgAccessProof;
+use FlexCrm\Tools\Testing\SignedQueueFixture;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Redis\Events\CommandExecuted;
@@ -147,9 +146,9 @@ final class AdminAccountantSwitchIsolationE2eTest extends SecurityHttpTestCase
             file_put_contents($keyFile, json_encode(['active' => 'p37', 'keys' => ['p37' => base64_encode(random_bytes(32))]], JSON_THROW_ON_ERROR), LOCK_EX);
             chmod($keyFile, 0600);
             $hygiene = new ConnectionHygiene($this->app['db']);
-            $registry = new QueueRegistry(new FileSecrets($keys), $hygiene);
+            $registry = SignedQueueFixture::synchronous($keys, $hygiene);
             $factory = new QueueBoundaryFactory($registry, $this->app->make(TenantRuntime::class),
-                fn (): string => $this->app->make(OrgScopeFacility::ACTIVE)->recoveryGeneration);
+                fn (): string => $this->app->make(ActiveScopeFrame::class)->recoveryGeneration);
             $admission = static fn (array $job): OrgAccessProof => new OrgAccessProof(
                 self::ACCOUNT, self::COMPANY, self::ACTOR, $job['role_id'], 'spa', self::ACTOR,
                 $job['access_epoch'], $proof->policyEpoch, $proof->orgEpoch, ['crm.deal.view'],

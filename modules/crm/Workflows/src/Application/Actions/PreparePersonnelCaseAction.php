@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\PersonnelCasePreviewInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\PreparePersonnelCaseInput;
@@ -28,7 +29,7 @@ use Illuminate\Database\ConnectionInterface;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/processes/signing/personnel-cases', successStatus: 202)]
 #[RequiresPermission('workflows.signing.personnel.manage')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class PreparePersonnelCaseAction
 {
     public function __construct(
@@ -46,7 +47,7 @@ final readonly class PreparePersonnelCaseAction
         $grant = $this->access->prepare(
             permission: 'workflows.signing.personnel.manage',
             fields: ['snapshotRef', 'templateRevision', 'routeVersion', 'confirmed', 'legalEntityRef', 'dueAt', 'employeeIds'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: $in->canonicalPayload(),
         );
 
@@ -71,7 +72,7 @@ final readonly class PreparePersonnelCaseAction
         $grant = $this->access->prepare(
             permission: 'workflows.signing.personnel.preview',
             fields: ['legalEntityRef', 'effectiveAt', 'departmentIds', 'templateRevision', 'routeVersion', 'dueAt'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: $in->canonicalPayload(),
         );
 

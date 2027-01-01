@@ -85,8 +85,6 @@ final class PrepareRenderWireCommand implements AuthorizerInterface
 
     private static function problem(DomainProblem $failure): WireError
     {
-        $code = $failure->legacyV1Code() ?? $failure->errorCode;
-
-        return new WireError($code, $failure->httpStatus(), 'Document render admission was refused.', $failure->isRetryable());
+        return new WireError($failure->errorCode, $failure->httpStatus(), 'Document render admission was refused.', $failure->isRetryable());
     }
 }

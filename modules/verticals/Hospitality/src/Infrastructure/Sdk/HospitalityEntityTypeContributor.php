@@ -37,7 +37,7 @@ final readonly class HospitalityEntityTypeContributor implements VerticalEntityT
                 displayName: 'Hotel Property',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_art21',
-                    supportsLegalHold402Fz: false,
+                    supportsLegalHold: false,
                     minRetentionDays: 0,
                 ),
                 supportsBoards: false,
@@ -55,7 +55,7 @@ final readonly class HospitalityEntityTypeContributor implements VerticalEntityT
                 displayName: 'Hotel Reservation',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_vs_402fz_pseudonymize_pii_keep_ledger',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: self::STATUTORY_RETENTION_DAYS,
                 ),
                 supportsBoards: true,
@@ -73,7 +73,7 @@ final readonly class HospitalityEntityTypeContributor implements VerticalEntityT
                 displayName: 'Guest Folio',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_vs_402fz_pseudonymize_pii_keep_ledger',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: self::STATUTORY_RETENTION_DAYS,
                 ),
                 supportsBoards: false,

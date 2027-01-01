@@ -51,13 +51,13 @@ final class RedisRevocation implements RevocationProof
                     throw new RuntimeException('Invalid revocation epoch.');
                 }
                 if ((int) $current > $expected) {
-                    throw IdentityProblems::forCode('identity_revoked', 401);
+                    throw IdentityProblems::revoked();
                 }
             }
         } catch (DomainProblem $problem) {
             throw $problem;
         } catch (Throwable) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
     }
 

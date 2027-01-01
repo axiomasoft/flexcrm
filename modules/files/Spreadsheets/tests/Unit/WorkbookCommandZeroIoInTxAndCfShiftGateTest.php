@@ -106,7 +106,6 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
             self::fail('A shift must prompt for confirmation.');
         } catch (DomainProblem $problem) {
             self::assertSame(409, $problem->httpStatus());
-            self::assertSame('CF_SHIFT_GATE_CUSTOM_FORMULA', $problem->legacyV1Code());
             self::assertSame('sheets.cf_shift_gate_custom_formula', $problem->errorCode);
             self::assertSame(
                 json_encode([['cfId' => 'deadline', 'ranges' => $rule->ranges, 'formula' => '=A1>5']], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
@@ -146,7 +145,7 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
             return $storedRow;
         });
         $journal->method('outcome')->willReturnCallback(static function ($m, stdClass $row, SheetCommandInput $input) {
-            self::assertSame('CF_SHIFT_GATE_CUSTOM_FORMULA', $row->error_code);
+            self::assertSame('sheets.cf_shift_gate_custom_formula', $row->error_code);
             self::assertTrue($input->detachFormatting);
             self::assertSame($row->fingerprint, $input->confirmationHash);
 
@@ -191,7 +190,7 @@ final class WorkbookCommandZeroIoInTxAndCfShiftGateTest extends TestCase
         $firstPayload = '{"command_id":"cmd-cf-1","expected_generation":1,"policy":"exact_base","commands":[{"kind":"insert_row_before","sheet_id":"main","row":1,"count":1}],"pv":{"global":1,"drive":1,"node":1,"subject":1}}';
         $first = $action->execute($this->scope(), $this->target(), SheetCommandInput::parse($firstPayload, '"n1.1.0"', $jcs, $parser));
         self::assertSame('rejected', $first['state']);
-        self::assertSame('CF_SHIFT_GATE_CUSTOM_FORMULA', $first['error']['code']);
+        self::assertSame('sheets.cf_shift_gate_custom_formula', $first['error']['code']);
         self::assertSame(409, $first['error']['status']);
 
         $confirmPayload = str_replace('exact_base', 'detach_conflicting_cf', $firstPayload);

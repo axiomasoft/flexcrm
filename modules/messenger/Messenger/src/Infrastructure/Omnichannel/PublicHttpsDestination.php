@@ -57,6 +57,6 @@ final class PublicHttpsDestination
 
     private static function blocked(): DomainProblem
     {
-        return new DomainProblem(ProblemCategory::Validation, 'messenger.omnichannel_destination_forbidden', 'Omnichannel destination URL is forbidden.', legacyCode: 'omnichannel_destination_forbidden');
+        return new DomainProblem(ProblemCategory::Validation, 'messenger.omnichannel_destination_forbidden', 'Omnichannel destination URL is forbidden.');
     }
 }

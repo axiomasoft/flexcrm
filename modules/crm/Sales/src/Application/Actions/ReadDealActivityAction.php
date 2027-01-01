@@ -10,6 +10,7 @@ use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Sales\Application\Dtos\ReadDealActivityInput;
+use FlexCrm\Modules\Sales\Application\Services\SalesReadFailure;
 use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecords;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
 use FlexCrm\Modules\Sales\Domain\Timeline\TimelineCursor;
@@ -47,8 +48,7 @@ final readonly class ReadDealActivityAction
                     $relatedScopes = $this->records->scopes($relatedFacts, $relatedFinance);
                     $authorized[$candidate->type.':'.$candidate->id] = [$relatedAuth, $relatedFacts, $relatedFinance, $relatedScopes];
                 } catch (DomainProblem|WireError $error) {
-                    $code = $error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode;
-                    if (!in_array($code, ['resource_not_found', 'authorization_denied'], true)) {
+                    if (!SalesReadFailure::hidesRecord($error)) {
                         throw $error;
                     }
                 }

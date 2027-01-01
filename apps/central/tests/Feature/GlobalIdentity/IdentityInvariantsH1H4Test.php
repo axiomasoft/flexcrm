@@ -118,7 +118,7 @@ final class IdentityInvariantsH1H4Test extends TestCase
             self::assertSame(409, $secondCommand->getStatusCode());
             $problem = $fixture->body($secondCommand);
             self::assertSame('identity.invitation_already_accepted', $problem['error_code']);
-            self::assertSame('invitation_already_accepted', $problem['legacy_error_code']);
+            self::assertArrayNotHasKey('legacy_error_code', $problem);
             self::assertSame(2, $fixture->db->table('identity.cp_identity_accounts')->where('account_id', $alpha['account'])->count());
         });
     }
@@ -179,13 +179,13 @@ final class IdentityInvariantsH1H4Test extends TestCase
             self::assertSame(401, $replay->getStatusCode());
             $problem = $fixture->body($replay);
             self::assertSame('identity.token_reuse_detected', $problem['error_code']);
-            self::assertSame('token_reuse_detected', $problem['legacy_error_code']);
+            self::assertArrayNotHasKey('legacy_error_code', $problem);
             self::assertSame(2, $fixture->db->table('identity.cp_identities')->where('id', $identity)->value('global_revocation_epoch'));
             $retry = $fixture->call('POST', '/api/v1/auth/refresh', $body, spa: false);
             self::assertSame(401, $retry->getStatusCode());
             $problem = $fixture->body($retry);
             self::assertSame('identity.token_reuse_detected', $problem['error_code']);
-            self::assertSame('token_reuse_detected', $problem['legacy_error_code']);
+            self::assertArrayNotHasKey('legacy_error_code', $problem);
             self::assertSame(2, $fixture->db->table('identity.cp_identities')->where('id', $identity)->value('global_revocation_epoch'));
             self::assertSame(0, $fixture->db->table('identity.cp_idp_sessions')->where('identity_id', $identity)->whereNull('revoked_at')->count());
             self::assertSame(0, $fixture->db->table('identity.cp_refresh_tokens')->where('identity_id', $identity)->whereNull('revoked_at')->count());

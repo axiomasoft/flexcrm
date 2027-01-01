@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use DateTimeImmutable;
 use Exception;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
@@ -27,7 +28,7 @@ use Illuminate\Database\ConnectionInterface;
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/processes/signing/profiles', successStatus: 200)]
 #[RequiresPermission('workflows.signing.profile.view')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class ListSigningProfilesQuery
 {
     public function __construct(
@@ -41,7 +42,7 @@ final readonly class ListSigningProfilesQuery
         $grant = $this->access->prepare(
             permission: 'workflows.signing.profile.view',
             fields: ['profileRef', 'legalEntityRef', 'provider', 'providerScopeKey', 'profileVersion', 'validFrom', 'retiredAt'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             collection: true,
         );
         [$afterValidFrom, $afterId] = self::decodeCursor($in->cursor, $grant);

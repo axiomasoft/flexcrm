@@ -31,7 +31,7 @@ final readonly class ConstructionEntityTypeContributor implements VerticalEntity
                 displayName: 'Construction Site',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: 1825,
                 ),
                 supportsBoards: true,
@@ -59,7 +59,7 @@ final readonly class ConstructionEntityTypeContributor implements VerticalEntity
                 displayName: 'Construction Estimate (421/pr)',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: 1825,
                 ),
                 supportsBoards: false,
@@ -87,7 +87,7 @@ final readonly class ConstructionEntityTypeContributor implements VerticalEntity
                 displayName: 'Construction Work Order',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: 1825,
                 ),
                 supportsBoards: true,
@@ -115,7 +115,7 @@ final readonly class ConstructionEntityTypeContributor implements VerticalEntity
                 displayName: 'KS-2 Acceptance Act',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: 1825,
                 ),
                 supportsBoards: false,
@@ -143,7 +143,7 @@ final readonly class ConstructionEntityTypeContributor implements VerticalEntity
                 displayName: 'KS-3 Cost Certificate',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                     minRetentionDays: 1825,
                 ),
                 supportsBoards: false,

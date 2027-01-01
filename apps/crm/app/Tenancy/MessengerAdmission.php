@@ -6,6 +6,7 @@ namespace App\Tenancy;
 
 use Flex\Kernel\Identifiers\UuidV7;
 use Flex\Runtime\FileSecrets;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Wire\Client\WireDeadlineBudget;
 use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Wire\Signing\WireSignatureVerifier;
@@ -146,7 +147,7 @@ final readonly class MessengerAdmission
         try {
             [$challenge, $digest, $expires, $budget, $permission] = $request->attributes->get(self::class);
             $actor = $request->attributes->get(AccessProof::REQUEST_ATTRIBUTE);
-            $frame = $this->app->make(OrgScopeFacility::ACTIVE);
+            $frame = $this->app->make(ActiveScopeFrame::class);
             if ($frame->recoveryGeneration !== $challenge['recovery_generation'] || !$budget->remainingMs()) {
                 throw new ContextDenied();
             }

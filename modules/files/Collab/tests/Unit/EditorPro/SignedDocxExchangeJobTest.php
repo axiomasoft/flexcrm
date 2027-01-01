@@ -6,9 +6,7 @@ namespace FlexCrm\Modules\Collab\Tests\EditorPro;
 
 use Flex\Kernel\Scope\ScopeContext;
 use Flex\Runtime\ConnectionHygiene;
-use Flex\Runtime\FileSecrets;
 use Flex\Runtime\QueueContextBoundary;
-use Flex\Runtime\QueueRegistry;
 use FlexCrm\Modules\DocumentVault\Tests\FilesTestScope;
 use FlexCrm\Modules\Collab\Application\Exchange\Actions\RunDocxExchangeJob;
 use FlexCrm\Modules\Collab\Contracts\DocxExchange;
@@ -18,6 +16,7 @@ use FlexCrm\Modules\Collab\Domain\Exchange\DocxExchangeJobs;
 use FlexCrm\Modules\Collab\Domain\Exchange\UnsafeDocx;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\DocxQueue;
 use FlexCrm\Modules\Collab\Infrastructure\EditorPro\ProcessSignedDocxJob;
+use FlexCrm\Tools\Testing\SignedQueueFixture;
 use Illuminate\Config\Repository;
 use Illuminate\Contracts\Queue\Factory;
 use Illuminate\Database\DatabaseManager;
@@ -107,7 +106,7 @@ final class SignedDocxExchangeJobTest extends TestCase
         $keyring = $secrets.'/queue-hmac.json';
         file_put_contents($keyring, json_encode(['active' => 'test', 'keys' => ['test' => base64_encode(random_bytes(32))]], JSON_THROW_ON_ERROR));
         try {
-            $registry = new QueueRegistry(new FileSecrets($secrets), $hygiene);
+            $registry = SignedQueueFixture::synchronous($secrets, $hygiene);
             $handler = new ProcessSignedDocxJob(new RunDocxExchangeJob($jobs, $artifacts, $cli));
             $registry->register(DocxQueue::TYPE, $handler->handle(...));
             $queue = new DocxQueue($registry, $this->createStub(Factory::class), new Repository());

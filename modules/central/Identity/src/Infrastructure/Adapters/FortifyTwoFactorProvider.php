@@ -56,7 +56,7 @@ final readonly class FortifyTwoFactorProvider implements TwoFactorProvider
     private function assertAvailable(): void
     {
         if (!$this->container->bound(TwoFactorAuthenticationProvider::class) || !class_exists(Google2FA::class)) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
     }
 }

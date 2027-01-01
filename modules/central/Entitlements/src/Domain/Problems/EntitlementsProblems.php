@@ -21,7 +21,6 @@ final class EntitlementsProblems
             detail: 'A required tariff slot is not active for this account.',
             context: ['slot' => $slot],
             httpStatusOverride: 403,
-            legacyCode: 'tariff_feature_disabled',
         );
     }
 
@@ -32,7 +31,6 @@ final class EntitlementsProblems
             errorCode: 'entitlements.snapshot_stale',
             detail: 'Entitlement snapshot is stale and must be refreshed.',
             retryable: true,
-            legacyCode: 'entitlement_snapshot_stale',
         );
     }
 
@@ -44,7 +42,6 @@ final class EntitlementsProblems
             detail: 'An active app seat assignment is required for this user.',
             context: ['slot' => $slot],
             httpStatusOverride: 403,
-            legacyCode: 'app_seat_required',
         );
     }
 
@@ -54,7 +51,6 @@ final class EntitlementsProblems
             category: ProblemCategory::Validation,
             errorCode: 'entitlements.validation_failed',
             detail: $detail,
-            legacyCode: 'validation_failed',
         );
     }
 
@@ -64,7 +60,6 @@ final class EntitlementsProblems
             category: ProblemCategory::Authorization,
             errorCode: 'entitlements.unverifiable',
             detail: $detail,
-            legacyCode: 'entitlement_unverifiable',
         );
     }
 
@@ -74,7 +69,6 @@ final class EntitlementsProblems
             category: ProblemCategory::Authorization,
             errorCode: 'entitlements.invalid_tenant_binding',
             detail: $detail,
-            legacyCode: 'invalid_tenant_binding',
         );
     }
 
@@ -84,7 +78,6 @@ final class EntitlementsProblems
             category: ProblemCategory::NotFound,
             errorCode: 'entitlements.invalid_route',
             detail: $detail,
-            legacyCode: 'invalid_route',
         );
     }
 
@@ -94,7 +87,6 @@ final class EntitlementsProblems
             category: ProblemCategory::Validation,
             errorCode: 'entitlements.funding_mode_unavailable',
             detail: $detail,
-            legacyCode: 'funding_mode_unavailable',
         );
     }
 }

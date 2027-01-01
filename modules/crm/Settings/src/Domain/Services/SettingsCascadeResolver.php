@@ -6,21 +6,19 @@ namespace FlexCrm\Modules\Settings\Domain\Services;
 
 use Flex\Kernel\Problem\DomainProblem;
 use Flex\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\Settings\Domain\Entities\CascadeResolution;
 use FlexCrm\Modules\Settings\Domain\Entities\CascadeResolutionStep;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
-use Flex\Sdk\Settings\CascadeEvaluator;
-use Flex\Sdk\Settings\CrmSettingsHierarchy;
-use Flex\Sdk\Settings\SettingDefinition;
-use Flex\Sdk\Settings\SettingOverrideLayer;
+use FlexCrm\Sdk\Settings\CrmSettingsHierarchy;
+use FlexCrm\Sdk\Settings\SettingDefinition;
 use Flex\Sdk\Settings\SettingsScopeHierarchy;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 
 final readonly class SettingsCascadeResolver
 {
     public const string REDACTED_SECRET = '[REDACTED]';
 
     public function __construct(
-        private CascadeEvaluator $evaluator = new CascadeEvaluator(),
         private SettingsScopeHierarchy $hierarchy = new CrmSettingsHierarchy(),
     ) {}
 
@@ -30,19 +28,9 @@ final readonly class SettingsCascadeResolver
     }
 
     /**
-     * Evaluates the 7-level cascade (`global -> plan_app -> account -> company -> department(ltree) -> active_role -> user`)
-     * delegating top-level precedence to `Flex\Sdk\Settings\CascadeEvaluator`.
+     * Each department chain is ordered from root to leaf before applying locks.
      *
      * @param list<SettingOverride> $overrides
-     * @return array{
-     *     value: mixed,
-     *     effective_level: SettingsScopeLevel,
-     *     effective_scope_ref: string,
-     *     locked: bool,
-     *     locked_by_level: ?SettingsScopeLevel,
-     *     steps: list<CascadeResolutionStep>,
-     *     winning_override: ?SettingOverride
-     * }
      */
     #[\NoDiscard]
     public function resolve(
@@ -50,7 +38,7 @@ final readonly class SettingsCascadeResolver
         array $overrides,
         ?string $targetDeptPath = null,
         bool $maskSecrets = true,
-    ): array {
+    ): CascadeResolution {
         /** @var array<int, list<SettingOverride>> $grouped */
         $grouped = [];
         foreach (SettingsScopeLevel::cases() as $case) {
@@ -101,81 +89,32 @@ final readonly class SettingsCascadeResolver
             $grouped[$levelVal] = $bucket;
         }
 
-        // Collapse multi-node department chain + single-node levels into SDK SettingOverrideLayer list
-        /** @var list<SettingOverrideLayer> $sdkLayers */
-        $sdkLayers = [];
-        /** @var array<int, SettingOverride> $winningPerLevel */
-        $winningPerLevel = [];
-
+        // A locked ancestor also freezes descendants within the department level.
+        // Keep the winning entity so an explicit JSON null never falls back to the default.
+        $winner = null;
         foreach (SettingsScopeLevel::cases() as $level) {
-            $bucket = $grouped[$level->value];
-            if ($bucket === []) {
-                continue;
+            if ($level->value > $definition->maxOverrideLevel->value) {
+                break;
             }
-
-            if ($level !== SettingsScopeLevel::DEPARTMENT) {
-                $chosen = $bucket[count($bucket) - 1];
-                $winningPerLevel[$level->value] = $chosen;
-                $sdkLayers[] = new SettingOverrideLayer(
-                    level: $level,
-                    scopeRef: $chosen->scopeRef,
-                    value: $chosen->valueJson,
-                    lockedByParent: $chosen->lockedByParent,
-                );
-
-                continue;
-            }
-
-            // Department ltree root -> leaf: first ancestor with lockedByParent freezes deeper child departments
-            $chosenDept = $bucket[0];
-            foreach ($bucket as $deptOverride) {
-                $chosenDept = $deptOverride;
-                if ($deptOverride->lockedByParent) {
-                    break;
+            foreach ($grouped[$level->value] as $override) {
+                $winner = $override;
+                if ($winner->lockedByParent) {
+                    break 2;
                 }
             }
-            $winningPerLevel[$level->value] = $chosenDept;
-            $sdkLayers[] = new SettingOverrideLayer(
-                level: SettingsScopeLevel::DEPARTMENT,
-                scopeRef: $chosenDept->scopeRef,
-                value: $chosenDept->valueJson,
-                lockedByParent: $chosenDept->lockedByParent,
-            );
         }
 
-        $evaluated = $this->evaluator->evaluate($definition, $sdkLayers);
-        $effectiveLevel = $evaluated['effective_level'];
-        $effectiveScopeRef = $evaluated['effective_scope_ref'];
-        $winningOverride = null;
+        $level = $winner?->scopeLevel ?? SettingsScopeLevel::GLOBAL;
+        $redact = $definition->secret && $maskSecrets;
 
-        if (isset($winningPerLevel[$effectiveLevel->value])) {
-            $candidateWinner = $winningPerLevel[$effectiveLevel->value];
-            if ($candidateWinner->scopeRef === $effectiveScopeRef) {
-                $winningOverride = $candidateWinner;
-            }
-        }
-
-        $steps = $this->buildResolutionSteps(
-            definition: $definition,
-            grouped: $grouped,
-            winningOverride: $winningOverride,
-            effectiveLevel: $effectiveLevel,
-            maskSecrets: $maskSecrets,
+        return new CascadeResolution(
+            value: $redact ? self::REDACTED_SECRET : ($winner === null ? $definition->defaultValue : $winner->valueJson),
+            effectiveLevel: $level,
+            effectiveScopeRef: $winner?->scopeRef ?? $this->hierarchy->defaultLevel(),
+            lockedByLevel: $winner?->lockedByParent ? $level : null,
+            steps: $this->buildResolutionSteps($definition, $grouped, $winner, $level, $maskSecrets),
+            winningOverride: $redact ? null : $winner,
         );
-
-        $outputValue = ($definition->secret && $maskSecrets)
-            ? self::REDACTED_SECRET
-            : $evaluated['value'];
-
-        return [
-            'value' => $outputValue,
-            'effective_level' => $effectiveLevel,
-            'effective_scope_ref' => $effectiveScopeRef,
-            'locked' => $evaluated['locked'],
-            'locked_by_level' => $evaluated['locked_by_level'],
-            'steps' => $steps,
-            'winning_override' => $winningOverride,
-        ];
     }
 
     /**
@@ -191,7 +130,7 @@ final readonly class SettingsCascadeResolver
     ): array {
         $resolved = $this->resolve($definition, $overrides, $targetDeptPath, $maskSecrets);
 
-        return $resolved['steps'];
+        return $resolved->steps;
     }
 
     /**

@@ -52,9 +52,9 @@ final readonly class IdentityWireOperations
                 $this->reason($data), $this->actorTrace($data, 'revoked_by_identity_id', $call)),
             'issue-invitation' => $this->invitations->issue($account, $this->company($data, $call), self::id($data, 'target_role_id'),
                 $this->actor($data, 'invited_by_identity_id', $call), $this->email($data), $this->invitationTtl($data),
-                $key ?? throw IdentityProblems::forCode('identity_proof_unavailable', 503)),
+                $key ?? throw IdentityProblems::proofUnavailable()),
             'mint-assertion' => $this->mint($data, $actor, $account,
-                $key ?? throw IdentityProblems::forCode('identity_proof_unavailable', 503)),
+                $key ?? throw IdentityProblems::proofUnavailable()),
             'fetch-profile' => $this->profile(self::id($data, 'identity_id'), $account, $data),
             'list-tokens' => ['tokens' => $this->tokens->list($actor, $account)],
             'issue-token' => $this->tokens->issue($actor, $account, $this->company($data, $call), $this->role($data, $call),
@@ -108,7 +108,7 @@ final readonly class IdentityWireOperations
     {
         $actor = self::id($data, $field);
 
-        return $actor === $call->context->actorId ? $actor : throw IdentityProblems::forCode('identity_scope_mismatch', 403);
+        return $actor === $call->context->actorId ? $actor : throw IdentityProblems::forCode('scope_mismatch', 403);
     }
 
     private function actorTrace(array $data, string $field, WireCall $call): string
@@ -122,14 +122,14 @@ final readonly class IdentityWireOperations
     {
         $id = self::id($data, 'company_id');
 
-        return $id === $call->context->scopeId ? $id : throw IdentityProblems::forCode('identity_scope_mismatch', 403);
+        return $id === $call->context->scopeId ? $id : throw IdentityProblems::forCode('scope_mismatch', 403);
     }
 
     private function role(array $data, WireCall $call): string
     {
         $id = self::id($data, 'active_role_id');
 
-        return $id === $call->context->activeRoleId ? $id : throw IdentityProblems::forCode('identity_scope_mismatch', 403);
+        return $id === $call->context->activeRoleId ? $id : throw IdentityProblems::forCode('scope_mismatch', 403);
     }
 
     private function reason(array $input): string

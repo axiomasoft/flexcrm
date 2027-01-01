@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Tests\Unit;
 
 use Flex\Foundation\Settings\Exceptions\SettingSecretDowngradeException;
+use Flex\Foundation\Settings\SettingsSchemaRegistry;
 use Flex\Panels\Data\ScopePath;
 use Flex\Panels\Data\ScopeRef;
-use Flex\Panels\Registries\SettingsSchemaRegistry;
-use Flex\Sdk\Settings\CrmSettingsHierarchy;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use Flex\Panels\Registries\SettingsFormRegistry;
+use FlexCrm\Sdk\Settings\CrmSettingsHierarchy;
+use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use FlexCrm\Modules\Organization\Infrastructure\OrganizationModuleManifest;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Panels\CrmSettingsSchemaRegistrar;
@@ -17,6 +19,7 @@ use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepos
 use FlexCrm\Modules\Settings\Infrastructure\SettingsModuleManifest;
 use FlexCrm\Verticals\Construction\Infrastructure\Sdk\ConstructionSettingsContributor;
 use FlexCrm\Verticals\Hospitality\Infrastructure\Sdk\HospitalitySettingsContributor;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class SettingsHierarchyAndPanelsRegistryTest extends TestCase
@@ -37,10 +40,34 @@ final class SettingsHierarchyAndPanelsRegistryTest extends TestCase
         self::assertFalse($hierarchy->canOverride('account', 'company'));
     }
 
-    public function test_registrar_bridges_contributors_into_panels_settings_schema_registry(): void
+    public function test_form_definitions_respect_the_host_schema_and_environment_locks(): void
+    {
+        $schema = new SettingsSchemaRegistry(['org.webhook.signing_secret']);
+        $forms = new SettingsFormRegistry($schema);
+        $definition = new SettingDefinition(
+            key: 'org.webhook.signing_secret',
+            jsonSchema202012: ['type' => 'string'],
+            defaultValue: '',
+            maxOverrideLevel: SettingsScopeLevel::COMPANY,
+            secret: true,
+            clientVisible: false,
+        );
+        $registered = (new CrmSettingsSchemaRegistrar())->registerDefinitions($forms, [$definition]);
+
+        self::assertSame($forms, $registered);
+        self::assertSame($schema, $registered->foundation());
+        self::assertTrue($schema->isSecret('org', 'webhook.signing_secret'));
+        self::assertFalse($forms->isPublicSafe('org', 'webhook.signing_secret'));
+        self::assertSame(['account', 'company'], $forms->allowedLevels('org', 'webhook.signing_secret'));
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('locked by environment configuration');
+        $schema->resolveFlags('company', 'org', 'webhook.signing_secret', requestedSecret: true);
+    }
+
+    public function test_registrar_indexes_contributions_in_forms_and_foundation(): void
     {
         $registrar = new CrmSettingsSchemaRegistrar();
-        $registry = new SettingsSchemaRegistry();
+        $registry = new SettingsFormRegistry();
 
         $registrar->registerContributors($registry, [
             new OrganizationModuleManifest(),
@@ -52,10 +79,10 @@ final class SettingsHierarchyAndPanelsRegistryTest extends TestCase
         self::assertContains('org', $registry->namespaces());
         self::assertContains('ai', $registry->namespaces());
 
-        self::assertTrue($registry->isSecret('org', 'webhook.signing_secret'));
+        self::assertTrue($registry->foundation()->isSecret('org', 'webhook.signing_secret'));
         self::assertFalse($registry->isPublicSafe('org', 'webhook.signing_secret'));
         self::assertTrue($registry->isPublicSafe('org', 'locale.default'));
-        self::assertFalse($registry->isSecret('org', 'locale.default'));
+        self::assertFalse($registry->foundation()->isSecret('org', 'locale.default'));
 
         self::assertSame(
             ['account', 'company', 'department', 'active_role', 'user'],
@@ -80,7 +107,7 @@ final class SettingsHierarchyAndPanelsRegistryTest extends TestCase
         self::assertFalse($registry->validateScopePath('org', 'webhook.signing_secret', $userPath));
 
         $this->expectException(SettingSecretDowngradeException::class);
-        $registry->resolveFlagsForWrite(
+        $registry->foundation()->resolveFlags(
             scopeType: 'company',
             namespace: 'org',
             settingKey: 'webhook.signing_secret',
@@ -88,7 +115,7 @@ final class SettingsHierarchyAndPanelsRegistryTest extends TestCase
         );
     }
 
-    public function test_definition_repository_accepts_global_and_legacy_system_scope_names(): void
+    public function test_definition_repository_maps_the_persisted_system_scope_to_global(): void
     {
         $method = new \ReflectionMethod(PgSettingDefinitionRepository::class, 'scopeFromName');
         self::assertSame(SettingsScopeLevel::GLOBAL, $method->invoke(null, 'global'));

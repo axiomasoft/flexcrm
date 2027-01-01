@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\Providers;
 
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Operations\Bus\BusInTransactionGuard;
+use Flex\Operations\Bus\CompiledTopologyRouteResolver;
 use Flex\Operations\Bus\OperationRouteResolver;
-use Flex\Runtime\Enums\RuntimeTopology;
+use Flex\Runtime\Data\TopologyOptions;
 use Flex\Runtime\Topology\CompiledTopology;
 use Flex\Runtime\Topology\TopologyCompiler;
 use FlexCrm\Box\ControlPlane\BoxControlPlane;
 use FlexCrm\Box\ControlPlane\BoxLicenseConfig;
 use FlexCrm\Box\ControlPlane\BoxLocalOperationExecutor;
 use FlexCrm\Box\ControlPlane\BoxOperationRoleResolver;
-use FlexCrm\Box\Operations\BoxTopologyRouteResolver;
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
 
@@ -30,7 +32,7 @@ final class BoxRuntimeServiceProvider extends ServiceProvider
         $this->app->singleton(BoxLocalOperationExecutor::class, self::makeLocalExecutor(...));
     }
 
-    private static function makeLicenseConfig(mixed $app): BoxLicenseConfig
+    private static function makeLicenseConfig(Application $app): BoxLicenseConfig
     {
         /** @var array<string, mixed> $cfg */
         $cfg = (array) $app->make(Repository::class)->get('box.license', []);
@@ -46,37 +48,40 @@ final class BoxRuntimeServiceProvider extends ServiceProvider
         );
     }
 
-    private static function makeControlPlane(mixed $app): BoxControlPlane
+    private static function makeControlPlane(Application $app): BoxControlPlane
     {
         return new BoxControlPlane($app->make(BoxLicenseConfig::class));
     }
 
-    private static function makeCompiledTopology(mixed $app): CompiledTopology
+    private static function makeCompiledTopology(Application $app): CompiledTopology
     {
-        /** @var array<string, mixed> $topologyCfg */
-        $topologyCfg = (array) $app->make(Repository::class)->get('topology', []);
-        /** @var array<string, string> $routes */
-        $routes = (array) ($topologyCfg['routes'] ?? []);
-        /** @var list<string> $appSlugs */
-        $appSlugs = array_values(array_map('strval', (array) ($topologyCfg['app_slugs'] ?? ['box'])));
+        $options = $app->make(TopologyOptions::class);
 
-        return (new TopologyCompiler())->compile(RuntimeTopology::ModularBox, $routes, $appSlugs);
-    }
-
-    private static function makeRouteResolver(mixed $app): OperationRouteResolver
-    {
-        return new BoxTopologyRouteResolver($app->make(CompiledTopology::class));
-    }
-
-    private static function makeTransactionGuard(mixed $app): BusInTransactionGuard
-    {
-        return new BusInTransactionGuard(
-            static fn (): array => array_values($app->make(DatabaseManager::class)->getConnections()),
-            topology: RuntimeTopology::ModularBox->value,
+        return $app->make(TopologyCompiler::class)->compile(
+            $app->make(RuntimeTopology::class),
+            $options->routes,
+            $options->apps,
+            $options->handlers,
+            $options->profiles,
         );
     }
 
-    private static function makeLocalExecutor(mixed $app): BoxLocalOperationExecutor
+    private static function makeRouteResolver(Application $app): OperationRouteResolver
+    {
+        $compiled = $app->make(CompiledTopology::class);
+
+        return new CompiledTopologyRouteResolver($compiled->routes, $compiled->allowInTransactionOperations);
+    }
+
+    private static function makeTransactionGuard(Application $app): BusInTransactionGuard
+    {
+        return new BusInTransactionGuard(
+            static fn (): array => array_values($app->make(DatabaseManager::class)->getConnections()),
+            topology: $app->make(RuntimeTopology::class),
+        );
+    }
+
+    private static function makeLocalExecutor(Application $app): BoxLocalOperationExecutor
     {
         return new BoxLocalOperationExecutor(
             $app->make(BoxOperationRoleResolver::class),

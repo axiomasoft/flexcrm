@@ -432,10 +432,16 @@ final class DocumentVaultWireOperationsTest extends TestCase
     public function testWireProtocolFlexCrmHeadersSignedErrorsAndDeadlineBudget(): void
     {
         $nowMs = 1_795_975_200_000;
+        $manifest = json_decode(
+            (string) file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/cells.json'),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+        $cells = array_column($manifest['cells'], 'id');
         $headers = new WireHeaderConfig(
             prefix: 'FlexCrm',
             localCell: 'files',
-            cells: ExposeWire::ALLOWED_CALLER_CELLS,
+            cells: $cells,
             controlPlaneCell: 'central',
         );
         $keys = new class implements KeyRingInterface {
@@ -452,7 +458,7 @@ final class DocumentVaultWireOperationsTest extends TestCase
             }
         };
         $callerProtocol = new WireProtocol(
-            new WireHeaderConfig('FlexCrm', 'crm', ExposeWire::ALLOWED_CALLER_CELLS, 'central'),
+            new WireHeaderConfig('FlexCrm', 'crm', $cells, 'central'),
             $keys,
             static fn (): int => $nowMs,
         );

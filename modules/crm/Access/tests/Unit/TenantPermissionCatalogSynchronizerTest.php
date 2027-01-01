@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Tests\Unit;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
 use FlexCrm\Modules\Access\Application\Services\TenantPermissionCatalogSynchronizer;
 use FlexCrm\Modules\Access\Domain\Contracts\RolePresetLineageRepository;
@@ -208,14 +209,14 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
             public function permissions(): array
             {
                 $defs = [
-                    new PermissionDefinition('sales.deal.view', 'sales', 'View deals', 'View deals.'),
-                    new PermissionDefinition('sales.deal.delete', 'sales', 'Delete deals', 'Delete deals.', sensitive: true),
+                    new PermissionDefinition('sales.deal.view', 'sales', 'View deals', 'View deals.', supportedScopes: PermissionScopes::WORKSPACE),
+                    new PermissionDefinition('sales.deal.delete', 'sales', 'Delete deals', 'Delete deals.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true),
                 ];
                 if ($this->withLeadView) {
-                    $defs[] = new PermissionDefinition('sales.lead.view', 'sales', 'View leads', 'View leads.');
+                    $defs[] = new PermissionDefinition('sales.lead.view', 'sales', 'View leads', 'View leads.', supportedScopes: PermissionScopes::WORKSPACE);
                 }
                 if ($this->withCriticalExport) {
-                    $defs[] = new PermissionDefinition('sales.deal.export', 'sales', 'Export deals', 'Export deals.', sensitive: true);
+                    $defs[] = new PermissionDefinition('sales.deal.export', 'sales', 'Export deals', 'Export deals.', supportedScopes: PermissionScopes::WORKSPACE, sensitive: true);
                 }
 
                 return $defs;
@@ -281,7 +282,7 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
                 public function permissions(): array
                 {
                     return [
-                        new PermissionDefinition('collab.doc.view', 'collab', 'View collab docs', 'View collab docs.', requiredAppSlot: 'addon:collab'),
+                        new PermissionDefinition('collab.doc.view', 'collab', 'View collab docs', 'View collab docs.', supportedScopes: PermissionScopes::WORKSPACE, requiredAppSlot: 'addon:collab'),
                     ];
                 }
 
@@ -309,7 +310,7 @@ final class TenantPermissionCatalogSynchronizerTest extends TestCase
                 public function permissions(): array
                 {
                     return [
-                        new PermissionDefinition('construction.site.view', 'construction', 'View sites', 'View sites.', requiredAppSlot: 'app:construction'),
+                        new PermissionDefinition('construction.site.view', 'construction', 'View sites', 'View sites.', supportedScopes: PermissionScopes::WORKSPACE, requiredAppSlot: 'app:construction'),
                     ];
                 }
 

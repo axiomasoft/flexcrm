@@ -11,6 +11,7 @@ use Flex\Kernel\Scope\ScopeContext;
 use Flex\Outbox\Writer\OutboxWriter;
 use Flex\Runtime\Bootstrap\CellRuntimeBindings;
 use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Wire\MountedWireIdentity;
 use Flex\Runtime\{ConnectionHygiene, FileSecrets};
 use Flex\Wire\Client\WireClient;
 use Flex\Kernel\Json\JcsCanonicalizer;
@@ -103,7 +104,10 @@ final class OutboundWebhookBindings
             }
             $keys = new FileSecrets((string) (getenv('FEED_WEBHOOK_KEY_DIR') ?: getenv('COMMS_WEBHOOK_KEY_DIR') ?: '/run/secrets/feed/webhooks'));
             $job = new DeliverOutboundWebhookJob($app->make(PgWebhookDeliveryStore::class),
-                new WireProxymaWebhookDelivery($app->make(WireClient::class), CellRuntimeBindings::wireIdentity($app, $scope, 'ai')),
+                new WireProxymaWebhookDelivery(
+                    $app->make(WireClient::class),
+                    $app->make(MountedWireIdentity::class)->forScope($scope, 'ai'),
+                ),
                 new AesWebhookSecretCipher($keys), $app->make(TariffGatePort::class));
             $job->handle($scope, $input['delivery_id']);
 

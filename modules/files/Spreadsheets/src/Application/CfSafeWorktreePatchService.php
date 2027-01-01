@@ -248,7 +248,7 @@ final readonly class CfSafeWorktreePatchService
                         if (($rule->rule->type ?? null) === 'formula' || isset($rule->rule->formula)
                             || (is_string($rule->rule->value ?? null) && str_starts_with($rule->rule->value, '='))) {
                             if ($shiftFormula === null) {
-                                throw SpreadsheetsProblems::fromCode('CF_SHIFT_GATE_CUSTOM_FORMULA', 409);
+                                throw SpreadsheetsProblems::fromCode(SpreadsheetsProblems::CONFIRM_FORMULA_SHIFT, 409);
                             }
                             $rule = $shiftFormula($rule, (string) $sheetId, $command);
                         }

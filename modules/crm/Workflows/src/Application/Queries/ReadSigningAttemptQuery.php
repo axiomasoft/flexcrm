@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
@@ -40,7 +41,7 @@ final readonly class ReadSigningAttemptInput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/processes/signing/attempts/{attempt}', successStatus: 200)]
 #[RequiresPermission('workflows.signing.attempt.view')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class ReadSigningAttemptQuery
 {
     public function __construct(
@@ -54,7 +55,7 @@ final readonly class ReadSigningAttemptQuery
         $grant = $this->access->prepare(
             permission: 'workflows.signing.attempt.view',
             fields: ['attempt'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: ['attempt' => $in->attempt],
         );
 

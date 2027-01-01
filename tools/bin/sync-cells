@@ -570,6 +570,11 @@ foreach ($cells as $cell) {
         if (($svc['id'] ?? null) !== $id) {
             $errors[] = "apps/{$id}/service.json id mismatch.";
         }
+        // Service::configure derives the Redis namespace from the service identifier.
+        $prefix = str_replace('-', '_', $id).'_';
+        if (($cell['redis_prefix'] ?? null) !== $prefix) {
+            $errors[] = "apps/{$id}/service.json implies redis_prefix '{$prefix}' in cells.json.";
+        }
         if (($svc['db']['role_prefix'] ?? null) !== $cell['db_role_prefix']) {
             $errors[] = "apps/{$id}/service.json db.role_prefix mismatch.";
         }
@@ -601,9 +606,6 @@ foreach ($cells as $cell) {
             $rtRaw = (string) file_get_contents($rtPath);
             if (!str_contains($rtRaw, $cell['secrets_dir'])) {
                 $errors[] = "apps/{$id}/config/runtime.php must reference secrets_dir '{$cell['secrets_dir']}'.";
-            }
-            if (!str_contains($rtRaw, "'{$cell['redis_prefix']}'")) {
-                $errors[] = "apps/{$id}/config/runtime.php must reference redis_prefix '{$cell['redis_prefix']}'.";
             }
         }
     }

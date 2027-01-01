@@ -19,7 +19,6 @@ final class AiMeteringProblems
             category: ProblemCategory::EntitlementRequired,
             errorCode: 'ai_metering.credits_exhausted',
             detail: 'AI credits are exhausted.',
-            legacyCode: 'ai_credits_exhausted',
         );
     }
 
@@ -29,7 +28,6 @@ final class AiMeteringProblems
             category: ProblemCategory::Conflict,
             errorCode: 'ai_metering.conflict',
             detail: 'Metering operation conflicts with the reservation or prior intent.',
-            legacyCode: 'metering_conflict',
         );
     }
 
@@ -39,7 +37,6 @@ final class AiMeteringProblems
             category: ProblemCategory::Unavailable,
             errorCode: 'ai_metering.unavailable',
             detail: 'AI metering could not confirm the operation.',
-            legacyCode: 'billing_unavailable',
         );
     }
 
@@ -49,7 +46,6 @@ final class AiMeteringProblems
             category: ProblemCategory::Conflict,
             errorCode: 'ai_metering.credit_grant_frozen',
             detail: 'A refund freeze is active for an original credit grant.',
-            legacyCode: 'ai_credit_grant_frozen',
         );
     }
 
@@ -60,7 +56,6 @@ final class AiMeteringProblems
             errorCode: 'ai_metering.command_in_progress',
             detail: $detail,
             retryable: true,
-            legacyCode: 'command_in_progress',
             retryAfterSeconds: 1,
         );
     }
@@ -71,7 +66,6 @@ final class AiMeteringProblems
             category: ProblemCategory::Authorization,
             errorCode: 'ai_metering.invalid_tenant_binding',
             detail: 'Wire context does not match the active account route.',
-            legacyCode: 'invalid_tenant_binding',
         );
     }
 
@@ -81,7 +75,6 @@ final class AiMeteringProblems
             category: ProblemCategory::NotFound,
             errorCode: 'ai_metering.reservation_unavailable',
             detail: 'The AI metering reservation is unavailable.',
-            legacyCode: 'reservation_unavailable',
         );
     }
 
@@ -91,7 +84,6 @@ final class AiMeteringProblems
             category: ProblemCategory::Unavailable,
             errorCode: 'ai_metering.wire_inside_transaction',
             detail: 'AI metering requires Tx0.',
-            legacyCode: 'wire_inside_transaction',
         );
     }
 }

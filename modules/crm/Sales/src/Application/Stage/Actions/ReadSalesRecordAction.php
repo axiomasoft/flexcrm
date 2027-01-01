@@ -8,6 +8,7 @@ use Flex\Kernel\Database\ScopedDatabasePort;
 use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\Sales\Application\Services\SalesReadFailure;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesRecordFields;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
@@ -44,7 +45,7 @@ final readonly class ReadSalesRecordAction
                 $facts = StageTransitioner::facts($record);
                 $pending[] = [$record, $facts, $this->access->prepare($permission, $fields, resource: $facts)];
             } catch (WireError|DomainProblem $error) {
-                if (!self::hidden($error)) {
+                if (!SalesReadFailure::hidesRecord($error)) {
                     throw $error;
                 }
             }
@@ -68,7 +69,7 @@ final readonly class ReadSalesRecordAction
                 });
                 $visible[] = $this->fields->projectRead($rowAuth->fields, SalesRecordFields::project($entity, $record));
             } catch (WireError|DomainProblem $error) {
-                if (!self::hidden($error)) {
+                if (!SalesReadFailure::hidesRecord($error)) {
                     throw $error;
                 }
             }
@@ -100,7 +101,7 @@ final readonly class ReadSalesRecordAction
                     $this->access->prepare('crm.conversation.edit', [], resource: $sourceFacts);
                     $sourceAdmission = true;
                 } catch (WireError|DomainProblem $error) {
-                    if (!self::hidden($error)) {
+                    if (!SalesReadFailure::hidesRecord($error)) {
                         throw $error;
                     }
                 }
@@ -160,13 +161,6 @@ final readonly class ReadSalesRecordAction
         }
 
         return $projected;
-    }
-
-    private static function hidden(WireError|DomainProblem $error): bool
-    {
-        $code = $error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode;
-
-        return in_array($code, ['authorization_denied', 'resource_not_found'], true);
     }
 
     private function conversationsTable(): string

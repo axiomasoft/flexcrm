@@ -85,7 +85,6 @@ final readonly class ProvisionAccountCommand
             detail: $detail,
             retryable: $retryable,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
             retryAfterSeconds: $retryAfter,
         );
     }

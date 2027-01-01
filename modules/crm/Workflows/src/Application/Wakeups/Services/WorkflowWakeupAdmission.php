@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Wakeups\Services;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use Flex\Kernel\Database\ScopedDatabasePort;
 use Flex\Kernel\Entitlements\TariffGatePort;
 use Flex\Kernel\Scope\ScopeContext;
@@ -33,7 +34,7 @@ final readonly class WorkflowWakeupAdmission
         }
         try {
             return $this->tariff->withinRequest(static fn (TariffGatePort $tariff): bool =>
-                $tariff->hasFeature($scope->accountId, 'tasks.dynamic_workflows', true)
+                $tariff->hasFeature($scope->accountId, TaskEntitlements::DYNAMIC_WORKFLOWS, true)
                 && $tariff->hasFeature($scope->accountId, 'tasks.approvals', true));
         } catch (WireError) {
             // Unverified entitlements leave workflow wakeups pending.

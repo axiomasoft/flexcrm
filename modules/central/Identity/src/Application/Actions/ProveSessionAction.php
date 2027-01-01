@@ -22,7 +22,7 @@ final readonly class ProveSessionAction
 
     public function execute(string $identity, string $sessionId, #[SensitiveParameter] string $secret): object
     {
-        $this->transactions->refuseInsideTransaction('identity_proof_unavailable');
+        $this->transactions->refuseInsideTransaction('proof_unavailable');
         $now = $this->clock->now();
         $row = $this->sessions->findLiveSessionBySecretDigest($identity, $sessionId, hash('sha256', $secret), $now)
             ?? throw IdentityProblems::forCode('unauthenticated', 401);

@@ -261,7 +261,7 @@ final class OfficeFilesOpenApiContractTest extends TestCase
         self::assertSame('urn:flexcrm:error:files:blocked_by_legal_hold', $report->type);
         self::assertSame($request->getPathInfo(), $report->instance);
         self::assertSame('files.blocked_by_legal_hold', $report->error_code);
-        self::assertSame('legal_hold_active', $report->legacy_error_code);
+        self::assertObjectNotHasProperty('legacy_error_code', $report);
         self::assertSame('4bf92f3577b34da6a3ce929d0e0e4736', $report->trace_id);
         self::assertFalse($report->retryable);
     }

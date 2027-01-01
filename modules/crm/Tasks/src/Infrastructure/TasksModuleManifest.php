@@ -161,7 +161,7 @@ final class TasksModuleManifest extends ServiceProvider implements CellModuleMan
     {
         return [new EntityTypeDescriptor(
             typeKey: EntityTypeKey::fromString('tasks.task'), ownerApp: 'crm', qualifiedTable: 'tasks.tsk_tasks', displayName: 'Task',
-            retentionProfile: new RetentionProfile(supportsLegalHold402Fz: true), supportsBoards: true, supportsSavedViews: true,
+            retentionProfile: new RetentionProfile(defaultLegalBasis: '152fz_art21', supportsLegalHold: true), supportsBoards: true, supportsSavedViews: true,
             extensions: [
                 'discussionProfile' => new DiscussionProfile(enabled: true),
                 'driveProfile' => new DriveProfile(enabled: true, profileCode: 'task_drive'),

@@ -88,7 +88,6 @@ final readonly class RecordDayOverrideAction
                 errorCode: 'attendance.confirmation_required',
                 detail: 'Recording a day override requires a ConfirmationGate ticket (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 

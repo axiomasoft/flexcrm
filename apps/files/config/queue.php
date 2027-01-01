@@ -29,7 +29,7 @@ return [
     ],
     'failed' => [
         'driver' => 'database-uuids',
-        'database' => env('DB_CONNECTION', 'pgsql'),
+        'database' => 'central',
         'table' => 'failed_jobs',
     ],
 ];

@@ -9,46 +9,29 @@ use Flex\Kernel\Identifiers\UuidV7;
 use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Kernel\Scope\ScopeMode;
 use Flex\Runtime\ConnectionHygiene;
-use Flex\Runtime\Tenancy\{ActiveScopeFrame, CellTenantBinding, ScopeFacility, TenantBindingAdapter};
+use Flex\Runtime\Tenancy\{ActiveScopeFrame, CellTenantBinding, TenantBindingAdapter};
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedPanelProvider, SocKitActor, SocKitGate};
 use Illuminate\Foundation\Application;
 use PDO;
-use Tenant\Contracts\Runtime\{Facility, FrameState, ParticipantFactory, PhaseContext, RestoreContext, TenantRuntime};
-use Tenant\Data\Composition\ParticipantDeclaration;
+use Tenant\Contracts\Runtime\TenantRuntime;
 use Tenant\Data\Context\{IsolationContext, Purpose, Selection};
 use Tenant\Data\Verification\BindingVerificationInput;
-use Tenant\Enums\ParticipantStage;
 use Tenant\Exceptions\Context\ContextDenied;
 use Tenant\Laravel\Data\ResourceDescriptor;
 
-final readonly class FeedPublicationScopeFacility implements Facility
+final readonly class FeedPublicationScope
 {
-    public const string ACTIVE = 'feed.sockit.active';
+    public const string FRAME = self::class.'.frame';
     public const string RUNTIME = 'feed.sockit.runtime';
 
-    private ScopeFacility $facility;
+    public function __construct(private Application $app, private ConnectionHygiene $hygiene) {}
 
-    public function __construct(private Application $app, private ConnectionHygiene $hygiene)
+    public static function validate(IsolationContext $scope): void
     {
-        $this->facility = new ScopeFacility($app, $hygiene, self::ACTIVE, static function (IsolationContext $scope): void {
-            if ($scope->identity->namespace !== 'account' || $scope->extensions !== []) {
-                throw new ContextDenied();
-            }
-        });
-    }
-
-    public static function declaration(Application $app): ParticipantDeclaration
-    {
-        return new ParticipantDeclaration('flexcrm:feed-scope', 1, ParticipantStage::Product, [], [], [], [], [], null,
-            new class($app) implements ParticipantFactory {
-                public function __construct(private readonly Application $app) {}
-
-                public function create(): Facility
-                {
-                    return $this->app->make(FeedPublicationScopeFacility::class);
-                }
-            });
+        if ($scope->identity->namespace !== 'account' || $scope->extensions !== []) {
+            throw new ContextDenied();
+        }
     }
 
     public function database(Selection $selection, Purpose $purpose, CellTenantBinding $binding): ResourceDescriptor
@@ -92,7 +75,7 @@ final readonly class FeedPublicationScopeFacility implements Facility
         $this->app->make(SocKitGate::class)->requireOwnerRunner();
         $scope = $access->scope;
         $binding = FeedHttpTenantResolver::deployedBinding($this->app);
-        if ($this->app->bound(self::ACTIVE) || $this->app->bound(SocKitActor::READER) || $binding === null
+        if ($this->app->bound(self::FRAME) || $this->app->bound(SocKitActor::READER) || $binding === null
             || $binding->accountId !== $scope->accountId || $binding->resourceRef !== $scope->binding?->resourceRef
             || $binding->incarnation !== $scope->incarnation || $binding->recoveryGeneration !== $scope->binding?->recoveryGeneration
             || $scope->extensionGucs !== [] || $scope->scopeId === null
@@ -107,14 +90,14 @@ final readonly class FeedPublicationScopeFacility implements Facility
         $runtime = $this->app->make(self::RUNTIME);
 
         return $runtime->run($selection, $purpose, function () use ($work, $reader, $binding, $purpose, $grant, $selection) {
-            $frame = $this->app->make(self::ACTIVE);
+            $frame = $this->app->make(self::FRAME);
             if (!$frame instanceof ActiveScopeFrame || $frame->isolation->identity->id !== $reader->accountId()) {
                 throw new ContextDenied();
             }
             $db = $this->app['db']->connection('pgsql');
             $pdo = $db->getRawPdo();
             $read = function (bool $refresh = false) use ($frame, $db, $pdo, $reader, $binding, $purpose, $grant, $selection): ?array {
-                if (!$this->app->bound(self::ACTIVE) || $this->app->make(self::ACTIVE) !== $frame
+                if (!$this->app->bound(self::FRAME) || $this->app->make(self::FRAME) !== $frame
                     || $this->app['db']->connection('pgsql') !== $db || $db->getRawPdo() !== $pdo
                     || $db->transactionLevel() !== 0 || !$pdo instanceof PDO || $pdo->inTransaction()
                     || $db->getConfig('username') !== $frame->resource->route['username']
@@ -189,25 +172,5 @@ final readonly class FeedPublicationScopeFacility implements Facility
         if (!sodium_crypto_sign_verify_detached($proof, (new JcsCanonicalizer())->canonicalizeValue($claims, zeroFloat: true), $key)) {
             throw new ContextDenied();
         }
-    }
-
-    public function prepare(PhaseContext $context, FrameState $state): void
-    {
-        $this->facility->prepare($context, $state);
-    }
-
-    public function activate(PhaseContext $context, FrameState $state): void
-    {
-        $this->facility->activate($context, $state);
-    }
-
-    public function restore(RestoreContext $context, FrameState $state): void
-    {
-        $this->facility->restore($context, $state);
-    }
-
-    public function verify(RestoreContext $context, FrameState $state): void
-    {
-        $this->facility->verify($context, $state);
     }
 }

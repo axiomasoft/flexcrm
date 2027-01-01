@@ -58,7 +58,7 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
             self::fail('The account has no Sheets entitlement.');
         } catch (DomainProblem $problem) {
             self::assertSame(403, $problem->httpStatus());
-            self::assertSame('tariff_feature_disabled', $problem->legacyV1Code());
+            self::assertSame('sheets.tariff_feature_disabled', $problem->errorCode);
         }
     }
 
@@ -104,7 +104,7 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
             $gate = $this->createStub(TariffGatePort::class);
             $gate->method('hasFeature')->willReturn(true);
             $fence = $this->createStub(SheetPermissionFence::class);
-            $fence->method('assertCurrent')->willThrowException(SpreadsheetsProblems::fromCode('STALE_PERMISSION_VERSION', 409));
+            $fence->method('assertCurrent')->willThrowException(SpreadsheetsProblems::fromCode(SpreadsheetsProblems::STALE_PERMISSION_VERSION, 409));
             $tx = new SheetTenantTransactions($manager, static fn (Connection $c, ScopeContext $s, \Closure $w) => $c->transaction(fn () => $w($c)), new TenantSqlGuard());
 
             $admission = new SheetsRealtimeAdmission(
@@ -128,7 +128,7 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
 
             $response = $admission->handle($request, static fn () => self::fail('Revoked peer must not reach owner handler.'));
             self::assertSame(403, $response->getStatusCode());
-            self::assertSame('STALE_PERMISSION_VERSION', json_decode((string) $response->getContent(), true)['code']);
+            self::assertSame('sheets.stale_permission_version', json_decode((string) $response->getContent(), true)['code']);
         });
         @unlink($ownerFile);
     }
@@ -300,7 +300,7 @@ final class SheetsRealtimeRevokeAndTariffGateTest extends TestCase
 
         $response = $middleware->handle($request, static fn () => self::fail('Legacy commit route must be blocked.'));
         self::assertSame(409, $response->getStatusCode());
-        self::assertSame('use_fenced_commands_route', json_decode((string) $response->getContent(), true)['code']);
+        self::assertSame('sheets.use_fenced_commands_route', json_decode((string) $response->getContent(), true)['code']);
     }
 
     /** @return array{SheetsRoomCredentials, string, ScopeContext} */

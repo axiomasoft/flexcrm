@@ -40,7 +40,7 @@ final class GuardCsvExport
             try {
                 $safe = $number ? $value : CsvFormulaInjectionDefense::neutralize($value);
             } catch (DomainProblem $problem) {
-                throw new WorkbookProblem($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->context);
+                throw new WorkbookProblem($problem->errorCode, $problem->httpStatus(), $problem->context);
             }
             $output .= $safe === $value
                 ? substr($input, $start, $offset - $start)

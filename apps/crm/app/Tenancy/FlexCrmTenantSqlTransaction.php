@@ -44,7 +44,7 @@ final readonly class FlexCrmTenantSqlTransaction
         static $verifiedFrames = new WeakMap();
 
         $context = $this->runtime->current()->context;
-        $scope = $this->app->bound(OrgScopeFacility::ACTIVE) ? $this->app->make(OrgScopeFacility::ACTIVE) : null;
+        $scope = $this->app->bound(ActiveScopeFrame::class) ? $this->app->make(ActiveScopeFrame::class) : null;
         if (!$scope instanceof ActiveScopeFrame || $context != $scope->isolation
             || !UuidV7::isValid($context->identity->id)) {
             throw new ContextDenied();

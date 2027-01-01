@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace FlexCrm\Feed;
 
 use Flex\Kernel\Entitlements\TariffGatePort;
-use Flex\Kernel\Scope\ScopeContext;
 use Flex\Outbox\Contracts\ConsumerHandlerInterface;
 use Flex\Runtime\Bootstrap\CellRuntimeBindings;
 use Flex\Runtime\ConnectionHygiene;
 use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Wire\MountedWireIdentity;
 use Flex\Wire\Client\WireClient;
 use FlexCrm\Modules\Audit\Domain\AuditScope;
 use FlexCrm\Modules\Audit\Infrastructure\Webhooks\OutboundWebhookBindings;
@@ -64,7 +64,7 @@ final class FeedFeaturesServiceProvider extends ServiceProvider
             $app->make(TariffGatePort::class),
             $app->make(ConnectionHygiene::class),
             $app->make(WireClient::class),
-            static fn (ScopeContext $scope, string $peer) => CellRuntimeBindings::wireIdentity($app, $scope, $peer),
+            $app->make(MountedWireIdentity::class)->forScope(...),
         ));
 
         OutboundWebhookBindings::register($app);

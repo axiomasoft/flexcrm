@@ -46,8 +46,8 @@ final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
             self::assertNull($second['meta']['next_cursor']);
             $reverse = self::json($this->request('GET', $path.'?limit=1&cursor='.rawurlencode($second['meta']['prev_cursor'])), 200);
             self::assertSame($first['data'], $reverse['data']);
-            self::assertSame('invalid_cursor', self::json($this->request('GET', $path.'?cursor=%25%3D'), 400)['error_code']);
-            self::assertSame('validation_failed', self::json($this->request('GET', $path.'?limit=101'), 422)['error_code']);
+            self::assertSame('org.invalid_cursor', self::json($this->request('GET', $path.'?cursor=%25%3D'), 400)['error_code']);
+            self::assertSame('org.validation_failed', self::json($this->request('GET', $path.'?limit=101'), 422)['error_code']);
         }
         self::assertNotEmpty($queries);
         foreach ($queries as $query) {
@@ -65,8 +65,8 @@ final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
             $etag = $get->headers->get('ETag');
             self::assertMatchesRegularExpression('/^"v[0-9]+-[0-9a-f]{8}"$/', $etag);
             $key = ['Idempotency-Key' => 'patch-'.substr(hash('sha256', $path), 0, 12)];
-            self::assertSame('precondition_required', self::json($this->request('PATCH', $path, $data, $key), 428)['error_code']);
-            self::assertSame('precondition_failed', self::json($this->request('PATCH', $path, $data, $key + ['If-Match' => '"v0-00000000"']), 412)['error_code']);
+            self::assertSame('org.precondition_required', self::json($this->request('PATCH', $path, $data, $key), 428)['error_code']);
+            self::assertSame('org.precondition_failed', self::json($this->request('PATCH', $path, $data, $key + ['If-Match' => '"v0-00000000"']), 412)['error_code']);
             $changed = $this->request('PATCH', $path, $data, $key + ['If-Match' => $etag]);
             self::assertSame($data, array_intersect_key(self::json($changed, 200), $data));
             self::assertNotSame($etag, $changed->headers->get('ETag'));
@@ -83,7 +83,7 @@ final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
         $replayed = $this->request('POST', $path, array_reverse($input, true), $key);
         self::assertSame($first, self::json($replayed, 201));
         self::assertSame('true', $replayed->headers->get('FlexCrm-Idempotency-Replayed'));
-        self::assertSame('idempotency_key_conflict',
+        self::assertSame('org.idempotency_key_conflict',
             self::json($this->request('POST', $path, ['name' => 'Different'], $key), 409)['error_code']);
 
         $otherSession = $this->runtimePdo();
@@ -98,13 +98,13 @@ final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
             $lock->execute([$lockKey]);
             self::assertTrue($lock->fetchColumn());
             $busy = $this->request('POST', $path, ['name' => 'Busy'], ['Idempotency-Key' => 'busy']);
-            self::assertSame('command_in_progress', self::json($busy, 409)['error_code']);
+            self::assertSame('org.command_in_progress', self::json($busy, 409)['error_code']);
             self::assertSame('1', $busy->headers->get('Retry-After'));
         } finally {
             $otherSession->rollBack();
         }
         $overQuota = $this->request('POST', $path, ['name' => 'Over limit'], ['Idempotency-Key' => 'quota']);
-        self::assertSame('quota_exceeded', self::json($overQuota, 402)['error_code']);
+        self::assertSame('org.quota_exceeded', self::json($overQuota, 402)['error_code']);
         self::assertSame(1, $this->admin->table('org.org_departments')->where('name', 'Operations Extension')->count());
     }
 
@@ -112,7 +112,7 @@ final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
     {
         $this->admin->table('org.org_entitlement_cache')->update(['policy_epoch' => 2]);
         $response = $this->request('POST', '/api/v1/org/departments', ['name' => 'Stale write'], ['Idempotency-Key' => 'stale-policy']);
-        self::assertSame('authorization_changed', self::json($response, 409)['error_code']);
+        self::assertSame('org.authorization_changed', self::json($response, 409)['error_code']);
         self::assertFalse($this->admin->table('org.org_departments')->where('name', 'Stale write')->exists());
     }
 
@@ -197,6 +197,6 @@ final class ApiPaginationEtagTokenAndSearchTest extends OrgHttpPostgresTestCase
         self::assertStringNotContainsString('Foreign', $response->getContent());
         self::assertStringNotContainsString('payrollsecret', $response->getContent());
         self::assertSame([], self::json($this->request('GET', $path.'?q=payrollsecret'), 200)['data']);
-        self::assertSame('invalid_query_field', self::json($this->request('GET', $path.'?q=payrollsecret&field=salary'), 400)['error_code']);
+        self::assertSame('org.invalid_query_field', self::json($this->request('GET', $path.'?q=payrollsecret&field=salary'), 400)['error_code']);
     }
 }

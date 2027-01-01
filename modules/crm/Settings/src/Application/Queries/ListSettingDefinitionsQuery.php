@@ -16,7 +16,7 @@ use Flex\Sdk\Attributes\Operation;
 use Flex\Sdk\Attributes\RequiresEntitlement;
 use Flex\Sdk\Attributes\RequiresPermission;
 use Flex\Sdk\Operations\OperationContext;
-use Flex\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingDefinition;
 
 #[Operation(
     id: 'settings.definitions.list',

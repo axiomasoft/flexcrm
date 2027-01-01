@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace FlexCrm\Box\ControlPlane\Tests\Unit;
 
 use Flex\Kernel\Database\IsolationLevel;
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Kernel\Scope\SchemaSearchPath;
 use Flex\Kernel\Scope\ScopeContext;
 use Flex\Kernel\Scope\ScopeMode;
@@ -205,7 +206,7 @@ final class BoxControlPlaneTest extends TestCase
         $pdo->beginTransaction();
         $connection = new FakeBoxConnection($pdo, $log, txLevel: 1);
 
-        $guard = new BusInTransactionGuard(static fn (): array => [$connection], topology: 'modular-box');
+        $guard = new BusInTransactionGuard(static fn (): array => [$connection], topology: RuntimeTopology::ModularBox);
         $executor = new BoxLocalOperationExecutor(new BoxOperationRoleResolver(), $guard);
         $scope = new ScopeContext(
             gucPrefix: 'flexcrm',
@@ -254,7 +255,7 @@ final class BoxControlPlaneTest extends TestCase
         } catch (BusInTransactionException $e) {
             self::assertSame(409, $e->status);
             self::assertStringContainsString('bus_in_transaction', $e->errorCode);
-            self::assertSame('modular-box', $e->topology);
+            self::assertSame(RuntimeTopology::ModularBox, $e->topology);
             self::assertSame('crm.leads.create', $e->operationId);
             self::assertSame('local', $e->route);
         }
@@ -271,7 +272,7 @@ final class BoxControlPlaneTest extends TestCase
         $openConn = new FakeBoxConnection($openPdo, $log, txLevel: 1);
         $app->instance(
             BusInTransactionGuard::class,
-            new BusInTransactionGuard(static fn (): array => [$openConn], topology: 'modular-box'),
+            new BusInTransactionGuard(static fn (): array => [$openConn], topology: RuntimeTopology::ModularBox),
         );
 
         (new BoxControlPlaneServiceProvider($app))->register();

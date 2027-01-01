@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\DocumentTemplates\Tests;
 
 use Flex\Runtime\ConnectionHygiene;
-use Flex\Runtime\FileSecrets;
-use Flex\Runtime\QueueRegistry;
 use FlexCrm\Modules\DocumentTemplates\Contracts\DocumentTemplateCatalog;
 use FlexCrm\Modules\DocumentTemplates\Domain\Render\DocumentRenderer;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\LibreOffice\DualTrackDocumentRenderer;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Persistence\RenderQueue;
 use FlexCrm\Modules\DocumentTemplates\Infrastructure\Providers\DocumentTemplatesServiceProvider;
 use FlexCrm\Modules\DocumentVault\Infrastructure\Http\RequireFilesScope;
+use FlexCrm\Tools\Testing\SignedQueueFixture;
 use Illuminate\Config\Repository;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Events\Dispatcher;
@@ -51,7 +50,7 @@ final class DocumentTemplatesBootTest extends TestCase
         $database->method('getConnections')->willReturn([]);
         $hygiene = new ConnectionHygiene($database);
         $app->instance(ConnectionHygiene::class, $hygiene);
-        $queue = new QueueRegistry(new FileSecrets('/nonexistent-files-test-mount'), $hygiene);
+        $queue = SignedQueueFixture::synchronous('/nonexistent-files-test-mount', $hygiene);
         $provider = new DocumentTemplatesServiceProvider($app);
         $provider->register();
         self::assertSame(300, $config->get('queue.connections.database.retry_after'));

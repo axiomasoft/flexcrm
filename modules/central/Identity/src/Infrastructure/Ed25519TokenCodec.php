@@ -78,7 +78,7 @@ final readonly class Ed25519TokenCodec implements SignedIdentityTokens
             try {
                 $key = $this->keys->publicKey($header['kid']);
             } catch (RuntimeException|JsonException) {
-                throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+                throw IdentityProblems::proofUnavailable();
             }
             if ($key === null || !sodium_crypto_sign_verify_detached($signature, $parts[1].'.'.$parts[2], $key)) {
                 throw self::invalid();

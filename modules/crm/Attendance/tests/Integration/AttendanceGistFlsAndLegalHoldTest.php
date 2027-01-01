@@ -217,7 +217,6 @@ final class AttendanceGistFlsAndLegalHoldTest extends TestCase
         } catch (DomainProblem $problem) {
             self::assertSame(428, $problem->httpStatus());
             self::assertSame('attendance.confirmation_required', $problem->errorCode);
-            self::assertSame('confirmation_required', $problem->legacyV1Code());
         }
 
         // With at1: confirmation ticket => succeeds, renders unmasked t-13.typ (S05 operation_id/idempotency_key)

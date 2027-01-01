@@ -256,11 +256,10 @@ final class N1UpgradeCompatibilityTest extends TestCase
             category: ProblemCategory::Validation,
             errorCode: 'sales.deal_not_found',
             detail: 'Deal not found.',
-            legacyCode: 'deal_not_found',
         );
         $rest = $projector->toRestPayload($problem, '4bf92f3577b34da6a3ce929d0e0e4736');
         self::assertSame('sales.deal_not_found', $rest['error_code']);
-        self::assertSame('deal_not_found', $rest['legacy_error_code']);
+        self::assertArrayNotHasKey('legacy_error_code', $rest);
 
         $signedRejection = $projector->toSignedWireRejection($problem, $newReceiver, $newReq, '4bf92f3577b34da6a3ce929d0e0e4736');
         /** @var mixed $rejectionBody */
@@ -273,6 +272,8 @@ final class N1UpgradeCompatibilityTest extends TestCase
             new WireResponse($signedRejection['status'], $signedRejection['headers'], $signedRejection['body']),
         );
         self::assertSame(WireOutcome::NotApplied, $receipt->result->outcome);
+        // Wire uses one flat identifier on the signed transport. REST retains the qualified domain code.
+        self::assertSame('sales_deal_not_found', $receipt->result->problem?->error_code);
 
         // Negative 1: Mixed claims (both company_id AND scope_id present) MUST be rejected!
         try {

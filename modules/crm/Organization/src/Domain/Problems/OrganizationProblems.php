@@ -24,7 +24,6 @@ final class OrganizationProblems
             errorCode: 'org.concurrency_conflict',
             detail: $detail,
             retryable: true,
-            legacyCode: 'command_in_progress',
             retryAfterSeconds: 1,
             previous: $previous,
         );
@@ -38,7 +37,6 @@ final class OrganizationProblems
             category: ProblemCategory::Validation,
             errorCode: 'org.hierarchy_cycle',
             detail: $detail,
-            legacyCode: 'cycle_detected',
             previous: $previous,
         );
     }
@@ -51,21 +49,18 @@ final class OrganizationProblems
             category: ProblemCategory::NotFound,
             errorCode: 'org.node_not_found',
             detail: $detail,
-            legacyCode: 'not_found',
             previous: $previous,
         );
     }
 
     public static function validationFailed(
         string $detail = 'Organization validation failed.',
-        string $legacyCode = 'validation_failed',
         ?Throwable $previous = null,
     ): DomainProblem {
         return new DomainProblem(
             category: ProblemCategory::Validation,
             errorCode: 'org.validation_failed',
             detail: $detail,
-            legacyCode: $legacyCode,
             previous: $previous,
         );
     }
@@ -100,7 +95,6 @@ final class OrganizationProblems
             detail: $detail ?? ucfirst(str_replace('_', ' ', $normalized)).'.',
             retryable: $retryable,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
             retryAfterSeconds: $normalized === 'command_in_progress' ? 1 : null,
             previous: $previous,
         );

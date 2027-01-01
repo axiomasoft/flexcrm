@@ -16,10 +16,10 @@ final class Safety20GraphValidatorTenVectorsTest extends TestCase
     {
         try {
             self::validate($graph);
-            self::fail("Expected DomainProblem with legacy code {$code}.");
+            self::fail("Expected DomainProblem with code {$code}.");
         } catch (DomainProblem $problem) {
             self::assertSame(422, $problem->httpStatus());
-            self::assertSame($code, $problem->legacyV1Code());
+            self::assertSame($code, $problem->errorCode);
         }
     }
 
@@ -28,11 +28,11 @@ final class Safety20GraphValidatorTenVectorsTest extends TestCase
         $simple = self::chain(2);
         yield 'missing start' => [[
             'nodes' => [['id' => 'end', 'type' => 'end']], 'edges' => [],
-        ], 'WFL_GRAPH_INVALID_TERMINALS'];
-        yield 'dead end' => [['edges' => []] + $simple, 'WFL_GRAPH_DEAD_END'];
-        yield '101 nodes' => [self::chain(101), 'wfl_graph_quota_exceeded'];
-        yield '201 edges' => [['edges' => array_fill(0, 201, $simple['edges'][0])] + $simple, 'wfl_graph_quota_exceeded'];
-        yield 'depth 31' => [self::chain(31), 'wfl_graph_quota_exceeded'];
+        ], 'workflows.graph_invalid_terminals'];
+        yield 'dead end' => [['edges' => []] + $simple, 'workflows.graph_dead_end'];
+        yield '101 nodes' => [self::chain(101), 'workflows.graph_quota_exceeded'];
+        yield '201 edges' => [['edges' => array_fill(0, 201, $simple['edges'][0])] + $simple, 'workflows.graph_quota_exceeded'];
+        yield 'depth 31' => [self::chain(31), 'workflows.graph_quota_exceeded'];
         $fork = ['nodes' => [['id' => 'start', 'type' => 'start'], ['id' => 'fork', 'type' => 'fork', 'join' => 'join'],
             ['id' => 'join', 'type' => 'join'], ['id' => 'end', 'type' => 'end']],
             'edges' => [['from' => 'start', 'to' => 'fork'], ['from' => 'join', 'to' => 'end']]];
@@ -42,23 +42,23 @@ final class Safety20GraphValidatorTenVectorsTest extends TestCase
             $fork['edges'][] = ['from' => 'fork', 'to' => $id];
             $fork['edges'][] = ['from' => $id, 'to' => 'join'];
         }
-        yield 'fork 11' => [$fork, 'wfl_graph_quota_exceeded'];
+        yield 'fork 11' => [$fork, 'workflows.graph_quota_exceeded'];
         $approval = self::chain(3);
         $approval['nodes'][1] = ['id' => 'n2', 'type' => 'approval', 'approvers' => [['type' => 'role', 'role' => 'unknown']]];
-        yield 'unknown approver role' => [$approval, 'WFL_GRAPH_INVALID_APPROVER'];
+        yield 'unknown approver role' => [$approval, 'workflows.graph_invalid_approver'];
         $deep = ['value' => true];
         for ($i = 0; $i < 8; $i++) {
             $deep = ['op' => 'not', 'args' => [$deep]];
         }
-        yield 'AST depth 9' => [['filter' => $deep] + $simple, 'WFL_GRAPH_INVALID_EXPR'];
+        yield 'AST depth 9' => [['filter' => $deep] + $simple, 'workflows.graph_invalid_expr'];
         $wide = ['value' => true];
         for ($i = 0; $i < 5; $i++) {
             $wide = ['op' => 'and', 'args' => [$wide, $wide]];
         }
         $wide = ['op' => 'and', 'args' => [$wide, ['value' => true]]];
-        yield 'AST 65 nodes' => [['filter' => $wide] + $simple, 'WFL_GRAPH_INVALID_EXPR'];
+        yield 'AST 65 nodes' => [['filter' => $wide] + $simple, 'workflows.graph_invalid_expr'];
         yield '101 in items' => [['filter' => ['op' => 'in', 'args' => [['value' => 'a'], ['list' => array_fill(0, 101, 'a')]]]] + $simple,
-            'WFL_GRAPH_INVALID_EXPR'];
+            'workflows.graph_invalid_expr'];
     }
 
     public function testAcceptsMaximumDepthAndBoundedExpressions(): void

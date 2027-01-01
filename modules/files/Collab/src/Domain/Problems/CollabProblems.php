@@ -43,7 +43,6 @@ final class CollabProblems
             detail: $resolvedDetail,
             retryable: $retryable || $status === 503,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 

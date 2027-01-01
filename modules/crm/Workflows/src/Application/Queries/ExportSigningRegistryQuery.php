@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
@@ -75,7 +76,7 @@ final readonly class ExportSigningRegistryInput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/processes/signing/registry/export', successStatus: 200)]
 #[RequiresPermission('workflows.signing.registry.export')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class ExportSigningRegistryQuery
 {
     public function __construct(
@@ -89,7 +90,7 @@ final readonly class ExportSigningRegistryQuery
         $grant = $this->access->prepare(
             permission: 'workflows.signing.registry.export',
             fields: ['scope', 'columns', 'registration'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: ['scope' => $in->scope, 'columns' => $in->columns, 'registration' => $in->registration],
         );
 

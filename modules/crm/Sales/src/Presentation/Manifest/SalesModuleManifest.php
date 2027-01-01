@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Sales\Presentation\Manifest;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use FlexCrm\Modules\Sales\Application\Actions\{ConvertLeadAction, CreateDealAction, CreateLeadAction, CreateRequestAction, FinalizeDealWonAction, IngestOmnichannelConversationAction, LinkSalesEntitiesAction, LogActivityAction, MergeSalesEntitiesAction, MoveDealStageAction, QualifyRequestAction, ReceiveSiteRequestAction, RecordMarketingConsentAction, SyncDealQuoteSnapshotAction, UpdateDealAction, UpsertCompanyAction, UpsertContactAction};
 use FlexCrm\Modules\Sales\Application\Queries\{FindDuplicateCounterpartiesQuery, GetPipelineAnalyticsQuery, GetSalesEntityCardQuery, ListPipelinesQuery, ListTimelineQuery, SearchCounterpartiesQuery, SearchDealsQuery, SearchLeadsQuery, SearchRequestsQuery};
 use Flex\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
-use Flex\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
+use FlexCrm\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
 
 final readonly class SalesModuleManifest implements CellModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
 {
@@ -63,7 +64,7 @@ final readonly class SalesModuleManifest implements CellModuleManifest, Permissi
     public function permissions(): array
     {
         return array_map(
-            static fn (array $p): PermissionDefinition => new PermissionDefinition($p[0], 'sales', $p[1], $p[1]),
+            static fn (array $p): PermissionDefinition => new PermissionDefinition($p[0], 'sales', $p[1], $p[1], supportedScopes: PermissionScopes::WORKSPACE),
             [
                 ['sales.entity.view', 'View Sales entities'], ['sales.entity.edit', 'Edit Sales entities'],
                 ['sales.entity.merge', 'Merge duplicate Sales counterparties'], ['sales.request.view', 'View Sales requests'],

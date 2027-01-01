@@ -13,7 +13,7 @@ use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Settings\Application\Actions\SetSettingOverrideAction;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingOverrideRepository;
 use Flex\Sdk\Attributes\ExposeWire;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 

@@ -22,7 +22,6 @@ final class DocumentVaultProblems
             errorCode: 'files.blocked_by_legal_hold',
             detail: $detail,
             httpStatusOverride: 423,
-            legacyCode: 'legal_hold_active',
         );
     }
 
@@ -73,7 +72,6 @@ final class DocumentVaultProblems
             detail: $resolvedDetail,
             retryable: $retryable || $status === 503,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

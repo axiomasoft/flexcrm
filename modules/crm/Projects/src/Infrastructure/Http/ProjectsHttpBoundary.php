@@ -6,6 +6,8 @@ namespace FlexCrm\Modules\Projects\Infrastructure\Http;
 
 use Closure;
 use Flex\Kernel\Problem\DomainProblem;
+use Flex\Runtime\Http\ProblemProjector;
+use Flex\Runtime\Http\ProblemProjectorConfig;
 use Flex\Wire\WireError;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -20,11 +22,8 @@ final class ProjectsHttpBoundary
         try {
             return $next($request);
         } catch (DomainProblem $error) {
-            $isProtocol = str_starts_with($error->errorCode, 'protocol.');
-            $code = $error->legacyV1Code() ?? ($isProtocol ? 'validation_failed' : $error->errorCode);
-            $status = $isProtocol ? 422 : $error->httpStatus();
-
-            return self::problem(new WireError($code, $status, $error->getMessage(), $error->isRetryable()));
+            return (new ProblemProjector(new ProblemProjectorConfig(errorUrnPrefix: 'urn:flexcrm:error:')))
+                ->toRestResponse($error, bin2hex(random_bytes(16)), $request->getPathInfo());
         } catch (WireError $error) {
             return self::problem($error);
         } catch (TooManyRequestsHttpException) {

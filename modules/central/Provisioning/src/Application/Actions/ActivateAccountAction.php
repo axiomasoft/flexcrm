@@ -43,7 +43,7 @@ final readonly class ActivateAccountAction
             }
 
             return $this->placements->advanceSaga($saga, $saga->cleanupState(), [
-                'last_error_code' => $failure instanceof DomainProblem ? ($failure->legacyV1Code() ?? $failure->errorCode) : 'account_activation_failed',
+                'last_error_code' => $failure instanceof DomainProblem ? $failure->errorCode : 'account_activation_failed',
             ]);
         }
     }

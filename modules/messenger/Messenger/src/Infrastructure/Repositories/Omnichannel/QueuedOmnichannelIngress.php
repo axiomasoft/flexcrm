@@ -26,12 +26,12 @@ final readonly class QueuedOmnichannelIngress implements OmnichannelIngressQueue
         $event = $scope.':'.hash('sha256', $deliveryId);
         $cache = $this->cache->store('central');
         if (!$cache instanceof Repository || !(($store = $cache->getStore()) instanceof LockProvider) || config('queue.default') !== 'database') {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.', legacyCode: 'omnichannel_ingress_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.');
         }
         try {
             $lock = $store->lock($event.':enqueue', 5);
             if (!$lock->get()) {
-                throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.', legacyCode: 'omnichannel_ingress_unavailable');
+                throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.');
             }
             try {
                 if ($cache->get($event) !== true) {
@@ -39,17 +39,17 @@ final readonly class QueuedOmnichannelIngress implements OmnichannelIngressQueue
                     $cache->add($bucket, 0, 120);
                     $attempts = $cache->increment($bucket);
                     if (!is_int($attempts) || $attempts < 1) {
-                        throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.', legacyCode: 'omnichannel_ingress_unavailable');
+                        throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.');
                     }
                     if ($attempts > 600) {
-                        throw new DomainProblem(ProblemCategory::RateLimited, 'messenger.webhook_rate_limited', 'Omnichannel webhook rate limit exceeded.', legacyCode: 'webhook_rate_limited');
+                        throw new DomainProblem(ProblemCategory::RateLimited, 'messenger.webhook_rate_limited', 'Omnichannel webhook rate limit exceeded.');
                     }
                     $receipt = $this->queue->dispatch(self::TYPE, [
                         'provider' => $provider, 'binding_key' => $bindingKey,
                         'delivery_id' => $deliveryId, 'body_base64' => base64_encode($body),
                     ], 'comms:comms-omnichannel');
                     if (!is_int($receipt) && !is_string($receipt)) {
-                        throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.', legacyCode: 'omnichannel_ingress_unavailable');
+                        throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.');
                     }
                     $cache->put($event, true, 86400);
                 }
@@ -59,7 +59,7 @@ final readonly class QueuedOmnichannelIngress implements OmnichannelIngressQueue
         } catch (DomainProblem $problem) {
             throw $problem;
         } catch (Throwable) {
-            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.', legacyCode: 'omnichannel_ingress_unavailable');
+            throw new DomainProblem(ProblemCategory::Unavailable, 'messenger.omnichannel_ingress_unavailable', 'Omnichannel ingress is unavailable.');
         }
     }
 }

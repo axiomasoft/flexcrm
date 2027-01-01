@@ -20,7 +20,6 @@ final class SalesProblems
             errorCode: 'sales.deal_not_found',
             detail: 'Requested deal does not exist or is not visible in the active scope.',
             context: ['deal_id' => $dealId],
-            legacyCode: 'resource_not_found',
         );
     }
 
@@ -31,7 +30,6 @@ final class SalesProblems
             errorCode: 'sales.deal_version_conflict',
             detail: 'Deal was modified concurrently; reload and retry.',
             context: ['deal_id' => $dealId, 'expected_version' => $expectedVersion],
-            legacyCode: 'stale_version',
         );
     }
 
@@ -46,7 +44,6 @@ final class SalesProblems
                 'target_stage_id' => $targetStageId,
                 'missing_gate' => $missingGate,
             ],
-            legacyCode: 'stage_gate_invalid',
         );
     }
 
@@ -56,7 +53,6 @@ final class SalesProblems
             category: ProblemCategory::Validation,
             errorCode: 'sales.validation_failed',
             detail: $detail,
-            legacyCode: 'validation_failed',
         );
     }
 
@@ -88,7 +84,6 @@ final class SalesProblems
             detail: $detail,
             retryable: $retryable,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

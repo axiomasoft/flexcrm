@@ -95,11 +95,9 @@ final class Wave15GistConcurrencyE2eTest extends TestCase
         $overbilling = ConstructionProblems::databaseProblem('23514', 'CNS_OVERBILLING_LIMIT_EXCEEDED');
         self::assertSame(409, $overbilling->httpStatus());
         self::assertSame('construction.overbilling_limit_exceeded', $overbilling->errorCode);
-        self::assertSame('cns_overbilling_limit_exceeded', $overbilling->legacyV1Code());
         $legalHold = ConstructionProblems::databaseProblem('55000', 'CNS_LEGAL_HOLD_402FZ');
         self::assertSame(423, $legalHold->httpStatus());
         self::assertSame('construction.legal_hold_402fz', $legalHold->errorCode);
-        self::assertSame('cns_legal_hold_402fz', $legalHold->legacyV1Code());
     }
 
     private function calendarConflict(): array

@@ -20,9 +20,9 @@ use Flex\Sdk\Access\PermissionCatalogContributor;
 use Flex\Sdk\Access\PermissionDefinition;
 use Flex\Sdk\Access\RolePresetGrant;
 use FlexCrm\Sdk\CellModuleManifest;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
-use Flex\Sdk\Settings\SettingDefinition;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 

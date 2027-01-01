@@ -37,7 +37,6 @@ final readonly class TkRfHolidayRuleService
                 detail: 'Active app:attendance license and personal AppSeat are required.',
                 context: ['slot_key' => 'app:attendance'],
                 httpStatusOverride: 403,
-                legacyCode: 'app_seat_required',
             );
         }
 
@@ -48,7 +47,6 @@ final readonly class TkRfHolidayRuleService
                 detail: 'Actor does not hold an active personal AppSeat for app:attendance.',
                 context: ['slot_key' => 'app:attendance'],
                 httpStatusOverride: 403,
-                legacyCode: 'app_seat_required',
             );
         }
     }

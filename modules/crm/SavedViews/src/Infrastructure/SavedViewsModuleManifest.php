@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SavedViews\Infrastructure;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use Flex\Kernel\Database\ScopedDatabasePort;
 use Flex\Kernel\Problem\DomainProblem;
@@ -479,30 +480,35 @@ final class SavedViewsModuleManifest extends ServiceProvider implements CellModu
                 domain: 'views',
                 title: 'Read saved views',
                 description: 'Allows listing and reading private and shared saved views.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'views.view.execute',
                 domain: 'views',
                 title: 'Execute saved views',
                 description: 'Allows executing saved view queries with FLS anti-oracle enforcement.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'views.view.create',
                 domain: 'views',
                 title: 'Create saved views',
                 description: 'Allows creating private or shared saved views.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'views.view.edit',
                 domain: 'views',
                 title: 'Edit and share saved views',
                 description: 'Allows updating saved views and managing share grants.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'views.view.delete',
                 domain: 'views',
                 title: 'Delete saved views',
                 description: 'Allows permanently deleting owned saved views.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
         ];

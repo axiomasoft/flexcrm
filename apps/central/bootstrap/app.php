@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Runtime\Bootstrap\AppBootstrap;
 use Flex\Runtime\Bootstrap\AppBootstrapConfig;
-use Flex\Runtime\Enums\RuntimeTopology;
 use Flex\Testing\TestGuardConfig;
 
 return AppBootstrap::create(new AppBootstrapConfig(

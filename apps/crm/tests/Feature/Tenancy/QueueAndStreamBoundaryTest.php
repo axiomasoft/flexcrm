@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tests\CrmCore\Tenancy;
 
-use App\Tenancy\OrgScopeFacility;
 use Flex\Runtime\ConnectionHygiene;
 use Flex\Runtime\Http\ContextRequestBoundaryMiddleware;
 use Flex\Runtime\QueueContextBoundary;
 use Flex\Runtime\QueueRegistry;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Runtime\Tenancy\QueueBoundaryFactory;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Database\DatabaseManager;
@@ -78,7 +78,7 @@ final class QueueAndStreamBoundaryTest extends RuntimeTestCase
                     ob_end_clean();
                 }
                 self::assertSame(ContextKind::Missing, $runtime->current()->kind);
-                self::assertFalse($app->bound(OrgScopeFacility::ACTIVE));
+                self::assertFalse($app->bound(ActiveScopeFrame::class));
             }
         } finally {
             unlink($file);

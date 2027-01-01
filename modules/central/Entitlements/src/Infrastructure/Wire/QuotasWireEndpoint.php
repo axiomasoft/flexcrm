@@ -115,7 +115,7 @@ final readonly class QuotasWireEndpoint
         } catch (DomainProblem $problem) {
             $result = $this->failure(
                 $call,
-                new WireError($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->getMessage(), $problem->isRetryable(), $problem->retryAfterSeconds),
+                new WireError($problem->errorCode, $problem->httpStatus(), $problem->getMessage(), $problem->isRetryable(), $problem->retryAfterSeconds),
             );
         } catch (WireError $error) {
             $result = $this->failure($call, $error);

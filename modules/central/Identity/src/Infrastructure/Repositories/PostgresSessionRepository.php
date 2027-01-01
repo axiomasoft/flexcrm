@@ -27,7 +27,7 @@ final readonly class PostgresSessionRepository implements SessionRepository
             ->where('is_active', true)
             ->value('id');
 
-        return is_string($id) ? $id : throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+        return is_string($id) ? $id : throw IdentityProblems::proofUnavailable();
     }
 
     public function createSession(array $attributes): void

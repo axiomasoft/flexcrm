@@ -184,7 +184,6 @@ final class CommerceMcpAndEntitlementGateTest extends TestCase
                             errorCode: 'commerce.confirmation_required',
                             detail: 'AlwaysTwoPhase HITL at1: ticket is required.',
                             httpStatusOverride: 428,
-                            legacyCode: 'confirmation_required',
                         );
                     }
                 },
@@ -207,7 +206,7 @@ final class CommerceMcpAndEntitlementGateTest extends TestCase
                 self::fail('Expected 428 confirmation_required on pipeline for '.$opId);
             } catch (DomainProblem $problem) {
                 self::assertSame(428, $problem->httpStatus());
-                self::assertSame('confirmation_required', $problem->legacyV1Code());
+                self::assertSame('commerce.confirmation_required', $problem->errorCode);
             }
         }
 
@@ -223,7 +222,7 @@ final class CommerceMcpAndEntitlementGateTest extends TestCase
             self::fail('Expected 428 confirmation_required directly on IssueOrderFromQuoteAction.');
         } catch (DomainProblem $problem) {
             self::assertSame(428, $problem->httpStatus());
-            self::assertSame('confirmation_required', $problem->legacyV1Code());
+            self::assertSame('commerce.confirmation_required', $problem->errorCode);
         }
 
         $subAction = new UpdateCustomerSubscriptionAction(
@@ -235,7 +234,7 @@ final class CommerceMcpAndEntitlementGateTest extends TestCase
             self::fail('Expected 428 confirmation_required directly on UpdateCustomerSubscriptionAction.');
         } catch (DomainProblem $problem) {
             self::assertSame(428, $problem->httpStatus());
-            self::assertSame('confirmation_required', $problem->legacyV1Code());
+            self::assertSame('commerce.confirmation_required', $problem->errorCode);
         }
     }
 

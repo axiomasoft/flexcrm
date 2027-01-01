@@ -226,8 +226,8 @@ final class EntityDirectoryWireAndSearchIntegrationTest extends TestCase
             public function entityTypes(): array
             {
                 return [
-                    new EntityTypeDescriptor(EntityTypeKey::fromString('sales.deal'), 'crm', 'sales.deals', 'Deal', new RetentionProfile(), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(true)]),
-                    new EntityTypeDescriptor(EntityTypeKey::fromString('tasks.task'), 'crm', 'tasks.tasks', 'Task', new RetentionProfile(), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(true)]),
+                    new EntityTypeDescriptor(EntityTypeKey::fromString('sales.deal'), 'crm', 'sales.deals', 'Deal', new RetentionProfile(defaultLegalBasis: '152fz_art21'), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(true)]),
+                    new EntityTypeDescriptor(EntityTypeKey::fromString('tasks.task'), 'crm', 'tasks.tasks', 'Task', new RetentionProfile(defaultLegalBasis: '152fz_art21'), extensions: ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(true)]),
                 ];
             }
         };

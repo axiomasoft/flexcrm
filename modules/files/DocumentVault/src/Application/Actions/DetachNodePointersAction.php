@@ -26,7 +26,7 @@ use Flex\Sdk\Operations\OperationContext;
     hitl: HitlPolicy::NONE,
     summary: 'Detach cell-owned blob pointers with caller cell verification and LegalHold enforcement.',
 )]
-// Sub-cell logical caller (verticals) maps to canonical macro-cell (crm) per ExposeWire::ALLOWED_CALLER_CELLS.
+// Sub-cell logical caller (verticals) maps to canonical macro-cell (crm).
 #[ExposeWire(
     path: '/internal/v1/files/nodes/detach-pointers',
     allowedCallers: ['messenger', 'feed', 'crm'],

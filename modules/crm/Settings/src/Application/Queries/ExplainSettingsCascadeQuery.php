@@ -92,13 +92,13 @@ final readonly class ExplainSettingsCascadeQuery
 
         return ExplainSettingsCascadeOutput::fromSteps(
             settingKey: $definition->key,
-            effectiveValue: $definition->secret ? SettingsCascadeResolver::REDACTED_SECRET : $resolved['value'],
-            effectiveLevel: $resolved['effective_level'],
-            effectiveScopeRef: $resolved['effective_scope_ref'],
-            locked: $resolved['locked'],
-            lockedByLevel: $resolved['locked_by_level'],
+            effectiveValue: $definition->secret ? SettingsCascadeResolver::REDACTED_SECRET : $resolved->value,
+            effectiveLevel: $resolved->effectiveLevel,
+            effectiveScopeRef: $resolved->effectiveScopeRef,
+            locked: $resolved->locked,
+            lockedByLevel: $resolved->lockedByLevel,
             isSecret: $definition->secret,
-            resolutionSteps: $resolved['steps'],
+            resolutionSteps: $resolved->steps,
         );
     }
 }

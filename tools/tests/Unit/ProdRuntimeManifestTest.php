@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace FlexCrm\Tools\Tests\Unit;
 
+use Flex\Kernel\Scope\SchemaSearchPath;
 use Flex\Runtime\Database\DatabaseConfigFactory;
+use FlexCrm\Tools\Testing\CellDatabaseFixture;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\EventMutex;
 use Illuminate\Console\Scheduling\Schedule;
@@ -407,40 +409,16 @@ final class ProdRuntimeManifestTest extends TestCase
 
     public function testDatabaseConfigFactorySeparatesControlTenantPooledAndDirectMaintenance(): void
     {
-        if (class_exists(Pgsql::class)) {
-            $_ = DatabaseConfigFactory::pdoOptions();
-            $connections = DatabaseConfigFactory::make('crm', 'org,access,sales,ext,pg_temp', [
-                'DB_PGBOUNCER_HOST' => 'pgbouncer',
-                'DB_PGBOUNCER_PORT' => '6432',
-                'DB_DIRECT_HOST' => 'postgres',
-                'DB_DIRECT_PORT' => '5432',
-                'DB_DATABASE' => 'acc_0123456789abcdef0123456789abcdef',
-                'DB_USERNAME' => 'crm_core_runtime',
-                'DB_CONTROL_DATABASE' => 'flexcrm_control',
-                'DB_CONTROL_USERNAME' => 'crm_core_runtime',
-                'DB_MIGRATOR_USERNAME' => 'crm_core_migrator',
-                'DB_SSLMODE' => 'verify-full',
-            ]);
-            $disablePreparesKey = Pgsql::ATTR_DISABLE_PREPARES;
-        } else {
-            // Bare PHP container without ext-pdo_pgsql: exercise the real DatabaseConfigFactory in a child process
-            $probe = sprintf(
-                'namespace Pdo { final class Pgsql { public const int ATTR_DISABLE_PREPARES = 1004; } } '
-                .'namespace { require %s; '
-                .'$c = \Flex\Runtime\Database\DatabaseConfigFactory::make("crm", "org,access,sales,ext,pg_temp", ['
-                .'"DB_PGBOUNCER_HOST" => "pgbouncer", "DB_PGBOUNCER_PORT" => "6432", "DB_DIRECT_HOST" => "postgres", "DB_DIRECT_PORT" => "5432", '
-                .'"DB_DATABASE" => "acc_0123456789abcdef0123456789abcdef", "DB_USERNAME" => "crm_core_runtime", '
-                .'"DB_CONTROL_DATABASE" => "flexcrm_control", "DB_CONTROL_USERNAME" => "crm_core_runtime", "DB_MIGRATOR_USERNAME" => "crm_core_migrator", "DB_SSLMODE" => "verify-full"'
-                .']); echo json_encode($c, JSON_THROW_ON_ERROR); }',
-                var_export($this->repoRoot.'/tools/testing/autoload-platform.php', true),
-            );
-            $res = $this->runCmd([PHP_BINARY, '-r', $probe]);
-            self::assertSame(0, $res['code'], $res['stderr']);
-            /** @var array<string, array<string, mixed>> $connections */
-            $connections = json_decode($res['stdout'], true, 512, JSON_THROW_ON_ERROR);
-            $disablePreparesKey = 1004;
-        }
+        $connections = DatabaseConfigFactory::make(
+            'crm',
+            SchemaSearchPath::from(['org', 'access', 'sales', 'ext']),
+            CellDatabaseFixture::crm(),
+        );
 
+        self::assertSame('org,access,sales,ext,pg_temp', $connections['tenant']['search_path']);
+        self::assertSame('flexcrm_control', $connections['control']['database']);
+        self::assertNotSame($connections['control']['database'], $connections['tenant']['database']);
+        self::assertSame($connections['tenant']['database'], $connections['pgsql_direct']['database']);
         self::assertSame('pgbouncer', $connections['control']['host']);
         self::assertSame(6432, $connections['control']['port']);
         self::assertSame('pgbouncer', $connections['tenant']['host']);
@@ -453,7 +431,7 @@ final class ProdRuntimeManifestTest extends TestCase
             self::assertSame('verify-full', $connections[$connName]['sslmode']);
             self::assertFalse($connections[$connName]['options'][PDO::ATTR_PERSISTENT]);
             self::assertFalse($connections[$connName]['options'][PDO::ATTR_EMULATE_PREPARES]);
-            self::assertTrue($connections[$connName]['options'][$disablePreparesKey]);
+            self::assertTrue($connections[$connName]['options'][Pgsql::ATTR_DISABLE_PREPARES]);
         }
     }
 

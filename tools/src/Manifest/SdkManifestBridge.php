@@ -219,7 +219,7 @@ final readonly class SdkManifestBridge
                     $manifest->moduleSlug(),
                 ));
             }
-            $placements[] = $this->serializePlacement($placement);
+            $placements[] = $placement->toArray();
         }
 
         return new CompiledModuleSpec(
@@ -248,7 +248,7 @@ final readonly class SdkManifestBridge
         $placements = [];
         foreach ($contract->placements() as $placement) {
             if ($placement instanceof AppPlacementDescriptor) {
-                $placements[] = $this->serializePlacement($placement);
+                $placements[] = $placement->toArray();
             }
         }
 
@@ -586,25 +586,6 @@ final readonly class SdkManifestBridge
         $instance = $ref->newInstance();
 
         return $instance;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function serializePlacement(AppPlacementDescriptor $placement): array
-    {
-        return [
-            'placementId' => $placement->placementId,
-            'appSlug' => $placement->appSlug,
-            'slot' => $placement->slot->value,
-            'surfaceMode' => $placement->surfaceMode->value,
-            'title' => $placement->title,
-            'entrypoint' => $placement->entrypoint,
-            'requiredAppSlot' => $placement->requiredAppSlot,
-            'requiredPermission' => $placement->requiredPermission,
-            'targetEntityTypes' => $placement->targetEntityTypes,
-            'sortOrder' => $placement->sortOrder,
-        ];
     }
 
     private function extractDeclaredClass(string $filePath): ?string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Tests\Unit;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Application\Services\PermissionCatalogCompilationPass;
 use FlexCrm\Modules\Access\Domain\DataScope;
@@ -147,7 +148,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             public function permissions(): array
             {
                 return [
-                    new PermissionDefinition('sales.deal.view', 'sales', 'View deals', 'Read deal records.'),
+                    new PermissionDefinition('sales.deal.view', 'sales', 'View deals', 'Read deal records.', supportedScopes: PermissionScopes::WORKSPACE),
                 ];
             }
 
@@ -169,7 +170,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             public function permissions(): array
             {
                 return [
-                    new PermissionDefinition('sales.deal.view', 'sales', 'Duplicate view deals', 'Duplicate.'),
+                    new PermissionDefinition('sales.deal.view', 'sales', 'Duplicate view deals', 'Duplicate.', supportedScopes: PermissionScopes::WORKSPACE),
                 ];
             }
 
@@ -195,7 +196,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             public function permissions(): array
             {
                 return [
-                    new PermissionDefinition('sales.lead.view', 'sales', 'View leads', 'Read leads.'),
+                    new PermissionDefinition('sales.lead.view', 'sales', 'View leads', 'Read leads.', supportedScopes: PermissionScopes::WORKSPACE),
                 ];
             }
 
@@ -230,7 +231,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             public function permissions(): array
             {
                 return [
-                    new PermissionDefinition('construction.site.view', 'construction', 'Hijacked', 'Unauthorized vertical domain.'),
+                    new PermissionDefinition('construction.site.view', 'construction', 'Hijacked', 'Unauthorized vertical domain.', supportedScopes: PermissionScopes::WORKSPACE),
                 ];
             }
 
@@ -333,7 +334,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         $foreign = new class implements PermissionCatalogContributor {
             public function permissions(): array
             {
-                return [new PermissionDefinition('sales.deal.create', 'sales', 'Create deals', 'Create a deal.')];
+                return [new PermissionDefinition('sales.deal.create', 'sales', 'Create deals', 'Create a deal.', supportedScopes: PermissionScopes::WORKSPACE)];
             }
 
             public function rolePresetGrants(): array { return []; }
@@ -352,7 +353,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
         $contributor = new class implements PermissionCatalogContributor {
             public function permissions(): array
             {
-                return [new PermissionDefinition('wire.entities.resolve_access', 'wire', 'Resolve access', 'Entity access.')];
+                return [new PermissionDefinition('wire.entities.resolve_access', 'wire', 'Resolve access', 'Entity access.', supportedScopes: PermissionScopes::WORKSPACE)];
             }
 
             public function rolePresetGrants(): array
@@ -383,6 +384,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
                             domain: 'collab',
                             title: 'Edit document',
                             description: 'Edit document.',
+                            supportedScopes: PermissionScopes::WORKSPACE,
                             requiredAppSlot: $this->slot,
                         ),
                     ];
@@ -429,7 +431,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
                 public function permissions(): array
                 {
                     return [
-                        new PermissionDefinition($this->key, $this->domain, 'Forbidden key', 'Must fail compilation.'),
+                        new PermissionDefinition($this->key, $this->domain, 'Forbidden key', 'Must fail compilation.', supportedScopes: PermissionScopes::WORKSPACE),
                     ];
                 }
 
@@ -456,7 +458,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             public function permissions(): array
             {
                 return [
-                    new PermissionDefinition('wire.crm.access_evaluate', 'wire', 'Wire access', 'Infra only.'),
+                    new PermissionDefinition('wire.crm.access_evaluate', 'wire', 'Wire access', 'Infra only.', supportedScopes: PermissionScopes::WORKSPACE),
                 ];
             }
 
@@ -508,7 +510,7 @@ final class PermissionCatalogCompilationPassTest extends TestCase
             public function permissions(): array
             {
                 return [
-                    new PermissionDefinition('sales.deal.view', 'sales', 'View deals', 'View deals.'),
+                    new PermissionDefinition('sales.deal.view', 'sales', 'View deals', 'View deals.', supportedScopes: PermissionScopes::WORKSPACE),
                 ];
             }
 

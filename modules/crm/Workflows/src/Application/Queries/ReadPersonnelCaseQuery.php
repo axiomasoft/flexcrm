@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\PreparePersonnelCaseInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
@@ -32,7 +33,7 @@ final readonly class ReadPersonnelCaseInput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/processes/signing/personnel-cases/{id}', successStatus: 200)]
 #[RequiresPermission('workflows.signing.personnel.view')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class ReadPersonnelCaseQuery
 {
     public function __construct(
@@ -46,7 +47,7 @@ final readonly class ReadPersonnelCaseQuery
         $grant = $this->access->prepare(
             permission: 'workflows.signing.personnel.view',
             fields: ['id'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: ['id' => strtolower($in->id)],
         );
 

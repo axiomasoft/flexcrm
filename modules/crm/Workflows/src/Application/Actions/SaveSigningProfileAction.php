@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
@@ -25,7 +26,7 @@ use Illuminate\Database\ConnectionInterface;
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/processes/signing/profiles', successStatus: 201)]
 #[RequiresPermission('workflows.signing.profile.manage')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class SaveSigningProfileAction
 {
     public function __construct(
@@ -43,7 +44,7 @@ final readonly class SaveSigningProfileAction
         $grant = $this->access->prepare(
             permission: 'workflows.signing.profile.manage',
             fields: ['legalEntityRef', 'provider', 'simulatorScenario', 'validFrom', 'expectedVersion'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: [
                 'legalEntityRef' => strtolower($in->legalEntityRef),
                 'provider' => $in->provider,

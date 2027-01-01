@@ -59,7 +59,7 @@ final readonly class ExecuteTenantBuildStepAction
         } catch (Throwable $failure) {
             // Keep the last persisted physical evidence, including an OID recorded immediately after CREATE.
             return $this->placements->advanceSaga($saga, $saga->cleanupState(), [
-                'last_error_code' => $failure instanceof DomainProblem ? ($failure->legacyV1Code() ?? $failure->errorCode) : match ($saga->state) {
+                'last_error_code' => $failure instanceof DomainProblem ? $failure->errorCode : match ($saga->state) {
                     SagaState::DbCloning => 'database_clone_failed',
                     SagaState::PostCloneHardened => 'tenant_seed_failed',
                     SagaState::Verified => 'account_activation_failed',

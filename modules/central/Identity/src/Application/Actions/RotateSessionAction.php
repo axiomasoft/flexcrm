@@ -31,7 +31,7 @@ final readonly class RotateSessionAction
     /** @return array<string, mixed> */
     public function execute(#[SensitiveParameter] string $token): array
     {
-        $this->transactions->refuseInsideTransaction('identity_proof_unavailable');
+        $this->transactions->refuseInsideTransaction('proof_unavailable');
         if (preg_match('/\Aflx_refresh_[a-f0-9]{64}\z/', $token) !== 1) {
             throw self::invalidRefresh();
         }
@@ -72,7 +72,7 @@ final readonly class RotateSessionAction
                 $response = [];
                 if ($session->active_account_id !== null) {
                     $membership = $this->memberships->requireActiveAccount($identity, $session->active_account_id);
-                    $signingKey = $key ?? throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+                    $signingKey = $key ?? throw IdentityProblems::proofUnavailable();
                     $response = [
                         'account_id' => $membership->account_id,
                         'expires_in' => Ed25519AssertionIssuer::TTL,

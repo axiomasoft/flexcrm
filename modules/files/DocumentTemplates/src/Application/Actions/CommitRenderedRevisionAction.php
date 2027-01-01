@@ -99,7 +99,6 @@ final readonly class CommitRenderedRevisionAction
                 errorCode: 'files.blocked_by_legal_hold',
                 detail: 'Target node or drive is under an active statutory LegalHold.',
                 httpStatusOverride: 423,
-                legacyCode: 'blocked_by_legal_hold',
             );
         }
 
@@ -115,7 +114,6 @@ final readonly class CommitRenderedRevisionAction
                 errorCode: 'files.blob_not_clean',
                 detail: sprintf('Rendered blob has scan_status="%s"; only clean blobs can be committed.', $scanStatus),
                 httpStatusOverride: 422,
-                legacyCode: 'blob_not_clean',
             );
         }
 
@@ -144,7 +142,6 @@ final readonly class CommitRenderedRevisionAction
                 errorCode: 'files.occ_conflict',
                 detail: 'Optimistic concurrency conflict while committing rendered node revision.',
                 httpStatusOverride: 409,
-                legacyCode: 'occ_conflict',
             );
         }
         $revisionId = (string) ($committed['revision_id'] ?? $input->renderJobId);

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Feed\Tests\Integration;
 
 use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Testing\{PostgresAdmin, ServiceComponentTestCase, TestGuardConfig, TestResourceGuard};
-use FlexCrm\Feed\FeedPublicationScopeFacility;
+use FlexCrm\Feed\FeedPublicationScope;
 use FlexCrm\Modules\Feed\Application\Ports\FeedTransaction;
 use FlexCrm\Modules\Feed\Domain\FeedAccess;
 use FlexCrm\Modules\Feed\Infrastructure\SocKit\{FeedMutationAuthorityFence, FeedOwnerTransactionRunner, SocKitActor, TariffGatedActionAuthorizer};
@@ -72,7 +72,7 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         }
         $this->configureDeployment($db);
         $this->enableFeature($a->accountId());
-        $facility = $this->app->make(FeedPublicationScopeFacility::class);
+        $facility = $this->app->make(FeedPublicationScope::class);
         $actors = $this->app->make(SocKitActor::class);
         $runner = $this->app->make(OwnerTransactionRunner::class);
         $fence = $this->app->make(MutationAuthorityFence::class);
@@ -164,7 +164,7 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
                 self::assertSame(0, $db->transactionLevel());
                 self::assertFalse($pdo->inTransaction());
                 self::assertFalse($actors->reading());
-                self::assertFalse($this->app->bound(FeedPublicationScopeFacility::ACTIVE));
+                self::assertFalse($this->app->bound(FeedPublicationScope::FRAME));
                 self::assertNull($db->scalar("SELECT nullif(current_setting('flexcrm.active_role_id', true),'')"));
                 self::assertNull($db->scalar("SELECT nullif(current_setting('flexcrm.company_id', true),'')"));
             }
@@ -179,7 +179,7 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
         $db = $this->runtimeConnection();
         $access = FeedPostgresFixture::access($db, []);
         $this->configureDeployment($db);
-        $facility = $this->app->make(FeedPublicationScopeFacility::class);
+        $facility = $this->app->make(FeedPublicationScope::class);
         $runner = $this->app->make(OwnerTransactionRunner::class);
         $purpose = new Purpose('tenant:http');
         $this->enableFeature($access->accountId());
@@ -208,7 +208,7 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
                 $facility->run($candidate, $purpose, $grant, $refuse);
                 self::fail("Invalid {$fault} admitted");
             } catch (\Tenant\Exceptions\TenantFailure) {
-                self::assertFalse($this->app->bound(FeedPublicationScopeFacility::ACTIVE));
+                self::assertFalse($this->app->bound(FeedPublicationScope::FRAME));
                 self::assertSame(0, $db->transactionLevel());
             }
             $cache->put($routeKey, $route);
@@ -249,7 +249,7 @@ final class CompanyFeedSocKitPostgresTest extends ServiceComponentTestCase
             self::fail('Disconnected PDO was reused.');
         } catch (\LogicException) {
             self::assertNull($db->getRawPdo());
-            self::assertFalse($this->app->bound(FeedPublicationScopeFacility::ACTIVE));
+            self::assertFalse($this->app->bound(FeedPublicationScope::FRAME));
             self::assertFalse($this->app->bound(SocKitActor::READER));
         }
     }

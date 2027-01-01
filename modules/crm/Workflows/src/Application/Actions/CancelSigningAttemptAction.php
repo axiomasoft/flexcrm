@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
@@ -68,7 +69,7 @@ final readonly class CancelSigningAttemptInput
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/processes/signing/attempts/{attempt}/cancel', successStatus: 202)]
 #[RequiresPermission('workflows.signing.attempt.cancel')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class CancelSigningAttemptAction
 {
     public function __construct(
@@ -86,7 +87,7 @@ final readonly class CancelSigningAttemptAction
         $grant = $this->access->prepare(
             permission: 'workflows.signing.attempt.cancel',
             fields: ['attempt', 'expectedVersion', 'reason'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: $in->canonicalPayload(),
         );
 

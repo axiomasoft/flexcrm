@@ -362,13 +362,13 @@ final class EntityAuthorityAntiOracleTest extends TestCase
                 $profiles = ['discussionProfile' => new DiscussionProfile(true), 'driveProfile' => new DriveProfile(true)];
 
                 return [
-                    new EntityTypeDescriptor(EntityTypeKey::fromString('sales.deal'), 'crm', 'sales.deals', 'Deal', new RetentionProfile(), extensions: $profiles),
+                    new EntityTypeDescriptor(EntityTypeKey::fromString('sales.deal'), 'crm', 'sales.deals', 'Deal', new RetentionProfile(defaultLegalBasis: '152fz_art21'), extensions: $profiles),
                     new EntityTypeDescriptor(
                         EntityTypeKey::fromString('vert_construction.object'),
                         'crm',
                         'vert_construction.objects',
                         'Construction object',
-                        new RetentionProfile(),
+                        new RetentionProfile(defaultLegalBasis: '152fz_art21'),
                         requiredAppSlot: 'app:construction',
                         extensions: $profiles,
                     ),

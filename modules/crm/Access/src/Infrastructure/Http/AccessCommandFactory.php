@@ -59,12 +59,7 @@ final readonly class AccessCommandFactory
     public function mapException(Throwable $error): ?array
     {
         if ($error instanceof DomainProblem) {
-            $code = match ($error->legacyV1Code()) {
-                'lockout_prevented_last_company_owner', 'command_in_progress', 'assignment_changed', 'invalid_precondition' => $error->legacyV1Code(),
-                default => $error->errorCode,
-            };
-
-            return ['error_code' => $code, 'status' => $error->httpStatus(), 'retryable' => $error->isRetryable()];
+            return ['error_code' => $error->errorCode, 'status' => $error->httpStatus(), 'retryable' => $error->isRetryable()];
         }
         if ($error instanceof WireError) {
             return ['error_code' => str_replace('.', '_', $error->errorCode), 'status' => $error->status, 'retryable' => $error->retryable];

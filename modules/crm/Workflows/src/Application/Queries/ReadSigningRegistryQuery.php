@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
@@ -115,7 +116,7 @@ final readonly class ReadSigningRegistryInput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/processes/signing/envelopes', successStatus: 200)]
 #[RequiresPermission('workflows.signing.registry.view')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class ReadSigningRegistryQuery
 {
     public function __construct(
@@ -129,7 +130,7 @@ final readonly class ReadSigningRegistryQuery
         $grant = $this->access->prepare(
             permission: 'workflows.signing.registry.view',
             fields: ['view', 'scope', 'registration', 'limit'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: ['view' => $in->view, 'scope' => $in->scope, 'registration' => $in->registration],
         );
 

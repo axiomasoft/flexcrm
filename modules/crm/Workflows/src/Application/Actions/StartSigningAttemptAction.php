@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
@@ -91,7 +92,7 @@ final readonly class StartSigningAttemptInput
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/processes/signing/envelopes/{id}/attempts', successStatus: 202)]
 #[RequiresPermission('workflows.signing.attempt.start')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class StartSigningAttemptAction
 {
     public function __construct(
@@ -109,7 +110,7 @@ final readonly class StartSigningAttemptAction
         $grant = $this->access->prepare(
             permission: 'workflows.signing.attempt.start',
             fields: ['id', 'partyId', 'expectedVersion', 'profileRef', 'profileVersion', 'confirmed'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: $in->canonicalPayload(),
         );
 

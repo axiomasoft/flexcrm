@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Queries;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
@@ -40,7 +41,7 @@ final readonly class ReadSigningEnvelopeInput
 )]
 #[ExposeRest(method: HttpMethod::GET, path: '/api/v1/processes/signing/envelopes/{id}', successStatus: 200)]
 #[RequiresPermission('workflows.signing.envelope.view')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class ReadSigningEnvelopeQuery
 {
     public function __construct(
@@ -54,7 +55,7 @@ final readonly class ReadSigningEnvelopeQuery
         $grant = $this->access->prepare(
             permission: 'workflows.signing.envelope.view',
             fields: ['id'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: ['id' => $in->id],
         );
 

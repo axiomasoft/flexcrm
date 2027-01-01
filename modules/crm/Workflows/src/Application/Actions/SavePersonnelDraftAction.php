@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\PreparePersonnelCaseInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
@@ -58,7 +59,7 @@ final readonly class SavePersonnelDraftInput
 )]
 #[ExposeRest(method: HttpMethod::PUT, path: '/api/v1/processes/signing/personnel-drafts/{draft}', successStatus: 200)]
 #[RequiresPermission('workflows.signing.personnel.draft')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class SavePersonnelDraftAction
 {
     public function __construct(
@@ -76,7 +77,7 @@ final readonly class SavePersonnelDraftAction
         $grant = $this->access->prepare(
             permission: 'workflows.signing.personnel.draft',
             fields: ['draft', 'legalEntityRef', 'templateRevision', 'fields', 'expectedVersion'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: $in->canonicalPayload(),
         );
 

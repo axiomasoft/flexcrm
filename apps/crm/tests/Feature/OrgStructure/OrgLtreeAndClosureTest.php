@@ -10,7 +10,7 @@ use LogicException;
 use DateTimeImmutable;
 use DateTimeZone;
 use Flex\Kernel\Events\DomainEvent;
-use Flex\Kernel\Hierarchy\LtreePathCodec;
+use Flex\Sdk\Hierarchy\LtreePathCodec;
 use Flex\Kernel\Scope\ScopeContext;
 use Flex\Runtime\TenantSqlGuard;
 use Flex\Outbox\Contracts\ConsumedDelivery;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Box\ControlPlane;
 
+use Flex\Kernel\Runtime\RuntimeTopology;
 use Flex\Operations\Bus\BusInTransactionGuard;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\ServiceProvider;
@@ -24,10 +25,10 @@ final class BoxControlPlaneServiceProvider extends ServiceProvider
             } elseif ($app->bound(DatabaseManager::class)) {
                 $guard = new BusInTransactionGuard(
                     static fn (): array => array_values($app->make(DatabaseManager::class)->getConnections()),
-                    topology: 'modular-box',
+                    topology: RuntimeTopology::ModularBox,
                 );
             } else {
-                $guard = new BusInTransactionGuard(topology: 'modular-box');
+                $guard = new BusInTransactionGuard(topology: RuntimeTopology::ModularBox);
             }
 
             return new BoxLocalOperationExecutor(

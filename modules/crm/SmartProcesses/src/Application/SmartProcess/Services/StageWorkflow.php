@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\SmartProcesses\Application\SmartProcess\Services;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use Flex\Kernel\Problem\DomainProblem;
@@ -23,7 +24,7 @@ final readonly class StageWorkflow
 
     public function prepare(PreparedAuthorization $auth, string $definition): array
     {
-        $this->tariff->requireFeature($auth->accountId, 'tasks.dynamic_workflows', true, $auth->policyEpoch);
+        $this->tariff->requireFeature($auth->accountId, TaskEntitlements::DYNAMIC_WORKFLOWS, true, $auth->policyEpoch);
 
         try {
             [$version, $department] = $this->access->run(

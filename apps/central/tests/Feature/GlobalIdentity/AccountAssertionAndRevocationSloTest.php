@@ -40,7 +40,7 @@ final class AccountAssertionAndRevocationSloTest extends TestCase
         self::assertSame($identity, $verified['sub']);
         self::assertSame(1045, $verified['exp']);
         self::assertSame(4, $verified['pol_epoch']);
-        $this->assertProblem('invalid_assertion', 401, fn () => $assertions->verify($jwt, $alpha, 1045));
+        $this->assertProblem('identity.invalid_assertion', 401, fn () => $assertions->verify($jwt, $alpha, 1045));
     }
 
     #[Group('identity-unit')]
@@ -53,23 +53,23 @@ final class AccountAssertionAndRevocationSloTest extends TestCase
         $identity = UuidV7::generate();
         $key = $assertions->prepare();
         $jwt = $assertions->issue($key, $identity, $alpha, 2, 3, 4, 1000);
-        $this->assertProblem('invalid_assertion', 401, fn () => $assertions->verify($jwt, UuidV7::generate(), 1000));
+        $this->assertProblem('identity.invalid_assertion', 401, fn () => $assertions->verify($jwt, UuidV7::generate(), 1000));
         [$head, $body, $sig] = explode('.', $jwt);
         $tampered = $head.'.'.$body.'.'.($sig[0] === 'A' ? 'B' : 'A').substr($sig, 1);
-        $this->assertProblem('invalid_assertion', 401, fn () => $assertions->verify($tampered, $alpha, 1000));
+        $this->assertProblem('identity.invalid_assertion', 401, fn () => $assertions->verify($tampered, $alpha, 1000));
 
         $unknown = $assertions->issue(['kid' => 'unknown'] + $key, $identity, $alpha, 2, 3, 4, 1000);
-        $this->assertProblem('invalid_assertion', 401, fn () => $assertions->verify($unknown, $alpha, 1000));
+        $this->assertProblem('identity.invalid_assertion', 401, fn () => $assertions->verify($unknown, $alpha, 1000));
 
         $duplicate = rtrim(strtr(base64_encode('{"iss":"https://id.flex1.ru","exp":1045,"exp":1046}'), '+/', '-_'), '=');
         $signed = $head.'.'.$duplicate;
         $signature = sodium_bin2base64(sodium_crypto_sign_detached($signed, $key['key']), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $this->assertProblem('invalid_assertion', 401, fn () => $assertions->verify($signed.'.'.$signature, $alpha, 1000));
+        $this->assertProblem('identity.invalid_assertion', 401, fn () => $assertions->verify($signed.'.'.$signature, $alpha, 1000));
 
         $noncanonical = sodium_bin2base64(' '.sodium_base642bin($body, SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
         $signed = $head.'.'.$noncanonical;
         $signature = sodium_bin2base64(sodium_crypto_sign_detached($signed, $key['key']), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $this->assertProblem('invalid_assertion', 401, fn () => $assertions->verify($signed.'.'.$signature, $alpha, 1000));
+        $this->assertProblem('identity.invalid_assertion', 401, fn () => $assertions->verify($signed.'.'.$signature, $alpha, 1000));
     }
 
     #[Group('identity-unit')]
@@ -96,12 +96,12 @@ final class AccountAssertionAndRevocationSloTest extends TestCase
         $proof = $this->createMock(RevocationProof::class);
         $proof->expects(self::once())->method('verify')->with([
             'rev:global:'.$identity => 1, 'rev:acc:'.$alpha.':'.$identity => 1, 'rev:pat:'.$pat => 0,
-        ])->willThrowException(IdentityProblems::forCode('identity_proof_unavailable', 503));
+        ])->willThrowException(IdentityProblems::proofUnavailable());
         $assertions = new Ed25519AssertionIssuer(new Ed25519TokenCodec($this->keys(), new JcsCanonicalizer(), 'https://id.flex1.ru'), $proof);
         $jwt = $assertions->issue($assertions->prepare(), $identity, $alpha, 1, 1, 1, 1000, [
             'pat_id' => $pat, 'active_role_id' => UuidV7::generate(), 'company_id' => UuidV7::generate(), 'abilities' => ['identity.me'],
         ]);
-        $this->assertProblem('identity_proof_unavailable', 503, fn () => $assertions->verify($jwt, $alpha, 1020));
+        $this->assertProblem('identity.proof_unavailable', 503, fn () => $assertions->verify($jwt, $alpha, 1020));
     }
 
     #[Group('identity-unit')]
@@ -153,12 +153,12 @@ final class AccountAssertionAndRevocationSloTest extends TestCase
             $target = $fixture->identity();
             $account = $fixture->account($target, 'alpha')['account'];
             $service = $fixture->app->make(ImpersonationService::class);
-            $this->assertProblem('invalid_impersonation_grant', 422,
+            $this->assertProblem('identity.invalid_impersonation_grant', 422,
                 fn () => $service->grant($support, $support, $target, $account, 'T1', 'support', 1800));
-            $this->assertProblem('invalid_impersonation_grant', 422,
+            $this->assertProblem('identity.invalid_impersonation_grant', 422,
                 fn () => $service->grant($support, $approver, $target, $account, 'T1', 'support', 14401));
             $grant = $service->grant($support, $approver, $target, $account, 'T1', 'support', 14400);
-            $this->assertProblem('invalid_impersonation_grant', 403, fn () => $service->mint($grant, $target));
+            $this->assertProblem('identity.invalid_impersonation_grant', 403, fn () => $service->mint($grant, $target));
             $claims = $fixture->app->make(Ed25519AssertionIssuer::class)->verify($service->mint($grant, $support), $account, now()->timestamp);
             self::assertSame($target, $claims['sub']);
             self::assertSame($target, $claims['target_identity_id']);
@@ -207,7 +207,7 @@ final class AccountAssertionAndRevocationSloTest extends TestCase
                 $db->selectOne("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true)", [$alpha['account']]);
                 self::assertSame(1, $db->table('identity.cp_identities_wire_commands')->count());
             });
-            $this->assertProblem('identity_revoked', 401, fn () => $assertions->verify($alphaJwt, $alpha['account'], now()->timestamp));
+            $this->assertProblem('identity.revoked', 401, fn () => $assertions->verify($alphaJwt, $alpha['account'], now()->timestamp));
             self::assertSame($id, $assertions->verify($betaJwt, $beta['account'], now()->timestamp)['sub']);
             $denied = $fixture->call('POST', '/api/v1/auth/switch-account', ['account_id' => $alpha['account']],
                 ['Idempotency-Key' => 'alpha-after-revocation']);
@@ -222,7 +222,7 @@ final class AccountAssertionAndRevocationSloTest extends TestCase
             $operation();
             self::fail('Expected an identity problem.');
         } catch (DomainProblem $error) {
-            self::assertSame($code, $error->legacyV1Code() ?? $error->errorCode);
+            self::assertSame($code, $error->errorCode);
             self::assertSame($status, $error->httpStatus());
         }
     }

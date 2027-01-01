@@ -120,7 +120,6 @@ final class ProvisionSagaIdempotencyTest extends TestCase
                     self::fail('Invalid signed request was accepted.');
                 } catch (DomainProblem $failure) {
                     self::assertSame('provisioning.'.$code, $failure->errorCode);
-                    self::assertSame($code, $failure->legacyV1Code());
                     $response = ProvisionAccountRequest::problem($invalid, $failure);
                     self::assertSame($status, $response->getStatusCode());
                     self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
@@ -476,7 +475,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
     private static function assertSignupConflict(array $problem): void
     {
         self::assertSame('provisioning.signup_key_conflict', $problem['error_code']);
-        self::assertSame('signup_key_conflict', $problem['legacy_error_code']);
+        self::assertArrayNotHasKey('legacy_error_code', $problem);
         self::assertFalse($problem['retryable']);
     }
 
@@ -571,7 +570,7 @@ final class ProvisionSagaIdempotencyTest extends TestCase
                 } else {
                     self::assertSame(409, $http);
                     self::assertSame('provisioning.command_in_progress', $receipt['error_code']);
-                    self::assertSame('command_in_progress', $receipt['legacy_error_code']);
+                    self::assertArrayNotHasKey('legacy_error_code', $receipt);
                     self::assertTrue($receipt['retryable']);
                 }
             }

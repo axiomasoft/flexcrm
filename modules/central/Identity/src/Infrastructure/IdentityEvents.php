@@ -23,7 +23,7 @@ final class IdentityEvents
             false,
         );
         if ($sequence === null || !isset($sequence->identity_event_sequence)) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
         $seq = (int) $sequence->identity_event_sequence;
         $writer = new OutboxWriter(schema: 'cp_integration', rejectFloats: true);
@@ -52,7 +52,7 @@ final class IdentityEvents
         };
         $receipt = $writer->write($db, $event, $consumers);
         if ($receipt->eventId !== $event->eventId) {
-            throw IdentityProblems::forCode('identity_proof_unavailable', 503);
+            throw IdentityProblems::proofUnavailable();
         }
     }
 }

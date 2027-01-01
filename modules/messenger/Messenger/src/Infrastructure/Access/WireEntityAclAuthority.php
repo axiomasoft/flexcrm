@@ -142,6 +142,6 @@ final readonly class WireEntityAclAuthority implements EntityAclAuthority
 
     private function unavailable(): DomainProblem
     {
-        return new DomainProblem(ProblemCategory::Unavailable, 'messenger.acl_authority_unavailable', 'Entity ACL authority is unavailable.', legacyCode: 'acl_authority_unavailable');
+        return new DomainProblem(ProblemCategory::Unavailable, 'messenger.acl_authority_unavailable', 'Entity ACL authority is unavailable.');
     }
 }

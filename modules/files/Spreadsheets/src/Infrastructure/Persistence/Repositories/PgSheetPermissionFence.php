@@ -47,7 +47,7 @@ final readonly class PgSheetPermissionFence implements SheetPermissionFence
             }
             foreach ($keys as $coordinate => $key) {
                 if ($expected[$coordinate] !== ($versions[$key] ?? 0)) {
-                    throw SpreadsheetsProblems::fromCode('STALE_PERMISSION_VERSION', 409);
+                    throw SpreadsheetsProblems::fromCode(SpreadsheetsProblems::STALE_PERMISSION_VERSION, 409);
                 }
             }
         });

@@ -30,7 +30,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
         $database = $this->database->connection('pgsql');
         $lock = $database->selectOne('SELECT pg_try_advisory_xact_lock(pg_catalog.hashtextextended(?, 0)) AS acquired', [$upload->operationId]);
         if ($lock->acquired !== true) {
-            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_busy', 'Attachment upload is busy.', legacyCode: 'attachment_upload_busy');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_busy', 'Attachment upload is busy.');
         }
 
         $message = $database->table('messenger.chatom_msg_messages as message')
@@ -40,7 +40,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             ->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden')
             ->whereRaw(self::HISTORY_VISIBLE);
         if (!$message->exists()) {
-            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.');
         }
 
         $intent = $this->intents()->where('id', $upload->operationId);
@@ -53,7 +53,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
         if ($existing !== null) {
             foreach ($proof as $column => $value) {
                 if (($column === 'size_bytes' ? (int) $existing->{$column} : $existing->{$column}) !== $value) {
-                    throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_id_conflict', 'Attachment upload operation ID conflict.', legacyCode: 'attachment_upload_id_conflict');
+                    throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_id_conflict', 'Attachment upload operation ID conflict.');
                 }
             }
 
@@ -65,7 +65,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
                 $expired = $this->transition($intent->where('state', 'submitting')->where('lease_token', $existing->lease_token)
                     ->where('lease_expires_at', '<=', $database->raw('clock_timestamp()')), ['state' => 'uncertain', 'lease_token' => null, 'lease_expires_at' => null]);
                 if ($expired !== 1) {
-                    throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_busy', 'Attachment upload is busy.', legacyCode: 'attachment_upload_busy');
+                    throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_busy', 'Attachment upload is busy.');
                 }
             }
         }
@@ -78,7 +78,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
         ];
         if ($existing === null) {
             if ($this->intents()->insertOrIgnore(['id' => $upload->operationId, ...$proof, ...$leaseAttributes]) !== 1) {
-                throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_id_conflict', 'Attachment upload operation ID conflict.', legacyCode: 'attachment_upload_id_conflict');
+                throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_id_conflict', 'Attachment upload operation ID conflict.');
             }
         } else {
             if ($this->transition($this->intents()->where('id', $upload->operationId)->where('state', 'uncertain'), $leaseAttributes) !== 1) {
@@ -96,7 +96,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             ->where('lease_expires_at', '>', $database->raw('clock_timestamp()'));
         $intent = $leaseQuery->first();
         if ($intent === null || !hash_equals($intent->sha256, $pointer->blobRef)) {
-            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_fence_lost', 'Attachment upload lease fence lost.', legacyCode: 'attachment_upload_fence_lost');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_fence_lost', 'Attachment upload lease fence lost.');
         }
 
         if ($this->transition($leaseQuery->where('sha256', $pointer->blobRef), [
@@ -106,7 +106,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             'lease_token' => null,
             'lease_expires_at' => null,
         ]) !== 1) {
-            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_fence_lost', 'Attachment upload lease fence lost.', legacyCode: 'attachment_upload_fence_lost');
+            throw new DomainProblem(ProblemCategory::Conflict, 'messenger.attachment_upload_fence_lost', 'Attachment upload lease fence lost.');
         }
 
         if (!$clean) {
@@ -128,7 +128,7 @@ final readonly class PgAttachmentRepository implements AttachmentRepository
             ->where('message.channel_id', $intent->channel_id)->whereNull('message.deleted_at')->where('message.status', '<>', 'hidden')
             ->whereRaw(self::HISTORY_VISIBLE)->exists();
         if (!$messageIsActive) {
-            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.', legacyCode: 'attachment_access_denied');
+            throw new DomainProblem(ProblemCategory::Authorization, 'messenger.attachment_access_denied', 'Attachment access denied.');
         }
 
         $database->table('messenger.chatom_msg_attachments')->insert([

@@ -29,7 +29,7 @@ final readonly class GuardedWorkbookRuntime implements WorkbookRuntime
             if (($request->selector->sparse ?? false) === true && $problem->httpStatus() === 413) {
                 throw new WorkbookProblem('projection_limit_exceeded', 413, $problem->context);
             }
-            throw new WorkbookProblem($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->context);
+            throw new WorkbookProblem($problem->errorCode, $problem->httpStatus(), $problem->context);
         }
         $reply = $this->upstream->exchange($request);
         try {
@@ -44,7 +44,7 @@ final readonly class GuardedWorkbookRuntime implements WorkbookRuntime
                 }
             }
         } catch (DomainProblem $problem) {
-            throw new WorkbookProblem($problem->legacyV1Code() ?? $problem->errorCode, $problem->httpStatus(), $problem->context);
+            throw new WorkbookProblem($problem->errorCode, $problem->httpStatus(), $problem->context);
         }
 
         return $reply;

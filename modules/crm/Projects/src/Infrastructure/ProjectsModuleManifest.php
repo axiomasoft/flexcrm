@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Projects\Infrastructure;
 
+use FlexCrm\Sdk\Access\PermissionScopes;
 use Closure;
 use Flex\Kernel\Database\ExternalIoGuard;
 use Flex\Kernel\Database\TransactionState;
@@ -365,24 +366,28 @@ final class ProjectsModuleManifest extends ServiceProvider implements CellModule
                 domain: 'projects',
                 title: 'View project workspaces',
                 description: 'Allows reading visible project workspaces, spaces, and filtered entity links.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'projects.project.create',
                 domain: 'projects',
                 title: 'Create project workspaces',
                 description: 'Allows creating project collaboration workspaces from templates.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'projects.project.edit',
                 domain: 'projects',
                 title: 'Edit project workspaces',
                 description: 'Allows updating project metadata, status transitions, and entity links.',
+                supportedScopes: PermissionScopes::WORKSPACE,
             ),
             new PermissionDefinition(
                 key: 'projects.member.manage',
                 domain: 'projects',
                 title: 'Manage project members and department bindings',
                 description: 'Allows adding/removing members and binding departments with Principal-Group URN sync.',
+                supportedScopes: PermissionScopes::WORKSPACE,
                 sensitive: true,
             ),
         ];
@@ -424,7 +429,7 @@ final class ProjectsModuleManifest extends ServiceProvider implements CellModule
                 displayName: 'Project',
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '152fz_art21',
-                    supportsLegalHold402Fz: true,
+                    supportsLegalHold: true,
                 ),
                 supportsBoards: true,
                 supportsSavedViews: true,

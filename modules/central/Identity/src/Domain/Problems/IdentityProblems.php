@@ -13,17 +13,9 @@ use Flex\Kernel\Problem\ProblemCategory;
  */
 final class IdentityProblems
 {
-    public static function forCode(string $legacyCode, int $status = 422, ?string $detail = null): DomainProblem
+    public static function forCode(string $code, int $status = 422, ?string $detail = null): DomainProblem
     {
-        $normalized = strtolower(trim($legacyCode));
-        $normalized = str_starts_with($normalized, 'identity.') ? substr($normalized, strlen('identity.')) : $normalized;
-        $reason = match ($normalized) {
-            'identity_revoked' => 'revoked',
-            'identity_proof_unavailable' => 'proof_unavailable',
-            'identity_scope_mismatch' => 'scope_mismatch',
-            'identity_email_exists' => 'email_exists',
-            default => $normalized,
-        };
+        $reason = strtolower(trim($code));
         if (preg_match('/\A[a-z][a-z0-9_]{1,63}\z/', $reason) !== 1) {
             $reason = 'invalid_request';
         }
@@ -42,9 +34,8 @@ final class IdentityProblems
         return new DomainProblem(
             category: $category,
             errorCode: 'identity.'.$reason,
-            detail: $detail ?? ucfirst(str_replace('_', ' ', $legacyCode)).'.',
+            detail: $detail ?? ucfirst(str_replace('_', ' ', $code)).'.',
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $legacyCode,
         );
     }
 
@@ -60,7 +51,7 @@ final class IdentityProblems
 
     public static function revoked(): DomainProblem
     {
-        return self::forCode('identity_revoked', 401, 'Identity has been revoked.');
+        return self::forCode('revoked', 401, 'Identity has been revoked.');
     }
 
     public static function tokenExpired(): DomainProblem
@@ -68,9 +59,9 @@ final class IdentityProblems
         return self::forCode('token_expired', 401, 'Authentication token has expired.');
     }
 
-    public static function proofUnavailable(?string $code = null): DomainProblem
+    public static function proofUnavailable(): DomainProblem
     {
-        return self::forCode($code ?? 'identity_proof_unavailable', 503, 'Identity proof verification is unavailable.');
+        return self::forCode('proof_unavailable', 503, 'Identity proof verification is unavailable.');
     }
 
     public static function validationFailed(string $detail = 'Identity validation failed.'): DomainProblem

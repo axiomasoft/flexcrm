@@ -38,7 +38,6 @@ final class SmartProcessesProblems
             errorCode: 'smart_process.'.$reason,
             detail: $detail ?? ucfirst(str_replace('_', ' ', $reason)).'.',
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

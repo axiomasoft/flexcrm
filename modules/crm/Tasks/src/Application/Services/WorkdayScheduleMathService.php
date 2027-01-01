@@ -8,7 +8,6 @@ use Closure;
 use DateTimeImmutable;
 use Flex\Kernel\Problem\DomainProblem;
 use Flex\Kernel\Problem\ProblemCategory;
-use Flex\Runtime\Operations\OperationPipeline;
 use FlexCrm\Modules\Tasks\Domain\Contracts\WorkCalendarReader;
 use FlexCrm\Modules\Tasks\Domain\Enums\DependencyType;
 use FlexCrm\Modules\Tasks\Domain\ValueObjects\LagWorkMinutes;
@@ -129,7 +128,12 @@ final readonly class WorkdayScheduleMathService
     private static function checkDeadline(int $deadlineMonotonicNs): void
     {
         if (hrtime(true) >= $deadlineMonotonicNs) {
-            throw OperationPipeline::deadlineExceeded(0);
+            throw new DomainProblem(
+                category: ProblemCategory::Timeout,
+                errorCode: 'protocol.deadline_exceeded',
+                detail: 'The scheduling deadline elapsed before the next calendar read.',
+                context: ['remaining_ms' => 0],
+            );
         }
     }
 

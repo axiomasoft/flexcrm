@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Infrastructure;
 
-use App\Tenancy\OrgScopeFacility;
 use Flex\Kernel\Database\ScopedDatabasePort;
 use Flex\Kernel\Entitlements\TariffGatePort;
 use Flex\Runtime\Operations\CompiledOperationSpec;
 use Flex\Runtime\Operations\FieldProjectionHook;
+use Flex\Runtime\Tenancy\ActiveScopeFrame;
 use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Application\Actions\AssignRoleAction;
 use FlexCrm\Modules\Access\Application\Actions\CreateRoleAction;
@@ -118,7 +118,7 @@ final class AccessModuleManifest extends ServiceProvider implements CellModuleMa
         );
 
         $tenantConnection = static fn (Application $c): \Closure => static fn (): ConnectionInterface =>
-            $c->bound(OrgScopeFacility::ACTIVE)
+            $c->bound(ActiveScopeFrame::class)
                 ? $c->make(TenantDynamicConnectionResolver::class)->connection()
                 : $c->make(DatabaseManager::class)->connection('tenant_direct');
 
@@ -591,7 +591,7 @@ final class AccessModuleManifest extends ServiceProvider implements CellModuleMa
     /** @return array{actor_id:string, identity:string, revision:string}|null */
     private static function admittedScope(Application $app, string $account): ?array
     {
-        if (!$app->bound(OrgScopeFacility::ACTIVE) || !$app->bound('request')) {
+        if (!$app->bound(ActiveScopeFrame::class) || !$app->bound('request')) {
             return null;
         }
         try {

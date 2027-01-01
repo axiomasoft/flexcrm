@@ -88,7 +88,6 @@ final readonly class ConfirmDaySessionAction
                 errorCode: 'attendance.confirmation_required',
                 detail: 'Confirming a workday session requires a ConfirmationGate ticket (at1:).',
                 httpStatusOverride: 428,
-                legacyCode: 'confirmation_required',
             );
         }
 
