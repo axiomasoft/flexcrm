@@ -33,7 +33,10 @@ final class PlacementResolverEpochFenceTest extends TestCase
         self::assertFalse($wroteCache);
 
         $epochs = $this->createMock(EpochFenceRepository::class);
-        $epochs->method('readVector')->willReturn(null);
+        $epochs->expects(self::once())
+            ->method('readVector')
+            ->with(self::ACCOUNT_ID, self::ACTOR_ID)
+            ->willReturn(null);
         $wroteCache = false;
         $missingRow = $this->resolver($epochs, $wroteCache);
 
@@ -51,13 +54,16 @@ final class PlacementResolverEpochFenceTest extends TestCase
     public function test_stored_epoch_one_still_resolves_that_epoch(): void
     {
         $epochs = $this->createMock(EpochFenceRepository::class);
-        $epochs->method('readVector')->willReturn([
-            'rev_epoch' => 1,
-            'policy_epoch' => 1,
-            'role_epoch' => 1,
-            'app_seat_epoch' => 1,
-            'catalog_hash' => 'a1b2c3d4e5f60718',
-        ]);
+        $epochs->expects(self::once())
+            ->method('readVector')
+            ->with(self::ACCOUNT_ID, self::ACTOR_ID)
+            ->willReturn([
+                'rev_epoch' => 1,
+                'policy_epoch' => 1,
+                'role_epoch' => 1,
+                'app_seat_epoch' => 1,
+                'catalog_hash' => 'a1b2c3d4e5f60718',
+            ]);
         $wroteCache = false;
         $resolver = $this->resolver($epochs, $wroteCache);
 
