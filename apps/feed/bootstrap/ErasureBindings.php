@@ -9,6 +9,7 @@ use Flex\Kernel\Scope\ScopeContext;
 use Flex\Outbox\Consumer\FencedConsumer;
 use Flex\Runtime\Bootstrap\CellRuntimeBindings;
 use Flex\Runtime\Tenancy\CellProcessScope;
+use Flex\Runtime\Wire\MountedWireIdentity;
 use Flex\Runtime\{ConnectionHygiene, FileSecrets};
 use Flex\Wire\Client\WireClient;
 use Flex\Kernel\Json\JcsCanonicalizer;
@@ -72,7 +73,7 @@ final class ErasureBindings
         $app->bind(ErasureWorker::class, static fn ($app) => new ErasureWorker(
             new PgErasureJobs($app->make(DatabaseManager::class)->connection('pgsql')),
             $app->make(SubjectErasureOrchestrator::class),
-            static fn (ScopeContext $scope): string => CellRuntimeBindings::wireIdentity($app, $scope, 'ai')->actorId,
+            static fn (ScopeContext $scope): string => $app->make(MountedWireIdentity::class)->forScope($scope, 'ai')->actorId,
             $app->make(DatabaseManager::class),
             $app->make(FencedConsumer::class),
             $app->make(KnowKitErasureReceiptConsumer::class),
@@ -92,7 +93,7 @@ final class ErasureBindings
             new WireErasureFiles($wire),
             new WireKnowKitSubjectPurge($wire),
             new FileSecrets((string) (getenv('FEED_ERASURE_KEY_DIR') ?: getenv('COMMS_ERASURE_KEY_DIR') ?: '/run/secrets/feed/erasure')),
-            static fn (ScopeContext $scope, string $peer) => CellRuntimeBindings::wireIdentity($app, $scope, $peer),
+            $app->make(MountedWireIdentity::class)->forScope(...),
             static function () use ($app): void {
                 $app->make(ConnectionHygiene::class)->assertIdle();
                 $redis = $app->make('redis');
