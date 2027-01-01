@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Domain\Contracts;
 
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 
 /**
  * @phpstan-type CachedResolvedSetting array{

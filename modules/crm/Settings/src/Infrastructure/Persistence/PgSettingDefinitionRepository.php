@@ -12,9 +12,9 @@ use Flex\Kernel\Problem\ProblemCategory;
 use Flex\Kernel\Scope\ScopeContext;
 use FlexCrm\Modules\Settings\Domain\Contracts\SettingDefinitionCatalog;
 use Flex\Sdk\Attributes\ExposeWire;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
-use Flex\Sdk\Settings\SettingDefinition;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use Illuminate\Database\ConnectionInterface;
 
 final class PgSettingDefinitionRepository implements SettingDefinitionCatalog

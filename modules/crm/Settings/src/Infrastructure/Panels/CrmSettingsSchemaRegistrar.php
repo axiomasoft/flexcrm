@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace FlexCrm\Modules\Settings\Infrastructure\Panels;
 
 use Flex\Panels\Registries\SettingsSchemaRegistry;
-use Flex\Sdk\Settings\CrmSettingsHierarchy;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
-use Flex\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\CrmSettingsHierarchy;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\SettingDefinition;
 use Flex\Sdk\Settings\SettingsScopeHierarchy;
 
 /**

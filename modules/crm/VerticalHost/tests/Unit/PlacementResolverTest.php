@@ -38,7 +38,7 @@ use Flex\Sdk\Entity\EntityTypeDescriptor;
 use Flex\Sdk\Entity\EntityTypeKey;
 use Flex\Sdk\Entity\RetentionProfile;
 use Flex\Sdk\Operations\OperationContext;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
 use Flex\Sdk\ValueObjects\UuidV7 as SdkUuidV7;
 use FlexCrm\Sdk\Verticals\PurgeBlocker;
 use FlexCrm\Sdk\Verticals\VerticalEntityTypeContributor;

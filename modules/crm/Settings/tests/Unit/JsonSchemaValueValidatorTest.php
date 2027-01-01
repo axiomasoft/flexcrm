@@ -16,8 +16,8 @@ use FlexCrm\Modules\Settings\Domain\Services\JsonSchemaValueValidator;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Crypto\SodiumSettingSecretCipher;
 use Flex\Sdk\Operations\OperationContext;
-use Flex\Sdk\Settings\SettingDefinition;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use Flex\Sdk\ValueObjects\UuidV7;
 use PHPUnit\Framework\TestCase;
 

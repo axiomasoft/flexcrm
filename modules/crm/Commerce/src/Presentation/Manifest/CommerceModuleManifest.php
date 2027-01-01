@@ -11,7 +11,7 @@ use FlexCrm\Modules\Commerce\Infrastructure\AiFina\CommerceFinanceDocumentBridge
 use Flex\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
-use Flex\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
+use FlexCrm\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
 
 final readonly class CommerceModuleManifest implements CellModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
 {

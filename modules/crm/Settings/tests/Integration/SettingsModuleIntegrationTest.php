@@ -37,9 +37,9 @@ use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepos
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingOverrideRepository;
 use FlexCrm\Modules\Settings\Infrastructure\SettingsModuleManifest;
 use Flex\Sdk\Operations\OperationContext;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
-use Flex\Sdk\Settings\SettingDefinition;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use Flex\Sdk\ValueObjects\UuidV7;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use Generator;

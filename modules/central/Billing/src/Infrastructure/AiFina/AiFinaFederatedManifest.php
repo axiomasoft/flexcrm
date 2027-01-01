@@ -17,9 +17,9 @@ use FlexCrm\Sdk\Federation\FederatedModule;
 use Flex\Sdk\Placements\AppPlacementDescriptor;
 use Flex\Sdk\Placements\PlacementSlot;
 use Flex\Sdk\Placements\PlacementSurfaceMode;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
-use Flex\Sdk\Settings\SettingDefinition;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use RuntimeException;
 
 /**

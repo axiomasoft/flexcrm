@@ -9,7 +9,7 @@ use FlexCrm\Modules\Sales\Application\Queries\{FindDuplicateCounterpartiesQuery,
 use Flex\Sdk\Access\{PermissionCatalogContributor, PermissionDefinition};
 use Flex\Sdk\Events\ConsumerRegistration;
 use FlexCrm\Sdk\CellModuleManifest;
-use Flex\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
+use FlexCrm\Sdk\Settings\{ModuleSettingsContributor, SettingDefinition, SettingsScopeLevel};
 
 final readonly class SalesModuleManifest implements CellModuleManifest, PermissionCatalogContributor, ModuleSettingsContributor
 {

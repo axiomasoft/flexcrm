@@ -8,12 +8,36 @@ use Flex\Kernel\Identifiers\UuidV7;
 use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Settings\Domain\Entities\SettingOverride;
 use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
-use Flex\Sdk\Settings\SettingDefinition;
-use Flex\Sdk\Settings\SettingsScopeLevel;
+use FlexCrm\Sdk\Settings\SettingDefinition;
+use FlexCrm\Sdk\Settings\SettingsScopeLevel;
 use PHPUnit\Framework\TestCase;
 
 final class SettingsCascadeResolverTest extends TestCase
 {
+    public function test_masks_every_secret_reference_and_respects_the_override_ceiling(): void
+    {
+        $resolver = new SettingsCascadeResolver();
+        $definition = new SettingDefinition(
+            'access.signing_key', ['type' => ['string', 'null']], 'private-default',
+            maxOverrideLevel: SettingsScopeLevel::ACCOUNT, secret: true, clientVisible: false,
+        );
+        $account = new SettingOverride(UuidV7::generate(), null, $definition->key, SettingsScopeLevel::ACCOUNT, 'account', null, null);
+        $user = new SettingOverride(UuidV7::generate(), null, $definition->key, SettingsScopeLevel::USER, 'user', null, 'unused', true);
+        $result = $resolver->resolve($definition, [$user, $account]);
+
+        self::assertSame(SettingsScopeLevel::ACCOUNT, $result->effectiveLevel);
+        self::assertFalse($result->locked);
+        self::assertSame(SettingsCascadeResolver::REDACTED_SECRET, $result->value);
+        self::assertNull($result->winningOverride);
+        foreach ($result->steps as $step) {
+            self::assertContains($step->rawOrMaskedValue, [null, SettingsCascadeResolver::REDACTED_SECRET]);
+        }
+
+        $trusted = $resolver->resolve($definition, [$user, $account], maskSecrets: false);
+        self::assertNull($trusted->value);
+        self::assertSame($account, $trusted->winningOverride);
+    }
+
     public function test_7level_cascade_and_ltree_department_inheritance(): void
     {
         $resolver = new SettingsCascadeResolver();
@@ -63,13 +87,13 @@ final class SettingsCascadeResolverTest extends TestCase
         ];
 
         $fullResult = $resolver->resolve($definition, $allOverrides, 'hq.sales.enterprise');
-        self::assertSame('from_user', $fullResult['value']);
-        self::assertSame(SettingsScopeLevel::USER, $fullResult['effective_level']);
-        self::assertSame($userId, $fullResult['effective_scope_ref']);
-        self::assertFalse($fullResult['locked']);
+        self::assertSame('from_user', $fullResult->value);
+        self::assertSame(SettingsScopeLevel::USER, $fullResult->effectiveLevel);
+        self::assertSame($userId, $fullResult->effectiveScopeRef);
+        self::assertFalse($fullResult->locked);
 
         // Explain returns all 7 levels + expanded 3 matching ltree department nodes (9 steps total; sibling `hq.sales_emea` excluded!)
-        $steps = $fullResult['steps'];
+        $steps = $fullResult->steps;
         self::assertCount(9, $steps);
         self::assertSame('hq', $steps[4]->deptPath);
         self::assertSame('hq.sales', $steps[5]->deptPath);
@@ -78,44 +102,44 @@ final class SettingsCascadeResolverTest extends TestCase
         // Without User -> ActiveRole wins
         $withoutUser = [$systemOverride, $planOverride, $accountOverride, $companyOverride, $deptRootOverride, $deptBranchOverride, $deptLeafOverride, $deptSiblingOverride, $roleOverride];
         $roleResult = $resolver->resolve($definition, $withoutUser, 'hq.sales.enterprise');
-        self::assertSame('from_active_role', $roleResult['value']);
-        self::assertSame(SettingsScopeLevel::ACTIVE_ROLE, $roleResult['effective_level']);
+        self::assertSame('from_active_role', $roleResult->value);
+        self::assertSame(SettingsScopeLevel::ACTIVE_ROLE, $roleResult->effectiveLevel);
 
         // Without ActiveRole -> Leaf Department (`hq.sales.enterprise`) wins over parent departments (`hq`, `hq.sales`)
         $withoutRole = [$systemOverride, $planOverride, $accountOverride, $companyOverride, $deptRootOverride, $deptBranchOverride, $deptLeafOverride, $deptSiblingOverride];
         $leafDeptResult = $resolver->resolve($definition, $withoutRole, 'hq.sales.enterprise');
-        self::assertSame('from_dept_enterprise', $leafDeptResult['value']);
-        self::assertSame(SettingsScopeLevel::DEPARTMENT, $leafDeptResult['effective_level']);
+        self::assertSame('from_dept_enterprise', $leafDeptResult->value);
+        self::assertSame(SettingsScopeLevel::DEPARTMENT, $leafDeptResult->effectiveLevel);
 
         // Inherited from parent department (`hq.sales`) when sub-department (`hq.sales.smb`) has no override of its own
         $inheritedDeptResult = $resolver->resolve($definition, $withoutRole, 'hq.sales.smb');
-        self::assertSame('from_dept_sales', $inheritedDeptResult['value']);
-        self::assertSame(SettingsScopeLevel::DEPARTMENT, $inheritedDeptResult['effective_level']);
-        self::assertSame($deptBranchId, $inheritedDeptResult['effective_scope_ref']);
+        self::assertSame('from_dept_sales', $inheritedDeptResult->value);
+        self::assertSame(SettingsScopeLevel::DEPARTMENT, $inheritedDeptResult->effectiveLevel);
+        self::assertSame($deptBranchId, $inheritedDeptResult->effectiveScopeRef);
 
         // Inherited from root department (`hq`) when `hq.hr` has no override of its own (and `hq.sales` is not a prefix of `hq.hr`)
         $rootDeptResult = $resolver->resolve($definition, $withoutRole, 'hq.hr');
-        self::assertSame('from_dept_root', $rootDeptResult['value']);
-        self::assertSame($deptRootId, $rootDeptResult['effective_scope_ref']);
+        self::assertSame('from_dept_root', $rootDeptResult->value);
+        self::assertSame($deptRootId, $rootDeptResult->effectiveScopeRef);
 
         // Without matching Department -> Company < Account < PlanApp < System < Default
         $companyResult = $resolver->resolve($definition, [$systemOverride, $planOverride, $accountOverride, $companyOverride], 'other_root.team');
-        self::assertSame('from_company', $companyResult['value']);
+        self::assertSame('from_company', $companyResult->value);
 
         $accountResult = $resolver->resolve($definition, [$systemOverride, $planOverride, $accountOverride]);
-        self::assertSame('from_account', $accountResult['value']);
+        self::assertSame('from_account', $accountResult->value);
 
         $planResult = $resolver->resolve($definition, [$systemOverride, $planOverride]);
-        self::assertSame('from_plan_app', $planResult['value']);
+        self::assertSame('from_plan_app', $planResult->value);
 
         $sysResult = $resolver->resolve($definition, [$systemOverride]);
-        self::assertSame('from_system', $sysResult['value']);
+        self::assertSame('from_system', $sysResult->value);
 
         $defaultResult = $resolver->resolve($definition, []);
-        self::assertSame('default_list', $defaultResult['value']);
-        self::assertSame(SettingsScopeLevel::GLOBAL, $defaultResult['effective_level']);
-        self::assertSame('global', $defaultResult['effective_scope_ref']);
-        self::assertSame('global', $defaultResult['steps'][0]->scopeRef);
+        self::assertSame('default_list', $defaultResult->value);
+        self::assertSame(SettingsScopeLevel::GLOBAL, $defaultResult->effectiveLevel);
+        self::assertSame('global', $defaultResult->effectiveScopeRef);
+        self::assertSame('global', $defaultResult->steps[0]->scopeRef);
     }
 
     public function test_locked_by_parent_blocks_child_override(): void
@@ -146,13 +170,13 @@ final class SettingsCascadeResolverTest extends TestCase
         $userOverride = new SettingOverride(UuidV7::generate(), $companyId, $definition->key, SettingsScopeLevel::USER, $userId, null, false, false, 1, $userId, $accountId);
 
         $resolved = $resolver->resolve($definition, [$lockedCompany, $childDept, $roleOverride, $userOverride], 'hq.sales.team1');
-        self::assertTrue($resolved['value']);
-        self::assertSame(SettingsScopeLevel::COMPANY, $resolved['effective_level']);
-        self::assertTrue($resolved['locked']);
-        self::assertSame(SettingsScopeLevel::COMPANY, $resolved['locked_by_level']);
+        self::assertTrue($resolved->value);
+        self::assertSame(SettingsScopeLevel::COMPANY, $resolved->effectiveLevel);
+        self::assertTrue($resolved->locked);
+        self::assertSame(SettingsScopeLevel::COMPANY, $resolved->lockedByLevel);
 
         $ignoredLevels = [];
-        foreach ($resolved['steps'] as $step) {
+        foreach ($resolved->steps as $step) {
             if ($step->ignoredDueToParentLock) {
                 $ignoredLevels[] = $step->scopeLevel;
             }

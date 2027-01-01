@@ -7,7 +7,7 @@ namespace FlexCrm\Sdk\Federation;
 use Flex\Sdk\Access\PermissionCatalogContributor;
 use Flex\Sdk\Entity\EntityTypeDescriptor;
 use Flex\Sdk\Placements\AppPlacementDescriptor;
-use Flex\Sdk\Settings\ModuleSettingsContributor;
+use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\FederatedModuleContract;
 
 /**

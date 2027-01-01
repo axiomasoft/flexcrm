@@ -131,7 +131,7 @@ final readonly class ResolveEffectiveSettingQuery
         );
 
         $encodedValue = json_encode(
-            $definition->secret ? SettingsCascadeResolver::REDACTED_SECRET : $resolved['value'],
+            $definition->secret ? SettingsCascadeResolver::REDACTED_SECRET : $resolved->value,
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
 
@@ -142,9 +142,9 @@ final readonly class ResolveEffectiveSettingQuery
             setting: [
                 'setting_key' => $definition->key,
                 'value_json' => $encodedValue,
-                'effective_level' => $resolved['effective_level'],
-                'effective_scope_ref' => $resolved['effective_scope_ref'],
-                'locked' => $resolved['locked'],
+                'effective_level' => $resolved->effectiveLevel,
+                'effective_scope_ref' => $resolved->effectiveScopeRef,
+                'locked' => $resolved->locked,
                 'is_secret' => $definition->secret,
             ],
             ttlSeconds: $this->ttlSeconds,
@@ -154,9 +154,9 @@ final readonly class ResolveEffectiveSettingQuery
         return new ResolveEffectiveSettingOutput(
             settingKey: $definition->key,
             valueJson: $encodedValue,
-            effectiveLevel: $resolved['effective_level'],
-            effectiveScopeRef: $resolved['effective_scope_ref'],
-            locked: $resolved['locked'],
+            effectiveLevel: $resolved->effectiveLevel,
+            effectiveScopeRef: $resolved->effectiveScopeRef,
+            locked: $resolved->locked,
             isSecret: $definition->secret,
             fromCache: false,
         );
@@ -234,7 +234,7 @@ final readonly class ResolveEffectiveSettingQuery
             maskSecrets: false,
         );
 
-        $winner = $resolved['winning_override'];
+        $winner = $resolved->winningOverride;
         if ($winner === null) {
             return $definition->defaultValue;
         }

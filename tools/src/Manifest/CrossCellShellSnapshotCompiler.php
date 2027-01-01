@@ -10,7 +10,7 @@ use Flex\Panels\Data\NavTarget;
 use Flex\Panels\Registries\AppPlacementRegistry;
 use Flex\Panels\Registries\NavigationRegistry;
 use Flex\Sdk\Placements\PlacementSlot;
-use Flex\Sdk\Settings\CrmSettingsHierarchy;
+use FlexCrm\Sdk\Settings\CrmSettingsHierarchy;
 use FlexCrm\Sdk\CellModuleManifest;
 use ReflectionClass;
 use RuntimeException;
