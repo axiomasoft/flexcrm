@@ -6,11 +6,11 @@ namespace FlexCrm\Modules\Organization\Domain;
 
 use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use Flex\Kernel\Hierarchy\LtreePathCodec;
+use Flex\Sdk\Hierarchy\LtreePathCodec;
 use InvalidArgumentException;
 
 /**
- * Pure hierarchy path planner using FlexChassis LtreePathCodec for cycle rejection
+ * Pure hierarchy path planner using the SDK path codec for cycle rejection
  * and deterministic subtree path rewriting.
  */
 final class TreeMovePlanner

@@ -6,7 +6,7 @@ namespace FlexCrm\Modules\Organization\Domain;
 
 use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Organization\Domain\Problems\OrganizationProblems;
-use Flex\Kernel\Hierarchy\LtreePathCodec;
+use Flex\Sdk\Hierarchy\LtreePathCodec;
 use InvalidArgumentException;
 
 final class OrgIdentifier
