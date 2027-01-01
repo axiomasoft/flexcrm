@@ -9,6 +9,7 @@ use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\PreparedAuthorization;
 use FlexCrm\Modules\Sales\Application\Company\Services\CrmRecordAccess;
+use FlexCrm\Modules\Sales\Application\Services\SalesReadFailure;
 use FlexCrm\Modules\Sales\Application\Stage\Ports\SalesRecordRepository;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
 use Flex\Kernel\Problem\DomainProblem;
@@ -51,7 +52,7 @@ final readonly class TimelineAccess
         try {
             $finance = $this->access->prepare('crm.timeline.view_finance', [], resource: $facts);
         } catch (WireError|DomainProblem $error) {
-            if (($error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode) !== 'authorization_denied') {
+            if (!SalesReadFailure::deniesAuthorization($error)) {
                 throw $error;
             }
         }

@@ -15,7 +15,7 @@ use FlexCrm\Modules\Access\Application\Services\ResourceGrantMatcher;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
-use RuntimeException;
+use Flex\Wire\WireError;
 
 final readonly class AccessExplainService
 {
@@ -64,16 +64,8 @@ final readonly class AccessExplainService
             $this->pipeline->execute($auth, static fn (): null => null);
 
             return self::trace(null, resourceChecked: false);
-        } catch (RuntimeException $error) {
-            $code = self::extractErrorCode($error);
-
-            return self::trace(match ($code) {
-                'tariff_feature_disabled' => 'tariff_feature_disabled',
-                'active_role_mismatch', 'role_inactive', 'authorization_stale_revoked' => 'active_role_mismatch',
-                'authorization_denied' => 'rbac_denied',
-                'field_write_forbidden', 'invalid_query_field' => 'fls_denied',
-                default => throw $error,
-            });
+        } catch (DomainProblem|WireError $error) {
+            return self::trace(self::denialReason($error));
         }
     }
 
@@ -123,8 +115,8 @@ final readonly class AccessExplainService
         foreach (array_unique($candidates) as $capability) {
             try {
                 $auth = $this->pipeline->prepare($capability, [], self::featureFor($capability));
-            } catch (RuntimeException $error) {
-                if (in_array(self::extractErrorCode($error), ['authorization_denied', 'tariff_feature_disabled'], true)) {
+            } catch (DomainProblem|WireError $error) {
+                if (in_array(self::denialReason($error), ['rbac_denied', 'tariff_feature_disabled'], true)) {
                     continue;
                 }
                 throw $error;
@@ -168,12 +160,23 @@ final readonly class AccessExplainService
         });
     }
 
-    private static function extractErrorCode(RuntimeException $error): ?string
+    /**
+     * Wire rejections can originate at the access transport boundary. Only its
+     * own unqualified codes gain an access prefix. A domain or authority failure
+     * from any other source must not be presented as an ordinary denial.
+     */
+    private static function denialReason(DomainProblem|WireError $error): string
     {
-        if ($error instanceof DomainProblem) {
-            return $error->errorCode;
-        }
+        $code = $error instanceof WireError && !str_contains($error->errorCode, '.')
+            ? 'access.'.$error->errorCode
+            : $error->errorCode;
 
-        return property_exists($error, 'errorCode') && is_string($error->errorCode) ? $error->errorCode : null;
+        return match ($code) {
+            'access.tariff_feature_disabled', 'entitlements.tariff_feature_disabled' => 'tariff_feature_disabled',
+            'access.active_role_mismatch', 'access.role_inactive', 'access.authorization_stale_revoked' => 'active_role_mismatch',
+            'access.authorization_denied' => 'rbac_denied',
+            'access.field_write_forbidden', 'access.invalid_query_field' => 'fls_denied',
+            default => throw $error,
+        };
     }
 }

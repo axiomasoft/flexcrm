@@ -20,7 +20,6 @@ final class AccessControlProblems
             category: ProblemCategory::Internal,
             errorCode: 'access.authority_in_open_transaction',
             detail: $detail,
-            legacyCode: 'authority_in_open_transaction',
         );
     }
 
@@ -52,7 +51,6 @@ final class AccessControlProblems
             detail: $detail ?? ucfirst(str_replace('_', ' ', $reason)).'.',
             retryable: $retryable,
             httpStatusOverride: $status !== $category->defaultHttpStatus() ? $status : null,
-            legacyCode: $code,
         );
     }
 }

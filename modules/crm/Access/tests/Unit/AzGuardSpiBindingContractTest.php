@@ -185,7 +185,6 @@ final class AzGuardSpiBindingContractTest extends TestCase
             self::fail('Expected authority_in_open_transaction DomainProblem when transactionLevel() > 0.');
         } catch (DomainProblem $problem) {
             self::assertSame('access.authority_in_open_transaction', $problem->errorCode);
-            self::assertSame('authority_in_open_transaction', $problem->legacyV1Code());
         }
     }
 
@@ -243,7 +242,7 @@ final class AzGuardSpiBindingContractTest extends TestCase
         $scope = AccessScope::in($tenant);
         $subject = SubjectRef::of('user', '0194f3a0-0001-7000-8000-000000000020');
 
-        $definition = $this->createMock(QueryableAssignmentScopeDefinition::class);
+        $definition = $this->createStub(QueryableAssignmentScopeDefinition::class);
 
         $smallIds = array_map(
             static fn (int $i): string => sprintf('0194f3a0-0004-7000-8000-%012x', $i),
@@ -317,7 +316,7 @@ final class AzGuardSpiBindingContractTest extends TestCase
 
         // EpochFenceReadGuard retries 3 times on drift then fails with access.consistency_error
         $counter = 0;
-        $epochsRepo = $this->createMock(EpochFenceRepository::class);
+        $epochsRepo = $this->createStub(EpochFenceRepository::class);
         $epochsRepo->method('readVector')->willReturnCallback(static function () use (&$counter): array {
             ++$counter;
 
@@ -366,7 +365,7 @@ final class AzGuardSpiBindingContractTest extends TestCase
 
     private function makeEvaluationContext(Panel $panel, AccessScope $scope): EvaluationContext
     {
-        $ctx = $this->createMock(EvaluationContext::class);
+        $ctx = $this->createStub(EvaluationContext::class);
         $ctx->method('panel')->willReturn($panel);
         $ctx->method('scope')->willReturn($scope);
         $ctx->method('scopes')->willReturn([$scope->context]);
@@ -381,7 +380,7 @@ final class AzGuardSpiBindingContractTest extends TestCase
      */
     private function makeEloquentBuilder(): Builder
     {
-        $conn = $this->createMock(IlluminateConnection::class);
+        $conn = $this->createStub(IlluminateConnection::class);
         $resolver = new \Illuminate\Database\ConnectionResolver(['pgsql' => $conn]);
         $resolver->setDefaultConnection('pgsql');
         Model::setConnectionResolver($resolver);

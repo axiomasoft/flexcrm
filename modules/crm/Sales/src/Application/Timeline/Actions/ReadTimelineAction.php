@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Flex\Wire\WireError;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
+use FlexCrm\Modules\Sales\Application\Services\SalesReadFailure;
 use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineReader;
 use FlexCrm\Modules\Sales\Application\Timeline\Ports\TimelineRelatedRecords;
 use FlexCrm\Modules\Sales\Application\Timeline\Services\TimelineAccess;
@@ -43,7 +44,7 @@ final readonly class ReadTimelineAction
                     $relatedScopes = $this->records->scopes($relatedFacts, $relatedFinance);
                     $authorized[$candidate->type.':'.$candidate->id] = [$relatedAuth, $relatedFacts, $relatedFinance, $relatedScopes];
                 } catch (DomainProblem|WireError $error) {
-                    if (!in_array($error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode, ['resource_not_found', 'authorization_denied'], true)) {
+                    if (!SalesReadFailure::hidesRecord($error)) {
                         throw $error;
                     }
                 }

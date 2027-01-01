@@ -52,7 +52,7 @@ final class DealListVisibilityBatchTest extends TestCase
             $this->action($records)->page(SalesEntity::Deal, null);
             self::fail('A changed deal must not be served from the stale list row.');
         } catch (DomainProblem $error) {
-            self::assertSame('authorization_changed', $error->legacyV1Code());
+            self::assertSame('sales.authorization_changed', $error->errorCode);
         }
     }
 
@@ -60,7 +60,7 @@ final class DealListVisibilityBatchTest extends TestCase
     {
         $auth = new PreparedAuthorization(new \stdClass(), 'account', 'company', 'actor', 'user', 'actor', 'role', 'sales',
             'session', 'assignment', 1, 1, 1, 1, 1, 1, 'crm.deal.view', ResolvedFieldPolicy::resolve([], []));
-        $access = $this->createMock(AccessPipeline::class);
+        $access = $this->createStub(AccessPipeline::class);
         $access->method('prepare')->willReturnCallback(static function (string $permission, array $fields, ?string $feature = null, ?array $input = null, array $query = [], ?array $resource = null, array $narrowing = [], bool $collection = false) use ($auth): PreparedAuthorization {
             if (($resource['owner_id'] ?? null) === 'hidden') {
                 throw SalesProblems::fromCode('authorization_denied', 403, 'Denied');

@@ -101,7 +101,6 @@ final class SignedTariffGate implements TariffGatePort
                 detail: sprintf('Entitlement snapshot policy_epoch %d is behind required %d.', $policyEpoch, $minimumEpoch),
                 retryable: true,
                 httpStatusOverride: 503,
-                legacyCode: 'entitlement_snapshot_stale',
             );
         }
 
@@ -118,7 +117,6 @@ final class SignedTariffGate implements TariffGatePort
                     detail: 'Base plan slot is not active for this account.',
                     context: ['slot' => self::BASE_SLOT_KEY],
                     httpStatusOverride: 403,
-                    legacyCode: 'tariff_feature_disabled',
                 );
             }
             if ($write && $billingState === 'suspended_unpaid') {
@@ -145,7 +143,6 @@ final class SignedTariffGate implements TariffGatePort
                     detail: sprintf('Tariff slot "%s" is not active for this account.', $featureKey),
                     context: ['slot' => $featureKey],
                     httpStatusOverride: 403,
-                    legacyCode: 'tariff_feature_disabled',
                 );
             }
 
@@ -172,7 +169,6 @@ final class SignedTariffGate implements TariffGatePort
                 detail: sprintf('Feature "%s" is disabled by the active tariff.', $featureKey),
                 context: ['feature' => $featureKey],
                 httpStatusOverride: 403,
-                legacyCode: 'tariff_feature_disabled',
             );
         }
 
@@ -204,7 +200,6 @@ final class SignedTariffGate implements TariffGatePort
                 detail: 'Entitlement snapshot is behind required policy_epoch.',
                 retryable: true,
                 httpStatusOverride: 503,
-                legacyCode: 'entitlement_snapshot_stale',
             );
         }
 
@@ -304,7 +299,6 @@ final class SignedTariffGate implements TariffGatePort
                     'billing_state' => $billingState,
                 ],
                 httpStatusOverride: 403,
-                legacyCode: 'over_quota_read_only',
             );
         }
 
@@ -537,7 +531,6 @@ final class SignedTariffGate implements TariffGatePort
                 detail: 'EntitlementSnapshot v2 passed stale_until window; failing closed.',
                 retryable: true,
                 httpStatusOverride: 503,
-                legacyCode: 'entitlement_snapshot_stale',
             );
         }
 
@@ -590,7 +583,6 @@ final class SignedTariffGate implements TariffGatePort
                 detail: sprintf('Slot "%s" is not licensed for this account.', $slotKey),
                 context: ['slot_key' => $slotKey],
                 httpStatusOverride: 403,
-                legacyCode: 'tariff_feature_disabled',
             );
         }
 
@@ -631,7 +623,6 @@ final class SignedTariffGate implements TariffGatePort
                 detail: sprintf('User does not hold a valid seat assignment for "%s".', $slotKey),
                 context: ['slot_key' => $slotKey],
                 httpStatusOverride: 403,
-                legacyCode: 'app_seat_required',
             );
         }
 

@@ -45,6 +45,13 @@ final readonly class RestOperationController
             $result = $tariff->withinRequest(fn () => $pipeline->execute($spec, $envelope));
             return new JsonResponse($result->payload, $result->httpStatus, $result->headers);
         } catch (WireError $error) {
+            // The transport accepts longer identifiers and multiple dots. Never
+            // let an invalid domain code mask the original admission failure.
+            $code = str_contains($error->errorCode, '.') ? $error->errorCode : 'access.'.$error->errorCode;
+            if (preg_match(DomainProblem::ERROR_CODE_PATTERN, $code) !== 1) {
+                $code = 'access.admission_failed';
+            }
+
             $problem = new DomainProblem(match ($error->status) {
                 400, 422 => ProblemCategory::Validation,
                 401 => ProblemCategory::Authentication,
@@ -57,8 +64,8 @@ final readonly class RestOperationController
                 503 => ProblemCategory::Unavailable,
                 504 => ProblemCategory::Timeout,
                 default => ProblemCategory::Internal,
-            }, 'access.'.$error->errorCode, 'The operation could not be admitted.', retryable: $error->retryable,
-                httpStatusOverride: $error->status, legacyCode: $error->errorCode, retryAfterSeconds: $error->retryAfter, previous: $error);
+            }, $code, 'The operation could not be admitted.', retryable: $error->retryable,
+                httpStatusOverride: $error->status, retryAfterSeconds: $error->retryAfter, previous: $error);
             return $problems->toRestResponse($problem, $traceId, $request->getPathInfo());
         } catch (DomainProblem $problem) {
             return $problems->toRestResponse($problem, $traceId, $request->getPathInfo());

@@ -11,6 +11,7 @@ use FlexCrm\Modules\Access\Contracts\FieldPolicyEnforcer;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Sales\Application\Dtos\ReadQualificationInput;
 use FlexCrm\Modules\Sales\Application\Lead\Ports\LeadModeRepository;
+use FlexCrm\Modules\Sales\Application\Services\SalesReadFailure;
 use FlexCrm\Modules\Sales\Application\Stage\Services\SalesRecordFields;
 use FlexCrm\Modules\Sales\Application\Stage\Services\StageTransitioner;
 use FlexCrm\Modules\Sales\Domain\Problems\SalesProblems;
@@ -72,7 +73,7 @@ final readonly class ReadQualificationAction
             try {
                 $rowAuth = $this->access->prepare('sales.request.view', $readableFields, resource: $facts);
             } catch (WireError|DomainProblem $error) {
-                if (self::hidden($error)) {
+                if (SalesReadFailure::hidesRecord($error)) {
                     continue;
                 }
                 throw $error;
@@ -111,7 +112,7 @@ final readonly class ReadQualificationAction
                     $this->access->prepare('sales.conversation.edit', [], resource: $facts);
                     $visibleConversations[$conversationId] = true;
                 } catch (WireError|DomainProblem $error) {
-                    if (!self::hidden($error)) {
+                    if (!SalesReadFailure::hidesRecord($error)) {
                         throw $error;
                     }
                 }
@@ -129,7 +130,7 @@ final readonly class ReadQualificationAction
                         return $current;
                     });
                 } catch (WireError|DomainProblem $error) {
-                    if (self::hidden($error)) {
+                    if (SalesReadFailure::hidesRecord($error)) {
                         continue;
                     }
                     throw $error;
@@ -174,40 +175,11 @@ final readonly class ReadQualificationAction
 
             return true;
         } catch (WireError|DomainProblem $error) {
-            if (self::denied($error)) {
+            if (SalesReadFailure::deniesCapability($error)) {
                 return false;
             }
 
             throw $error;
         }
-    }
-
-    private static function hidden(WireError|DomainProblem $error): bool
-    {
-        $code = $error instanceof DomainProblem ? ($error->legacyV1Code() ?? $error->errorCode) : $error->errorCode;
-
-        return in_array($code, ['authorization_denied', 'resource_not_found'], true);
-    }
-
-    private static function denied(WireError|DomainProblem $error): bool
-    {
-        if ($error instanceof DomainProblem) {
-            if (in_array($error->httpStatus(), [403, 404], true)) {
-                return true;
-            }
-            $code = $error->legacyV1Code() ?? $error->errorCode;
-        } else {
-            if (in_array($error->status, [403, 404], true)) {
-                return true;
-            }
-            $code = $error->errorCode;
-        }
-
-        return in_array($code, [
-            'authorization_denied',
-            'resource_not_found',
-            'tariff_feature_disabled',
-            'seat_frozen_over_quota',
-        ], true);
     }
 }
