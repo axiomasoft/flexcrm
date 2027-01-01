@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Settings\Infrastructure\Panels;
 
-use Flex\Panels\Registries\SettingsSchemaRegistry;
+use Flex\Panels\Registries\SettingsFormRegistry;
 use FlexCrm\Sdk\Settings\CrmSettingsHierarchy;
 use FlexCrm\Sdk\Settings\ModuleSettingsContributor;
 use FlexCrm\Sdk\Settings\SettingDefinition;
@@ -12,7 +12,7 @@ use Flex\Sdk\Settings\SettingsScopeHierarchy;
 
 /**
  * Bridges FlexCRM declarative `ModuleSettingsContributor` / `SettingDefinition` objects
- * and the canonical 7-level `CrmSettingsHierarchy` (`global` root) into `Flex\Panels\Registries\SettingsSchemaRegistry`.
+ * and the canonical 7-level `CrmSettingsHierarchy` (`global` root) into `Flex\Panels\Registries\SettingsFormRegistry`.
  */
 final readonly class CrmSettingsSchemaRegistrar
 {
@@ -29,9 +29,9 @@ final readonly class CrmSettingsSchemaRegistrar
      * @param iterable<ModuleSettingsContributor> $contributors
      */
     public function registerContributors(
-        SettingsSchemaRegistry $registry,
+        SettingsFormRegistry $registry,
         iterable $contributors,
-    ): SettingsSchemaRegistry {
+    ): SettingsFormRegistry {
         $definitions = [];
         foreach ($contributors as $contributor) {
             foreach ($contributor->settings() as $definition) {
@@ -46,9 +46,9 @@ final readonly class CrmSettingsSchemaRegistrar
      * @param iterable<SettingDefinition> $definitions
      */
     public function registerDefinitions(
-        SettingsSchemaRegistry $registry,
+        SettingsFormRegistry $registry,
         iterable $definitions,
-    ): SettingsSchemaRegistry {
+    ): SettingsFormRegistry {
         /** @var array<string, array<string, array<string, mixed>>> $grouped */
         $grouped = [];
         $levels = $this->hierarchy->levels();

@@ -29,7 +29,7 @@ use FlexCrm\Modules\Settings\Domain\Services\SettingsCascadeResolver;
 use FlexCrm\Modules\Settings\Infrastructure\Cache\RedisEffectiveSettingsCache;
 use FlexCrm\Modules\Settings\Infrastructure\Crypto\SodiumSettingSecretCipher;
 use FlexCrm\Modules\Settings\Infrastructure\Organization\OrganizationDepartmentHierarchyAdapter;
-use Flex\Panels\Registries\SettingsSchemaRegistry;
+use Flex\Panels\Registries\SettingsFormRegistry;
 use FlexCrm\Modules\Settings\Infrastructure\Panels\CrmSettingsSchemaRegistrar;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingDefinitionRepository;
 use FlexCrm\Modules\Settings\Infrastructure\Persistence\PgSettingOverrideRepository;
@@ -152,8 +152,9 @@ final class SettingsModuleManifest extends ServiceProvider implements CellModule
         $this->app->singleton(CrmSettingsSchemaRegistrar::class, static fn (Application $c): CrmSettingsSchemaRegistrar => new CrmSettingsSchemaRegistrar(
             hierarchy: $c->make(SettingsScopeHierarchy::class),
         ));
-        $this->app->singleton(SettingsSchemaRegistry::class, static function (Application $c): SettingsSchemaRegistry {
-            $registry = new SettingsSchemaRegistry();
+        // Preserve the host's schema registry and its environment-locked settings.
+        $this->app->singletonIf(SettingsFormRegistry::class);
+        $this->app->extend(SettingsFormRegistry::class, static function (SettingsFormRegistry $registry, Application $c): SettingsFormRegistry {
             /** @var iterable<ModuleSettingsContributor> $tagged */
             $tagged = $c->tagged(self::CONTRIBUTOR_TAG);
 
