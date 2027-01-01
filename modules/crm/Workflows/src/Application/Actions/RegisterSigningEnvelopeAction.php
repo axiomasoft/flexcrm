@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
 use FlexCrm\Modules\Workflows\Domain\Problems\WorkflowsProblems;
@@ -75,7 +76,7 @@ final readonly class RegisterSigningEnvelopeInput
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/processes/signing/envelopes/{id}/register', successStatus: 200)]
 #[RequiresPermission('workflows.signing.registry.register')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class RegisterSigningEnvelopeAction
 {
     public function __construct(
@@ -93,7 +94,7 @@ final readonly class RegisterSigningEnvelopeAction
         $grant = $this->access->prepare(
             permission: 'workflows.signing.registry.register',
             fields: ['id', 'series', 'expectedVersion'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: $in->canonicalPayload(),
         );
 

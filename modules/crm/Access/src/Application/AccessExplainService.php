@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Access\Application;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use Flex\Kernel\Problem\DomainProblem;
 use FlexCrm\Modules\Access\Domain\Problems\AccessControlProblems;
 use Flex\Kernel\Entitlements\TariffGatePort;
@@ -36,7 +37,7 @@ final readonly class AccessExplainService
             str_starts_with($capability, 'commerce.') => 'commerce.enabled',
             str_starts_with($capability, 'att.') => 'attendance.core.enabled',
             str_starts_with($capability, 'proc.approval.') => 'tasks.approvals',
-            str_starts_with($capability, 'proc.definition.') => 'tasks.dynamic_workflows',
+            str_starts_with($capability, 'proc.definition.') => TaskEntitlements::DYNAMIC_WORKFLOWS,
             $capability === 'org.company.create' => 'org.holding_mode',
             $capability === 'soc.post.publish_company' => 'soc.announcements.requires_ack',
             default => null,

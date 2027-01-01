@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Actions;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
 use FlexCrm\Modules\Workflows\Application\Dtos\PreparePersonnelCaseInput;
 use FlexCrm\Modules\Workflows\Application\Dtos\WorkflowPayloadOutput;
@@ -54,7 +55,7 @@ final readonly class StopPersonnelBatchInput
 )]
 #[ExposeRest(method: HttpMethod::POST, path: '/api/v1/processes/signing/personnel-batches/{batch}/stop', successStatus: 200)]
 #[RequiresPermission('workflows.signing.personnel.manage')]
-#[RequiresEntitlement(featureKey: 'tasks.dynamic_workflows')]
+#[RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS)]
 final readonly class StopPersonnelBatchAction
 {
     public function __construct(
@@ -72,7 +73,7 @@ final readonly class StopPersonnelBatchAction
         $grant = $this->access->prepare(
             permission: 'workflows.signing.personnel.manage',
             fields: ['batch', 'expectedVersion', 'reason'],
-            feature: 'tasks.dynamic_workflows',
+            feature: TaskEntitlements::DYNAMIC_WORKFLOWS,
             input: $in->canonicalPayload(),
         );
 

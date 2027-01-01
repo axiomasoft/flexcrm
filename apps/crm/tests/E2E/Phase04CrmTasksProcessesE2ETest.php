@@ -51,7 +51,7 @@ final class Phase04CrmTasksProcessesE2ETest extends AccessHttpPostgresTestCase
             'org.holding_mode' => $plan !== 'solo',
             'tasks.processes.enabled' => true,
             'tasks.recurrence_dependencies_kpi' => true,
-            'tasks.dynamic_workflows' => true,
+            'tasks.dynamic_workflows.enabled' => true,
             'tasks.approvals' => true,
             'attributes.entities.custom_create' => $plan !== 'solo',
         ], [

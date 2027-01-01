@@ -9,7 +9,7 @@ paths:
       summary: List process definition records
       x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
       responses:
@@ -36,7 +36,7 @@ paths:
       summary: Create process definition
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -76,7 +76,7 @@ paths:
       summary: Get process definition
       x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -100,7 +100,7 @@ paths:
       summary: Update process definition
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -140,7 +140,7 @@ paths:
       summary: Delete process definition
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -159,7 +159,7 @@ paths:
       summary: List process template records
       x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
       responses:
@@ -186,7 +186,7 @@ paths:
       summary: Create process template
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -226,7 +226,7 @@ paths:
       summary: Get process template
       x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -250,7 +250,7 @@ paths:
       summary: Update process template
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -290,7 +290,7 @@ paths:
       summary: Delete process template
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -309,7 +309,7 @@ paths:
       summary: List process draft records
       x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: after, in: query, required: false, schema: {type: string, format: uuid}}
       responses:
@@ -337,7 +337,7 @@ paths:
       summary: Get process draft
       x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -361,7 +361,7 @@ paths:
       summary: Delete process draft
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -379,7 +379,7 @@ paths:
       summary: Save process draft
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -419,7 +419,7 @@ paths:
       description: Installs an editable draft.
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -458,7 +458,7 @@ paths:
       description: The publisher must differ from the last editor. Publishing preserves the version pinned by running instances.
       x-azguard: {permissions: [workflows.definition.publish], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -495,7 +495,7 @@ paths:
       summary: Start process instance
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -534,7 +534,7 @@ paths:
       summary: Get process instance
       x-azguard: {permissions: [workflows.definition.view], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -559,7 +559,7 @@ paths:
       summary: Cancel process instance
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -725,7 +725,7 @@ paths:
       summary: List process incidents
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       responses:
         '200':
           description: Successful response
@@ -751,7 +751,7 @@ paths:
       summary: Retry process incident
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -778,7 +778,7 @@ paths:
       summary: Skip process incident
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -805,7 +805,7 @@ paths:
       summary: Cancel process incident
       x-azguard: {permissions: [workflows.definition.edit], transaction_level: 0}
       x-rls: {required: true, schema: tasks}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       - {$ref: '#/components/parameters/IdempotencyKey'}
@@ -832,7 +832,7 @@ paths:
       summary: Assign a sequential registration number to a signing envelope within its legal entity scope
       x-azguard: {permissions: [workflows.signing.registry.register], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       responses:
@@ -847,7 +847,7 @@ paths:
       summary: Export authorized signing registry rows as CSV without exposing files or evidence receipts
       x-azguard: {permissions: [workflows.signing.registry.export], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       responses:
         '200': { description: RFC 4180 CSV export with formula sanitization and Cache-Control no-store }
         '403': { description: Missing workflows.signing.registry.export permission }
@@ -934,7 +934,7 @@ paths:
       summary: List, filter, and count authorized signing envelopes in list or board view
       x-azguard: {permissions: [workflows.signing.registry.view], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       responses:
         '200': { description: Signing registry page with scoped count and tenant-bound cursor }
         '403': { description: Missing workflows.signing.registry.view permission }
@@ -943,7 +943,7 @@ paths:
       summary: Create an immutable signing envelope bound to a verified Files sealed revision
       x-azguard: {permissions: [workflows.signing.envelope.create], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:
@@ -1010,7 +1010,7 @@ paths:
       summary: Preview eligible personnel audience without creating cases
       x-azguard: {permissions: [workflows.signing.personnel.preview], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       responses:
         '200': {description: Safe audience preview}
         '401': {$ref: '#/components/responses/Problem'}
@@ -1023,7 +1023,7 @@ paths:
       summary: List personnel signing cases for own inbox or authorized HR batch
       x-azguard: {permissions: [workflows.signing.personnel.view], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       responses:
         '200': {description: Personnel case page}
         '401': {$ref: '#/components/responses/Problem'}
@@ -1033,7 +1033,7 @@ paths:
       summary: Create a personnel signing batch from a closed audience snapshot
       x-azguard: {permissions: [workflows.signing.personnel.manage], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       responses:
         '202': {description: Personnel batch queued}
         '401': {$ref: '#/components/responses/Problem'}
@@ -1046,7 +1046,7 @@ paths:
       summary: Read a single personnel signing case
       x-azguard: {permissions: [workflows.signing.personnel.view], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -1059,7 +1059,7 @@ paths:
       summary: Read personnel batch status and aggregate counts
       x-azguard: {permissions: [workflows.signing.personnel.manage], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: batch, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -1072,7 +1072,7 @@ paths:
       summary: Stop remaining unstarted items in a personnel signing batch
       x-azguard: {permissions: [workflows.signing.personnel.manage], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: batch, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -1086,7 +1086,7 @@ paths:
       summary: Save or update an employee personal personnel draft
       x-azguard: {permissions: [workflows.signing.personnel.draft], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -1101,7 +1101,7 @@ paths:
       summary: Confirm or cancel an employee personal personnel draft
       x-azguard: {permissions: [workflows.signing.personnel.draft], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: draft, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
@@ -1116,7 +1116,7 @@ paths:
       summary: List signing provider profiles without exposing config references
       x-azguard: {permissions: [workflows.signing.profile.view], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {name: legalEntityRef, in: query, required: false, schema: {type: string, format: uuid}}
       - {name: provider, in: query, required: false, schema: {type: string, pattern: '^[a-z][a-z0-9_.-]{1,63}$'}}
@@ -1146,7 +1146,7 @@ paths:
       summary: Create an immutable versioned signing simulator profile
       x-azguard: {permissions: [workflows.signing.profile.manage], transaction_level: 0}
       x-rls: {required: true, schema: workflows}
-      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows}
+      x-tariff: {exempts_super_admin: false, feature_key: tasks.dynamic_workflows.enabled}
       parameters:
       - {$ref: '#/components/parameters/IdempotencyKey'}
       requestBody:

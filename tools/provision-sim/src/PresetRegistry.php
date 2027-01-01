@@ -235,7 +235,7 @@ final class PresetRegistry
                 'crm.deals.max' => '50000', 'ai.credits.monthly' => '2000000',
             ],
             'expected_features' => [
-                'tasks.dynamic_workflows' => true, 'tasks.approvals' => true, 'vaulter.collab' => true,
+                'tasks.dynamic_workflows.enabled' => true, 'tasks.approvals' => true, 'vaulter.collab' => true,
                 'vaulter.sheets' => true, 'vaulter.doc_templates_pdf' => true, 'soc.announcements.requires_ack' => true,
             ],
             'topology_summary' => ['companies' => 1, 'departments' => 5, 'users' => 6],

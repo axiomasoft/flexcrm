@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace FlexCrm\Sdk\Tests\Unit;
 
 use DateTimeImmutable;
+use Flex\Sdk\Attributes\RequiresEntitlement;
 use Flex\Sdk\Entity\EntityRef;
 use Flex\Sdk\Entity\EntityTypeKey;
 use Flex\Sdk\ModuleContract;
 use FlexCrm\Sdk\CellModuleManifest;
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use FlexCrm\Sdk\Entity\DiscussionProfile;
 use FlexCrm\Sdk\Entity\DriveProfile;
 use FlexCrm\Sdk\Events\Finance\FinanceDocumentKind;
@@ -31,6 +33,20 @@ final class CrmSdkContractsTest extends TestCase
         $verticalRef = new ReflectionClass(VerticalModuleContract::class);
         self::assertTrue($verticalRef->implementsInterface(CellModuleManifest::class));
         self::assertTrue($verticalRef->implementsInterface(ModuleContract::class));
+    }
+
+    public function testWorkflowEntitlementHasOneKeyAcrossContractsAndPlans(): void
+    {
+        $catalog = json_decode(
+            (string) file_get_contents(dirname(__DIR__, 5).'/architecture/manifests/tariff-catalog.json'),
+            true,
+            flags: JSON_THROW_ON_ERROR,
+        );
+        $guard = new RequiresEntitlement(featureKey: TaskEntitlements::DYNAMIC_WORKFLOWS);
+        self::assertContains($guard->featureKey, array_column($catalog['features'], 'key'));
+        foreach ($catalog['plans'] as $plan) {
+            self::assertIsBool($plan['terms'][$guard->featureKey]);
+        }
     }
 
     public function testEntityProfilesValidateInvariants(): void

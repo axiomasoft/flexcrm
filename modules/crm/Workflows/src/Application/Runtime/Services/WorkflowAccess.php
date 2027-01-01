@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Workflows\Application\Runtime\Services;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use Closure;
 use Flex\Kernel\Entitlements\TariffGatePort;
 use FlexCrm\Modules\Access\Contracts\AccessPipeline;
@@ -20,7 +21,7 @@ final readonly class WorkflowAccess
 
     public function prepare(string $permission, ?array $input = null, bool $approvals = false, array $readFields = []): PreparedAuthorization
     {
-        $feature = $approvals ? 'tasks.approvals' : 'tasks.dynamic_workflows';
+        $feature = $approvals ? 'tasks.approvals' : TaskEntitlements::DYNAMIC_WORKFLOWS;
         $fields = $input === null ? $readFields : WorkflowFieldPaths::input($input);
         $auth = $this->access->prepare($permission, $fields, $feature, $input);
         if ($auth->connection->transactionLevel() !== 0 || !$auth->mutation && $input !== null) {
@@ -28,7 +29,7 @@ final readonly class WorkflowAccess
         }
         $this->tariff->requireFeature($auth->accountId, $feature, $input !== null, $auth->policyEpoch);
         if ($approvals) {
-            $this->tariff->requireFeature($auth->accountId, 'tasks.dynamic_workflows', $input !== null, $auth->policyEpoch);
+            $this->tariff->requireFeature($auth->accountId, TaskEntitlements::DYNAMIC_WORKFLOWS, $input !== null, $auth->policyEpoch);
         }
 
         return $auth;

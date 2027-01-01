@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Provisioning\Infrastructure;
 
+use FlexCrm\Sdk\Entitlements\TaskEntitlements;
 use DateTimeImmutable;
 use DateTimeZone;
 use Flex\Runtime\FileSecrets;
@@ -227,7 +228,7 @@ final readonly class TenantEntitlementSnapshotSigner
                 'tasks.approvals.enabled' => true,
                 'tasks.core.enabled' => true,
                 'tasks.dependencies.enabled' => true,
-                'tasks.dynamic_workflows.enabled' => true,
+                TaskEntitlements::DYNAMIC_WORKFLOWS => true,
                 'tasks.kpi.enabled' => true,
                 'tasks.processes.enabled' => true,
                 'tasks.projects.enabled' => true,

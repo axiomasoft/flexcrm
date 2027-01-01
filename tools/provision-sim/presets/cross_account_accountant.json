@@ -402,7 +402,7 @@
                     "expected_features": {
                         "soc.announcements.requires_ack": true,
                         "tasks.approvals": true,
-                        "tasks.dynamic_workflows": true,
+                        "tasks.dynamic_workflows.enabled": true,
                         "vaulter.collab": true,
                         "vaulter.doc_templates_pdf": true,
                         "vaulter.sheets": true
