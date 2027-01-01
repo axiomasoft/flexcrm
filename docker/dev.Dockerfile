@@ -115,6 +115,7 @@ COPY architecture/ ./architecture/
 COPY tools/ ./tools/
 COPY modules/ ./modules/
 COPY .private-vendor/ ./.private-vendor/
+COPY apps/queue-store.php ./apps/queue-store.php
 COPY apps/central/ ./apps/central/
 COPY apps/crm/ ./apps/crm/
 COPY apps/files/ ./apps/files/
