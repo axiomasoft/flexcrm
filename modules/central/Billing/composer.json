@@ -12,6 +12,7 @@
         "axiomasoft/commerz-sales": "0.1.0",
         "axiomasoft/tariffler": "0.1.0",
         "axiomasoft/tariffler-quotas": "0.1.0",
+        "billium/laravel": "0.1.0",
         "brick/math": "^1.0",
         "flexcms/kernel": "^3.0",
         "flexcms/outbox": "^3.0",

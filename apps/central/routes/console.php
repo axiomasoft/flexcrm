@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use FlexCrm\Modules\Billing\Presentation\Console\BilliumInvoiceCommand;
 use FlexCrm\Modules\Entitlements\Infrastructure\Jobs\EnforceOverQuotaGraceJob;
 use FlexCrm\Modules\Entitlements\Infrastructure\Jobs\SweepExpiredSeatLeasesJob;
 use FlexCrm\Modules\Provisioning\Presentation\Console\BootstrapRolesCommand;
@@ -29,6 +30,7 @@ spl_autoload_register(static function (string $class) use ($root): void {
 });
 
 Application::starting(static fn (Application $artisan) => $artisan->resolveCommands([
+    BilliumInvoiceCommand::class,
     BootstrapRolesCommand::class,
     BuildTemplateCommand::class,
     ProvisionTenantCommand::class,

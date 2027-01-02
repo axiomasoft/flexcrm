@@ -16,6 +16,7 @@ use DateTimeZone;
 use Flex\Kernel\Identifiers\UuidV7;
 use Flex\Kernel\Problem\DomainProblem;
 use Flex\Kernel\Problem\ProblemCategory;
+use FlexCrm\Modules\AiMetering\Application\Services\ControLlmMeteringService;
 use FlexCrm\Modules\AiMetering\Domain\Contracts\AiQuotaAccountRepository;
 use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
@@ -126,10 +127,10 @@ final class FlexCrmControLlmAdapter implements AiQuotaAccountRepository
                 'updated_at' => $nowSql,
                 'grant_ops' => [],
             ];
-            if (!isset($acc['grant_ops'][$operationId])) {
+            if (!isset($acc['grant_ops'][$invoiceId])) {
                 $acc['granted_minor'] += $creditsMinor;
                 $acc['updated_at'] = $nowSql;
-                $acc['grant_ops'][$operationId] = true;
+                $acc['grant_ops'][$invoiceId] = true;
                 $this->memoryAccounts[$accountId] = $acc;
             }
 
@@ -138,40 +139,48 @@ final class FlexCrmControLlmAdapter implements AiQuotaAccountRepository
 
         $row = $db->selectOne(
             <<<'SQL'
-            INSERT INTO ai_metering.ai_credit_accounts (
-                account_id,
-                granted_minor,
-                reserved_minor,
-                captured_minor,
-                last_grant_operation_id,
-                last_invoice_id,
-                updated_at
-            ) VALUES (
-                CAST(? AS uuid),
-                ?,
-                0,
-                0,
-                ?,
-                CAST(? AS uuid),
-                CAST(? AS timestamptz)
+            WITH paid AS (
+                UPDATE billing.billium_ar_invoices i
+                   SET credits_granted_at = pg_catalog.clock_timestamp()
+                 WHERE i.id = CAST(? AS uuid) AND i.account_id = CAST(? AS uuid)
+                   AND i.status = 'settled' AND i.settled_at IS NOT NULL
+                   AND i.billium_payment_digest IS NOT NULL AND i.credits_granted_at IS NULL
+                   AND ? = 'pack:ai_credits_1m'
+                   AND CAST(? AS bigint) = (
+                       SELECT SUM((line->>'quantity')::bigint) * CAST(? AS bigint)
+                       FROM pg_catalog.jsonb_array_elements(i.lines_json) AS line
+                       WHERE line->>'slot_key' = 'pack:ai_credits_1m'
+                         AND line->>'revenue_recognition' = 'upon_consumption'
+                         AND (line->>'gross_minor')::bigint > 0
+                   )
+                RETURNING i.account_id, i.id
             )
+            INSERT INTO ai_metering.ai_credit_accounts (
+                account_id, granted_minor, reserved_minor, captured_minor,
+                last_grant_operation_id, last_invoice_id, updated_at
+            )
+            SELECT account_id, CAST(? AS bigint), 0, 0, ?, id, CAST(? AS timestamptz) FROM paid
             ON CONFLICT (account_id) DO UPDATE
-               SET granted_minor = CASE
-                       WHEN ai_metering.ai_credit_accounts.last_grant_operation_id IS NOT DISTINCT FROM EXCLUDED.last_grant_operation_id
-                       THEN ai_metering.ai_credit_accounts.granted_minor
-                       ELSE ai_metering.ai_credit_accounts.granted_minor + EXCLUDED.granted_minor
-                   END,
+               SET granted_minor = ai_metering.ai_credit_accounts.granted_minor + EXCLUDED.granted_minor,
                    last_grant_operation_id = EXCLUDED.last_grant_operation_id,
                    last_invoice_id = EXCLUDED.last_invoice_id,
                    updated_at = EXCLUDED.updated_at
             RETURNING account_id, granted_minor, reserved_minor, captured_minor, updated_at
             SQL,
-            [$accountId, $creditsMinor, $operationId, $invoiceId, $nowSql],
+            [
+                $invoiceId, $accountId, $packSlotKey, $creditsMinor, ControLlmMeteringService::CREDITS_PER_1M_PACK,
+                $creditsMinor, $operationId, $nowSql,
+            ],
             false,
         );
 
         if ($row === null) {
-            throw new RuntimeException(sprintf('Failed to grant AI pack "%s" credits for account "%s".', $packSlotKey, $accountId));
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'ai_metering.pack_not_payable',
+                detail: 'This paid pack is unavailable, has different terms or was already granted.',
+                httpStatusOverride: 409,
+            );
         }
 
         return $this->hydrateBalance($row);
@@ -631,6 +640,7 @@ final class FlexCrmControLlmAdapter implements AiQuotaAccountRepository
     }
 
     /**
+     * @param stdClass|array<string,mixed> $raw
      * @return AiCreditBalanceRecord
      */
     private function hydrateBalance(stdClass|array $raw): array
@@ -652,6 +662,7 @@ final class FlexCrmControLlmAdapter implements AiQuotaAccountRepository
     }
 
     /**
+     * @param stdClass|array<string,mixed> $raw
      * @return AiCreditReservationRecord
      */
     private function hydrateReservation(stdClass|array $raw): array

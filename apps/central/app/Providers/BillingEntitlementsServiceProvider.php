@@ -18,11 +18,11 @@ use FlexCrm\Modules\Billing\Infrastructure\Payment\UnconfiguredCheckoutProvider;
 use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgCheckoutOrders;
 use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgPricingQuoteRepository;
 use FlexCrm\Modules\Billing\Infrastructure\Schedule\TarifflerDunningSyncBridge;
-use FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium\BilliumArAndDocumentAdapter;
+use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgInvoiceRepository;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\CatalogRepository;
 use FlexCrm\Modules\Entitlements\Infrastructure\Persistence\PgCatalogRepository;
 use FlexCrm\Modules\Entitlements\Infrastructure\Snapshot\AccountOverrideService;
-use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Application;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\ServiceProvider;
 use Tariffler\Core\Data\AdminProof;
@@ -64,7 +64,7 @@ final class BillingEntitlementsServiceProvider extends ServiceProvider
         ));
         $this->app->bind(CreateAmendmentDraftAction::class, static fn (Application $app) => new CreateAmendmentDraftAction(
             $app->make(PublishedTariffQuotes::class),
-            new BilliumArAndDocumentAdapter($connection($app)),
+            new PgInvoiceRepository($connection($app), $app->make(StateMachineSqlGuard::class)),
             environment: $app['config']->get('saas_billing.environment'),
         ));
 

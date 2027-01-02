@@ -396,7 +396,30 @@
       "artifact_kind": "composer",
       "tree_sha256": "06df1d5cba5e3820eb868506de74c4bc93fa1c95",
       "branch": "main",
-      "worktree_clean": true
+      "worktree_clean": true,
+      "additional_checkouts": [
+        {
+          "id": "billium-laravel",
+          "commit": "a87caceb2fa66fa92e7259d12b0835f15c72ec0f",
+          "tree_sha256": "f71cdac7f4da2e8c8471e7f11a183c1a1399225d",
+          "options": {
+            "reference": "config",
+            "versions": {
+              "billium/laravel": "0.1.0"
+            }
+          },
+          "packages": [
+            {
+              "name": "billium/laravel",
+              "subdir": "php/laravel",
+              "version": "0.1.0",
+              "consumers": [
+                "central"
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "commerz",

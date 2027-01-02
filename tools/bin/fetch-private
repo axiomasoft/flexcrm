@@ -335,10 +335,30 @@ if ($realTarget === false) {
     fail("Unable to resolve target directory: {$targetDir}");
 }
 
+// A single upstream can ship independent packages from different pinned revisions.
+// Keep the upstream URL, token, consumers and artifact kind under the parent entry.
 $knownIds = [];
-foreach ($manifest['repositories'] as $r) {
-    if (is_array($r) && is_string($r['id'] ?? null)) {
-        $knownIds[$r['id']] = true;
+$checkouts = [];
+foreach ($manifest['repositories'] as $repo) {
+    $id = $repo['id'] ?? null;
+    if (!is_string($id) || isset($knownIds[$id])) {
+        fail('Invalid or duplicate repository id.');
+    }
+    $knownIds[$id] = true;
+    $checkouts[] = $repo;
+    foreach ($repo['additional_checkouts'] ?? [] as $pin) {
+        $extra = $pin['id'] ?? null;
+        if (!is_string($extra) || isset($knownIds[$extra]) || !str_starts_with($extra, $id.'-')
+            || !is_string($pin['commit'] ?? null) || !preg_match('/^[a-f0-9]{40}$/D', $pin['commit'])
+            || !is_string($pin['tree_sha256'] ?? null) || !preg_match('/^[a-f0-9]{40}$/D', $pin['tree_sha256'])
+            || !is_array($pin['packages'] ?? null) || $pin['packages'] === []) {
+            fail("Invalid or duplicate additional checkout for '{$id}'.");
+        }
+        $knownIds[$extra] = true;
+        $checkouts[] = array_intersect_key($pin, array_flip(['id', 'commit', 'tree_sha256', 'options', 'packages'])) + $repo;
+        if (in_array($id, $onlyIds, true)) {
+            $onlyIds[] = $extra;
+        }
     }
 }
 foreach ($onlyIds as $reqId) {
@@ -348,7 +368,7 @@ foreach ($onlyIds as $reqId) {
 }
 
 $processed = 0;
-foreach ($manifest['repositories'] as $repo) {
+foreach ($checkouts as $repo) {
     if (!is_array($repo)) {
         fail('Invalid repository entry in manifest.');
     }

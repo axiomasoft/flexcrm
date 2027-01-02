@@ -220,6 +220,7 @@
         "axiomasoft/tariffler-sponsorship",
         "axiomasoft/billium-contracts",
         "axiomasoft/billium-core",
+        "billium/laravel",
         "axiomasoft/commerz",
         "axiomasoft/commerz-catalog",
         "axiomasoft/commerz-pricing",

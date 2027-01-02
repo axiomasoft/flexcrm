@@ -2,27 +2,12 @@
 
 declare(strict_types=1);
 
-namespace FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium;
+namespace FlexCrm\Modules\Billing\Infrastructure\Persistence;
 
-use Billium\Collection\Contracts\ConsentBindingService;
-use Billium\Collection\Contracts\DunningCaseService;
-use Billium\Collection\Contracts\DunningPolicyService;
-use Billium\Contracts\Contracts\MoneyMath;
-use Billium\Core\Contracts\Runner\OperationRunner;
-use Billium\Documents\Contracts\DocumentCorrectionService;
-use Billium\Documents\Contracts\DocumentFinalizationService;
-use Billium\Documents\Contracts\DocumentTaxArithmetic;
-use Billium\Documents\Contracts\DocumentTaxSnapshotPort;
-use Billium\Documents\Contracts\LegalDocumentIssuer;
-use Billium\Execution\Contracts\AuthorizationCommands;
-use Billium\Execution\Contracts\CallbackCustody;
-use Billium\Execution\Contracts\DispatchEgress;
-use Billium\Execution\Data\DispatchTicket;
-use Billium\Execution\Data\DriverRequest;
-use Billium\Execution\Data\ProviderLookupResult;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use Flex\Kernel\Database\StateMachineSqlGuard;
 use Flex\Kernel\Problem\DomainProblem;
 use Flex\Kernel\Problem\ProblemCategory;
 use FlexCrm\Modules\Billing\Domain\Contracts\InvoiceRepository;
@@ -30,58 +15,22 @@ use Illuminate\Database\ConnectionInterface;
 use RuntimeException;
 use stdClass;
 
-/**
- * Live `Billium` AR invoice, dunning, legal document, and execution egress adapter on `'control_plane'` (`ADR-N22`, `S04`, `S21`).
- *
- * Responsibilities:
- * - Persists Control Plane AR invoices (`billing.billium_ar_invoices`) with zero-float integer minor units.
- * - Rolls back ONLY the overdue mid-cycle addon revision in `entitlements.trf_assignment_revisions`
- *   upon B2B dunning failure (`DunningCaseService`), keeping `plan:base` and other paid slots active.
- * - Verifies pre-PSP `entitlements.trf_grant_freezes` (`state = 'frozen'`) prior to refund execution.
- * - Enforces `S04` transaction boundary fence at `DispatchEgress::invoke()`.
- *
- * @phpstan-import-type InvoiceRecord from InvoiceRepository
- */
-final readonly class BilliumArAndDocumentAdapter implements DispatchEgress, InvoiceRepository
+/** @phpstan-import-type InvoiceRecord from InvoiceRepository */
+final readonly class PgInvoiceRepository implements InvoiceRepository
 {
-    /**
-     * @param ConnectionInterface|(Closure(): ConnectionInterface) $connection
-     */
+    /** @param ConnectionInterface|(Closure(): ConnectionInterface) $connection */
     public function __construct(
         private ConnectionInterface|Closure $connection,
-        private ?MoneyMath $moneyMath = null,
-        private ?OperationRunner $operationRunner = null,
-        private ?DocumentFinalizationService $documentFinalization = null,
-        private ?DocumentCorrectionService $documentCorrection = null,
-        private ?DocumentTaxArithmetic $documentTaxArithmetic = null,
-        private ?DocumentTaxSnapshotPort $documentTaxSnapshot = null,
-        private ?LegalDocumentIssuer $legalDocumentIssuer = null,
-        private ?DunningCaseService $dunningCases = null,
-        private ?DunningPolicyService $dunningPolicies = null,
-        private ?ConsentBindingService $consentBindings = null,
-        private ?AuthorizationCommands $authorizationCommands = null,
-        private ?CallbackCustody $callbackCustody = null,
+        private ?StateMachineSqlGuard $stateGuard = null,
     ) {}
-
-    public function invoke(DispatchTicket $ticket, DriverRequest $request, Closure $send): ProviderLookupResult
-    {
-        $db = $this->db();
-        if ($db->transactionLevel() > 0) {
-            throw new DomainProblem(
-                category: ProblemCategory::Conflict,
-                errorCode: 'billing.egress_inside_transaction_forbidden',
-                detail: sprintf('Billium DispatchEgress for ticket "%s" must execute strictly outside DB transactions (S04).', $ticket->attemptId),
-                context: ['driver_id' => $request->driverId],
-                httpStatusOverride: 409,
-            );
-        }
-
-        return $send();
-    }
 
     public function createInvoice(array $invoice): array
     {
         $db = $this->db();
+        $status = $invoice['status'] ?? 'pending';
+        if ($status === 'settled') {
+            throw new RuntimeException('An invoice must be settled against a verified payment.');
+        }
         $linesJson = json_encode($invoice['lines_json'] ?? [], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
         $row = $db->selectOne(
@@ -136,7 +85,7 @@ final readonly class BilliumArAndDocumentAdapter implements DispatchEgress, Invo
                 $invoice['slot_key'] ?? null,
                 $invoice['assignment_revision_id'] ?? null,
                 (string) ($invoice['currency'] ?? 'RUB'),
-                (string) ($invoice['status'] ?? 'pending'),
+                $status === 'draft' ? 'pending' : $status,
                 (string) ($invoice['buyer_kind'] ?? 'b2b'),
                 (string) ($invoice['payment_method'] ?? 'bank_wire'),
                 (int) $invoice['total_net_minor'],
@@ -173,23 +122,39 @@ final readonly class BilliumArAndDocumentAdapter implements DispatchEgress, Invo
         return $row === null ? null : $this->hydrateInvoice($row);
     }
 
+    public function markIssued(string $accountId, string $invoiceId, string $binding, string $receipt): void
+    {
+        $affected = $this->transition(fn (): int => $this->db()->update(<<<'SQL'
+            UPDATE billing.billium_ar_invoices
+               SET billium_issue_receipt = ?, status = 'unpaid'
+             WHERE account_id = ? AND id = ? AND status = 'pending' AND billium_binding_digest = ?
+            SQL, [$receipt, $accountId, $invoiceId, $binding]));
+        if ($affected !== 1) {
+            throw new RuntimeException('Invoice was already processed or its binding changed.');
+        }
+    }
+
     public function markSettled(string $accountId, string $invoiceId, DateTimeImmutable $settledAt): array
     {
+        if ($this->db()->transactionLevel() === 0) {
+            throw new RuntimeException('Invoice settlement requires a transaction.');
+        }
         $settledSql = $settledAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
 
-        $row = $this->db()->selectOne(
+        $row = $this->transition(fn () => $this->db()->selectOne(
             <<<'SQL'
             UPDATE billing.billium_ar_invoices
                SET status = 'settled',
                    settled_at = CAST(? AS timestamptz)
              WHERE id = CAST(? AS uuid)
                AND account_id = CAST(? AS uuid)
-               AND status IN ('pending', 'unpaid', 'net_terms_accepted', 'settled')
+               AND status = 'unpaid'
+               AND billium_payment_digest IS NOT NULL AND settled_at IS NULL
             RETURNING *
             SQL,
             [$settledSql, $invoiceId, $accountId],
             false,
-        );
+        ));
 
         if ($row === null) {
             throw new DomainProblem(
@@ -208,17 +173,17 @@ final readonly class BilliumArAndDocumentAdapter implements DispatchEgress, Invo
     {
         $voidedSql = $voidedAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
 
-        $affected = $this->db()->update(
+        $affected = $this->transition(fn () => $this->db()->update(
             <<<'SQL'
             UPDATE billing.billium_ar_invoices
                SET status = 'void',
                    voided_at = CAST(? AS timestamptz)
              WHERE id = CAST(? AS uuid)
                AND account_id = CAST(? AS uuid)
-               AND status IN ('unpaid', 'pending')
+               AND status IN ('unpaid', 'pending') AND billium_binding_digest IS NULL
             SQL,
             [$voidedSql, $invoiceId, $accountId],
-        );
+        ));
 
         return $affected > 0;
     }
@@ -227,18 +192,19 @@ final readonly class BilliumArAndDocumentAdapter implements DispatchEgress, Invo
     {
         $overdueSql = $overdueAt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
 
-        $row = $this->db()->selectOne(
+        $row = $this->transition(fn () => $this->db()->selectOne(
             <<<'SQL'
             UPDATE billing.billium_ar_invoices
                SET status = 'overdue',
                    due_at = COALESCE(due_at, CAST(? AS timestamptz))
              WHERE id = CAST(? AS uuid)
                AND account_id = CAST(? AS uuid)
+               AND status IN ('pending', 'unpaid', 'net_terms_accepted') AND billium_binding_digest IS NULL
             RETURNING *
             SQL,
             [$overdueSql, $invoiceId, $accountId],
             false,
-        );
+        ));
 
         if ($row === null) {
             throw new DomainProblem(
@@ -325,26 +291,17 @@ final readonly class BilliumArAndDocumentAdapter implements DispatchEgress, Invo
     }
 
     /**
-     * Exposes wired live `Billium\*` SPI collaborators for contract diagnostics.
-     *
-     * @return array<string, object|null>
+     * @template T
+     * @param Closure(): T $callback
+     * @return T
      */
-    public function spiCollaborators(): array
+    private function transition(Closure $callback): mixed
     {
-        return [
-            'money_math' => $this->moneyMath,
-            'operation_runner' => $this->operationRunner,
-            'document_finalization' => $this->documentFinalization,
-            'document_correction' => $this->documentCorrection,
-            'document_tax_arithmetic' => $this->documentTaxArithmetic,
-            'document_tax_snapshot' => $this->documentTaxSnapshot,
-            'legal_document_issuer' => $this->legalDocumentIssuer,
-            'dunning_cases' => $this->dunningCases,
-            'dunning_policies' => $this->dunningPolicies,
-            'consent_bindings' => $this->consentBindings,
-            'authorization_commands' => $this->authorizationCommands,
-            'callback_custody' => $this->callbackCustody,
-        ];
+        if ($this->stateGuard === null) {
+            return $callback();
+        }
+
+        return $this->stateGuard->runGuarded('billing.invoice', ['billing.billium_ar_invoices'], $callback, $this->db());
     }
 
     private function db(): ConnectionInterface
@@ -353,6 +310,7 @@ final readonly class BilliumArAndDocumentAdapter implements DispatchEgress, Invo
     }
 
     /**
+     * @param stdClass|array<string,mixed> $raw
      * @return InvoiceRecord
      */
     private function hydrateInvoice(stdClass|array $raw): array

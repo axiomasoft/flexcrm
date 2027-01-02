@@ -24,6 +24,7 @@
         "axiomasoft/tenant": "1.0.0",
         "axiomasoft/tenant-laravel": "1.0.0",
         "axiomasoft/tenant-postgres": "1.0.0",
+        "billium/laravel": "0.1.0",
         "brick/math": "^1.0",
         "ext-bcmath": "*",
         "ext-filter": "*",
@@ -85,6 +86,17 @@
                     "flexcrm/mod-entitlements": "0.1.0",
                     "flexcrm/mod-identity": "0.1.0",
                     "flexcrm/mod-provisioning": "0.1.0"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../.private-vendor/billium-laravel/php/laravel",
+            "options": {
+                "symlink": true,
+                "reference": "config",
+                "versions": {
+                    "billium/laravel": "0.1.0"
                 }
             }
         },

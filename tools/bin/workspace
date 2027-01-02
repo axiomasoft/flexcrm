@@ -538,7 +538,7 @@ function checkWorkspace(): void
                         requireThat($isLocalModule || (!str_starts_with((string) $version, 'dev-') && !str_contains((string) $version, '@dev')), "W1 unstable dependency $name:$version in $cell");
                         requireThat($name !== 'laravel/reverb' || $cell === 'messenger', "W1 reverb outside messenger: $cell");
                         requireThat($name !== 'axiomasoft/commerz-subscriptions' || $cell === 'crm', "W1 commerz-subscriptions outside crm: $cell");
-                        requireThat((!str_starts_with($name, 'axiomasoft/billium-') && !str_starts_with($name, 'axiomasoft/tariffler')) || $cell === 'central', "W1 billing/tariffler outside central: $cell ($name)");
+                        requireThat(($name !== 'billium/laravel' && !str_starts_with($name, 'axiomasoft/billium-') && !str_starts_with($name, 'axiomasoft/tariffler')) || $cell === 'central', "W1 billing/tariffler outside central: $cell ($name)");
                     }
                 }
             }

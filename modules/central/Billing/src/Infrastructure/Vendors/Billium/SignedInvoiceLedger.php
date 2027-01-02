@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium;
+
+use Billium\Laravel\Wire\JsonObject;
+use Billium\Laravel\Wire\SignedTransport;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use Illuminate\Database\ConnectionInterface;
+use UnexpectedValueException;
+
+final readonly class SignedInvoiceLedger
+{
+    private const string VIEW = 'billium.allocation_distribution.v1';
+
+    public function __construct(
+        private SignedTransport $transport,
+        private ConnectionInterface $connection,
+    ) {}
+
+    /** @return non-empty-string Signed invoice issue receipt, after the settlement target is bound. */
+    public function issue(QuoteInvoice $invoice): string
+    {
+        $account = ['billingAccountRef' => $invoice->account];
+        $document = $account + ['invoiceRef' => $invoice->id];
+        $lines = [];
+        $commands = [];
+        foreach ($invoice->lines as $line) {
+            $lines[] = ['obligationRef' => $line['obligationRef'], 'taxMinor' => $line['taxMinor']];
+            $commands[] = $this->command($invoice, 'recordObligation', $account + [
+                'obligationRef' => $line['obligationRef'], 'basisRef' => $line['basisRef'],
+                'componentRef' => $line['componentRef'], 'customerRef' => $invoice->customer,
+                'termsDigest' => 'sha256:'.$invoice->quote->quoteJcsHash,
+                'money' => ['currency' => $invoice->currency, 'minor' => $line['minor']],
+            ]);
+        }
+        $draft = $this->command($invoice, 'createInvoice', $document + [
+            'customerRef' => $invoice->customer, 'lines' => $lines, 'snapshot' => [
+                'quoteRef' => $invoice->quoteId, 'bindingDigest' => $invoice->binding,
+            ],
+        ]);
+        $issue = $this->command($invoice, 'issueInvoice', $document + ['expectedRevision' => 1]);
+        $intent = $this->command($invoice, 'declareSettlementIntent', $account + [
+            'businessIntentRef' => $invoice->intent, 'currency' => $invoice->currency,
+            'obligationRefs' => array_column($lines, 'obligationRef'), 'policyVersion' => 'pro_rata_open/1',
+        ]);
+
+        foreach ($commands as $position => $command) {
+            $result = $this->receipt($invoice, $command, 'ledger.obligation')->object('result');
+            $result->expect('obligation_ref', $invoice->lines[$position]['obligationRef']);
+            self::check($result->integer('revision') === 1);
+        }
+        $created = $this->receipt($invoice, $draft, 'ledger.invoice_create')->object('result');
+        $created->expect('invoice_ref', $invoice->id);
+        $created->expect('status', 'draft');
+        $created->expect('total_minor', $invoice->total);
+        self::check($created->integer('revision') === 1);
+
+        $issued = $this->receipt($invoice, $issue, 'ledger.invoice_issue');
+        $result = $issued->object('result');
+        $result->expect('invoice_ref', $invoice->id);
+        $result->expect('billing_account_ref', $invoice->account);
+        $result->expect('total_minor', $invoice->total);
+        $result->expect('currency', $invoice->currency);
+        self::check($result->integer('revision') === 2 && in_array($result->string('status'), ['issued', 'partially_paid', 'paid'], true));
+        $target = $this->receipt($invoice, $intent, 'ledger.settlement_intent')->object('result');
+        $target->expect('business_intent_ref', $invoice->intent);
+        self::check($target->integer('revision') === 1);
+
+        $receipt = $issued->string('receiptRef');
+
+        return $receipt !== '' ? $receipt : throw new UnexpectedValueException('Missing Billium issue receipt.');
+    }
+
+    /** Exact, fully paid single-payment settlement. Never treat a credit note or a zero balance as payment. */
+    public function confirm(QuoteInvoice $invoice, string $operation): string
+    {
+        QuoteInvoice::reference($operation);
+        $input = [
+            'contractVersion' => 'v1', 'billingAccountRef' => $invoice->account, 'invoiceRef' => $invoice->id,
+            'sourceAuthority' => $invoice->authority, 'operationRef' => $operation, 'splitPolicy' => 'require_full_invoice',
+        ];
+        $body = $this->post($invoice, 'receivable-queries', self::VIEW, (new JcsCanonicalizer())->canonicalizeValue(
+            $invoice->scope + ['schema' => 'ledger.receivable.query.v1',
+                'query' => ['operation' => 'readAllocationDistribution', 'input' => $input]], true,
+        ));
+        $view = $body->object('result');
+        $view->expect('schema', self::VIEW);
+        self::digest($view);
+        $view->expect('contractVersion', 'v1');
+        $view->expect('billingAccountRef', $invoice->account);
+        $view->expect('invoiceRef', $invoice->id);
+        $view->expect('currency', $invoice->currency);
+        $view->expect('splitPolicy', 'require_full_invoice');
+        $view->expect('invoiceStatus', 'paid');
+        $view->expect('reconciliationStatus', 'clear');
+        $fields = $view->fields();
+        self::check($view->boolean('conservationOk') && $view->boolean('issuanceAllowed')
+            && ($fields['waitingLines'] ?? null) === [] && ($fields['reconciliationReasons'] ?? null) === []
+            && ($fields['eligibleLines'] ?? null) === array_column($invoice->lines, 'obligationRef'));
+        self::money($view, $invoice->currency, ['invoiceTotal' => $invoice->total, 'invoiceRemaining' => '0']);
+
+        $payment = $view->object('payment');
+        $payment->expect('sourceAuthority', $invoice->authority);
+        $payment->expect('operationRef', $operation);
+        $payment->expect('businessIntentRef', $invoice->intent);
+        self::check($payment->integer('appliedRevision') > 0 && !$payment->boolean('held')
+            && !$payment->boolean('pending') && !$payment->boolean('refundMismatch')
+            && $payment->integer('quarantinedCount') === 0 && $payment->optionalString('discrepancyReason') === null);
+        self::money($payment, $invoice->currency, [
+            'captured' => $invoice->total, 'allocated' => $invoice->total, 'refunded' => '0', 'unallocated' => '0',
+        ]);
+        $lines = $view->objectList('lines');
+        self::check(count($lines) === count($invoice->lines));
+        foreach ($lines as $position => $line) {
+            $expected = $invoice->lines[$position];
+            $line->expect('obligationRef', $expected['obligationRef']);
+            $line->expect('basisRef', $expected['basisRef']);
+            self::check($line->integer('position') === $position && $line->boolean('eligible'));
+            self::money($line, $invoice->currency, [
+                'total' => $expected['minor'], 'allocated' => $expected['minor'], 'totalAllocated' => $expected['minor'],
+                'credited' => '0', 'refunded' => '0', 'remaining' => '0',
+            ]);
+        }
+
+        return $view->string('digest');
+    }
+
+    /**
+     * @param array<string,mixed> $input
+     * @return array{string,string}
+     */
+    private function command(QuoteInvoice $invoice, string $operation, array $input): array
+    {
+        $key = 'invoice:'.$invoice->id.':'.$operation.':'.($input['obligationRef'] ?? '');
+        $body = (new JcsCanonicalizer())->canonicalizeValue($invoice->scope + [
+            'schema' => 'ledger.receivable.command.v1', 'commandKey' => $key,
+            'command' => ['operation' => $operation, 'input' => $input],
+        ], true);
+        self::check(strlen($body) <= 65536);
+
+        return [$key, $body];
+    }
+
+    /** @param array{string,string} $command */
+    private function receipt(QuoteInvoice $invoice, array $command, string $class): JsonObject
+    {
+        [$key, $body] = $command;
+        $receipt = $this->post($invoice, 'receivable-commands', 'billium.host.receipt.v1', $body, $key);
+        $receipt->expect('receiptClass', $class);
+
+        return $receipt;
+    }
+
+    private function post(QuoteInvoice $invoice, string $action, string $schema, string $body, ?string $key = null): JsonObject
+    {
+        self::check($this->connection->transactionLevel() === 0);
+        $path = '/billium/v1/sellers/'.rawurlencode($invoice->scope['sellerRef']).'/'.$action;
+        [$status, $response] = $this->transport->post($path, $body, $key);
+        self::check($status === 200);
+        $response->expect('schema', $schema);
+        foreach ($invoice->scope as $field => $value) {
+            $response->expect($field, $value);
+        }
+        self::digest($response);
+
+        return $response;
+    }
+
+    private static function digest(JsonObject $body): void
+    {
+        $fields = $body->fields();
+        unset($fields['digest']);
+        $body->expect('digest', QuoteInvoice::digest($fields));
+    }
+
+    /** @param array<string,string> $amounts */
+    private static function money(JsonObject $body, string $currency, array $amounts): void
+    {
+        foreach ($amounts as $field => $amount) {
+            $value = $body->object($field);
+            $value->expect('currency', $currency);
+            $value->expect('minor', $amount);
+        }
+    }
+
+    private static function check(bool $valid): void
+    {
+        if (!$valid) {
+            throw new UnexpectedValueException('Billium invoice or payment evidence is incomplete or inconsistent.');
+        }
+    }
+}

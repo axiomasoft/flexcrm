@@ -28,7 +28,7 @@ final readonly class BillingOrchestrationService
      * @param ?Closure(string, string, string): bool $addonDunningRollback Closes ONLY the overdue mid-cycle addon revision (`accountId, slotKey, revisionId`)
      * @param ?Closure(string, string, string): bool $tarifflerFreezeVerifier Verifies active `trf_grant_freezes` row (`accountId, grantId, refundCommandId`)
      * @param ?Closure(string, int): bool $controLlmBalanceVerifier Verifies unconsumed AI credit balance (`accountId, requiredCreditsMinor`)
-     * @param ?Closure(string, int, string, string): array<string, mixed> $fiscalRefundIssuer Idempotent issuer (invoiceId, grossMinor, refundCommandId, accountId)
+     * @param ?Closure(string, int, string, string): ?array<string, mixed> $fiscalRefundIssuer Idempotent issuer (invoiceId, grossMinor, refundCommandId, accountId)
      * @param ?Closure(string, int, string, string): void $aiCreditsPackGranter Credits `pack:ai_credits_1m` on settlement (`accountId, packQty, operationId, invoiceId`)
      */
     public function __construct(
@@ -44,7 +44,7 @@ final readonly class BillingOrchestrationService
     ) {}
 
     /**
-     * Atomically consumes a 15-minute locked quote, creates the Control Plane AR invoice,
+     * Atomically consumes a 15-minute locked quote, settles its paid Control Plane AR invoice,
      * splits Multi-Seller OrderGroups, and records `SubledgerJournalReadyV1` in the same `Tx1`.
      *
      * @return array{
@@ -61,12 +61,7 @@ final readonly class BillingOrchestrationService
         string $expectedJcsHash,
         ?string $currentBaseRevisionId,
         string $operationId,
-        string $sellerRef = 'flexcrm',
-        string $environment = 'live',
-        string $buyerKind = 'b2b',
-        string $paymentMethod = 'bank_wire',
-        ?string $slotKey = null,
-        ?string $assignmentRevisionId = null,
+        string $invoiceId,
         ?DateTimeImmutable $now = null,
     ): array {
         if (!hash_equals($expectedJcsHash, $breakdown->quoteJcsHash)) {
@@ -79,7 +74,7 @@ final readonly class BillingOrchestrationService
         }
 
         $effectiveNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'));
-        $invoiceId = UuidV7::generate();
+        $orderGroups = $this->splitter->split($breakdown);
 
         $consumedQuote = $this->calculator->consumeLockedQuote(
             accountId: $breakdown->accountId,
@@ -90,50 +85,39 @@ final readonly class BillingOrchestrationService
             now: $effectiveNow,
         );
 
-        $orderGroups = $this->splitter->split($breakdown);
-
-        $linesPayload = [];
-        foreach ($breakdown->lines as $line) {
-            $linesPayload[] = $line->toCanonicalArray();
+        // A signed Billium allocation must have been recorded for this exact invoice.
+        // Consume, settle, grant and write the journal in the same transaction.
+        $invoice = $this->invoices->markSettled($breakdown->accountId, $invoiceId, $effectiveNow);
+        if ($invoice['quote_id'] !== $quoteId || $invoice['account_id'] !== $breakdown->accountId
+            || $invoice['currency'] !== $breakdown->currency || $invoice['status'] !== 'settled'
+            || $invoice['total_gross_minor'] !== $breakdown->totalGross->toInt()
+            || $invoice['total_net_minor'] !== $breakdown->totalNet->toInt()
+            || $invoice['total_vat_minor'] !== $breakdown->totalVat->toInt()) {
+            throw new DomainProblem(
+                category: ProblemCategory::Conflict,
+                errorCode: 'billing.payment_binding_mismatch',
+                detail: 'The payment is bound to another invoice or quote.',
+                httpStatusOverride: 409,
+            );
         }
-
-        $invoice = $this->invoices->createInvoice([
-            'id' => $invoiceId,
-            'account_id' => $breakdown->accountId,
-            'seller_ref' => $sellerRef,
-            'environment' => $environment,
-            'quote_id' => $quoteId,
-            'slot_key' => $slotKey,
-            'assignment_revision_id' => $assignmentRevisionId,
-            'currency' => $breakdown->currency,
-            'status' => 'settled',
-            'buyer_kind' => $buyerKind,
-            'payment_method' => $paymentMethod,
-            'total_net_minor' => $breakdown->totalNet->toInt(),
-            'total_vat_minor' => $breakdown->totalVat->toInt(),
-            'total_gross_minor' => $breakdown->totalGross->toInt(),
-            'lines_json' => $linesPayload,
-            'due_at' => $effectiveNow->format('Y-m-d\TH:i:s\Z'),
-            'settled_at' => $effectiveNow->format('Y-m-d\TH:i:s\Z'),
-            'voided_at' => null,
-        ]);
-
-        // Credit `pack:ai_credits_1m` in ControLLM when present
+        $packs = 0;
         foreach ($breakdown->lines as $line) {
             if ($line->revenueRecognition === TariffQuoteLine::RECOGNITION_UPON_CONSUMPTION
-                && str_starts_with($line->slotKey, 'pack:ai_credits_')
-                && $line->quantity > 0
-                && $this->aiCreditsPackGranter !== null) {
-                ($this->aiCreditsPackGranter)($breakdown->accountId, $line->quantity, $operationId, $invoiceId);
+                && $line->slotKey === 'pack:ai_credits_1m') {
+                $packs += $line->quantity;
             }
+        }
+        if ($packs > 0) {
+            $grant = $this->aiCreditsPackGranter ?? throw new \LogicException('AI pack granter must participate in settlement.');
+            $grant($breakdown->accountId, $packs, $operationId, $invoiceId);
         }
 
         $subledgerEvent = $this->buildSubledgerEvent(
             breakdown: $breakdown,
             invoiceId: $invoiceId,
             operationId: $operationId,
-            sellerRef: $sellerRef,
-            environment: $environment,
+            sellerRef: $invoice['seller_ref'],
+            environment: $invoice['environment'],
             occurredAt: $effectiveNow,
         );
 
