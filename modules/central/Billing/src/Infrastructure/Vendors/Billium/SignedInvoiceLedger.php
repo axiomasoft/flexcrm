@@ -105,7 +105,12 @@ final readonly class SignedInvoiceLedger
         $payment->expect('sourceAuthority', $invoice->authority);
         $payment->expect('operationRef', $operation);
         $payment->expect('businessIntentRef', $invoice->intent);
-        self::check($payment->integer('appliedRevision') > 0 && !$payment->boolean('held')
+        $invoiceRevision = $view->integer('invoiceRevision');
+        $paymentRevision = $payment->integer('appliedRevision');
+        $sequence = $view->string('distributionRevision');
+        self::check($invoiceRevision > 0 && $paymentRevision > 0 && (int) $sequence > 0 && (string) (int) $sequence === $sequence);
+        $view->expect('distributionVersion', "v1:$invoiceRevision:$paymentRevision:$sequence");
+        self::check(!$payment->boolean('held')
             && !$payment->boolean('pending') && !$payment->boolean('refundMismatch')
             && $payment->integer('quarantinedCount') === 0 && $payment->optionalString('discrepancyReason') === null);
         self::money($payment, $invoice->currency, [

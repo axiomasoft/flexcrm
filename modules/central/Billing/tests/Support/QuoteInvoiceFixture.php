@@ -87,6 +87,7 @@ final class QuoteInvoiceFixture
         $line = $invoice->lines[0];
         $view = [
             'schema' => 'billium.allocation_distribution.v1', 'contractVersion' => 'v1',
+            'invoiceRevision' => 3, 'distributionRevision' => '2', 'distributionVersion' => 'v1:3:1:2',
             'invoiceStatus' => 'paid', 'invoiceRef' => $invoice->id, 'billingAccountRef' => $invoice->account,
             'invoiceTotal' => $full, 'invoiceRemaining' => $zero, 'currency' => 'RUB', 'splitPolicy' => 'require_full_invoice',
             'conservationOk' => true, 'issuanceAllowed' => true, 'reconciliationStatus' => 'clear',
@@ -104,6 +105,10 @@ final class QuoteInvoiceFixture
             ]],
         ];
         match ($case) {
+            'invoice revision' => $view['invoiceRevision'] = 4,
+            'payment revision' => $view['payment']['appliedRevision'] = 2,
+            'allocation revision' => $view['distributionRevision'] = '3',
+            'overflow' => [$view['distributionRevision'], $view['distributionVersion']] = ['9223372036854775808', 'v1:3:1:9223372036854775808'],
             'account' => $view['billingAccountRef'] = 'foreign',
             'invoice' => $view['invoiceRef'] = 'another',
             'authority' => $view['payment']['sourceAuthority'] = 'other-processor',

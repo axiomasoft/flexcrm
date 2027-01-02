@@ -33,6 +33,7 @@ final class SignedInvoiceLedgerTest extends TestCase
     public static function mismatches(): iterable
     {
         foreach (['signature', 'digest', 'result digest', 'seller', 'account', 'invoice', 'authority', 'operation',
+            'invoice revision', 'payment revision', 'allocation revision', 'overflow',
             'intent', 'customer', 'quote', 'amount', 'currency', 'unpaid', 'no payment', 'pending', 'refunded',
             'partial', 'held', 'quarantined', 'credit', 'unallocated', 'other line', 'reconciliation'] as $case) {
             yield $case => [$case];
