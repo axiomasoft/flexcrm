@@ -4,26 +4,29 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Tax;
 
-use Billium\Rating\Contracts\TaxSnapshotPort;
-use Billium\Rating\Data\Tax\TaxCorrectionPolicySnapshot;
-use Billium\Rating\Data\Tax\TaxCorrectionRequest;
-use Billium\Rating\Data\Tax\TaxResolutionRequest;
-use Billium\Rating\Data\Tax\TaxSnapshot;
-use Billium\Rating\Enums\TaxMode;
-use Billium\Rating\Enums\TaxSnapshotKind;
-use Billium\Rating\Internal\Canonical\CanonicalJson;
 use DateTimeImmutable;
 use DateTimeZone;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use FlexCrm\Modules\Billing\Domain\Tax\RuTaxRegime;
 use FlexCrm\Modules\Billing\Domain\Tax\RuVatCalculator;
 use FlexCrm\Modules\Billing\Domain\Tax\RuVatRate;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxCorrectionPolicySnapshot;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxCorrectionRequest;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxMode;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxResolutionRequest;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxSnapshot;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxSnapshotKind;
 use InvalidArgumentException;
 
-final readonly class RuBillingTaxSnapshotAdapter implements TaxSnapshotPort
+final readonly class RuBillingTaxSnapshotAdapter
 {
     private const string VERSION = '1';
 
-    public function __construct(private SellerTaxProfileRepository $profiles, private RuVatCalculator $vat) {}
+    public function __construct(
+        private SellerTaxProfileRepository $profiles,
+        private RuVatCalculator $vat,
+        private JcsCanonicalizer $jcs = new JcsCanonicalizer(),
+    ) {}
 
     public function resolve(TaxResolutionRequest $request): TaxSnapshot
     {
@@ -41,7 +44,10 @@ final readonly class RuBillingTaxSnapshotAdapter implements TaxSnapshotPort
         if ($rate === RuVatRate::Standard22 && $effective < $standardCutover) {
             $effective = $standardCutover;
         }
-        $digest = CanonicalJson::digest([$profile->id, $request->componentRef, $request->inputDigest, $rate, $request->taxPoint]);
+        $digest = 'sha256:'.hash('sha256', $this->jcs->canonicalizeValue(
+            [$profile->id, $request->componentRef, $request->inputDigest, $rate->value, $request->taxPoint->format('Y-m-d\TH:i:s.u\Z')],
+            zeroFloat: true,
+        ));
 
         return new TaxSnapshot('ru-tax:'.substr($digest, 7), TaxSnapshotKind::Standard,
             $rate === RuVatRate::Exempt ? TaxMode::NoneDeclared : TaxMode::Exclusive, 'RU',
@@ -54,12 +60,12 @@ final readonly class RuBillingTaxSnapshotAdapter implements TaxSnapshotPort
         $original = $this->profiles->originalRatingSnapshot(
             $request->sellerRef, $request->environment, $request->parentOccurrenceRef, $request->originalTaxSnapshotRef,
         );
-        $evidence = CanonicalJson::digest($original);
+        $evidence = 'sha256:'.hash('sha256', $this->jcs->canonicalizeValue(get_object_vars($original), zeroFloat: true));
         if ($request->jurisdiction !== 'RU' || $original->jurisdiction !== 'RU'
             || $original->taxPoint != $request->originalTaxPoint || !hash_equals($evidence, $request->originalTaxSnapshotDigest)) {
             throw new InvalidArgumentException('Correction does not match the original frozen tax snapshot.');
         }
-        $selectedDigest = CanonicalJson::digest([$request->inputDigest, $evidence, self::VERSION]);
+        $selectedDigest = 'sha256:'.hash('sha256', $this->jcs->canonicalizeValue([$request->inputDigest, $evidence, self::VERSION], zeroFloat: true));
         $selected = new TaxSnapshot('ru-tax:'.substr($selectedDigest, 7), TaxSnapshotKind::Correction, $original->mode,
             $original->jurisdiction, $original->taxCode, $original->rate, $original->effectiveDate, $original->taxPoint,
             $original->noTaxReason, 'flexcrm-ru', self::VERSION, $request->inputDigest, $evidence);

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "30bc9c3226441f13bedcf11e99c44c3d",
+    "content-hash": "c03e3c80ec22f8150b4b6d545e5a6e78",
     "packages": [
         {
             "name": "accredifysg/php-json-canonicalize",
@@ -60,199 +60,6 @@
             },
             "time": "2026-11-03T10:06:42+00:00",
             "published-time": "2026-11-03T10:19:38+00:00"
-        },
-        {
-            "name": "axiomasoft/billium-contracts",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/billium/packages/contracts",
-                "reference": "cecc6035651f47cfdce1d02f2929e5f513b130a8"
-            },
-            "require": {
-                "axiomasoft/packman": "^0.1.2",
-                "brick/math": "~0.15.0 || ~0.16.0 || ~0.17.0 || ~0.18.0 || ~0.19.0 || ~0.20.0 || ^1.0",
-                "brick/money": "^0.15",
-                "ext-mbstring": "*",
-                "php": ">=8.4 <8.7"
-            },
-            "type": "library",
-            "extra": {
-                "billium": {
-                    "spec_rev": "2027-01"
-                },
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "domain",
-                    "stability": "dev",
-                    "error-prefix": "billium",
-                    "owns": [
-                        "Attributes",
-                        "Contracts",
-                        "Data",
-                        "Enums",
-                        "Errors",
-                        "Exceptions",
-                        "Internal"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Billium\\Contracts\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Billium contracts v1: money, canonical digest, envelopes and error codes (no persistence, no provider SDK).",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "axiomasoft/billium-core",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/billium/packages/core",
-                "reference": "2f27ab0e343fe95719b8ebf3a72220624ed9a8a6"
-            },
-            "require": {
-                "axiomasoft/billium-contracts": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
-                "ext-pdo_pgsql": "*",
-                "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
-            },
-            "replace": {
-                "axiomasoft/billium-collection": "self.version",
-                "axiomasoft/billium-documents": "self.version",
-                "axiomasoft/billium-execution": "self.version",
-                "axiomasoft/billium-ledger": "self.version",
-                "axiomasoft/billium-platform": "self.version",
-                "axiomasoft/billium-rating": "self.version",
-                "axiomasoft/billium-schedule": "self.version",
-                "axiomasoft/billium-usage": "self.version"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Billium\\Core\\BilliumCoreServiceProvider"
-                    ]
-                },
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "domain",
-                    "stability": "dev",
-                    "error-prefix": "billium",
-                    "owns": [
-                        "Configuration",
-                        "Contracts",
-                        "Data",
-                        "Database",
-                        "Diagnostics",
-                        "Enums",
-                        "Errors",
-                        "Events",
-                        "Exceptions",
-                        "Internal",
-                        "Laravel",
-                        "Plugins"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Billium\\Core\\": "src/",
-                    "Billium\\Platform\\": "modules/platform/src/",
-                    "Billium\\Ledger\\": "modules/ledger/src/",
-                    "Billium\\Usage\\": "modules/usage/src/",
-                    "Billium\\Rating\\": "modules/rating/src/",
-                    "Billium\\Schedule\\": "modules/schedule/src/",
-                    "Billium\\Documents\\": "modules/documents/src/",
-                    "Billium\\Execution\\": "modules/execution/src/",
-                    "Billium\\Collection\\": "modules/collection/src/"
-                },
-                "files": [
-                    "src/aliases.php"
-                ]
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Billium core: Laravel 13 platform and ledger modules.",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
-            "name": "axiomasoft/billium-server",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/billium/packages/server",
-                "reference": "14272cc2f0860ac1f0924fbf1b7c5040f80d88f6"
-            },
-            "require": {
-                "axiomasoft/billium-contracts": "^0.1",
-                "axiomasoft/billium-core": "^0.1",
-                "axiomasoft/billium-ledger": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
-                "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/billium-collection": "Core module for collection commands when enabled.",
-                "axiomasoft/billium-execution": "Execution is bundled with core and enabled only for the remote-billium composition.",
-                "axiomasoft/billium-platform": "Core module providing event feeds and receipt recovery.",
-                "axiomasoft/billium-rating": "Core module for rating commands when enabled.",
-                "axiomasoft/billium-schedule": "Core module for schedule commands when enabled.",
-                "axiomasoft/billium-usage": "Core module for usage submissions when enabled."
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Billium\\Server\\BilliumServerServiceProvider"
-                    ]
-                },
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "domain",
-                    "stability": "dev",
-                    "owns": [
-                        "Contracts",
-                        "Data",
-                        "Enums",
-                        "Exceptions",
-                        "Internal"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Billium\\Server\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Billium\\Server\\Tests\\": "tests/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Laravel HTTP delivery for the Billium core.",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
         },
         {
             "name": "axiomasoft/commerz",
@@ -1114,13 +921,13 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/proxyma/packages/core",
-                "reference": "b3c28c010671c13bbb3cc4fdfcfc9c5bb5a66977"
+                "reference": "f95f18839f9cfc5b5357cc5b23480c2faeb966f4"
             },
             "require": {
-                "axiomasoft/packman": "^0.1.2",
-                "axiomasoft/packman-panels": "^0.1.2",
+                "axiomasoft/packman": "^0.1",
+                "axiomasoft/packman-panels": "^0.1",
                 "axiomasoft/packman-plugins": "^0.1.2",
-                "axiomasoft/packman-schema": "^0.1.2",
+                "axiomasoft/packman-schema": "^0.1",
                 "ext-curl": "*",
                 "ext-mbstring": "*",
                 "ext-openssl": "*",
@@ -1132,10 +939,13 @@
                 "illuminate/encryption": "^13.0",
                 "illuminate/events": "^13.0",
                 "illuminate/support": "^13.0",
-                "php": ">=8.4 <8.7",
+                "php": "^8.4",
                 "psr/log": "^3.0",
                 "symfony/http-foundation": "^7.4 || ^8.0",
                 "symfony/process": "^7.4 || ^8.0"
+            },
+            "replace": {
+                "axiomasoft/proxyma": "self.version"
             },
             "type": "library",
             "extra": {
@@ -1167,7 +977,10 @@
             "autoload": {
                 "psr-4": {
                     "Proxyma\\": "src/"
-                }
+                },
+                "files": [
+                    "src/aliases.php"
+                ]
             },
             "license": [
                 "proprietary"
@@ -1184,21 +997,17 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/core",
-                "reference": "a312c0bffc5a9c7b291dc8f20ddf04588960544c"
+                "reference": "bdf49d4c42d13c9ee6efb939688721ba5b4faaa5"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "ext-pdo": "*",
                 "ext-pdo_pgsql": "*",
-                "illuminate/contracts": "^12.0 || ^13.0",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/contracts": "^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2).",
-                "ext-sodium": "Required for Ed25519 snapshot signing in SignedSnapshotExporter."
             },
             "type": "library",
             "extra": {
@@ -1210,8 +1019,7 @@
             },
             "autoload": {
                 "psr-4": {
-                    "Tariffler\\Core\\": "src/",
-                    "Tariffler\\Core\\Database\\Seeders\\": "database/seeders/"
+                    "Tariffler\\Core\\": "src/"
                 }
             },
             "license": [
@@ -1229,19 +1037,16 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/quotas",
-                "reference": "8fdc526197197a7d884ce931f0e1aacb8f46fcee"
+                "reference": "a052f02a126a9d9a67a3c84ef5f76739af73b511"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "axiomasoft/tariffler": "^0.1.0 || dev-main",
                 "ext-bcmath": "*",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2)."
             },
             "type": "library",
             "extra": {
@@ -1271,18 +1076,15 @@
             "dist": {
                 "type": "path",
                 "url": "../../.private-vendor/tariffler/packages/sponsorship",
-                "reference": "1eacbd81e3c3f86e22b139d8275f0ac7e0a5d816"
+                "reference": "481e0bdab81e10a59660a292dbabe5b513076559"
             },
             "require": {
                 "axiomasoft/packman": "^0.1.2",
                 "axiomasoft/packman-plugins": "^0.1.2",
                 "axiomasoft/tariffler": "^0.1.0",
-                "illuminate/database": "^12.0 || ^13.0",
-                "illuminate/support": "^12.0 || ^13.0",
+                "illuminate/database": "^13.0",
+                "illuminate/support": "^13.0",
                 "php": ">=8.4 <8.7"
-            },
-            "suggest": {
-                "axiomasoft/packman-schema": "Optional Packman schema set governance (^0.1.2)."
             },
             "type": "library",
             "extra": {
@@ -1582,63 +1384,6 @@
                 }
             ],
             "time": "2026-09-12T10:28:18+00:00"
-        },
-        {
-            "name": "brick/money",
-            "version": "0.15.2",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/brick/money.git",
-                "reference": "d025eb4a105071028764859d93537d394a147c31"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/brick/money/zipball/d025eb4a105071028764859d93537d394a147c31",
-                "reference": "d025eb4a105071028764859d93537d394a147c31",
-                "shasum": ""
-            },
-            "require": {
-                "brick/math": "~0.15.0 || ~0.16.0 || ~0.17.0 || ~0.18.0 || ~0.19.0 || ~0.20.0 || ^1.0",
-                "php": "^8.2",
-                "psr/simple-cache": "^2.0 || ^3.0"
-            },
-            "require-dev": {
-                "brick/varexporter": "0.7.0",
-                "ext-dom": "*",
-                "ext-pdo": "*",
-                "phpstan/phpstan": "2.1.40",
-                "phpunit/phpunit": "^11.0"
-            },
-            "suggest": {
-                "ext-intl": "Required to format Money objects to a locale (needs ICU 62.1 or later)"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Brick\\Money\\": "src/"
-                }
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "description": "Money and currency library",
-            "keywords": [
-                "brick",
-                "currency",
-                "money"
-            ],
-            "support": {
-                "issues": "https://github.com/brick/money/issues",
-                "source": "https://github.com/brick/money/tree/0.15.2"
-            },
-            "funding": [
-                {
-                    "url": "https://github.com/BenMorel",
-                    "type": "github"
-                }
-            ],
-            "time": "2026-09-29T22:27:31+00:00"
         },
         {
             "name": "carbonphp/carbon-doctrine-types",
@@ -2601,11 +2346,9 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Billing",
-                "reference": "ae9761313f3ebca1c452aa315445d5c69d97b7dc"
+                "reference": "148276f64391764a6ecc43b70d7ecb8978c69481"
             },
             "require": {
-                "axiomasoft/billium-contracts": "0.1.0",
-                "axiomasoft/billium-core": "0.1.0",
                 "axiomasoft/commerz": "0.1.0",
                 "axiomasoft/commerz-pricing": "0.1.0",
                 "axiomasoft/commerz-promotions": "0.1.0",
@@ -2716,7 +2459,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Provisioning",
-                "reference": "ed31c5da7408e8d7cebf4c2959c006d529c9e5b8"
+                "reference": "40365d365f99194aaaa4b50c1b6b59fd9f1430dc"
             },
             "require": {
                 "axiomasoft/proxyma-core": "0.1.0",
@@ -8282,59 +8025,6 @@
     ],
     "packages-dev": [
         {
-            "name": "axiomasoft/billium-testkit",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../../.private-vendor/billium/packages/testkit",
-                "reference": "ae33b7c72bebc6b17d3dbc02e89635036acf53f3"
-            },
-            "require": {
-                "axiomasoft/billium-collection": "^0.1",
-                "axiomasoft/billium-contracts": "^0.1",
-                "axiomasoft/billium-core": "^0.1",
-                "axiomasoft/billium-documents": "^0.1",
-                "axiomasoft/billium-execution": "^0.1",
-                "axiomasoft/billium-platform": "^0.1",
-                "axiomasoft/packman": "^0.1.2",
-                "laravel/framework": "^13.0",
-                "php": ">=8.4 <8.7"
-            },
-            "type": "library",
-            "extra": {
-                "packman": {
-                    "schema-version": 1,
-                    "package-type": "dev",
-                    "dev_only": true,
-                    "stability": "dev",
-                    "owns": [
-                        "Accounting",
-                        "Coordinator",
-                        "Documents",
-                        "Drivers",
-                        "Faults",
-                        "Fiscal",
-                        "Fixtures",
-                        "Oracles",
-                        "Restore"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Billium\\Testkit\\": "src/"
-                }
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Test-only deterministic Billium provider, receiver and recovery protocol fixtures.",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        },
-        {
             "name": "flexcms/testing",
             "version": "3.0.0",
             "dist": {
@@ -10266,5 +9956,5 @@
         "php": "^8.6"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

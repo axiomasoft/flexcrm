@@ -338,13 +338,13 @@
       "worktree_clean": true
     },
     {
-      "id": "billium",
+      "id": "billium-laravel",
       "phase_task": "P0.7",
       "status": "existing_pr_required",
       "local_path": "~/projects/packages/billium",
       "url": "https://github.com/axiomasoft/billium.git",
-      "base_sha": "535a5b2985baf0493f22b2e4fa6a981a0b5e7dc7",
-      "commit": "a3910f4407d253e0277cb75ee8fb3abe20a08654",
+      "base_sha": "a87caceb2fa66fa92e7259d12b0835f15c72ec0f",
+      "commit": "a87caceb2fa66fa92e7259d12b0835f15c72ec0f",
       "token_env": "BILLIUM_TOKEN",
       "consumers": [
         "central"
@@ -352,74 +352,23 @@
       "options": {
         "reference": "config",
         "versions": {
-          "axiomasoft/billium-contracts": "0.1.0",
-          "axiomasoft/billium-core": "0.1.0",
-          "axiomasoft/billium-server": "0.1.0",
-          "axiomasoft/billium-testkit": "0.1.0"
+          "billium/laravel": "0.1.0"
         }
       },
       "packages": [
         {
-          "name": "axiomasoft/billium-contracts",
-          "subdir": "packages/contracts",
+          "name": "billium/laravel",
+          "subdir": "php/laravel",
           "version": "0.1.0",
-          "consumers": [
-            "central"
-          ]
-        },
-        {
-          "name": "axiomasoft/billium-core",
-          "subdir": "packages/core",
-          "version": "0.1.0",
-          "consumers": [
-            "central"
-          ]
-        },
-        {
-          "name": "axiomasoft/billium-server",
-          "subdir": "packages/server",
-          "version": "0.1.0",
-          "consumers": [
-            "central"
-          ]
-        },
-        {
-          "name": "axiomasoft/billium-testkit",
-          "subdir": "packages/testkit",
-          "version": "0.1.0",
-          "dev_only": true,
           "consumers": [
             "central"
           ]
         }
       ],
       "artifact_kind": "composer",
-      "tree_sha256": "06df1d5cba5e3820eb868506de74c4bc93fa1c95",
+      "tree_sha256": "f71cdac7f4da2e8c8471e7f11a183c1a1399225d",
       "branch": "main",
-      "worktree_clean": true,
-      "additional_checkouts": [
-        {
-          "id": "billium-laravel",
-          "commit": "a87caceb2fa66fa92e7259d12b0835f15c72ec0f",
-          "tree_sha256": "f71cdac7f4da2e8c8471e7f11a183c1a1399225d",
-          "options": {
-            "reference": "config",
-            "versions": {
-              "billium/laravel": "0.1.0"
-            }
-          },
-          "packages": [
-            {
-              "name": "billium/laravel",
-              "subdir": "php/laravel",
-              "version": "0.1.0",
-              "consumers": [
-                "central"
-              ]
-            }
-          ]
-        }
-      ]
+      "worktree_clean": true
     },
     {
       "id": "commerz",

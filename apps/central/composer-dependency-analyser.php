@@ -25,9 +25,6 @@ return (new Configuration())
         'ext-pdo_pgsql',
     ], [ErrorType::SHADOW_DEPENDENCY])
     ->ignoreErrorsOnPackages([
-        'axiomasoft/billium-contracts',
-        'axiomasoft/billium-core',
-        'axiomasoft/billium-server',
         'axiomasoft/commerz',
         'axiomasoft/commerz-pricing',
         'axiomasoft/commerz-promotions',

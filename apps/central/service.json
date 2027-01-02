@@ -218,8 +218,6 @@
         "axiomasoft/tariffler",
         "axiomasoft/tariffler-quotas",
         "axiomasoft/tariffler-sponsorship",
-        "axiomasoft/billium-contracts",
-        "axiomasoft/billium-core",
         "billium/laravel",
         "axiomasoft/commerz",
         "axiomasoft/commerz-catalog",

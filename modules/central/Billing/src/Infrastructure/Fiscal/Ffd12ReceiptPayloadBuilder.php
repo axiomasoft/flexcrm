@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Fiscal;
 
-use Billium\Execution\Enums\Fiscal\FiscalReceiptKind;
+use FlexCrm\Modules\Billing\Domain\Fiscal\Ffd12ReceiptKind;
 use Brick\Math\BigInteger;
 use DateTimeImmutable;
 use FlexCrm\Modules\Billing\Domain\Tax\Ffd12VatTagMapper;
@@ -20,13 +20,13 @@ final readonly class Ffd12ReceiptPayloadBuilder
      * @param array<string, mixed> $snapshot Frozen Billium receipt payload, including its original line evidence.
      * @return array<string|int, mixed>|null Null means the settlement is exempt from KKT.
      */
-    public function build(array $snapshot, FiscalReceiptKind $kind, int $totalMinor, DateTimeImmutable $receiptAt, bool $fiscalizeB2bSbp): ?array
+    public function build(array $snapshot, Ffd12ReceiptKind $kind, int $totalMinor, DateTimeImmutable $receiptAt, bool $fiscalizeB2bSbp): ?array
     {
         $party = $snapshot['buyerKind'] ?? null;
         $method = $snapshot['paymentMethod'] ?? null;
         $stage = $snapshot['stage'] ?? null;
         $monthly = $snapshot['monthlyAggregate'] ?? false;
-        $refund = in_array($kind, [FiscalReceiptKind::Refund, FiscalReceiptKind::CorrectionRefund], true);
+        $refund = in_array($kind, [Ffd12ReceiptKind::Refund, Ffd12ReceiptKind::CorrectionRefund], true);
         if (!in_array($party, ['b2b', 'b2c'], true) || !in_array($method, ['bank_wire', 'card', 'sbp'], true)
             || !in_array($stage, ['payment', 'closing', 'refund'], true) || !is_bool($monthly)
             || $refund !== ($stage === 'refund') || $totalMinor <= 0

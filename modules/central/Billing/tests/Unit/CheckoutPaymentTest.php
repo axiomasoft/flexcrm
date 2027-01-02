@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Tests\Unit;
 
-use Billium\Contracts\Data\Envelopes\ExecutionStatus;
-use Billium\Execution\Data\ExecutionScope;
 use DateTimeImmutable;
 use Flex\Kernel\Identifiers\UuidV7;
 use FlexCrm\Modules\Billing\Application\Services\HamiltonTariffPriceCalculator;
+use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Domain\Contracts\PricingQuoteRepository;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\CheckoutPaymentIntent;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteBreakdown;
@@ -50,33 +49,35 @@ final class CheckoutPaymentTest extends TestCase
     public function testOneCommandForTwoAccountsAndOnlyTheMatchingOperation(): void
     {
         $order = $this->order($this->quote(10), $this->quote(3));
-        $scope = new ExecutionScope('central', 'flexcrm', 'test', 'billing');
+        $scope = new BillingScope('tenant', 'central', 'flexcrm', 'test', 'actor', intentOwnerNamespaces: ['billing']);
         $payment = new BilliumCheckoutPayment($scope, 'merchant', 'rev-1', 1, 'standalone-billium');
         $command = $payment->prepare($order);
-        self::assertEquals($command, $payment->prepare($order));
-        self::assertSame($order->orderId, $command->source->orderRef);
-        self::assertSame($order->operationId, $command->commandKey);
-        self::assertSame(1_937_000, $command->money->minor);
-        self::assertSame('RUB', $command->money->currency->code);
+        self::assertSame($command, $payment->prepare($order));
+        self::assertSame($order->orderId, $command['source']['orderRef']);
+        self::assertSame('billing', $command['source']['context']);
+        self::assertSame($order->operationId, $command['commandKey']);
+        self::assertSame(['currency' => 'RUB', 'minor' => '1937000'], $command['money']);
 
-        $status = (object) [
-            'installationRef' => 'central', 'sellerRef' => 'flexcrm', 'environment' => 'test',
-            'operationRef' => $order->operationId, 'rootOperationRef' => $order->operationId,
-            'merchantAccountRef' => 'merchant', 'bindingRevision' => 'rev-1', 'operationKind' => 'charge',
-            'requested' => $command->money->toWire(), 'status' => 'pending', 'revision' => 1,
-            'capabilityVersion' => '1', 'driverContractVersion' => '1',
-            'capacity' => (object) [], 'delivery' => (object) [], 'recovery' => (object) [],
+        $status = [
+            'installationRef' => 'central',
+            'sellerRef' => 'flexcrm',
+            'environment' => 'test',
+            'operationRef' => $order->operationId,
+            'rootOperationRef' => $order->operationId,
+            'merchantAccountRef' => 'merchant',
+            'bindingRevision' => 'rev-1',
+            'operationKind' => 'charge',
+            'requested' => $command['money'],
+            'status' => 'pending',
         ];
-        self::assertTrue($payment->matchesOperation($order, ExecutionStatus::fromRaw($status)));
+        self::assertTrue($payment->matchesOperation($order, $status));
         foreach ([
             'operationRef' => UuidV7::generate(),
             'merchantAccountRef' => 'other',
             'environment' => 'live',
-            'requested' => ['currency' => 'RUB', 'amount' => '19370.01'],
+            'requested' => ['currency' => 'RUB', 'minor' => '1937001'],
         ] as $key => $value) {
-            $other = clone $status;
-            $other->{$key} = $value;
-            self::assertFalse($payment->matchesOperation($order, ExecutionStatus::fromRaw($other)));
+            self::assertFalse($payment->matchesOperation($order, array_replace($status, [$key => $value])));
         }
     }
 

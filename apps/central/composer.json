@@ -4,9 +4,6 @@
     "type": "project",
     "license": "proprietary",
     "require": {
-        "axiomasoft/billium-contracts": "0.1.0",
-        "axiomasoft/billium-core": "0.1.0",
-        "axiomasoft/billium-server": "0.1.0",
         "axiomasoft/commerz": "0.1.0",
         "axiomasoft/commerz-pricing": "0.1.0",
         "axiomasoft/commerz-promotions": "0.1.0",
@@ -45,7 +42,6 @@
         "php": "^8.6"
     },
     "require-dev": {
-        "axiomasoft/billium-testkit": "0.1.0",
         "flexcms/testing": "3.0.0"
     },
     "conflict": {
@@ -97,50 +93,6 @@
                 "reference": "config",
                 "versions": {
                     "billium/laravel": "0.1.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/billium/packages/contracts",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/billium-contracts": "0.1.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/billium/packages/core",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/billium-core": "0.1.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/billium/packages/server",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/billium-server": "0.1.0"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../../.private-vendor/billium/packages/testkit",
-            "options": {
-                "symlink": true,
-                "reference": "config",
-                "versions": {
-                    "axiomasoft/billium-testkit": "0.1.0"
                 }
             }
         },

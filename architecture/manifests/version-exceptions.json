@@ -46,11 +46,6 @@
       "reason": "Tariffler pre-1.0 SemVer pinned explicitly via options.versions."
     },
     {
-      "package_pattern": "axiomasoft/billium*",
-      "pinned_version": "0.1.0",
-      "reason": "Billium PHP ^8.6 ledger suite pinned explicitly at 0.1.0."
-    },
-    {
       "package_pattern": "axiomasoft/commerz*",
       "pinned_version": "0.1.0",
       "reason": "Commerz suite pinned explicitly at 0.1.0 with brick/math ^1.0."

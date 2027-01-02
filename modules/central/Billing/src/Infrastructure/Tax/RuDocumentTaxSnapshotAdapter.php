@@ -4,19 +4,18 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Tax;
 
-use Billium\Documents\Contracts\DocumentTaxSnapshotPort;
-use Billium\Documents\Data\DocumentTaxLineSnapshot;
-use Billium\Documents\Data\DocumentTaxSnapshot;
-use Billium\Documents\Data\TaxSnapshotRequest;
-use Billium\Documents\Enums\DiscountTaxOrder;
-use Billium\Documents\Enums\TaxConvention;
 use Brick\Math\BigInteger;
+use FlexCrm\Modules\Billing\Domain\Tax\DiscountTaxOrder;
+use FlexCrm\Modules\Billing\Domain\Tax\DocumentTaxLineSnapshot;
+use FlexCrm\Modules\Billing\Domain\Tax\DocumentTaxSnapshot;
 use FlexCrm\Modules\Billing\Domain\Tax\RuTaxRegime;
 use FlexCrm\Modules\Billing\Domain\Tax\RuVatCalculator;
 use FlexCrm\Modules\Billing\Domain\Tax\RuVatRate;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxConvention;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxSnapshotRequest;
 use InvalidArgumentException;
 
-final readonly class RuDocumentTaxSnapshotAdapter implements DocumentTaxSnapshotPort
+final readonly class RuDocumentTaxSnapshotAdapter
 {
     public function __construct(private SellerTaxProfileRepository $profiles, private RuVatCalculator $vat) {}
 
