@@ -30,7 +30,6 @@ return RectorConfig::configure()
         'FlexCrm\\Modules\\OfficeCollab' => 'FlexCrm\\Modules\\Collab',
     ])
     ->withConfiguredRule(RenameClassRector::class, [
-        'FlexCrm\\Modules\\SaasBilling\\Contracts\\AiFinaExportPort' => 'FlexCrm\\Modules\\Billing\\Contracts\\AiFinaExporter',
         // DynamicProcesses -> SmartProcesses split
         'FlexCrm\\Modules\\DynamicProcesses\\Application\\Projection\\Ports\\ProjectionRepository' => 'FlexCrm\\Modules\\SmartProcesses\\Application\\Projection\\Ports\\ProjectionRepository',
         'FlexCrm\\Modules\\DynamicProcesses\\Application\\Projection\\Ports\\SmartProcessQueryRepository' => 'FlexCrm\\Modules\\SmartProcesses\\Application\\Projection\\Ports\\SmartProcessQueryRepository',

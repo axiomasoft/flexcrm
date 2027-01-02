@@ -56,10 +56,10 @@ deptrac:
         - { type: classLike, value: '^FlexCrm\\Modules\\VerticalHost\\Presentation\\' }
     - name: ModuleContracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\Contracts\\(?!(?:Account62Reconciliation|AiFinaExporter|QuoteSnapshotStore|QuoteSync|StageTransitionGuard|TimelineEntryDto|TimelineWriter|CustomFieldValidator|SavedViewCompiler|CollabTokenDto|PermissionVersionBumper|LegalHoldPolicyDto|RenderRequestDto)$)' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\Contracts\\(?!(?:QuoteSnapshotStore|QuoteSync|StageTransitionGuard|TimelineEntryDto|TimelineWriter|CustomFieldValidator|SavedViewCompiler|CollabTokenDto|PermissionVersionBumper|LegalHoldPolicyDto|RenderRequestDto)$)' }
     - name: LegacyModuleContracts
       collectors:
-        - { type: classLike, value: '^FlexCrm\\Modules\\(?:Billing|Sales|SmartProcesses|Tasks|Collab|DocumentTemplates)\\Contracts\\(?:Account62Reconciliation|AiFinaExporter|QuoteSnapshotStore|QuoteSync|StageTransitionGuard|TimelineEntryDto|TimelineWriter|CustomFieldValidator|SavedViewCompiler|CollabTokenDto|PermissionVersionBumper|LegalHoldPolicyDto|RenderRequestDto)$' }
+        - { type: classLike, value: '^FlexCrm\\Modules\\(?:Sales|SmartProcesses|Tasks|Collab|DocumentTemplates)\\Contracts\\(?:QuoteSnapshotStore|QuoteSync|StageTransitionGuard|TimelineEntryDto|TimelineWriter|CustomFieldValidator|SavedViewCompiler|CollabTokenDto|PermissionVersionBumper|LegalHoldPolicyDto|RenderRequestDto)$' }
     - name: ModuleDomain
       collectors:
         - { type: classLike, value: '^FlexCrm\\Modules\\(?!VerticalHost\\)[^\\]+\\Domain\\' }

@@ -26,9 +26,10 @@ use FlexCrm\Modules\Billing\Domain\Events\SubledgerJournalReadyV1;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\BillingCycle;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteRequest;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TaxRegime;
-use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerToAiFinaOutboxPublisher;
+use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerJournalWriter;
 use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgPricingQuoteRepository;
-use FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium\BilliumArAndDocumentAdapter;
+use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgInvoiceRepository;
+use FlexCrm\Modules\Billing\Tests\Support\QuoteInvoiceFixture;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\CatalogRepository;
 use FlexCrm\Modules\Entitlements\Infrastructure\Persistence\PgCatalogRepository;
 use Flex\Sdk\Operations\OperationContext;
@@ -40,6 +41,8 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__).'/GlobalIdentity/IdentityInvariantsH1H4Test.php';
+require_once __DIR__.'/BilliumOperatorFixture.php';
+require_once dirname(__DIR__, 5).'/modules/central/Billing/tests/Support/QuoteInvoiceFixture.php';
 
 #[Group('identity-integration')]
 final class CommerzUpgradeTest extends TestCase
@@ -161,8 +164,8 @@ final class CommerzUpgradeTest extends TestCase
 
             $db = $fixture->db;
             $quoteRepo = new PgPricingQuoteRepository($db, $fixture->app->make(StateMachineSqlGuard::class));
-            $billiumAdapter = new BilliumArAndDocumentAdapter($db);
-            $outboxPublisher = new SubledgerToAiFinaOutboxPublisher($db);
+            $billiumAdapter = new PgInvoiceRepository($db, $fixture->app->make(StateMachineSqlGuard::class));
+            $journalWriter = new SubledgerJournalWriter($db);
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
             $calculator = new HamiltonTariffPriceCalculator(
@@ -174,8 +177,8 @@ final class CommerzUpgradeTest extends TestCase
                 calculator: $calculator,
                 splitter: new MultiSellerOrderSplitterService(),
                 invoices: $billiumAdapter,
-                subledgerPublisher: static function (SubledgerJournalReadyV1 $event) use ($outboxPublisher): void {
-                    $outboxPublisher->publish($event);
+                recordSubledgerJournal: static function (SubledgerJournalReadyV1 $event) use ($journalWriter): void {
+                    $journalWriter->record($event);
                 },
             );
             $action = new FinalizePaymentSettlementAction($orchestration, $quoteRepo, $calculator);
@@ -207,12 +210,20 @@ final class CommerzUpgradeTest extends TestCase
             });
             self::assertNotNull($lockedQuote->quoteId);
 
+            $invoiceId = $db->transaction(static function () use ($db, $accountId, $billiumAdapter, $lockedQuote): string {
+                $db->select("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true)", [$accountId]);
+                $invoiceId = QuoteInvoiceFixture::draft($billiumAdapter, $lockedQuote);
+                QuoteInvoiceFixture::verified($db, $billiumAdapter, $accountId, $invoiceId);
+
+                return $invoiceId;
+            });
             $operationId = UuidV7::generate();
-            $output = $db->transaction(static function () use ($db, $accountId, $owner, $operationId, $baseRevisionId, $lockedQuote, $action) {
+            $output = $db->transaction(static function () use ($db, $accountId, $owner, $operationId, $baseRevisionId, $lockedQuote, $action, $invoiceId) {
                 $db->select("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true)", [$accountId]);
 
                 return $action->execute(
                     new FinalizePaymentSettlementInput(
+                        invoiceId: $invoiceId,
                         quoteId: $lockedQuote->quoteId,
                         expectedJcsHash: $lockedQuote->quoteJcsHash,
                         currentBaseRevisionId: $baseRevisionId,
@@ -260,11 +271,12 @@ final class CommerzUpgradeTest extends TestCase
             });
 
             // Replay with the same quoteId -> 409 billing.pricing_quote_expired_or_stale
-            $this->assertQuoteConflict(static function () use ($db, $accountId, $owner, $baseRevisionId, $lockedQuote, $action): void {
-                $db->transaction(static function () use ($db, $accountId, $owner, $baseRevisionId, $lockedQuote, $action): void {
+            $this->assertQuoteConflict(static function () use ($db, $accountId, $owner, $baseRevisionId, $lockedQuote, $action, $invoiceId): void {
+                $db->transaction(static function () use ($db, $accountId, $owner, $baseRevisionId, $lockedQuote, $action, $invoiceId): void {
                     $db->select("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true)", [$accountId]);
                     $unused = $action->execute(
                         new FinalizePaymentSettlementInput(
+                            invoiceId: $invoiceId,
                             quoteId: $lockedQuote->quoteId,
                             expectedJcsHash: $lockedQuote->quoteJcsHash,
                             currentBaseRevisionId: $baseRevisionId,
@@ -284,11 +296,12 @@ final class CommerzUpgradeTest extends TestCase
             self::assertNotNull($secondQuote->quoteId);
 
             $tamperedHash = hash('sha256', 'tampered-'.$secondQuote->quoteJcsHash);
-            $this->assertQuoteConflict(static function () use ($db, $accountId, $owner, $baseRevisionId, $secondQuote, $tamperedHash, $action): void {
-                $db->transaction(static function () use ($db, $accountId, $owner, $baseRevisionId, $secondQuote, $tamperedHash, $action): void {
+            $this->assertQuoteConflict(static function () use ($db, $accountId, $owner, $baseRevisionId, $secondQuote, $tamperedHash, $action, $invoiceId): void {
+                $db->transaction(static function () use ($db, $accountId, $owner, $baseRevisionId, $secondQuote, $tamperedHash, $action, $invoiceId): void {
                     $db->select("SELECT pg_catalog.set_config('flexcrm.account_id', ?, true)", [$accountId]);
                     $unused = $action->execute(
                         new FinalizePaymentSettlementInput(
+                            invoiceId: $invoiceId,
                             quoteId: $secondQuote->quoteId,
                             expectedJcsHash: $tamperedHash,
                             currentBaseRevisionId: $baseRevisionId,
@@ -319,8 +332,22 @@ final class CommerzUpgradeTest extends TestCase
         }, additionalMigrations: [
             '2026_12_01_000604_create_entitlements_catalog_v2_and_seat_pools.php',
             '2026_12_01_000605_create_pricing_quotes_billing_rls_and_ai_metering.php',
+            '2027_01_02_000001_bind_billium_invoice_settlement.php',
             '2026_12_16_000001_create_account_reservations.php',
             '2026_12_16_000002_create_checkout_orders.php',
+        ]);
+    }
+
+    public function testBilliumInvoiceOperatorSeparatesIssuanceFromVerifiedPackSettlement(): void
+    {
+        IdentityFeatureHarness::with(function (IdentityFeatureHarness $fixture): void {
+            $account = $fixture->account($fixture->identity(), 'billium-operator')['account'];
+            $catalog = $this->seedPublishedCatalogVersion($fixture->db);
+            BilliumOperatorFixture::exercise($fixture, $account, $catalog);
+        }, additionalMigrations: [
+            '2026_12_01_000604_create_entitlements_catalog_v2_and_seat_pools.php',
+            '2026_12_01_000605_create_pricing_quotes_billing_rls_and_ai_metering.php',
+            '2027_01_02_000001_bind_billium_invoice_settlement.php',
         ]);
     }
 

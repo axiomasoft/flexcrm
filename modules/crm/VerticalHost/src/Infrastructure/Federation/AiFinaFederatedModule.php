@@ -463,7 +463,7 @@ final readonly class AiFinaFederatedModule implements FederatedModule
                 displayName: self::ENTITY_DISPLAY_NAMES[$typeKey] ?? $typeKey,
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold: true,
+                    supportsLegalHold402Fz: true,
                     minRetentionDays: $retentionDays,
                 ),
                 supportsBoards: false,

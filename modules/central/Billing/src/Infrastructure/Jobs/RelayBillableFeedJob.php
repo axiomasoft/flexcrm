@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Jobs;
 
-use Billium\Core\Contracts\Runtime\CallerContext;
+use FlexCrm\Modules\Billing\Contracts\BillingScopeContext;
 use Flex\Runtime\ProgressHeartbeat;
 use Flex\Runtime\QueueRegistry;
 use FlexCrm\Modules\Billing\Application\RelayBillableFeedHandler;
@@ -17,7 +17,7 @@ final readonly class RelayBillableFeedJob
 
     public function __construct(
         private RelayBillableFeedHandler $relay,
-        private CallerContext $callers,
+        private BillingScopeContext $callers,
         private ProgressHeartbeat $heartbeat,
     ) {}
 
@@ -27,7 +27,7 @@ final readonly class RelayBillableFeedJob
         $registry->register(self::TYPE, static fn (array $payload): bool => $container->make(self::class)->handle($payload));
     }
 
-    public static function dispatch(QueueRegistry $registry, CallerContext $callers, string $spaceId, string $windowId): mixed
+    public static function dispatch(QueueRegistry $registry, BillingScopeContext $callers, string $spaceId, string $windowId): mixed
     {
         $caller = $callers->current();
 

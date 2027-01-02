@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Usage;
 
-use Billium\Core\Contracts\Runtime\CallerContext;
-use Billium\Core\Data\Runtime\Caller;
 use Brick\Math\BigInteger;
-use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosure;
+use FlexCrm\Modules\Billing\Contracts\BillingScopeContext;
 use FlexCrm\Modules\Billing\Contracts\UsageRelay;
-use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
+use FlexCrm\Modules\Billing\Domain\BillingScope;
+use FlexCrm\Modules\Entitlements\Contracts\BillableWindowClosure;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\PostgresConnection;
@@ -30,7 +29,7 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
         private DatabaseManager $databases,
         private Repository $config,
         private ClockInterface $clock,
-        private CallerContext $callers,
+        private BillingScopeContext $scopes,
         private BillableFeed $feed,
         private BillableWindowClosure $closures,
         private Ed25519WindowClosureVerifier $verifier,
@@ -39,7 +38,7 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
 
     public function assertIdle(): void
     {
-        BilliumOperationRunnerAdapter::assertRoot($this->databases);
+        BillingScope::assertRoot($this->databases);
     }
 
     public function window(string $spaceId, string $windowId): BillableWindow
@@ -57,7 +56,7 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
             throw new InvalidArgumentException('Unknown Tariffler window.');
         }
         $window = StreamStore::window($row, (string) ($row->out_through ?? '0'));
-        $this->caller($window);
+        $this->scope($window);
 
         return $window;
     }
@@ -82,7 +81,7 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
 
     public function poll(object $window, string $after): array
     {
-        $this->caller($window);
+        $this->scope($window);
         $page = [];
         foreach ($this->feed->readAfter($window, $after, 100) as $line) {
             if (BigInteger::of($line->outSeq)->isGreaterThan($window->outThrough)) {
@@ -96,16 +95,16 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
 
     public function ingest(object $window, object $line): string
     {
-        $this->caller($window);
+        $scope = $this->scope($window);
         $this->assertLine($window, $line);
 
-        return $this->ingester->ingest($line, $window->billiumSource->externalId);
+        return $this->ingester->ingest($scope, $line, $window->billiumSource->externalId, null);
     }
 
     public function acknowledge(object $window, object $line, string $receipt): void
     {
         $this->assertIdle();
-        $this->caller($window);
+        $this->scope($window);
         $this->assertLine($window, $line);
         $query = $this->outbox($window)->where(['id' => $line->outboxId, 'out_seq' => $line->outSeq, 'digest' => $line->digest]);
         (clone $query)->whereNull('ack_receipt')->where('ack_conflicted', false)
@@ -118,13 +117,12 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
     public function closure(object $window): ?array
     {
         $this->assertIdle();
-        $caller = $this->caller($window);
+        $scope = $this->scope($window);
         $current = $this->window($window->spaceId, $window->id);
         if ($current->outThrough !== $window->outThrough || $this->position($current) !== $current->outThrough) {
             return null;
         }
 
-        // An older generation can have sealed before a worker crash and before a correction reopened the window.
         for ($generation = 1; $generation <= $current->generation; $generation++) {
             $manifest = $this->feed->manifest($current, $generation) ?? throw new LogicException('Missing sealed Tariffler manifest.');
             if (!$this->hasCursor($current, $generation, $manifest->outThrough)) {
@@ -132,19 +130,19 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
             }
         }
 
-        return $this->closures->close($window->spaceId, $window->id, $caller->installationRef, $caller->sellerRef,
-            $caller->environment, $window->billiumSource->externalId, $this->clock->now(), $generation <= $current->generation ? $generation : null);
+        return $this->closures->close($window->spaceId, $window->id, $scope->installationRef, $scope->sellerRef,
+            $scope->environment, $window->billiumSource->externalId, $this->clock->now(), $generation <= $current->generation ? $generation : null);
     }
 
     public function observe(object $window, array $closure, string $position): array
     {
         $this->assertIdle();
-        $caller = $this->caller($window);
+        $scope = $this->scope($window);
         $source = $window->billiumSource->externalId;
         $proof = $this->verifier->verify($closure);
         $claims = $proof->claims;
         $watermark = $claims['producer_seq_watermark'];
-        $proof->assertDestination($window->spaceId, $window->id, $caller->installationRef, $caller->sellerRef, $caller->environment, $source);
+        $proof->assertDestination($window->spaceId, $window->id, $scope->installationRef, $scope->sellerRef, $scope->environment, $source);
         if (BigInteger::of($watermark)->isGreaterThan($position) || $position !== $this->position($window)) {
             throw new LogicException('The signed closure is ahead of the imported producer watermark.');
         }
@@ -155,9 +153,9 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
             throw new LogicException('The closure does not match the imported native window manifest.');
         }
 
-        $observationId = $this->ingester->observe($caller, $window, $proof, $closure);
+        $observed = $this->ingester->observe($window, $proof, $closure, $position);
 
-        return ['observation_id' => $observationId, 'generation' => $claims['generation'], 'watermark' => $watermark];
+        return ['observation_id' => $observed['evidenceSeq'], 'receipt_ref' => $observed['receiptRef'], 'generation' => $claims['generation'], 'watermark' => $watermark];
     }
 
     public function checkpoint(object $window, array $receipt): void
@@ -188,11 +186,11 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
     /** @return array<string, int|string> */
     private function cursorIdentity(BillableWindow $window, int $generation): array
     {
-        $caller = $this->caller($window);
+        $scope = $this->scope($window);
 
         return [
-            'installation_ref' => $caller->installationRef, 'seller_ref' => $caller->sellerRef,
-            'environment' => $caller->environment, 'source_ref' => $window->billiumSource->externalId,
+            'installation_ref' => $scope->installationRef, 'seller_ref' => $scope->sellerRef,
+            'environment' => $scope->environment, 'source_ref' => $window->billiumSource->externalId,
             'space_id' => $window->spaceId, 'window_id' => $window->id, 'generation' => $generation,
         ];
     }
@@ -202,16 +200,16 @@ final readonly class BillableFeedRelayAdapter implements UsageRelay
         return $this->central()->table('entitlements.cp_billable_feed_checkpoints')->useWritePdo();
     }
 
-    private function caller(BillableWindow $window): Caller
+    private function scope(BillableWindow $window): BillingScope
     {
-        $caller = $this->callers->current();
-        if ($window->seller?->externalId !== $caller->sellerRef || $window->environment !== $caller->environment
-            || !in_array($window->billiumSource?->externalId, $caller->sourceAuthorities, true)
-            || !in_array(self::OWNER, $caller->intentOwnerNamespaces, true)) {
-            throw new LogicException('Authenticated Billium caller cannot relay this Tariffler window.');
+        $scope = $this->scopes->current();
+        if ($window->seller?->externalId !== $scope->sellerRef || $window->environment !== $scope->environment
+            || !in_array($window->billiumSource?->externalId, $scope->sourceAuthorities, true)
+            || !in_array(self::OWNER, $scope->intentOwnerNamespaces, true)) {
+            throw new LogicException('Authenticated Billium scope cannot relay this Tariffler window.');
         }
 
-        return $caller;
+        return $scope;
     }
 
     private function central(): PostgresConnection

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Schedule;
 
-use Billium\Core\Contracts\Runtime\CallerContext;
+use FlexCrm\Modules\Billing\Contracts\BillingScopeContext;
+use FlexCrm\Modules\Billing\Domain\BillingScope;
 use Closure;
 use DateTimeImmutable;
-use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Database\DatabaseManager;
 use InvalidArgumentException;
@@ -21,7 +21,7 @@ final readonly class TarifflerDunningSyncBridge
     public function __construct(
         private DatabaseManager $databases,
         private Repository $config,
-        private CallerContext $callers,
+        private BillingScopeContext $callers,
         private Closure $applyOverride,
     ) {}
 
@@ -34,7 +34,7 @@ final readonly class TarifflerDunningSyncBridge
         int $expectedRevision,
         AdminProof $authority,
     ): string {
-        BilliumOperationRunnerAdapter::assertRoot($this->databases);
+        BillingScope::assertRoot($this->databases);
         $caller = $this->callers->current();
         $space = $this->config->get('tariffler.space_id');
         if (!in_array('saas-billing.dunning.sync', $caller->permissions, true)

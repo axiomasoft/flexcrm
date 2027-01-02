@@ -4,121 +4,108 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Payment;
 
-use Billium\Core\Contracts\Runtime\CallerContext;
-use Billium\Execution\Contracts\MerchantCredentials;
-use Billium\Execution\Data\ExecutionScope;
-use Billium\Execution\Data\MerchantRevision;
-use Billium\Execution\Data\ResolvedCredentials;
-use DateTimeImmutable;
-use Flex\Runtime\FileSecrets;
 use Flex\Kernel\Json\JcsCanonicalizer;
-use FlexCrm\Modules\Billing\Application\VerifyAdmissionTokenHandler;
-use Flex\Kernel\Problem\DomainProblem;
-use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
+use Flex\Runtime\FileSecrets;
+use FlexCrm\Modules\Billing\Contracts\BillingScopeContext;
 use FlexCrm\Modules\Billing\Domain\BillingScope;
-use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
+use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use Illuminate\Database\DatabaseManager;
-use Psr\Clock\ClockInterface;
 use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 
-final readonly class FileSecretsMerchantCredentialsAdapter implements MerchantCredentials
+/**
+ * File-mounted PSP / KKT merchant credential store scoped to the active `BillingScope`.
+ */
+final readonly class FileSecretsMerchantCredentialsAdapter
 {
     public function __construct(
         private DatabaseManager $databases,
-        private CallerContext $callers,
-        private VerifyAdmissionTokenHandler $admission,
-        private ClockInterface $clock,
+        private BillingScopeContext $scopes,
         private string $directory = '/run/secrets/central/billing',
     ) {}
 
-    public function assertAdmitted(?ExecutionScope $scope = null, bool $effect = false): DateTimeImmutable
+    public function assertScope(?BillingScope $scope = null): BillingScope
     {
-        $billingScope = $this->callerScope($scope);
-        try {
-            return $this->admission->handle($billingScope, 'active')['expiresAt'];
-        } catch (DomainProblem $failure) {
-            if ($effect) {
-                throw $failure;
-            }
-
-            return $this->admission->handle($billingScope, 'recovery')['expiresAt'];
+        BillingScope::assertRoot($this->databases);
+        $current = $this->scopes->current();
+        if ($scope !== null && ($current->installationRef !== $scope->installationRef
+            || $current->sellerRef !== $scope->sellerRef
+            || $current->environment !== $scope->environment)) {
+            throw BillingProblems::admissionDenied('Driver scope is outside the authenticated billing scope.');
         }
+
+        return $current;
     }
 
-    public function resolve(MerchantRevision $revision, string $purpose): ResolvedCredentials
-    {
-        $expiresAt = $this->assertAdmitted($revision->scope, in_array($purpose, ['new', 'refund', 'authorize', 'capture', 'void_authorization'], true));
-        $secret = $this->merchantSecret($revision->credentialRef->locator, $revision->scope, $revision->revisionRef,
-            $revision->merchantAccountRef, $revision->credentialVersionRef, $purpose);
-
-        return new ResolvedCredentials($revision->merchantAccountRef, $revision->credentialVersionRef,
-            $revision->credentialRef, $purpose, $expiresAt, self::field($secret, 'continuityProofRef'));
-    }
-
-    private function callerScope(?ExecutionScope $scope): BillingScope
-    {
-        BilliumOperationRunnerAdapter::assertRoot($this->databases);
-        $caller = $this->callers->current();
-        if ($scope !== null && ($caller->installationRef !== $scope->installationRef || $caller->sellerRef !== $scope->sellerRef
-            || $caller->environment !== $scope->environment || !in_array($scope->intentOwnerNamespace, $caller->intentOwnerNamespaces, true))) {
-            throw BillingProblems::admissionDenied('Driver scope is outside the authenticated caller grants.');
-        }
-        return new BillingScope($caller->installationRef, $caller->sellerRef, $caller->environment, $scope?->intentOwnerNamespace);
-    }
-
-    /** @return array{url: string, token: string, responseKey: string} */
+    /** @return array{url: string, token: string, responseKey: string, continuityProofRef: string} */
     public function endpoint(
-        ExecutionScope $scope,
+        BillingScope $scope,
+        string $locator,
         string $revisionRef,
         string $accountRef,
-        ResolvedCredentials $credentials,
+        string $credentialVersionRef,
+        string $purpose,
         string $channel,
     ): array {
-        $this->callerScope($scope);
-        if ($accountRef !== $credentials->merchantAccountRef || $credentials->expiresAt <= $this->clock->now()) {
-            throw BillingProblems::admissionDenied('Merchant credential scope has changed or expired.');
-        }
-        $secret = $this->merchantSecret($credentials->secretRef->locator, $scope, $revisionRef, $accountRef,
-            $credentials->credentialVersionRef, $credentials->purpose);
-        if ($credentials->continuityProofRef !== self::field($secret, 'continuityProofRef')) {
-            throw BillingProblems::admissionDenied('Merchant credential continuity has changed.');
-        }
-        $url = self::field($secret['endpoints'][$channel] ?? [], 'url');
+        $this->assertScope($scope);
+        $secret = $this->merchantSecret($locator, $scope, $revisionRef, $accountRef, $credentialVersionRef, $purpose);
+        $continuity = self::field($secret, 'continuityProofRef');
+        $channelCfg = is_array($secret['endpoints'][$channel] ?? null) ? $secret['endpoints'][$channel] : [];
+        $url = self::field($channelCfg, 'url');
         $parsed = parse_url($url);
         if (!is_array($parsed) || ($parsed['scheme'] ?? '') !== 'https' || empty($parsed['host'])
             || isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['query']) || isset($parsed['fragment'])
             || filter_var($url, FILTER_VALIDATE_URL) === false) {
             throw new RuntimeException('Merchant endpoint requires a configured HTTPS URL.');
         }
-        $token = self::field($secret['endpoints'][$channel], 'token');
+        $token = self::field($channelCfg, 'token');
         if (preg_match('/\A[\x21-\x7e]+\z/', $token) !== 1) {
             throw new RuntimeException('Merchant endpoint token is invalid.');
         }
 
-        return ['url' => $url, 'token' => $token, 'responseKey' => self::key($secret['endpoints'][$channel], 'responseHmacKey')];
+        return [
+            'url' => $url,
+            'token' => $token,
+            'responseKey' => self::key($channelCfg, 'responseHmacKey'),
+            'continuityProofRef' => $continuity,
+        ];
     }
 
-    public function proofKey(ExecutionScope $scope, string $revisionRef, string $accountRef, string $purpose): string
+    public function proofKey(BillingScope $scope, string $revisionRef, string $accountRef, string $purpose): string
     {
-        $this->callerScope($scope);
-        $identity = json_encode([$scope->installationRef, $scope->sellerRef, $scope->environment,
-            $scope->intentOwnerNamespace, $revisionRef, $accountRef], JSON_THROW_ON_ERROR);
+        $this->assertScope($scope);
+        $namespace = $scope->intentOwnerNamespaces[0] ?? 'saas-billing';
+        $identity = json_encode([
+            $scope->installationRef, $scope->sellerRef, $scope->environment,
+            $namespace, $revisionRef, $accountRef,
+        ], JSON_THROW_ON_ERROR);
         $secret = $this->read(new FileSecrets($this->directory.'/proof'), hash('sha256', $identity).'.json');
 
         return self::key($secret, $purpose);
     }
 
     /** @return array<string, mixed> */
-    private function merchantSecret(string $locator, ExecutionScope $scope, string $revision, string $account, string $version, string $purpose): array
-    {
+    private function merchantSecret(
+        string $locator,
+        BillingScope $scope,
+        string $revision,
+        string $account,
+        string $version,
+        string $purpose,
+    ): array {
         if (preg_match('~\Asecret://([a-z0-9_-]+)/([a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*)\z~', $locator, $parts) !== 1) {
             throw BillingProblems::admissionDenied('Invalid mounted merchant SecretRef.');
         }
         $secret = $this->read(new FileSecrets($this->directory.'/'.$parts[1]), hash('sha256', $parts[2]).'.json');
-        $identity = [...get_object_vars($scope), 'merchantRevisionRef' => $revision,
-            'merchantAccountRef' => $account, 'credentialVersionRef' => $version];
+        $identity = [
+            'installationRef' => $scope->installationRef,
+            'sellerRef' => $scope->sellerRef,
+            'environment' => $scope->environment,
+            'merchantRevisionRef' => $revision,
+            'merchantAccountRef' => $account,
+            'credentialVersionRef' => $version,
+        ];
         foreach ($identity as $key => $value) {
             if (($secret[$key] ?? null) !== $value) {
                 throw BillingProblems::admissionDenied('Merchant credential mount does not match the frozen route.');
@@ -148,6 +135,7 @@ final readonly class FileSecretsMerchantCredentialsAdapter implements MerchantCr
         throw BillingProblems::admissionDenied('Merchant secret mount is missing or invalid.');
     }
 
+    /** @param array<string, mixed> $data */
     private static function field(#[SensitiveParameter] array $data, string $key): string
     {
         $value = $data[$key] ?? null;
@@ -155,6 +143,7 @@ final readonly class FileSecretsMerchantCredentialsAdapter implements MerchantCr
         return is_string($value) && $value !== '' ? $value : throw BillingProblems::admissionDenied('Merchant secret field is missing.');
     }
 
+    /** @param array<string, mixed> $data */
     private static function key(#[SensitiveParameter] array $data, string $field): string
     {
         $key = base64_decode(self::field($data, $field), true);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use FlexCrm\Central\Providers\AiMeteringAuthorityServiceProvider;
 use FlexCrm\Central\Providers\BillingEntitlementsServiceProvider;
+use FlexCrm\Central\Providers\BilliumInvoiceServiceProvider;
 use FlexCrm\Central\Providers\ContextBoundaryServiceProvider;
 use FlexCrm\Central\Providers\TarifflerMigrationPrunerServiceProvider;
 use FlexCrm\Central\Providers\WireServiceProvider;
@@ -24,4 +25,5 @@ return [
     ProvisioningServiceProvider::class,
     SaasBillingServiceProvider::class,
     BillingEntitlementsServiceProvider::class,
+    BilliumInvoiceServiceProvider::class,
 ];

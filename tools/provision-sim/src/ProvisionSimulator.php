@@ -16,7 +16,6 @@ use FlexCrm\Modules\Access\Application\Services\LeakproofQueryCompiler;
 use FlexCrm\Modules\Access\Application\Services\SignedTariffGate;
 use FlexCrm\Modules\Access\Contracts\FieldPolicyMode;
 use FlexCrm\Modules\Access\Contracts\ResolvedFieldPolicy;
-use FlexCrm\Modules\Billing\Contracts\AiFinaExporter;
 use FlexCrm\Modules\Entitlements\Application\Services\ControlPlaneSeatAllocator;
 use FlexCrm\Modules\Entitlements\Application\Services\Ed25519SnapshotSigner;
 use FlexCrm\Modules\Entitlements\Application\Services\OverQuotaGraceTransitionService;
@@ -460,8 +459,7 @@ final readonly class ProvisionSimulator
 
         $contractsOk = interface_exists(FederatedModuleContract::class)
             && class_exists(AiFinaExportPort::class)
-            && interface_exists(AiFinaExporter::class)
-            && interface_exists('FlexCrm\\Modules\\Billing\\Contracts\\AiFinaExportPort');
+            && ($rawManifest['event_wiring']['subscribes_core_contracts'] ?? null) === ['core.finance.document_ready.v1'];
 
         $hasSiblingShellPlacement = false;
         foreach ($module->placements() as $placement) {

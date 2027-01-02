@@ -4,59 +4,80 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Payment;
 
-use Billium\Execution\Contracts\ProviderAbsenceVerifier;
-use Billium\Execution\Data\AbsenceCertificate;
-use Billium\Execution\Data\FrozenBinding;
-use Billium\Execution\Internal\Authority\AuthorityClaims;
 use DateTimeImmutable;
 use DateTimeZone;
 use Flex\Kernel\Json\JcsCanonicalizer;
+use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
 use Psr\Clock\ClockInterface;
 
-final readonly class UtcMicrosProviderAbsenceVerifier implements ProviderAbsenceVerifier
+/**
+ * Verifies provider-signed `certified_absent` lookup proofs with strict UTC microseconds.
+ */
+final readonly class UtcMicrosProviderAbsenceVerifier
 {
     private const string UTC_FORMAT = 'Y-m-d\TH:i:s.u\Z';
 
-    public function __construct(private FileSecretsMerchantCredentialsAdapter $credentials, private ClockInterface $clock) {}
+    public function __construct(
+        private FileSecretsMerchantCredentialsAdapter $credentials,
+        private ClockInterface $clock,
+    ) {}
 
-    public function verify(AbsenceCertificate $certificate, FrozenBinding $binding): void
+    /**
+     * @param array<string, mixed> $certificate
+     * @param array<string, mixed> $binding
+     */
+    public function verify(BillingScope $scope, array $certificate, array $binding): void
     {
-        $this->credentials->assertAdmitted($binding->scope);
-        if ($certificate->binding != $binding || $certificate->expiresAt <= $this->clock->now()
-            || $certificate->coverageThrough >= $certificate->expiresAt
-            || $certificate->coverageThrough > $this->clock->now()) {
+        $this->credentials->assertScope($scope);
+        $now = $this->clock->now();
+        $coverageThrough = self::parseUtcMicros((string) ($certificate['coverageThrough'] ?? ''));
+        $expiresAt = self::parseUtcMicros((string) ($certificate['expiresAt'] ?? ''));
+        $bindingDigest = self::bindingDigest($binding);
+        if (($certificate['bindingDigest'] ?? null) !== $bindingDigest
+            || $expiresAt <= $now
+            || $coverageThrough >= $expiresAt
+            || $coverageThrough > $now) {
             throw BillingProblems::admissionDenied('Provider absence proof lies outside the frozen binding or coverage window.');
         }
-        $key = $this->credentials->proofKey($binding->scope, $binding->merchantRevisionRef, $binding->merchantAccountRef, 'absence');
-        if (!hash_equals(hash_hmac('sha256', self::canonicalProof($certificate), $key), $certificate->signatureDigest)) {
+        $key = $this->credentials->proofKey(
+            $scope,
+            (string) $binding['merchantRevisionRef'],
+            (string) $binding['merchantAccountRef'],
+            'absence',
+        );
+        $sig = (string) ($certificate['signatureDigest'] ?? '');
+        if ($sig === '' || !hash_equals(hash_hmac('sha256', self::canonicalProof($certificate, $bindingDigest), $key), $sig)) {
             throw BillingProblems::admissionDenied('Provider absence proof HMAC does not verify.');
         }
     }
 
-    /** @param array<string, mixed>|null $lookup Authenticated provider response, or null for transport failure. */
-    public function fromLookup(int $httpStatus, ?array $lookup, FrozenBinding $binding, string $providerReference): ?AbsenceCertificate
+    /**
+     * @param array<string, mixed>|null $lookup
+     * @param array<string, mixed> $binding
+     * @return array<string, mixed>|null
+     */
+    public function fromLookup(BillingScope $scope, int $httpStatus, ?array $lookup, array $binding, string $providerReference): ?array
     {
         if ($httpStatus !== 200 || ($lookup['status'] ?? null) !== 'certified_absent'
             || ($lookup['providerReference'] ?? null) !== $providerReference) {
             return null;
         }
-        $fields = ['certificateRef', 'providerNamespace', 'providerCompletenessWatermark', 'coverageFrom', 'coverageThrough',
+        $fields = [
+            'certificateRef', 'providerNamespace', 'providerCompletenessWatermark', 'coverageFrom', 'coverageThrough',
             'closedDispatchManifestDigest', 'retirementProofDigest', 'egressFenceRef', 'qualificationEvidenceRef',
-            'issuerRef', 'signatureDigest', 'expiresAt'];
+            'issuerRef', 'signatureDigest', 'expiresAt',
+        ];
         foreach ($fields as $field) {
             if (!is_string($lookup[$field] ?? null) || $lookup[$field] === '') {
                 throw BillingProblems::admissionDenied('Provider absence evidence is incomplete.');
             }
         }
-        $certificate = new AbsenceCertificate($lookup['certificateRef'], $binding, $providerReference,
-            $lookup['providerNamespace'], $lookup['providerCompletenessWatermark'], self::parseUtcMicros($lookup['coverageFrom']),
-            self::parseUtcMicros($lookup['coverageThrough']), $lookup['closedDispatchManifestDigest'], $lookup['retirementProofDigest'],
-            $lookup['egressFenceRef'], $lookup['qualificationEvidenceRef'], $lookup['issuerRef'], $lookup['signatureDigest'],
-            self::parseUtcMicros($lookup['expiresAt']));
-        $this->verify($certificate, $binding);
+        self::parseUtcMicros((string) $lookup['coverageFrom']);
+        $lookup['bindingDigest'] = self::bindingDigest($binding);
+        $this->verify($scope, $lookup, $binding);
 
-        return $certificate;
+        return $lookup;
     }
 
     public static function formatUtcMicros(DateTimeImmutable $instant): string
@@ -74,17 +95,29 @@ final readonly class UtcMicrosProviderAbsenceVerifier implements ProviderAbsence
         return $date;
     }
 
-    public static function canonicalProof(AbsenceCertificate $certificate): string
+    /** @param array<string, mixed> $binding */
+    public static function bindingDigest(array $binding): string
     {
-        $claims = get_object_vars($certificate);
+        return 'sha256:'.hash('sha256', (new JcsCanonicalizer())->canonicalizeValue($binding, zeroFloat: true));
+    }
+
+    /** @param array<string, mixed> $certificate */
+    public static function canonicalProof(array $certificate, string $bindingDigest): string
+    {
+        $claims = $certificate;
         unset($claims['signatureDigest']);
-        $claims['binding'] = AuthorityClaims::bindingDigest($certificate->binding);
+        $claims['bindingDigest'] = $bindingDigest;
         foreach (['coverageFrom', 'coverageThrough', 'expiresAt'] as $field) {
-            $claims[$field] = self::formatUtcMicros($claims[$field]);
+            $value = $claims[$field] ?? null;
+            if ($value instanceof DateTimeImmutable) {
+                $claims[$field] = self::formatUtcMicros($value);
+            } else {
+                self::parseUtcMicros((string) $value);
+            }
         }
         $claims['status'] = 'certified_absent';
         $claims['schema'] = 'flexcrm.ru.provider-absence.v1';
 
-        return (new JcsCanonicalizer())->canonicalize(json_encode($claims, JSON_THROW_ON_ERROR), zeroFloat: true);
+        return (new JcsCanonicalizer())->canonicalizeValue($claims, zeroFloat: true);
     }
 }

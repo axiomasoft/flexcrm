@@ -280,8 +280,7 @@
       "aifina.reconciliation.discrepancy.v1"
     ],
     "subscribes_core_contracts": [
-      "core.finance.document_ready.v1",
-      "billing.subledger.journal_ready.v1"
+      "core.finance.document_ready.v1"
     ]
   },
   "blueprint_pack": null,

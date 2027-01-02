@@ -9,7 +9,6 @@ use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Kernel\Json\StreamingJsonLexer;
 use Flex\Kernel\Problem\DomainProblem;
 use Flex\Runtime\Operations\ManifestCompiler;
-use FlexCrm\Modules\Billing\Application\Actions\SyncAifinaAccountingFactsAction;
 use FlexCrm\Modules\Billing\Infrastructure\AiFina\AiFinaFederatedManifest;
 use FlexCrm\Modules\McpHub\Application\Services\CanonicalToolRegistry;
 use FlexCrm\Modules\McpHub\Application\Services\DynamicToolsetCatalog;
@@ -19,10 +18,7 @@ use FlexCrm\Modules\McpHub\Contracts\McpFailure;
 use FlexCrm\Modules\McpHub\Infrastructure\RecursiveBoundarySchemaValidator;
 use FlexCrm\Modules\McpHub\Infrastructure\StrictJsonLexicalGuard;
 use Flex\Sdk\Attributes\ExposeMcp;
-use Flex\Sdk\Attributes\HitlPolicy;
 use Flex\Sdk\Attributes\Operation;
-use Flex\Sdk\Attributes\RequiresEntitlement;
-use Flex\Sdk\Attributes\RequiresPermission;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
 use NoDiscard;
 use PHPUnit\Framework\Attributes\Test;
@@ -273,7 +269,7 @@ final class CompleteMcpCatalogAuditTest extends TestCase
     }
 
     #[Test]
-    public function validatesAllNineAifinaSeamToolsBindAccountingAppSeatAndPinnedSha256(): void
+    public function validatesFederatedAifinaToolsBindAccountingAppSeatAndPinnedSha256(): void
     {
         $jcs = new JcsCanonicalizer();
         $registry = new CanonicalToolRegistry(new ToolSchemaValidator(), $this->makeCanonicalJson($jcs));
@@ -302,49 +298,14 @@ final class CompleteMcpCatalogAuditTest extends TestCase
             ++$modes[(string) $descriptor['risk_mode']];
         }
 
-        // 9th iFina seam tool: aifina_sync_accounting_facts in central/Billing (Mutate Auto)
         self::assertTrue(class_exists(AiFinaFederatedManifest::class));
         $aifinaManifest = new AiFinaFederatedManifest();
         self::assertSame('app:accounting', $aifinaManifest->tariffSlot());
         self::assertTrue($aifinaManifest->requiresPersonalAppSeat());
         self::assertCount(4, $aifinaManifest->pinnedMcpTools());
 
-        self::assertTrue(class_exists(SyncAifinaAccountingFactsAction::class));
-        $syncRef = new ReflectionClass(SyncAifinaAccountingFactsAction::class);
-        $opAttrs = $syncRef->getAttributes(Operation::class);
-        $mcpAttrs = $syncRef->getAttributes(ExposeMcp::class);
-        $entAttrs = $syncRef->getAttributes(RequiresEntitlement::class);
-        $permAttrs = $syncRef->getAttributes(RequiresPermission::class);
-        self::assertCount(1, $opAttrs);
-        self::assertCount(1, $mcpAttrs);
-        self::assertCount(1, $entAttrs);
-        self::assertCount(1, $permAttrs);
-        self::assertNotEmpty($syncRef->getMethod('execute')->getAttributes(NoDiscard::class));
-
-        /** @var Operation $opAttr */
-        $opAttr = $opAttrs[0]->newInstance();
-        /** @var ExposeMcp $mcpAttr */
-        $mcpAttr = $mcpAttrs[0]->newInstance();
-        /** @var RequiresEntitlement $entAttr */
-        $entAttr = $entAttrs[0]->newInstance();
-        /** @var RequiresPermission $permAttr */
-        $permAttr = $permAttrs[0]->newInstance();
-
-        self::assertSame('aifina.facts.sync', $opAttr->id);
-        self::assertTrue($opAttr->mutation);
-        self::assertNotSame(HitlPolicy::REQUIRED_CONFIRMATION_GATE, $opAttr->hitl);
-        self::assertSame('aifina_sync_accounting_facts', $mcpAttr->name);
-        self::assertFalse($mcpAttr->readOnlyHint);
-        self::assertSame('app:accounting', $entAttr->appSlot);
-        self::assertTrue($entAttr->requiresUserSeat);
-        self::assertSame('aifina.facts.sync', $permAttr->permissionKey);
-
-        $syncSpec = (new SdkManifestBridge())->reflectOperationClass(SyncAifinaAccountingFactsAction::class);
-        $this->assertSchemaTreeSafe($syncSpec->inputSchema, true);
-        $this->assertSchemaTreeSafe($syncSpec->outputSchema, true);
-        ++$modes['mutate_auto'];
-
-        self::assertSame(['read' => 5, 'mutate_auto' => 1, 'mutate_hitl' => 3], $modes);
+        self::assertNotContains('aifina_sync_accounting_facts', array_column($federatedAifina, 'name'));
+        self::assertSame(['read' => 5, 'mutate_auto' => 0, 'mutate_hitl' => 3], $modes);
     }
 
     #[Test]

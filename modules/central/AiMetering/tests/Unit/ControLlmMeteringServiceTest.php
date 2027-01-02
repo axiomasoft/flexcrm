@@ -34,6 +34,8 @@ final class ControLlmMeteringServiceTest extends TestCase
         self::assertSame(2_000_000, $afterGrant['available_minor']);
 
         $replayedGrant = $service->grantPackCredits($accountId, 2, 'op-pack-grant-1', $invoiceId);
+        $sameInvoice = $service->grantPackCredits($accountId, 2, 'another-operation', $invoiceId);
+        self::assertSame($afterGrant['granted_minor'], $sameInvoice['granted_minor']);
         self::assertSame(2_000_000, $replayedGrant['granted_minor']);
 
         // 2. Two-phase `reserve -> settle` (`reserve_v2` -> `capture_v2`): reserve 500,000, capture 320,000 -> unused 180,000 returned

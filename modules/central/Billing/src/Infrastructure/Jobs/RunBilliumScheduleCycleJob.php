@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Jobs;
 
-use Billium\Core\Contracts\Runtime\CallerContext;
+use FlexCrm\Modules\Billing\Contracts\BillingScopeContext;
 use DateTimeImmutable;
 use DateTimeZone;
 use Flex\Runtime\ProgressHeartbeat;
@@ -19,7 +19,7 @@ final readonly class RunBilliumScheduleCycleJob
 
     public function __construct(
         private ManageBilliumScheduleHandler $schedules,
-        private CallerContext $callers,
+        private BillingScopeContext $callers,
         private ProgressHeartbeat $heartbeat,
     ) {}
 
@@ -28,7 +28,7 @@ final readonly class RunBilliumScheduleCycleJob
         $registry->register(self::TYPE, static fn (array $payload): int => $container->make(self::class)->handle($payload));
     }
 
-    public static function dispatch(QueueRegistry $registry, CallerContext $callers, DateTimeImmutable $asOf): mixed
+    public static function dispatch(QueueRegistry $registry, BillingScopeContext $callers, DateTimeImmutable $asOf): mixed
     {
         $caller = $callers->current();
 

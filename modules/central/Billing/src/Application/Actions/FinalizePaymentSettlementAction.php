@@ -21,13 +21,8 @@ final readonly class FinalizePaymentSettlementInput
     public function __construct(
         public string $quoteId,
         public string $expectedJcsHash,
+        public string $invoiceId,
         public ?string $currentBaseRevisionId = null,
-        public string $sellerRef = 'flexcrm',
-        public string $environment = 'live',
-        public string $buyerKind = 'b2b',
-        public string $paymentMethod = 'bank_wire',
-        public ?string $slotKey = null,
-        public ?string $assignmentRevisionId = null,
     ) {}
 }
 
@@ -94,12 +89,7 @@ final readonly class FinalizePaymentSettlementAction
             expectedJcsHash: $in->expectedJcsHash,
             currentBaseRevisionId: $in->currentBaseRevisionId,
             operationId: $ctx->operationId->value,
-            sellerRef: $in->sellerRef,
-            environment: $in->environment,
-            buyerKind: $in->buyerKind,
-            paymentMethod: $in->paymentMethod,
-            slotKey: $in->slotKey,
-            assignmentRevisionId: $in->assignmentRevisionId,
+            invoiceId: $in->invoiceId,
         );
 
         $invoice = $settled['invoice'];
@@ -107,7 +97,7 @@ final readonly class FinalizePaymentSettlementAction
         return new FinalizePaymentSettlementOutput(
             invoiceId: (string) $invoice['id'],
             quoteId: $in->quoteId,
-            status: (string) ($invoice['status'] ?? 'settled'),
+            status: (string) $invoice['status'],
             totalNetMinor: (int) ($invoice['total_net_minor'] ?? 0),
             totalVatMinor: (int) ($invoice['total_vat_minor'] ?? 0),
             totalGrossMinor: (int) ($invoice['total_gross_minor'] ?? 0),

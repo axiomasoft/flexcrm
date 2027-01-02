@@ -4,20 +4,16 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Tests\Feature;
 
-use Billium\Core\Contracts\Runtime\CallerContext;
-use Billium\Core\Data\Runtime\Caller;
-use Billium\Documents\Data\ReadBlobGrantRequest;
-use Billium\Documents\Data\RenderDocumentInput;
-use Billium\Documents\Data\StoreRenderBlob;
-use Billium\Documents\Enums\DocumentType;
-use Billium\Execution\Enums\Fiscal\FiscalReceiptKind;
 use DateTimeImmutable;
+use Flex\Kernel\Problem\DomainProblem;
 use Flex\Wire\Client\WireClient;
 use Flex\Wire\Server\WireCall;
 use Flex\Wire\Signing\{KeyRingInterface, WireContext, WireHeaderConfig, WireKey};
 use Flex\Wire\Testing\{ContractDouble, DoubleServer};
 use Flex\Wire\{WireOperation, WireProtocol, WireResult};
-use Flex\Kernel\Problem\DomainProblem;
+use FlexCrm\Modules\Billing\Contracts\BillingScopeContext;
+use FlexCrm\Modules\Billing\Domain\BillingScope;
+use FlexCrm\Modules\Billing\Domain\Fiscal\Ffd12ReceiptKind;
 use FlexCrm\Modules\Billing\Domain\Tax\{Ffd12VatTagMapper, RuVatCalculator};
 use FlexCrm\Modules\Billing\Infrastructure\Documents\TypstClosingDocumentRenderer;
 use FlexCrm\Modules\Billing\Infrastructure\Documents\VaulterBillingDocumentStoreAdapter;
@@ -41,27 +37,27 @@ final class Ffd12AndUpd503TypstRenderTest extends TestCase
             'taxPoint' => '2026-06-01', 'vatBps' => 2200];
         $payment = ['buyerKind' => 'b2b', 'paymentMethod' => 'card', 'stage' => 'payment',
             'paymentKind' => 'prepayment', 'lines' => [$line]];
-        $receipt = $builder->build($payment, FiscalReceiptKind::Sale, 122_00, $now, true);
+        $receipt = $builder->build($payment, Ffd12ReceiptKind::Sale, 122_00, $now, true);
         self::assertSame(4, $receipt[1209]);
         self::assertSame(1, $receipt[1054]);
         self::assertSame([1, 10, 12], [$receipt[1059][0][1214], $receipt[1059][0][1212], $receipt[1059][0][1199]]);
         self::assertArrayNotHasKey(1234, $receipt);
-        $advance = $builder->build(array_replace($payment, ['paymentKind' => 'advance']), FiscalReceiptKind::Sale, 122_00, $now, true);
+        $advance = $builder->build(array_replace($payment, ['paymentKind' => 'advance']), Ffd12ReceiptKind::Sale, 122_00, $now, true);
         self::assertSame(3, $advance[1059][0][1214]);
-        self::assertNull($builder->build(array_replace($payment, ['paymentMethod' => 'bank_wire']), FiscalReceiptKind::Sale, 122_00, $now, true));
-        self::assertNull($builder->build(array_replace($payment, ['paymentMethod' => 'sbp']), FiscalReceiptKind::Sale, 122_00, $now, false));
-        self::assertSame(4, $builder->build(array_replace($payment, ['paymentMethod' => 'sbp']), FiscalReceiptKind::Sale, 122_00, $now, true)[1209]);
+        self::assertNull($builder->build(array_replace($payment, ['paymentMethod' => 'bank_wire']), Ffd12ReceiptKind::Sale, 122_00, $now, true));
+        self::assertNull($builder->build(array_replace($payment, ['paymentMethod' => 'sbp']), Ffd12ReceiptKind::Sale, 122_00, $now, false));
+        self::assertSame(4, $builder->build(array_replace($payment, ['paymentMethod' => 'sbp']), Ffd12ReceiptKind::Sale, 122_00, $now, true)[1209]);
 
         $closing = array_replace($payment, ['buyerKind' => 'b2c', 'stage' => 'closing',
             'advanceOffsetMinor' => 100_00, 'monthlyAggregate' => true]);
-        $receipt = $builder->build($closing, FiscalReceiptKind::Sale, 122_00, $now, true);
+        $receipt = $builder->build($closing, Ffd12ReceiptKind::Sale, 122_00, $now, true);
         self::assertSame([4, 9, 11], [$receipt[1059][0][1214], $receipt[1059][0][1212], $receipt[1059][0][1199]]);
         self::assertSame('10000', $receipt[1215]);
         self::assertSame('2200', $receipt[1081]);
 
         $cutover = new DateTimeImmutable('2027-02-28T21:00:00.000000Z');
         $cashless = ['cashlessPayments' => [['amountMinor' => 2200, 'methodCode' => 1, 'id' => 'provider-payment']]];
-        $receipt = $builder->build($closing + $cashless, FiscalReceiptKind::Sale, 122_00, $cutover, true);
+        $receipt = $builder->build($closing + $cashless, Ffd12ReceiptKind::Sale, 122_00, $cutover, true);
         self::assertSame([[1235 => [1082 => '2200', 1236 => 1, 1237 => 'provider-payment']]], $receipt[1234]);
 
         $refund = ['buyerKind' => 'b2c', 'paymentMethod' => 'card', 'stage' => 'refund', 'lines' => []];
@@ -69,14 +65,14 @@ final class Ffd12AndUpd503TypstRenderTest extends TestCase
             $refund['lines'][] = ['name' => 'Услуга', 'subject' => 'service', 'grossMinor' => 100,
                 'originalFiscalLine' => ['ref' => 'original-'.$index, 'taxPoint' => '2025-12-31', 'vatBps' => $bps, 'grossMinor' => 200, 'vatMinor' => [33, 10, 13, 0][$index]]];
         }
-        $receipt = $builder->build($refund, FiscalReceiptKind::Refund, 400, $now, true);
+        $receipt = $builder->build($refund, Ffd12ReceiptKind::Refund, 400, $now, true);
         self::assertSame(2, $receipt[1054]);
         self::assertSame([1, 7, 8, 6], array_column($receipt[1059], 1199));
         self::assertSame(['17', '5', '7', '0'], array_column($receipt[1059], 1200));
         self::assertSame(['original-0', 'original-1', 'original-2', 'original-3'], array_column($receipt[1059], 'originalFiscalLineRef'));
 
         $this->expectException(InvalidArgumentException::class);
-        $builder->build(array_replace($closing, ['buyerKind' => 'b2b']), FiscalReceiptKind::Sale, 122_00, $now, true);
+        $builder->build(array_replace($closing, ['buyerKind' => 'b2b']), Ffd12ReceiptKind::Sale, 122_00, $now, true);
     }
 
     public function test_vaulter_binding_rejects_cross_seller_and_environment_before_wire(): void
@@ -104,17 +100,30 @@ final class Ffd12AndUpd503TypstRenderTest extends TestCase
             });
         $transport = new ContractDouble($server);
         $wire = new WireClient(new WireProtocol($header, $keys), $transport, static fn (): array => []);
-        $caller = $this->createStub(CallerContext::class);
-        $caller->method('current')->willReturn(new Caller('seller-a', 'test', 'installation', 'actor'));
+        $scopes = $this->createStub(BillingScopeContext::class);
+        $scopes->method('current')->willReturn(new BillingScope('tenant', 'installation', 'seller-a', 'test', 'actor'));
         $container = new Container();
         $db = new DatabaseManager($container, new ConnectionFactory($container));
-        $archive = new VaulterBillingDocumentStoreAdapter($db, $caller, $this->createStub(ClockInterface::class), $wire,
+        $archive = new VaulterBillingDocumentStoreAdapter($db, $scopes, $this->createStub(ClockInterface::class), $wire,
             static fn (): WireContext => self::wireContext($header));
-        $blob = $archive->store(new StoreRenderBlob('seller-a', 'test', 'render:a', 'application/pdf', $pdf, $digest));
-        self::assertSame($digest, $blob->outputDigest);
+        $blob = $archive->store([
+            'sellerRef' => 'seller-a',
+            'environment' => 'test',
+            'uploadKey' => 'render:a',
+            'contentType' => 'application/pdf',
+            'bytes' => $pdf,
+            'outputDigest' => $digest,
+        ]);
+        self::assertSame($digest, $blob['outputDigest']);
         foreach ([['seller-b', 'test'], ['seller-a', 'live']] as [$seller, $environment]) {
             try {
-                $archive->issueReadGrant(new ReadBlobGrantRequest($seller, $environment, $blob->blobRef, 'actor', 30));
+                $archive->issueReadGrant([
+                    'sellerRef' => $seller,
+                    'environment' => $environment,
+                    'blobRef' => $blob['blobRef'],
+                    'actorRef' => 'actor',
+                    'ttlSeconds' => 30,
+                ]);
                 self::fail('Cross-scope blob reference reached Vaulter.');
             } catch (DomainProblem) {
                 self::assertCount(1, $transport->calls);
@@ -148,23 +157,42 @@ final class Ffd12AndUpd503TypstRenderTest extends TestCase
             });
         $transport = new ContractDouble($server);
         $wire = new WireClient(new WireProtocol($header, $keys), $transport, static fn (): array => []);
-        $caller = $this->createStub(CallerContext::class);
-        $caller->method('current')->willReturn(new Caller('seller-a', 'test', 'installation', 'actor'));
+        $scopes = $this->createStub(BillingScopeContext::class);
+        $scopes->method('current')->willReturn(new BillingScope('tenant', 'installation', 'seller-a', 'test', 'actor'));
         $container = new Container();
         $db = new DatabaseManager($container, new ConnectionFactory($container));
-        $files = new VaulterBillingDocumentStoreAdapter($db, $caller, $this->createStub(ClockInterface::class), $wire,
+        $files = new VaulterBillingDocumentStoreAdapter($db, $scopes, $this->createStub(ClockInterface::class), $wire,
             static fn (): WireContext => self::wireContext($header));
         $render = new TypstClosingDocumentRenderer($files);
-        $input = new RenderDocumentInput('seller-a', 'test', 'legal-ref-1', 1, 'П83-1', DocumentType::Invoice, 'approved-digest',
-            'invoice_v1', '1', 'template-digest', 'ru-RU', 'RUB', 10_000, 2_200, 12_200,
-            ['name' => 'Поставщик', 'inn' => '123456789012', 'ogrn_or_ogrnip' => '123456789012345', 'ogrnip_issued_date' => '2020-03-15'],
-            ['name' => 'Покупатель'], ['taxPoint' => '2026-03-31'],
-            ['advanceInvoiceRefs' => ['АВ-42 от 2026-01-12'], 'advanceOffsetMinor' => 10_000],
-            [['description' => 'Лицензия', 'taxRate' => '0.22', 'quantity' => '1', 'unitPriceDecimal' => '100.00',
-                'netMinor' => 10000, 'taxMinor' => 2200, 'grossMinor' => 12200]], ['issuedOn' => '2026-04-01']);
+        $input = [
+            'sellerRef' => 'seller-a',
+            'environment' => 'test',
+            'legalDocumentRef' => 'legal-ref-1',
+            'documentRevision' => 1,
+            'legalNumber' => 'П83-1',
+            'documentType' => 'invoice',
+            'approvedSnapshotDigest' => 'approved-digest',
+            'templateId' => 'invoice_v1',
+            'templateVersion' => '1',
+            'templateDigest' => 'template-digest',
+            'locale' => 'ru-RU',
+            'currency' => 'RUB',
+            'subtotalMinor' => 10_000,
+            'taxMinor' => 2_200,
+            'totalMinor' => 12_200,
+            'sellerSnapshot' => ['name' => 'Поставщик', 'inn' => '123456789012', 'ogrn_or_ogrnip' => '123456789012345', 'ogrnip_issued_date' => '2020-03-15'],
+            'buyerSnapshot' => ['name' => 'Покупатель'],
+            'taxSnapshot' => ['taxPoint' => '2026-03-31'],
+            'termsSnapshot' => ['advanceInvoiceRefs' => ['АВ-42 от 2026-01-12'], 'advanceOffsetMinor' => 10_000],
+            'linesSnapshot' => [[
+                'description' => 'Лицензия', 'taxRate' => '0.22', 'quantity' => '1', 'unitPriceDecimal' => '100.00',
+                'netMinor' => 10000, 'taxMinor' => 2200, 'grossMinor' => 12200,
+            ]],
+            'displayMetadata' => ['issuedOn' => '2026-04-01'],
+        ];
         $artifact = $render->render($input);
-        self::assertSame($digest, $artifact->outputDigest);
-        self::assertSame($pdf, $artifact->bytes);
+        self::assertSame($digest, $artifact['outputDigest']);
+        self::assertSame($pdf, base64_decode($artifact['bytesBase64'], true));
 
         $upd = $render->snapshot($input, 'upd_503_v1');
         self::assertTrue($upd['include_row_5b']);
@@ -217,7 +245,7 @@ final class Ffd12AndUpd503TypstRenderTest extends TestCase
     {
         return WireContext::fromClaims([
             'account_id' => '01900000-0000-7000-8000-000000000001', 'incarnation' => 'test',
-            'company_id' => '01900000-0000-7000-8000-000000000002', 'company_mode' => 'scoped',
+            'scope_id' => '01900000-0000-7000-8000-000000000002', 'scope_mode' => 'scoped',
             'actor_id' => '01900000-0000-7000-8000-000000000003',
             'active_role_id' => '01900000-0000-7000-8000-000000000004', 'active_role_slug' => 'billing',
             'role_revision' => 1, 'policy_epoch' => 1, 'access_epoch' => 1, 'org_epoch' => 1,

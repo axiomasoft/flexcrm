@@ -4,40 +4,42 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Infrastructure\Documents;
 
-use Billium\Core\Contracts\Runtime\CallerContext;
-use Billium\Documents\Contracts\DocumentStorage;
-use Billium\Documents\Data\ReadBlobGrantRequest;
-use Billium\Documents\Data\StoredBlob;
-use Billium\Documents\Data\StoreRenderBlob;
-use Billium\Documents\Data\TemporaryBlobGrant;
+use Billium\Laravel\Host\Driver;
+use Billium\Laravel\Wire\JsonObject;
 use Closure;
 use DateTimeImmutable;
+use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Runtime\FileSecrets;
 use Flex\Runtime\Wire\MountedWireKeys;
 use Flex\Wire\Client\CurlWireTransport;
 use Flex\Wire\Client\WireClient;
 use Flex\Wire\Client\WireDeadlineClass;
-use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Wire\Signing\WireContext;
 use Flex\Wire\Signing\WireHeaderConfig;
 use Flex\Wire\WireOperation;
 use Flex\Wire\WireOutcome;
 use Flex\Wire\WireProtocol;
+use FlexCrm\Modules\Billing\Contracts\BillingScopeContext;
+use FlexCrm\Modules\Billing\Domain\BillingScope;
 use FlexCrm\Modules\Billing\Domain\Problems\BillingProblems;
-use FlexCrm\Modules\Billing\Infrastructure\BilliumOperationRunnerAdapter;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
 use stdClass;
 
-final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStorage
+/**
+ * Host SPI driver (`document.store`, `document.readGrant`, `document.deleteOrphan`)
+ * storing immutable rendered PDFs and callback custody payloads in Vaulter (`files` cell).
+ */
+final readonly class VaulterBillingDocumentStoreAdapter implements Driver
 {
     /** @param Closure(string, string): WireContext $context */
     public function __construct(
         private DatabaseManager $databases,
-        private CallerContext $callers,
+        private BillingScopeContext $scopes,
         private ClockInterface $clock,
         private WireClient $wire,
         private Closure $context,
@@ -47,11 +49,21 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
     {
         $db = $app->make(DatabaseManager::class);
         $headers = new WireHeaderConfig('FlexCrm', 'central', ['central', 'crm', 'files', 'messenger', 'feed', 'ai'], 'central', signatureSuffix: 'Context-Sig');
-        $wire = new WireClient(new WireProtocol($headers, new MountedWireKeys(new FileSecrets('/run/secrets/central/wire'))),
-            new CurlWireTransport(['files' => (string) $app['config']->get('saas_billing.files_origin', env('BILLING_FILES_WIRE_ORIGIN', ''))],
-                curl_init(...), curl_exec(...)), $db->getConnections(...));
+        $wire = new WireClient(
+            new WireProtocol($headers, new MountedWireKeys(new FileSecrets('/run/secrets/central/wire'))),
+            new CurlWireTransport(
+                ['files' => (string) $app['config']->get('saas_billing.files_origin', env('BILLING_FILES_WIRE_ORIGIN', ''))],
+                curl_init(...),
+                curl_exec(...),
+            ),
+            $db->getConnections(...),
+        );
 
-        return new self($db, $app->make(CallerContext::class), $app->make(ClockInterface::class), $wire,
+        return new self(
+            $db,
+            $app->make(BillingScopeContext::class),
+            $app->make(ClockInterface::class),
+            $wire,
             static function (string $seller, string $environment) use ($headers): WireContext {
                 $name = self::scopeDigest($seller, $environment).'.json';
                 $raw = (new FileSecrets('/run/secrets/central/billing/files'))->read($name);
@@ -59,38 +71,95 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
                 $claims = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
 
                 return WireContext::fromClaims($claims, $headers);
-            });
+            },
+        );
     }
 
-    public function store(StoreRenderBlob $command): StoredBlob
+    public function invoke(string $operation, JsonObject $input, ?string $idempotencyKey): stdClass|string|null
     {
-        if ($command->contentType !== 'application/pdf' || !str_starts_with($command->bytes, '%PDF-')
-            || !hash_equals('sha256:'.hash('sha256', $command->bytes), $command->outputDigest)) {
+        $payload = json_decode(json_encode($input->fields(), JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        if (!is_array($payload)) {
+            throw new InvalidArgumentException('Invalid document storage SPI payload.');
+        }
+
+        return match ($operation) {
+            'document.store' => (object) $this->store($payload),
+            'document.readGrant' => (object) $this->issueReadGrant($payload),
+            'document.deleteOrphan' => (object) ['deleted' => $this->deleteOrphan(
+                (string) $payload['sellerRef'],
+                (string) $payload['environment'],
+                (string) $payload['blobRef'],
+            )],
+            default => throw new InvalidArgumentException("Unsupported document storage SPI operation: {$operation}"),
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $command
+     * @return array{blobRef: string, outputDigest: string, contentType: string, byteSize: int, replayed: bool}
+     */
+    public function store(array $command): array
+    {
+        $bytes = isset($command['bytesBase64']) && is_string($command['bytesBase64'])
+            ? base64_decode($command['bytesBase64'], true)
+            : (isset($command['bytes']) && is_string($command['bytes']) ? $command['bytes'] : false);
+        $contentType = (string) ($command['contentType'] ?? '');
+        $outputDigest = (string) ($command['outputDigest'] ?? '');
+        if ($bytes === false || $contentType !== 'application/pdf' || !str_starts_with($bytes, '%PDF-')
+            || !hash_equals('sha256:'.hash('sha256', $bytes), $outputDigest)) {
             throw new RuntimeException('Billing PDF bytes do not match the immutable render digest.');
         }
-        $data = $this->call('store', $command->sellerRef, $command->environment, $command->uploadKey, [
-            'content_type' => $command->contentType, 'bytes_base64' => base64_encode($command->bytes),
-            'output_digest' => $command->outputDigest, 'retention_until' => $command->retentionPinnedUntil?->format('Y-m-d\TH:i:s.uP'),
+        $sellerRef = (string) $command['sellerRef'];
+        $environment = (string) $command['environment'];
+        $uploadKey = (string) $command['uploadKey'];
+        $retention = isset($command['retentionPinnedUntil']) && is_string($command['retentionPinnedUntil'])
+            ? (new DateTimeImmutable($command['retentionPinnedUntil']))->format('Y-m-d\TH:i:s.uP')
+            : null;
+        $data = $this->call('store', $sellerRef, $environment, $uploadKey, [
+            'content_type' => $contentType,
+            'bytes_base64' => base64_encode($bytes),
+            'output_digest' => $outputDigest,
+            'retention_until' => $retention,
         ]);
-        if (($data->output_digest ?? null) !== $command->outputDigest || ($data->byte_size ?? null) !== strlen($command->bytes)
-            || ($data->content_type ?? null) !== $command->contentType
+        if (($data->output_digest ?? null) !== $outputDigest || ($data->byte_size ?? null) !== strlen($bytes)
+            || ($data->content_type ?? null) !== $contentType
             || preg_match('/\Avaulter:[^:]+:[^:]+:[^:]+\z/', (string) ($data->vaulter_ref ?? '')) !== 1) {
             throw new RuntimeException('Vaulter acknowledged a different render artifact.');
         }
 
-        return new StoredBlob(self::reference($command->sellerRef, $command->environment, $command->uploadKey),
-            $command->outputDigest, $command->contentType, strlen($command->bytes), ($data->replayed ?? false) === true);
+        return [
+            'blobRef' => self::reference($sellerRef, $environment, $uploadKey),
+            'outputDigest' => $outputDigest,
+            'contentType' => $contentType,
+            'byteSize' => strlen($bytes),
+            'replayed' => ($data->replayed ?? false) === true,
+        ];
     }
 
-    public function issueReadGrant(ReadBlobGrantRequest $request): TemporaryBlobGrant
+    /**
+     * @param array<string, mixed> $request
+     * @return array{blobRef: string, temporaryUrl: string, expiresAt: string}
+     */
+    public function issueReadGrant(array $request): array
     {
-        BilliumOperationRunnerAdapter::assertRoot($this->databases);
-        $uploadKey = self::uploadKey($request->sellerRef, $request->environment, $request->blobRef);
-        if ($request->ttlSeconds < 1 || $request->ttlSeconds > 300 || $request->actorRef !== $this->callers->current()->actorRef) {
+        BillingScope::assertRoot($this->databases);
+        $sellerRef = (string) $request['sellerRef'];
+        $environment = (string) $request['environment'];
+        $blobRef = (string) $request['blobRef'];
+        $ttlSeconds = (int) ($request['ttlSeconds'] ?? 0);
+        $actorRef = (string) ($request['actorRef'] ?? '');
+        $uploadKey = self::uploadKey($sellerRef, $environment, $blobRef);
+        if ($ttlSeconds < 1 || $ttlSeconds > 300 || $actorRef !== $this->scopes->current()->actorRef) {
             throw BillingProblems::admissionDenied('Billing blob grant requires the authenticated actor and a bounded TTL.');
         }
-        $data = $this->call('read-grant', $request->sellerRef, $request->environment, $uploadKey,
-            ['actor_ref' => $request->actorRef, 'ttl_seconds' => $request->ttlSeconds], mutation: false);
+        $data = $this->call(
+            'read-grant',
+            $sellerRef,
+            $environment,
+            $uploadKey,
+            ['actor_ref' => $actorRef, 'ttl_seconds' => $ttlSeconds],
+            mutation: false,
+        );
         $now = $this->clock->now();
         $url = $data->temporary_url ?? null;
         $expires = $data->expires_at ?? null;
@@ -98,11 +167,15 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
             throw new RuntimeException('Vaulter did not return a scoped HTTPS read grant.');
         }
         $expiresAt = new DateTimeImmutable($expires);
-        if ($expiresAt <= $now || $expiresAt > $now->modify('+'.$request->ttlSeconds.' seconds')) {
+        if ($expiresAt <= $now || $expiresAt > $now->modify('+'.$ttlSeconds.' seconds')) {
             throw new RuntimeException('Vaulter read grant expiry falls outside the requested lifetime.');
         }
 
-        return new TemporaryBlobGrant($request->blobRef, $url, $expiresAt);
+        return [
+            'blobRef' => $blobRef,
+            'temporaryUrl' => $url,
+            'expiresAt' => $expiresAt->format('Y-m-d\TH:i:s.u\Z'),
+        ];
     }
 
     public function deleteOrphan(string $sellerRef, string $environment, string $blobRef): bool
@@ -116,9 +189,9 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
     /** @param array<string, mixed> $body */
     public function call(string $action, string $seller, string $environment, string $uploadKey, array $body, bool $mutation = true): stdClass
     {
-        BilliumOperationRunnerAdapter::assertRoot($this->databases);
-        $caller = $this->callers->current();
-        if ($caller->sellerRef !== $seller || $caller->environment !== $environment || !in_array($environment, ['test', 'live'], true)) {
+        BillingScope::assertRoot($this->databases);
+        $scope = $this->scopes->current();
+        if ($scope->sellerRef !== $seller || $scope->environment !== $environment || !in_array($environment, ['test', 'live'], true)) {
             throw BillingProblems::admissionDenied('Files billing scope is outside the authenticated seller grants.');
         }
         if (preg_match('/\A[A-Za-z0-9:_-]{1,128}\z/', $uploadKey) !== 1
@@ -130,11 +203,16 @@ final readonly class VaulterBillingDocumentStoreAdapter implements DocumentStora
             throw BillingProblems::admissionDenied('Billing storage requires a central-to-files Wire context.');
         }
 
-        $scope = ['seller_ref' => $seller, 'environment' => $environment, 'upload_key' => $uploadKey];
+        $wireScope = ['seller_ref' => $seller, 'environment' => $environment, 'upload_key' => $uploadKey];
         $operation = new WireOperation('files.billing.'.str_replace('-', '_', $action), 'POST', '/internal/v1/files/billing/'.$action, $mutation);
-        $receipt = $this->wire->call($operation, $context, (string) Str::uuid7(),
-            $mutation ? 'billing:'.hash('sha256', json_encode([$action, $scope], JSON_THROW_ON_ERROR)) : null,
-            json_encode($scope + $body, JSON_THROW_ON_ERROR), class: WireDeadlineClass::Sensitive);
+        $receipt = $this->wire->call(
+            $operation,
+            $context,
+            (string) Str::uuid7(),
+            $mutation ? 'billing:'.hash('sha256', json_encode([$action, $wireScope], JSON_THROW_ON_ERROR)) : null,
+            json_encode($wireScope + $body, JSON_THROW_ON_ERROR),
+            class: WireDeadlineClass::Sensitive,
+        );
         $result = $receipt->result;
         $data = $result->data;
         if ($result->outcome !== WireOutcome::Applied || $result->status !== 200 || !$data instanceof stdClass

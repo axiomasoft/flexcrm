@@ -251,14 +251,7 @@
           "entitlements.trf_window_series",
           "entitlements.trf_window_sources"
         ],
-        "apps/central/database/migrations/2026_01_01_000020_create_control_plane_billing_billium_tables_and_rls.php": [
-          "billing.billium_authority_route",
-          "billing.billium_document_delivery",
-          "billing.billium_document_finalization",
-          "billing.billium_document_legal",
-          "billing.billium_document_series",
-          "billing.billium_intent_binding"
-        ],
+        "apps/central/database/migrations/2026_01_01_000020_create_control_plane_billing_billium_tables_and_rls.php": [],
         "apps/central/database/migrations/2026_01_01_000021_create_control_plane_tax_seller_profiles_table.php": [
           "billing.cp_tax_seller_profiles"
         ],

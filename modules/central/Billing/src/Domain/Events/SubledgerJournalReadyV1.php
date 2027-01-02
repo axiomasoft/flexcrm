@@ -11,9 +11,7 @@ use InvalidArgumentException;
 /**
  * Outbox domain event `billing.subledger.journal_ready.v1` (`ADR-N22`, `ADR-N24`, `CF-22`, `S04`, `S05`, `S06`).
  *
- * Separates `ratable_over_period` deferred-revenue lines (account 98 / 62.02 -> 90.01) from
- * `upon_consumption` usage-pack lines (`pack:ai_credits_1m`) for downstream `iFina` (`aifina`) reconciliation
- * with strictly integer minor units (zero floats).
+ * Local settlement evidence. Only Billium publishes facts to the accounting consumer.
  *
  * @phpstan-type SubledgerJournalLine array{
  *     line_key: string,

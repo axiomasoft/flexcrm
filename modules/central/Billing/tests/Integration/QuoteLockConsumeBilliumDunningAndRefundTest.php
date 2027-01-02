@@ -19,14 +19,17 @@ use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteLine;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteRequest;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TaxRegime;
 use FlexCrm\Modules\Billing\Infrastructure\Fiscal\RuFiscal54FzAndEdoAdapter;
-use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerToAiFinaOutboxPublisher;
+use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerJournalWriter;
 use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgPricingQuoteRepository;
-use FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium\BilliumArAndDocumentAdapter;
+use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgInvoiceRepository;
+use FlexCrm\Modules\Billing\Tests\Support\QuoteInvoiceFixture;
 use Illuminate\Database\PostgresConnection;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use stdClass;
+
+require_once dirname(__DIR__).'/Support/QuoteInvoiceFixture.php';
 
 /**
  * Live PostgreSQL 19 integration verification (`E6.5` §5 #3, `ADR-N22`, `ADR-N24`, `ADR-N33`, `S04`, `S05`, `S06`, `S08`):
@@ -80,8 +83,8 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         $lockedAt = new DateTimeImmutable('2026-12-03T12:00:00Z', new DateTimeZone('UTC'));
 
         $quoteRepo = new PgPricingQuoteRepository($this->db);
-        $billiumAdapter = new BilliumArAndDocumentAdapter($this->db);
-        $outboxPublisher = new SubledgerToAiFinaOutboxPublisher($this->db);
+        $billiumAdapter = new PgInvoiceRepository($this->db);
+        $journalWriter = new SubledgerJournalWriter($this->db);
         $controLlmAdapter = new FlexCrmControLlmAdapter($this->db);
         $controLlmService = new ControLlmMeteringService($controLlmAdapter, static fn (): DateTimeImmutable => $lockedAt);
 
@@ -95,8 +98,8 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
             calculator: $calculator,
             splitter: new MultiSellerOrderSplitterService(),
             invoices: $billiumAdapter,
-            subledgerPublisher: static function (SubledgerJournalReadyV1 $event) use ($outboxPublisher): void {
-                $outboxPublisher->publish($event);
+            recordSubledgerJournal: static function (SubledgerJournalReadyV1 $event) use ($journalWriter): void {
+                $journalWriter->record($event);
             },
             aiCreditsPackGranter: static function (string $acc, int $qty, string $opId, string $invId) use ($controLlmService): void {
                 $unused = $controLlmService->grantPackCredits($acc, $qty, $opId, $invId);
@@ -143,24 +146,51 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         $replayed = $calculator->calculate($stored['request_payload']);
         self::assertSame($breakdown->quoteJcsHash, $replayed->quoteJcsHash);
         self::assertSame($breakdown->toCanonicalPayload(), $replayed->toCanonicalPayload());
+        $invoiceId = QuoteInvoiceFixture::draft($billiumAdapter, $breakdown);
+        self::assertSame('pending', $billiumAdapter->findInvoice($accountId, $invoiceId)['status']);
         $changed = $stored['request_payload'];
         $changed['items'][0]['price_bands'][0]['unit_price_minor']++;
         $this->assertQuoteConflict(fn () => $orchestrator->checkoutAndSettleLockedQuote(
             $calculator->calculate($changed), $breakdown->quoteId, $breakdown->quoteJcsHash,
-            $baseRevisionId, $operationId, now: $consumeNow,
+            $baseRevisionId, $operationId, $invoiceId, now: $consumeNow,
         ));
 
+        try {
+            $this->db->transaction(fn (): array => $orchestrator->checkoutAndSettleLockedQuote(
+                $replayed, $breakdown->quoteId, $breakdown->quoteJcsHash, $baseRevisionId, $operationId, $invoiceId, $consumeNow,
+            ));
+            self::fail('Settlement must reject a pending invoice without a verified allocation.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('billing.invoice_not_settleable', $problem->errorCode);
+        }
+        self::assertSame('locked', $quoteRepo->findById($accountId, $breakdown->quoteId)['status']);
+        self::assertSame(0, $controLlmService->getBalance($accountId)['available_minor']);
+        try {
+            $unpaid = $controLlmService->grantPackCredits($accountId, 2, 'before-payment', $invoiceId);
+            self::fail('Direct pack grant on an unpaid invoice was accepted.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('ai_metering.pack_not_payable', $problem->errorCode);
+        }
+        QuoteInvoiceFixture::verified($this->db, $billiumAdapter, $accountId, $invoiceId);
         $result = $this->db->transaction(fn (): array => $orchestrator->checkoutAndSettleLockedQuote(
             breakdown: $replayed,
             quoteId: $breakdown->quoteId,
             expectedJcsHash: $breakdown->quoteJcsHash,
             currentBaseRevisionId: $baseRevisionId,
             operationId: $operationId,
+            invoiceId: $invoiceId,
             now: $consumeNow,
         ));
 
         self::assertSame('consumed', $result['consumed_quote']['status']);
         self::assertSame('settled', $result['invoice']['status']);
+        self::assertSame($invoiceId, $result['invoice']['id']);
+        try {
+            $duplicate = $controLlmService->grantPackCredits($accountId, 2, 'different-operation', $invoiceId);
+            self::fail('Same invoice must not fund another pack grant.');
+        } catch (DomainProblem $problem) {
+            self::assertSame('ai_metering.pack_not_payable', $problem->errorCode);
+        }
         self::assertSame(2000000, $controLlmService->getBalance($accountId)['available_minor']);
 
         // Verify SubledgerJournalReadyV1 durable outbox row with separated ratable vs upon_consumption lines
@@ -294,7 +324,7 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         $accountId = UuidV7::generate();
         [$baseRevId, $addonRevId] = $this->seedTarifflerBaseAndMidCycleAddonRevisions($accountId);
 
-        $billiumAdapter = new BilliumArAndDocumentAdapter($this->db);
+        $billiumAdapter = new PgInvoiceRepository($this->db);
         $orchestrator = new BillingOrchestrationService(
             calculator: new HamiltonTariffPriceCalculator(),
             splitter: new MultiSellerOrderSplitterService(),
@@ -366,13 +396,14 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         $orchestrator = fn (?\Closure $issuer): BillingOrchestrationService => new BillingOrchestrationService(
             calculator: new HamiltonTariffPriceCalculator(),
             splitter: new MultiSellerOrderSplitterService(),
-            invoices: new BilliumArAndDocumentAdapter($this->db),
+            invoices: new PgInvoiceRepository($this->db),
             tarifflerFreezeVerifier: static fn (): bool => true,
             fiscalRefundIssuer: $issuer,
         );
 
         foreach ([
             null,
+            static fn (): null => null,
             static fn (): array => [],
             static fn (): array => ['account_id' => UuidV7::generate()] + $confirmed,
             static fn (): array => ['invoice_id' => UuidV7::generate()] + $confirmed,
@@ -416,7 +447,7 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         $refundCommandId = UuidV7::generate();
         [$spaceId, $poolId, $grantId] = $this->seedTarifflerFiniteGrant($accountId, 1_000_000);
 
-        $billiumAdapter = new BilliumArAndDocumentAdapter($this->db);
+        $billiumAdapter = new PgInvoiceRepository($this->db);
         $controLlmAdapter = new FlexCrmControLlmAdapter($this->db);
         $controLlmService = new ControLlmMeteringService($controLlmAdapter);
         $fiscalAdapter = new RuFiscal54FzAndEdoAdapter(
@@ -428,14 +459,19 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
         $billiumAdapter->createInvoice([
             'id' => $invoiceId,
             'account_id' => $accountId,
-            'status' => 'settled',
+            'status' => 'pending',
             'buyer_kind' => 'b2c',
             'payment_method' => 'card',
             'total_net_minor' => 250000,
             'total_vat_minor' => 55000,
             'total_gross_minor' => 305000,
-            'lines_json' => [],
+            'lines_json' => [[
+                'slot_key' => 'pack:ai_credits_1m', 'quantity' => 1,
+                'revenue_recognition' => 'upon_consumption', 'gross_minor' => 305000,
+            ]],
         ]);
+        QuoteInvoiceFixture::verified($this->db, $billiumAdapter, $accountId, $invoiceId);
+        $billiumAdapter->markSettled($accountId, $invoiceId, new DateTimeImmutable());
 
         $unusedGrant = $controLlmService->grantPackCredits($accountId, 1, 'op-grant-1', $invoiceId);
         unset($unusedGrant);
@@ -637,6 +673,8 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
 
         $migE64->upControlPlane($this->db);
         $migE65->upControlPlane($this->db);
+        $payments = require $root.'/apps/central/database/migrations/2027_01_02_000001_bind_billium_invoice_settlement.php';
+        $payments->upControlPlane($this->db);
     }
 
     private function seedPublishedCatalogVersion(): string

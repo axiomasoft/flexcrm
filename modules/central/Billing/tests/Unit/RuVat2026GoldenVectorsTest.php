@@ -4,26 +4,35 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Tests\Unit;
 
-use Billium\Core\Contracts\Runtime\CallerContext;
-use Billium\Core\Data\Runtime\Caller;
-use Billium\Documents\Data\DocumentLineBasis;
-use Billium\Documents\Data\TaxSnapshotRequest;
-use Billium\Documents\Enums\DiscountTaxOrder;
-use Billium\Documents\Enums\DocumentType;
-use Billium\Documents\Enums\TaxConvention;
-use Billium\Rating\Data\Tax\{TaxCorrectionRequest, TaxResolutionRequest, TaxSnapshot};
-use Billium\Rating\Enums\{TaxMode, TaxSnapshotKind};
-use Billium\Rating\Internal\Canonical\CanonicalJson;
+use Accredify\JsonCanonicalize\JCS;
+use Billium\Laravel\CommercialClient;
+use Billium\Laravel\LedgerClient;
+use Billium\Laravel\Wire\SignatureKeys;
+use Billium\Laravel\Wire\SignedTransport;
 use DateTimeImmutable;
+use Flex\Kernel\Json\JcsCanonicalizer;
+use FlexCrm\Modules\Billing\Contracts\BillingScopeContext;
 use FlexCrm\Modules\Billing\Contracts\RlsContextScope;
+use FlexCrm\Modules\Billing\Domain\BillingScope;
+use FlexCrm\Modules\Billing\Domain\Tax\DiscountTaxOrder;
+use FlexCrm\Modules\Billing\Domain\Tax\DocumentLineBasis;
 use FlexCrm\Modules\Billing\Domain\Tax\Ffd12VatTagMapper;
 use FlexCrm\Modules\Billing\Domain\Tax\RuTaxRegime;
 use FlexCrm\Modules\Billing\Domain\Tax\RuVatCalculator;
 use FlexCrm\Modules\Billing\Domain\Tax\RuVatRate;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxConvention;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxCorrectionRequest;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxMode;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxResolutionRequest;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxSnapshot;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxSnapshotKind;
+use FlexCrm\Modules\Billing\Domain\Tax\TaxSnapshotRequest;
 use FlexCrm\Modules\Billing\Domain\Tax\Transition2025To2026Policy;
 use FlexCrm\Modules\Billing\Infrastructure\Tax\RuBillingTaxSnapshotAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\Tax\RuDocumentTaxSnapshotAdapter;
 use FlexCrm\Modules\Billing\Infrastructure\Tax\SellerTaxProfileRepository;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use PHPUnit\Framework\TestCase;
 
 final class RuVat2026GoldenVectorsTest extends TestCase
@@ -95,19 +104,19 @@ final class RuVat2026GoldenVectorsTest extends TestCase
             'software_registry_exempt' => false, 'valid_from' => '2025-01-01T00:00:00+03:00'];
         $scoped = $this->createMock(RlsContextScope::class);
         $scoped->expects(self::exactly(4))->method('read')->with('installation', 'seller', 'test', null)->willReturn($profile);
-        $caller = $this->createStub(CallerContext::class);
-        $caller->method('current')->willReturn(new Caller('seller', 'test', 'installation', 'actor'));
-        $repository = new SellerTaxProfileRepository($scoped, $caller);
+        $scopes = $this->createStub(BillingScopeContext::class);
+        $scopes->method('current')->willReturn(new BillingScope('tenant', 'installation', 'seller', 'test', 'actor'));
+        $repository = new SellerTaxProfileRepository($scoped, $scopes);
         $rating = new RuBillingTaxSnapshotAdapter($repository, $vat);
         $documents = new RuDocumentTaxSnapshotAdapter($repository, $vat);
         $taxPoint = new DateTimeImmutable('2025-12-31T20:59:59.999999Z');
-        $request = new TaxResolutionRequest('seller', 'test', 'account', 'RU', 'plan', 'RUB', $taxPoint, 'rating-input');
+        $request = new TaxResolutionRequest('seller', 'test', 'plan', 'RU', 'RUB', $taxPoint, 'rating-input');
         self::assertSame('0.20', $rating->resolve($request)->rate);
 
         $inclusive = self::documentRequest('2026-01-01', TaxConvention::Inclusive);
         $snapshot = $documents->resolve($inclusive);
         self::assertSame(180_327_869, $snapshot->taxMinor);
-        self::assertSame('2026-01-01', $snapshot->taxPoint);
+        self::assertSame('2026-01-01', $snapshot->effectiveDate);
         self::assertSame(TaxConvention::Inclusive, $snapshot->convention);
         self::assertSame(TaxConvention::Inclusive, $inclusive->convention);
 
@@ -127,27 +136,96 @@ final class RuVat2026GoldenVectorsTest extends TestCase
         $corrected = new DateTimeImmutable('2026-04-10T00:00:00+03:00');
         $original = new TaxSnapshot('original-rate', TaxSnapshotKind::Standard, TaxMode::Exclusive, 'RU', 'ru_vat',
             '0.05', $from, $point, null, 'flexcrm-ru', '1', 'original-input', 'original-evidence');
-        $scoped = $this->createMock(RlsContextScope::class);
-        $scoped->expects(self::once())->method('read')->with('installation', 'seller', 'test', null)
-            ->willReturn((object) ['snapshot' => CanonicalJson::encode($original)]);
-        $caller = $this->createStub(CallerContext::class);
-        $caller->method('current')->willReturn(new Caller('seller', 'test', 'installation', 'actor'));
-        $adapter = new RuBillingTaxSnapshotAdapter(new SellerTaxProfileRepository($scoped, $caller), new RuVatCalculator());
-        $result = $adapter->resolveCorrection(new TaxCorrectionRequest('seller', 'test', 'occurrence', $original->snapshotRef,
-            CanonicalJson::digest($original), $point, $corrected, 'refund', 'RU', '1000', '800', 'correction-input'));
+        $evidence = 'sha256:'.hash('sha256', (new JcsCanonicalizer())->canonicalizeValue(get_object_vars($original), zeroFloat: true));
+
+        $commercial = self::commercialClient([
+            'readOccurrence' => ['ratedBasisRef' => 'basis-1'],
+            'replayRating' => [
+                'basis' => [
+                    'components' => [[
+                        'input' => [
+                            'tax' => [
+                                'snapshotRef' => $original->snapshotRef,
+                                'kind' => $original->kind->value,
+                                'mode' => $original->mode->value,
+                                'jurisdiction' => $original->jurisdiction,
+                                'taxCode' => $original->taxCode,
+                                'rate' => $original->rate,
+                                'effectiveDate' => $from->format('Y-m-d\TH:i:s.uP'),
+                                'taxPoint' => $point->format('Y-m-d\TH:i:s.uP'),
+                                'noTaxReason' => null,
+                                'resolver' => $original->resolver,
+                                'resolverVersion' => $original->resolverVersion,
+                                'inputDigest' => $original->inputDigest,
+                                'evidenceDigest' => $original->evidenceDigest,
+                            ],
+                        ],
+                    ]],
+                ],
+            ],
+        ]);
+        $scopes = $this->createStub(BillingScopeContext::class);
+        $scopes->method('current')->willReturn(new BillingScope('tenant', 'installation', 'seller', 'test', 'actor'));
+        $repository = new SellerTaxProfileRepository($this->createStub(RlsContextScope::class), $scopes, $commercial);
+        $adapter = new RuBillingTaxSnapshotAdapter($repository, new RuVatCalculator());
+        $result = $adapter->resolveCorrection(new TaxCorrectionRequest(
+            'seller', 'test', 'occurrence', $original->snapshotRef,
+            $point, $evidence, 'RU', $corrected, 'correction-input',
+        ));
 
         self::assertSame('original_rate', $result->treatment);
-        self::assertSame('0.05', $result->selectedRate->rate);
-        self::assertEquals($point, $result->selectedRate->taxPoint);
+        self::assertSame('0.05', $result->selected->rate);
+        self::assertEquals($point, $result->selected->taxPoint);
         self::assertEquals($corrected, $result->effectiveFrom);
-        self::assertSame('correction-input', $result->selectedRate->inputDigest);
+        self::assertSame('correction-input', $result->selected->inputDigest);
+    }
+
+    /** @param array<string, array<string, mixed>> $results */
+    private static function commercialClient(array $results): CommercialClient
+    {
+        $clientSeed = str_repeat('11', 32);
+        $serverPair = sodium_crypto_sign_keypair();
+        $serverSeed = bin2hex(substr(sodium_crypto_sign_secretkey($serverPair), 0, 32));
+        $serverPub = bin2hex(sodium_crypto_sign_publickey($serverPair));
+        $seedBytes = hex2bin($clientSeed);
+        assert(is_string($seedBytes) && $seedBytes !== '');
+        $clientPub = bin2hex(sodium_crypto_sign_publickey(sodium_crypto_sign_seed_keypair($seedBytes)));
+        $serverKeys = new SignatureKeys('server-1', $serverSeed, 'client-1', $clientPub, 'request');
+
+        $http = new Factory();
+        $http->fake(static function (Request $request) use ($results, $serverKeys) {
+            $body = json_decode($request->body(), true, flags: JSON_THROW_ON_ERROR);
+            $operation = $body['query']['operation'];
+            $envelope = (new JCS)->canonicalizeValue([
+                'schema' => 'commercial.result.v1',
+                'installationRef' => 'installation',
+                'sellerRef' => 'seller',
+                'environment' => 'test',
+                'result' => $results[$operation],
+            ]);
+
+            return Factory::response($envelope, 200, [
+                'Content-Type' => 'application/json',
+                SignatureKeys::HEADER => $serverKeys->sign($envelope),
+            ]);
+        });
+        $transport = new SignedTransport($http, 'https://billium.test', 'client-1', $clientSeed, 'server-1', $serverPub, [
+            'tenant' => 'tenant',
+            'installation_ref' => 'installation',
+            'seller_ref' => 'seller',
+            'environment' => 'test',
+        ]);
+
+        return new CommercialClient(new LedgerClient($transport, 'installation', 'test', 'seller'));
     }
 
     private static function documentRequest(string $point, TaxConvention $convention): TaxSnapshotRequest
     {
-        return new TaxSnapshotRequest('seller', 'test', 'finalize', 1, DocumentType::Invoice, 'economic', 1, 'basis',
-            'document-input', 'ru-v1', 'RU', 'RUB', 2, $convention, 'half_up', DiscountTaxOrder::DiscountBeforeTax,
-            [new DocumentLineBasis('line', 'obligation', 'plan', '1', '10000000.00', 1_000_000_000, 0, 'ru_vat', '0')],
-            ['taxPoint' => $point], []);
+        return new TaxSnapshotRequest(
+            'seller', 'test', 'RU', 'RUB', 2, 'half_up', $convention, DiscountTaxOrder::DiscountBeforeTax,
+            ['taxPoint' => $point],
+            [new DocumentLineBasis('line', 'ru_vat', 1_000_000_000, 0)],
+            'document-input',
+        );
     }
 }
