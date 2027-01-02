@@ -364,8 +364,7 @@ final readonly class AiFinaFederatedManifest implements FederatedModule
       "aifina.reconciliation.discrepancy.v1"
     ],
     "subscribes_core_contracts": [
-      "core.finance.document_ready.v1",
-      "billing.subledger.journal_ready.v1"
+      "core.finance.document_ready.v1"
     ]
   },
   "blueprint_pack": null,
@@ -671,7 +670,7 @@ JSON;
                 displayName: self::ENTITY_DISPLAY_NAMES[$typeKey] ?? $typeKey,
                 retentionProfile: new RetentionProfile(
                     defaultLegalBasis: '402fz_art29',
-                    supportsLegalHold: true,
+                    supportsLegalHold402Fz: true,
                     minRetentionDays: $retentionDays,
                 ),
                 supportsBoards: false,

@@ -21,7 +21,7 @@ use Illuminate\Database\ConnectionInterface;
 /**
  * Transactional Outbox Sync Dispatcher for `iFina` (`S01`, `S04`, `S05`, `S06`, `ADR-N24`, `CF-22`):
  *
- * 1. Persists `core.finance.document_ready.v1` and `billing.subledger.journal_ready.v1` intents via
+ * 1. Persists `core.finance.document_ready.v1` intents via
  *    `integration.aifina_record_sync_intent_v1` BEFORE remote effects (`S05`) using deterministic
  *    `idempotency_key = SHA-256(account_id | company_id | source_entity_ref | document_revision | document_kind)`.
  * 2. Claims work via `FOR UPDATE SKIP LOCKED` with monotonic `fence_token = fence_token + 1` (`S06`) and
@@ -32,6 +32,7 @@ use Illuminate\Database\ConnectionInterface;
  */
 final readonly class AiFinaOutboxDispatcher
 {
+    public const string RETIRED_BILLING_EVENT = 'billing.subledger.journal_ready.v1';
     public const int LEASE_SECONDS = 30;
     public const int MAX_ATTEMPTS = 8;
     public const int MIN_DISPATCH_BUDGET_MS = ExposeWire::MIN_CALLER_BUDGET_MS;
@@ -118,7 +119,7 @@ final readonly class AiFinaOutboxDispatcher
     }
 
     /**
-     * Records an Outbox `EventEnvelope` (`core.finance.document_ready.v1` or `billing.subledger.journal_ready.v1`).
+     * Records an Outbox `EventEnvelope` (`core.finance.document_ready.v1`).
      *
      * @return array<string, mixed>
      */
@@ -128,7 +129,7 @@ final readonly class AiFinaOutboxDispatcher
         $payload = $envelope->payload;
         $eventType = $envelope->eventType;
 
-        if (! in_array($eventType, ['core.finance.document_ready.v1', 'billing.subledger.journal_ready.v1'], true)) {
+        if ($eventType !== FinanceDocumentReadyV1::EVENT_TYPE) {
             throw new DomainProblem(
                 category: ProblemCategory::Validation,
                 errorCode: 'aifina.unsupported_source_event',
@@ -141,20 +142,13 @@ final readonly class AiFinaOutboxDispatcher
         $operationId = (string) ($payload['operation_id'] ?? $envelope->correlationId);
         $revision = max(1, (int) ($payload['document_revision'] ?? $envelope->revision));
 
-        if ($eventType === 'billing.subledger.journal_ready.v1') {
-            $invoiceId = (string) ($payload['invoice_id'] ?? $envelope->eventId);
-            $sourceRef = 'billing.invoice:'.$invoiceId;
-            $docKind = (string) ($payload['document_type'] ?? 'subledger_journal');
-            $accountCode = '62.02';
-        } else {
-            $rawRef = (string) ($payload['source_entity_ref'] ?? $envelope->orderingKey);
-            $sourceRef = str_starts_with($rawRef, 'urn:flex:entity:')
-                ? substr($rawRef, strlen('urn:flex:entity:'))
-                : $rawRef;
-            $docKind = (string) ($payload['document_kind'] ?? 'commercial_invoice');
-            $direction = (string) ($payload['accounting_direction'] ?? 'receivable_sale');
-            $accountCode = $direction === 'payable_purchase' ? '60.01' : '62.01';
-        }
+        $rawRef = (string) ($payload['source_entity_ref'] ?? $envelope->orderingKey);
+        $sourceRef = str_starts_with($rawRef, 'urn:flex:entity:')
+            ? substr($rawRef, strlen('urn:flex:entity:'))
+            : $rawRef;
+        $docKind = (string) ($payload['document_kind'] ?? 'commercial_invoice');
+        $direction = (string) ($payload['accounting_direction'] ?? 'receivable_sale');
+        $accountCode = $direction === 'payable_purchase' ? '60.01' : '62.01';
 
         $idempotencyKey = self::computeDeterministicIdempotencyKey(
             accountId: $accountId,
@@ -437,6 +431,21 @@ final readonly class AiFinaOutboxDispatcher
             $claimed = [];
             foreach ($rows as $row) {
                 $arr = (array) $row;
+                // Pre-cutover intents cannot be posted as CRM documents, even after a worker restart.
+                if (($arr['source_event_type'] ?? null) === self::RETIRED_BILLING_EVENT) {
+                    $_quarantined = $this->applyFencedOutcome(
+                        intentId: (string) $arr['id'],
+                        expectedFenceToken: (int) $arr['fence_token'],
+                        nextDeliveryState: 'dead_letter',
+                        journalEntryId: null,
+                        errorCode: ($arr['prior_delivery_state'] ?? null) === 'pending'
+                            ? 'aifina.billing_export_retired'
+                            : 'aifina.billing_export_uncertain',
+                    );
+
+                    continue;
+                }
+
                 $rawJson = $arr['payload_jcs'] ?? '{}';
                 /** @var mixed $decoded */
                 $decoded = is_string($rawJson)

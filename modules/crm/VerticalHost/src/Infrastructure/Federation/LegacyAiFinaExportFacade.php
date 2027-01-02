@@ -52,6 +52,15 @@ final readonly class LegacyAiFinaExportFacade extends AiFinaExportPort
 
         foreach ($rows as $row) {
             $arr = (array) $row;
+            if (($arr['source_event_type'] ?? null) === AiFinaOutboxDispatcher::RETIRED_BILLING_EVENT) {
+                // Skipping the row would acknowledge a different cursor window than the one the caller saw.
+                throw new DomainProblem(
+                    category: ProblemCategory::Conflict,
+                    errorCode: 'aifina.billing_export_retired',
+                    detail: 'The CRM document window contains a retired billing intent. Reconcile it before continuing.',
+                    httpStatusOverride: 409,
+                );
+            }
             $seq = (int) ($arr['cursor_seq'] ?? 0);
             if ($seq > $nextSeq) {
                 $nextSeq = $seq;

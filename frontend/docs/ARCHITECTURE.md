@@ -59,7 +59,7 @@
 При анализе `compose.prod.yaml` и маршрутов ячеек выявлены конкретные расхождения в `edge-proxy`, которые необходимо исправить при подключении живого бэкенда (в рамках отдельной бэкенд-задачи, не затрагиваемой текущим фронтенд-PR):
 
 1. **Потеря заголовка `Host`:** В `compose.prod.yaml` директива `proxy_set_header Host $host;` задана только для `location /app`, но отсутствует в `/api/v1/*` и `/`. Для распознавания поддоменов из `provisioning.cp_domains` нужно пробрасывать `Host`, `X-Forwarded-Host`, `X-Forwarded-Proto` и `X-Forwarded-For`.
-2. **Непроксированные пути `central-http`:** `/sanctum/csrf-cookie`, `/api/v1/identity`, `/api/v1/aifina`, `/api/v1/entitlements` сейчас попадают в `location /` (`crm-http`) вместо `central-http`.
+2. **Непроксированные пути `central-http`:** `/sanctum/csrf-cookie`, `/api/v1/identity`, `/api/v1/entitlements` сейчас попадают в `location /` (`crm-http`) вместо `central-http`.
 3. **Конфликт `POST /api/v1/auth/switch-role`:** Префикс `/api/v1/auth` целиком уходит на `central-http` (где `IdentityController::switchRole()` всегда возвращает `403 tenant_role_switch_required`), тогда как реальный переключатель ролей смонтирован в `apps/crm/routes/api_access.php`. В Nginx нужен точный маршрут `location = /api/v1/auth/switch-role { proxy_pass http://crm-http:8080; }` выше `location /api/v1/auth`.
 4. **Недостающие префиксы ячеек:** `/api/v1/docs`, `/api/v1/sheets`, `/api/v1/templates`, `/api/v1/legal-holds`, `/api/v1/collab` → `files-http`; `/api/v1/discussions`, `/api/v1/realtime` → `messenger-http`; `/api/v1/groups`, `/api/v1/polls`, `/api/v1/erasure` → `feed-http`.
 5. **Динамический маршрут `/api/v1/ui/bootstrap`:** При реализации на бэкенде (`crm-http`) префикс `/api/v1/ui` должен проксироваться в `crm-http`.

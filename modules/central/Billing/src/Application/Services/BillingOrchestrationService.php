@@ -18,13 +18,13 @@ use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteLine;
 
 /**
  * Coordinates the Control Plane tariff checkout, settlement, mid-cycle addon dunning rollback,
- * `SubledgerJournalReadyV1` Outbox publication, and pre-PSP refund freeze guards
+ * `SubledgerJournalReadyV1` local persistence, and pre-PSP refund freeze guards
  * (`ADR-N22`, `ADR-N24`, `ADR-N33`, `S04`, `S05`, `S06`).
  */
 final readonly class BillingOrchestrationService
 {
     /**
-     * @param ?Closure(SubledgerJournalReadyV1): void $subledgerPublisher Transactional outbox sink (`SubledgerToAiFinaOutboxPublisher`)
+     * @param ?Closure(SubledgerJournalReadyV1): void $recordSubledgerJournal Local settlement proof in the caller’s transaction
      * @param ?Closure(string, string, string): bool $addonDunningRollback Closes ONLY the overdue mid-cycle addon revision (`accountId, slotKey, revisionId`)
      * @param ?Closure(string, string, string): bool $tarifflerFreezeVerifier Verifies active `trf_grant_freezes` row (`accountId, grantId, refundCommandId`)
      * @param ?Closure(string, int): bool $controLlmBalanceVerifier Verifies unconsumed AI credit balance (`accountId, requiredCreditsMinor`)
@@ -35,7 +35,7 @@ final readonly class BillingOrchestrationService
         private TariffPriceCalculator $calculator,
         private MultiSellerOrderSplitterService $splitter,
         private InvoiceRepository $invoices,
-        private ?Closure $subledgerPublisher = null,
+        private ?Closure $recordSubledgerJournal = null,
         private ?Closure $addonDunningRollback = null,
         private ?Closure $tarifflerFreezeVerifier = null,
         private ?Closure $controLlmBalanceVerifier = null,
@@ -45,7 +45,7 @@ final readonly class BillingOrchestrationService
 
     /**
      * Atomically consumes a 15-minute locked quote, creates the Control Plane AR invoice,
-     * splits Multi-Seller OrderGroups, and publishes `SubledgerJournalReadyV1` in the same `Tx1`.
+     * splits Multi-Seller OrderGroups, and records `SubledgerJournalReadyV1` in the same `Tx1`.
      *
      * @return array{
      *     consumed_quote: array<string, mixed>,
@@ -137,8 +137,8 @@ final readonly class BillingOrchestrationService
             occurredAt: $effectiveNow,
         );
 
-        if ($this->subledgerPublisher !== null) {
-            ($this->subledgerPublisher)($subledgerEvent);
+        if ($this->recordSubledgerJournal !== null) {
+            ($this->recordSubledgerJournal)($subledgerEvent);
         }
 
         return [

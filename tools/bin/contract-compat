@@ -564,9 +564,7 @@ try {
             $breakingIssues[] = 'missing_kernel_port:'.$port;
         }
     }
-    if (!interface_exists(\FlexCrm\Modules\Billing\Contracts\AiFinaExporter::class)
-        || !interface_exists('FlexCrm\\Modules\\Billing\\Contracts\\AiFinaExportPort')
-        || !class_exists(\FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaExportPort::class)) {
+    if (!class_exists(\FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaExportPort::class)) {
         $breakingIssues[] = 'missing_aifina_export_port';
     }
 

@@ -19,6 +19,7 @@ use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppCode;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\AppLifecycleState;
 use FlexCrm\Modules\VerticalHost\Domain\ValueObjects\PlacementMatchContext;
 use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaFederatedModule;
+use FlexCrm\Modules\VerticalHost\Infrastructure\Federation\AiFinaOutboxDispatcher;
 use FlexCrm\Modules\VerticalHost\VerticalHostModule;
 use Flex\Sdk\Placements\PlacementSurfaceMode;
 use FlexCrm\Tools\Manifest\SdkManifestBridge;
@@ -113,7 +114,13 @@ final class AiFinaFederatedManifestDescriptorTest extends TestCase
         ] as $siblingOperationClass) {
             self::assertContains($siblingOperationClass, $operationClasses);
         }
-        self::assertCount(5, $verticalHostManifest->eventConsumers());
+        self::assertCount(4, $verticalHostManifest->eventConsumers());
+        self::assertSame(['core.finance.document_ready.v1'], $validated['event_wiring']['subscribes_core_contracts']);
+        $documentConsumers = array_filter(
+            $verticalHostManifest->eventConsumers(),
+            static fn ($consumer): bool => $consumer->handlerClass === AiFinaOutboxDispatcher::class,
+        );
+        self::assertSame($validated['event_wiring']['subscribes_core_contracts'], array_column($documentConsumers, 'eventType'));
 
         $bridge = new SdkManifestBridge();
         $reflectedE94Ops = [

@@ -2504,7 +2504,7 @@
             "dist": {
                 "type": "path",
                 "url": "../../modules/central/Billing",
-                "reference": "72a73b1abcd14be945a31246f578f638de26e55f"
+                "reference": "27829eeccf1ef6e47e24fd980835a850662a8e93"
             },
             "require": {
                 "axiomasoft/billium-contracts": "0.1.0",
@@ -2532,10 +2532,7 @@
             "autoload": {
                 "psr-4": {
                     "FlexCrm\\Modules\\Billing\\": "src/"
-                },
-                "files": [
-                    "src/Contracts/AiFinaExporter.php"
-                ]
+                }
             },
             "license": [
                 "proprietary"

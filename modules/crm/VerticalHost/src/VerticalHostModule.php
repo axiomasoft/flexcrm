@@ -76,13 +76,6 @@ final readonly class VerticalHostModule implements CellModuleManifest
                 orderedByAggregate: true,
             ),
             new ConsumerRegistration(
-                consumerName: 'vertical_host.aifina_subledger_journal_ready',
-                eventType: 'billing.subledger.journal_ready.v1',
-                handlerClass: AiFinaOutboxDispatcher::class,
-                maxBatchSize: 50,
-                orderedByAggregate: true,
-            ),
-            new ConsumerRegistration(
                 consumerName: 'vertical_host.aifina_posting_confirmed',
                 eventType: 'aifina.posting.confirmed.v1',
                 handlerClass: AiFinaReconciliationConsumer::class,

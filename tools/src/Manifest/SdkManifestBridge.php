@@ -219,7 +219,7 @@ final readonly class SdkManifestBridge
                     $manifest->moduleSlug(),
                 ));
             }
-            $placements[] = $placement->toArray();
+            $placements[] = self::placementFields($placement);
         }
 
         return new CompiledModuleSpec(
@@ -232,6 +232,23 @@ final readonly class SdkManifestBridge
             eventConsumers: $consumers,
             placements: $placements,
         );
+    }
+
+    /** @return array<string, mixed> */
+    private static function placementFields(AppPlacementDescriptor $placement): array
+    {
+        return [
+            'placementId' => $placement->placementId,
+            'appSlug' => $placement->appSlug,
+            'slot' => $placement->slot->value,
+            'surfaceMode' => $placement->surfaceMode->value,
+            'title' => $placement->title,
+            'entrypoint' => $placement->entrypoint,
+            'requiredAppSlot' => $placement->requiredAppSlot,
+            'requiredPermission' => $placement->requiredPermission,
+            'targetEntityTypes' => $placement->targetEntityTypes,
+            'sortOrder' => $placement->sortOrder,
+        ];
     }
 
     #[\NoDiscard]
@@ -248,7 +265,7 @@ final readonly class SdkManifestBridge
         $placements = [];
         foreach ($contract->placements() as $placement) {
             if ($placement instanceof AppPlacementDescriptor) {
-                $placements[] = $placement->toArray();
+                $placements[] = self::placementFields($placement);
             }
         }
 

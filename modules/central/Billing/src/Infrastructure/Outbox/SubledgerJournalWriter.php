@@ -8,54 +8,34 @@ use Closure;
 use Flex\Kernel\Json\JcsCanonicalizer;
 use Flex\Kernel\Problem\DomainProblem;
 use Flex\Kernel\Problem\ProblemCategory;
-use Flex\Outbox\Contracts\EventPublisherInterface;
-use Flex\Outbox\Contracts\OutboxPublishReceipt;
-use Flex\Outbox\Writer\OutboxWriter;
-use FlexCrm\Modules\Billing\Contracts\AiFinaExporter;
 use FlexCrm\Modules\Billing\Domain\Events\SubledgerJournalReadyV1;
 use Illuminate\Database\ConnectionInterface;
 
-/**
- * Transactional Outbox publisher for `billing.subledger.journal_ready.v1` -> `iFina` (`ADR-N22`, `ADR-N24`, `CF-22`, `S04`, `S05`, `S06`).
- *
- * Enforces:
- * - `S04`: Strictly inside caller's `Tx1` (`transactionLevel() > 0`) with zero external network/Redis I/O inside `Tx1`.
- * - `S05`: Durable outbox row keyed idempotently by `(account_id, operation_id)` with RFC 8785 JCS SHA-256 digest.
- * - `S06`: Worker-lease fenced consumption columns (`fenced_worker_id`, `fenced_until`) for uncertain-outcome retention.
- * - Separates `ratable_over_period` vs `upon_consumption` revenue lines in the canonical payload.
- */
-final readonly class SubledgerToAiFinaOutboxPublisher
+final readonly class SubledgerJournalWriter
 {
-    public const string CONSUMER_ID = AiFinaExporter::PRIMARY_CONSUMER;
-
     private JcsCanonicalizer $jcs;
-    private OutboxWriter $outboxWriter;
 
     /**
      * @param ConnectionInterface|(Closure(): ConnectionInterface) $connection
      */
     public function __construct(
         private ConnectionInterface|Closure $connection,
-        private ?EventPublisherInterface $chassisPublisher = null,
         ?JcsCanonicalizer $jcs = null,
-        ?OutboxWriter $outboxWriter = null,
     ) {
         $this->jcs = $jcs ?? new JcsCanonicalizer();
-        $this->outboxWriter = $outboxWriter ?? new OutboxWriter(schema: 'cp_integration', rejectFloats: true);
     }
 
     /**
-     * Persists `SubledgerJournalReadyV1` inside the active DB transaction (`Tx1`).
+     * Store the local settlement proof in the caller’s transaction. Billium exports the accounting facts.
      *
      * @return array{
      *     event_id: string,
      *     event_type: string,
      *     operation_id: string,
-     *     payload_sha256: string,
-     *     chassis_receipt: ?OutboxPublishReceipt
+     *     payload_sha256: string
      * }
      */
-    public function publish(SubledgerJournalReadyV1 $event, int $orderingSeq = 1): array
+    public function record(SubledgerJournalReadyV1 $event): array
     {
         $db = $this->db();
         if ($db->transactionLevel() <= 0) {
@@ -153,37 +133,11 @@ final readonly class SubledgerToAiFinaOutboxPublisher
             );
         }
 
-        $chassisReceipt = null;
-        if ($this->chassisPublisher !== null) {
-            $envelope = $this->outboxWriter->buildEnvelope(
-                eventId: $event->eventId,
-                eventType: SubledgerJournalReadyV1::EVENT_NAME,
-                producerCell: 'central',
-                routingScope: 'account',
-                accountId: $event->accountId,
-                scopeId: null,
-                originScopeType: 'account',
-                originScopeId: $event->accountId,
-                actorType: 'system',
-                actorId: null,
-                activeRoleId: null,
-                orderingKey: 'billing:subledger:'.$event->accountId,
-                orderingSeq: $orderingSeq,
-                revision: 1,
-                traceparent: null,
-                payload: $payload,
-                schemaVersion: SubledgerJournalReadyV1::SCHEMA_VERSION,
-                occurredAt: $event->occurredAt,
-            );
-            $chassisReceipt = $this->chassisPublisher->publish($db, $envelope, [self::CONSUMER_ID]);
-        }
-
         return [
             'event_id' => $stored['id'],
             'event_type' => SubledgerJournalReadyV1::EVENT_NAME,
             'operation_id' => $event->operationId,
             'payload_sha256' => $stored['payload_sha256'],
-            'chassis_receipt' => $chassisReceipt,
         ];
     }
 

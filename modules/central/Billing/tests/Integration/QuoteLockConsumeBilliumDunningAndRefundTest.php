@@ -19,7 +19,7 @@ use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteLine;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteRequest;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TaxRegime;
 use FlexCrm\Modules\Billing\Infrastructure\Fiscal\RuFiscal54FzAndEdoAdapter;
-use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerToAiFinaOutboxPublisher;
+use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerJournalWriter;
 use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgPricingQuoteRepository;
 use FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium\BilliumArAndDocumentAdapter;
 use Illuminate\Database\PostgresConnection;
@@ -81,7 +81,7 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
 
         $quoteRepo = new PgPricingQuoteRepository($this->db);
         $billiumAdapter = new BilliumArAndDocumentAdapter($this->db);
-        $outboxPublisher = new SubledgerToAiFinaOutboxPublisher($this->db);
+        $journalWriter = new SubledgerJournalWriter($this->db);
         $controLlmAdapter = new FlexCrmControLlmAdapter($this->db);
         $controLlmService = new ControLlmMeteringService($controLlmAdapter, static fn (): DateTimeImmutable => $lockedAt);
 
@@ -95,8 +95,8 @@ final class QuoteLockConsumeBilliumDunningAndRefundTest extends TestCase
             calculator: $calculator,
             splitter: new MultiSellerOrderSplitterService(),
             invoices: $billiumAdapter,
-            subledgerPublisher: static function (SubledgerJournalReadyV1 $event) use ($outboxPublisher): void {
-                $outboxPublisher->publish($event);
+            recordSubledgerJournal: static function (SubledgerJournalReadyV1 $event) use ($journalWriter): void {
+                $journalWriter->record($event);
             },
             aiCreditsPackGranter: static function (string $acc, int $qty, string $opId, string $invId) use ($controLlmService): void {
                 $unused = $controLlmService->grantPackCredits($acc, $qty, $opId, $invId);

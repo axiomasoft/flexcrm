@@ -26,7 +26,7 @@ use FlexCrm\Modules\Billing\Domain\Events\SubledgerJournalReadyV1;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\BillingCycle;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteRequest;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TaxRegime;
-use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerToAiFinaOutboxPublisher;
+use FlexCrm\Modules\Billing\Infrastructure\Outbox\SubledgerJournalWriter;
 use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgPricingQuoteRepository;
 use FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium\BilliumArAndDocumentAdapter;
 use FlexCrm\Modules\Entitlements\Domain\Contracts\CatalogRepository;
@@ -162,7 +162,7 @@ final class CommerzUpgradeTest extends TestCase
             $db = $fixture->db;
             $quoteRepo = new PgPricingQuoteRepository($db, $fixture->app->make(StateMachineSqlGuard::class));
             $billiumAdapter = new BilliumArAndDocumentAdapter($db);
-            $outboxPublisher = new SubledgerToAiFinaOutboxPublisher($db);
+            $journalWriter = new SubledgerJournalWriter($db);
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
             $calculator = new HamiltonTariffPriceCalculator(
@@ -174,8 +174,8 @@ final class CommerzUpgradeTest extends TestCase
                 calculator: $calculator,
                 splitter: new MultiSellerOrderSplitterService(),
                 invoices: $billiumAdapter,
-                subledgerPublisher: static function (SubledgerJournalReadyV1 $event) use ($outboxPublisher): void {
-                    $outboxPublisher->publish($event);
+                recordSubledgerJournal: static function (SubledgerJournalReadyV1 $event) use ($journalWriter): void {
+                    $journalWriter->record($event);
                 },
             );
             $action = new FinalizePaymentSettlementAction($orchestration, $quoteRepo, $calculator);

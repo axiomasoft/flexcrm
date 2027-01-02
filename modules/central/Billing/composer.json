@@ -28,9 +28,6 @@
     "autoload": {
         "psr-4": {
             "FlexCrm\\Modules\\Billing\\": "src/"
-        },
-        "files": [
-            "src/Contracts/AiFinaExporter.php"
-        ]
+        }
     }
 }

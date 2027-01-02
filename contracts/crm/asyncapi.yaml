@@ -37,15 +37,6 @@ channels:
           handler_class: "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Federation\\AiFinaReconciliationConsumer"
           max_batch_size: 50
           ordered_by_aggregate: true
-  "billing.subledger.journal_ready.v1":
-    subscribe:
-      operationId: "consume_billing_subledger_journal_ready_v1"
-      x-consumers:
-        - consumer_name: "vertical_host.aifina_subledger_journal_ready"
-          module_slug: "vertical-host"
-          handler_class: "FlexCrm\\Modules\\VerticalHost\\Infrastructure\\Federation\\AiFinaOutboxDispatcher"
-          max_batch_size: 50
-          ordered_by_aggregate: true
   "commerce.quote.synced.v1":
     subscribe:
       operationId: "consume_commerce_quote_synced_v1"

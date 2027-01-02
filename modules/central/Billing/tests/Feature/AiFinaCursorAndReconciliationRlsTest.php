@@ -4,19 +4,6 @@ declare(strict_types=1);
 
 namespace FlexCrm\Modules\Billing\Tests\Feature;
 
-use Billium\Platform\Data\Accounting\AccountingSourceRecord;
-use Billium\Platform\Internal\Accounting\AccountingFactMapper;
-use DateTimeImmutable;
-use Flex\Kernel\Json\JcsCanonicalizer;
-use FlexCrm\Modules\Billing\Application\AckAiFinaCursorHandler;
-use FlexCrm\Modules\Billing\Application\ExportAiFinaFactsHandler;
-use FlexCrm\Modules\Billing\Domain\Accounting\SourceFactRefGenerator;
-use FlexCrm\Modules\Billing\Domain\BillingScope;
-use FlexCrm\Modules\Billing\Infrastructure\Accounting\AiFinaEventPublisher;
-use FlexCrm\Modules\Billing\Infrastructure\Accounting\AiFinaExportCursorRepository;
-use FlexCrm\Modules\Billing\Infrastructure\Accounting\BilliumAccountingMapperAdapter;
-use Illuminate\Database\DatabaseManager;
-use Illuminate\Database\PostgresConnection;
 use PDO;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -25,44 +12,6 @@ require_once __DIR__.'/BilliumSchemaAndPrivilegeAuditTest.php';
 #[Group('postgres')]
 final class AiFinaCursorAndReconciliationRlsTest extends BilliumDatabaseTestCase
 {
-    public function test_fact_replay_reuses_the_row_and_both_transports_use_the_same_fact(): void
-    {
-        $scope = new BillingScope('p86-'.bin2hex(random_bytes(8)), 'seller', 'test');
-        $record = new AccountingSourceRecord(
-            'accounting.source.v1', 'invoice.issued', $scope->installationRef, $scope->sellerRef, $scope->environment,
-            'ledger:core', 'invoice-1', 1, new DateTimeImmutable('2026-11-19T12:00:00Z'),
-            ['invoice_ref' => 'invoice-1', 'total_minor' => 100, 'currency' => 'RUB'],
-        );
-        $mapper = new BilliumAccountingMapperAdapter(new AccountingFactMapper(), new SourceFactRefGenerator(new JcsCanonicalizer()));
-        $worker = $this->repository('cp_worker');
-        $seq = $worker->ingest($mapper, $record, 'invoice-1', 1);
-        self::assertNotNull($seq);
-        self::assertSame($seq, $worker->ingest($mapper, $record, 'invoice-1', 1));
-
-        $runtime = $this->repository('cp_runtime');
-        $pull = new ExportAiFinaFactsHandler($runtime);
-        $page = $pull->execute($scope, 0);
-        self::assertCount(1, $page['facts']);
-        self::assertSame((string) $seq, $page['next_seq']);
-        self::assertSame($page, $pull->execute($scope, 0));
-
-        $publisher = new AiFinaEventPublisher($worker);
-        $deliver = static function (string $channel, string $event, array $row) use ($page): bool {
-            self::assertSame('billing/test/seller/accounting-facts', $channel);
-            self::assertSame('billing.aifina.fact_emitted', $event);
-            self::assertSame($page['facts'][0], $row);
-
-            return true;
-        };
-        self::assertSame(1, $publisher->publishPending($scope, $deliver));
-        self::assertSame(0, $publisher->publishPending($scope, $deliver));
-        self::assertSame($page, $pull->execute($scope, null));
-        $ack = new AckAiFinaCursorHandler($runtime);
-        self::assertSame((string) $seq, $ack->execute($scope, $seq));
-        self::assertSame((string) $seq, $ack->execute($scope, 0));
-        self::assertSame(['facts' => [], 'next_seq' => (string) $seq], $pull->execute($scope, null));
-    }
-
     public function test_both_control_tables_enforce_group_a_under_cp_runtime(): void
     {
         $id = 'p86-'.bin2hex(random_bytes(8));
@@ -110,15 +59,5 @@ final class AiFinaCursorAndReconciliationRlsTest extends BilliumDatabaseTestCase
         } finally {
             $pdo->rollBack();
         }
-    }
-
-    private function repository(string $role): AiFinaExportCursorRepository
-    {
-        $pdo = $this->connect($role);
-        $connection = new PostgresConnection($pdo, (string) $pdo->query('SELECT current_database()')->fetchColumn());
-        $manager = $this->createMock(DatabaseManager::class);
-        $manager->expects($this->atLeastOnce())->method('connection')->with('billing')->willReturn($connection);
-
-        return new AiFinaExportCursorRepository($manager);
     }
 }
