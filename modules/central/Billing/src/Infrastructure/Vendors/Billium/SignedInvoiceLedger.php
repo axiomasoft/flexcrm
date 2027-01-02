@@ -7,9 +7,11 @@ namespace FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium;
 use Billium\Laravel\Wire\JsonObject;
 use Billium\Laravel\Wire\SignedTransport;
 use Flex\Kernel\Json\JcsCanonicalizer;
+use FlexCrm\Modules\Billing\Domain\Contracts\InvoiceRepository;
 use Illuminate\Database\ConnectionInterface;
 use UnexpectedValueException;
 
+/** @phpstan-import-type InvoiceRecord from InvoiceRepository */
 final readonly class SignedInvoiceLedger
 {
     private const string VIEW = 'billium.allocation_distribution.v1';
@@ -73,6 +75,52 @@ final readonly class SignedInvoiceLedger
         return $receipt !== '' ? $receipt : throw new UnexpectedValueException('Missing Billium issue receipt.');
     }
 
+    /**
+     * Compare the frozen invoice, even if its quote has expired. A balance is never payment evidence.
+     *
+     * @param array{sellerRef:string,installationRef:string,environment:string} $scope
+     * @param InvoiceRecord $row
+     * @return array{status:string,revision:int,openMinor:string,currency:string}
+     */
+    public function inspect(array $scope, string $account, array $row, string $binding): array
+    {
+        $quote = $row['quote_id'] ?? throw new UnexpectedValueException('Missing invoice quote.');
+        self::check($row['seller_ref'] === $scope['sellerRef'] && $row['environment'] === $scope['environment']
+            && $row['lines_json'] !== [] && preg_match('/^sha256:[a-f0-9]{64}$/D', $binding) === 1);
+        $input = ['billingAccountRef' => $account, 'invoiceRef' => $row['id']];
+        $body = $this->post($scope, 'receivable-queries', 'ledger.invoice.v1', (new JcsCanonicalizer())->canonicalizeValue(
+            $scope + ['schema' => 'ledger.receivable.query.v1', 'query' => ['operation' => 'readInvoice', 'input' => $input]], true,
+        ));
+        $view = $body->object('result');
+        $view->expect('billingAccountRef', $account);
+        $view->expect('invoiceRef', $row['id']);
+        $snapshot = $view->object('snapshot');
+        $snapshot->expect('quoteRef', $quote);
+        $snapshot->expect('bindingDigest', $binding);
+        $currency = $row['currency'];
+        self::money($view, $currency, [
+            'total' => (string) $row['total_gross_minor'], 'tax' => (string) $row['total_vat_minor'],
+            'subtotal' => (string) $row['total_net_minor'],
+        ]);
+        $lines = $view->objectList('lines');
+        self::check(count($lines) === count($row['lines_json']));
+        foreach ($lines as $index => $line) {
+            $expected = $row['lines_json'][$index];
+            self::check(is_int($expected['gross_minor'] ?? null) && is_int($expected['vat_minor'] ?? null));
+            $line->expect('obligationRef', QuoteInvoice::obligationRef($quote, $index));
+            self::money($line, $currency, ['amount' => (string) $expected['gross_minor'], 'tax' => (string) $expected['vat_minor']]);
+        }
+        $status = $view->string('status');
+        $revision = $view->integer('revision');
+        $open = $view->object('open');
+        $open->expect('currency', $currency);
+        $minor = $open->string('minor');
+        self::check($revision > 0 && in_array($status, ['draft', 'issued', 'partially_paid', 'paid', 'uncollectible'], true)
+            && preg_match('/^(0|[1-9][0-9]*)$/D', $minor) === 1 && (string) (int) $minor === $minor);
+
+        return ['status' => $status, 'revision' => $revision, 'openMinor' => $minor, 'currency' => $currency];
+    }
+
     /** Exact, fully paid single-payment settlement. Never treat a credit note or a zero balance as payment. */
     public function confirm(QuoteInvoice $invoice, string $operation): string
     {
@@ -81,7 +129,7 @@ final readonly class SignedInvoiceLedger
             'contractVersion' => 'v1', 'billingAccountRef' => $invoice->account, 'invoiceRef' => $invoice->id,
             'sourceAuthority' => $invoice->authority, 'operationRef' => $operation, 'splitPolicy' => 'require_full_invoice',
         ];
-        $body = $this->post($invoice, 'receivable-queries', self::VIEW, (new JcsCanonicalizer())->canonicalizeValue(
+        $body = $this->post($invoice->scope, 'receivable-queries', self::VIEW, (new JcsCanonicalizer())->canonicalizeValue(
             $invoice->scope + ['schema' => 'ledger.receivable.query.v1',
                 'query' => ['operation' => 'readAllocationDistribution', 'input' => $input]], true,
         ));
@@ -152,20 +200,21 @@ final readonly class SignedInvoiceLedger
     private function receipt(QuoteInvoice $invoice, array $command, string $class): JsonObject
     {
         [$key, $body] = $command;
-        $receipt = $this->post($invoice, 'receivable-commands', 'billium.host.receipt.v1', $body, $key);
+        $receipt = $this->post($invoice->scope, 'receivable-commands', 'billium.host.receipt.v1', $body, $key);
         $receipt->expect('receiptClass', $class);
 
         return $receipt;
     }
 
-    private function post(QuoteInvoice $invoice, string $action, string $schema, string $body, ?string $key = null): JsonObject
+    /** @param array{sellerRef:string,installationRef:string,environment:string} $scope */
+    private function post(array $scope, string $action, string $schema, string $body, ?string $key = null): JsonObject
     {
         self::check($this->connection->transactionLevel() === 0);
-        $path = '/billium/v1/sellers/'.rawurlencode($invoice->scope['sellerRef']).'/'.$action;
+        $path = '/billium/v1/sellers/'.rawurlencode($scope['sellerRef']).'/'.$action;
         [$status, $response] = $this->transport->post($path, $body, $key);
         self::check($status === 200);
         $response->expect('schema', $schema);
-        foreach ($invoice->scope as $field => $value) {
+        foreach ($scope as $field => $value) {
             $response->expect($field, $value);
         }
         self::digest($response);

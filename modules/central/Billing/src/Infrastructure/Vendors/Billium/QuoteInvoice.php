@@ -67,7 +67,7 @@ final readonly class QuoteInvoice
                 throw new InvalidArgumentException('Invoice requires a separate seller, adjustment or pack contract.');
             }
             $items[] = [
-                'obligationRef' => 'quote:'.$this->quoteId.':'.$index,
+                'obligationRef' => self::obligationRef($this->quoteId, $index),
                 'basisRef' => self::digest([$this->binding, $index, $line->lineKey]),
                 'componentRef' => $line->slotKey,
                 'minor' => (string) $line->gross->toInt(),
@@ -75,6 +75,11 @@ final readonly class QuoteInvoice
             ];
         }
         $this->lines = $items;
+    }
+
+    public static function obligationRef(string $quoteId, int $index): string
+    {
+        return 'quote:'.$quoteId.':'.$index;
     }
 
     public static function reference(string $value): void

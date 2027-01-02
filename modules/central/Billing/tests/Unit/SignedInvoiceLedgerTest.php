@@ -49,6 +49,45 @@ final class SignedInvoiceLedgerTest extends TestCase
         $ledger->confirm($invoice, 'op-flexcrm');
     }
 
+    public function testInspectionChecksTheFrozenInvoiceWithoutIssuingOrSettling(): void
+    {
+        $invoice = QuoteInvoiceFixture::make();
+        $row = QuoteInvoiceFixture::row($invoice->quote);
+        $ledger = $this->ledger($invoice, 'inspect');
+        self::assertSame(['status' => 'issued', 'revision' => 2, 'openMinor' => '12000', 'currency' => 'RUB'],
+            $ledger->inspect($invoice->scope, $invoice->account, $row, $invoice->binding));
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function inspectionMismatches(): iterable
+    {
+        foreach (['binding', 'customer', 'invoice', 'line', 'tax', 'quote', 'total', 'environment'] as $case) {
+            yield $case => [$case];
+        }
+    }
+
+    #[DataProvider('inspectionMismatches')]
+    public function testInspectionRejectsAnotherBindingOrDifferentPostedTerms(string $case): void
+    {
+        $invoice = QuoteInvoiceFixture::make();
+        $row = QuoteInvoiceFixture::row($invoice->quote);
+        $account = $invoice->account;
+        $binding = $invoice->binding;
+        match ($case) {
+            'binding' => $binding = QuoteInvoice::digest(['other']),
+            'customer' => $account = 'other',
+            'invoice' => $row['id'] = 'another',
+            'line' => $row['lines_json'][0]['gross_minor'] = 1,
+            'tax' => $row['lines_json'][0]['vat_minor'] = 1,
+            'quote' => $row['quote_id'] = 'different',
+            'total' => $row['total_net_minor'] = 1,
+            'environment' => $row['environment'] = 'live',
+            default => self::fail('Unknown invoice inspection scenario.'),
+        };
+        $this->expectException(UnexpectedValueException::class);
+        $this->ledger($invoice, 'inspect')->inspect($invoice->scope, $account, $row, $binding);
+    }
+
     private function ledger(QuoteInvoice $invoice, string $case): SignedInvoiceLedger
     {
         $server = random_bytes(32);
@@ -61,11 +100,17 @@ final class SignedInvoiceLedgerTest extends TestCase
             self::assertSame('https://ledger.test/billium/v1/sellers/seller-a/receivable-queries', $request->url());
             self::assertTrue($request->hasHeader(SignatureKeys::HEADER));
             $query = json_decode($request->body(), true, flags: JSON_THROW_ON_ERROR);
-            self::assertSame('readAllocationDistribution', $query['query']['operation']);
-            self::assertSame('op-flexcrm', $query['query']['input']['operationRef']);
-            self::assertSame('embedded-commerz', $query['query']['input']['sourceAuthority']);
-            self::assertSame($invoice->id, $query['query']['input']['invoiceRef']);
-            $body = $invoice->scope + ['schema' => 'billium.allocation_distribution.v1', 'result' => QuoteInvoiceFixture::view($invoice, $case)];
+            if ($case === 'inspect') {
+                self::assertSame('readInvoice', $query['query']['operation']);
+                self::assertArrayNotHasKey('command', $query);
+                $body = $invoice->scope + ['schema' => 'ledger.invoice.v1', 'result' => QuoteInvoiceFixture::snapshot($invoice)];
+            } else {
+                self::assertSame('readAllocationDistribution', $query['query']['operation']);
+                self::assertSame('op-flexcrm', $query['query']['input']['operationRef']);
+                self::assertSame('embedded-commerz', $query['query']['input']['sourceAuthority']);
+                self::assertSame($invoice->id, $query['query']['input']['invoiceRef']);
+                $body = $invoice->scope + ['schema' => 'billium.allocation_distribution.v1', 'result' => QuoteInvoiceFixture::view($invoice, $case)];
+            }
             if ($case === 'seller') {
                 $body['sellerRef'] = 'someone-else';
             }

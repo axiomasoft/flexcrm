@@ -108,7 +108,25 @@ final readonly class PgInvoiceRepository implements InvoiceRepository
 
     public function findInvoice(string $accountId, string $invoiceId): ?array
     {
-        $row = $this->db()->selectOne(
+        $row = $this->invoiceRow($accountId, $invoiceId);
+
+        return $row === null ? null : $this->hydrateInvoice($row);
+    }
+
+    /** @return array{InvoiceRecord, string} */
+    public function boundInvoice(string $accountId, string $invoiceId): array
+    {
+        $row = $this->invoiceRow($accountId, $invoiceId);
+        if (!is_string($row->billium_binding_digest ?? null)) {
+            throw new RuntimeException('Invoice has no committed Billium binding.');
+        }
+
+        return [$this->hydrateInvoice($row), $row->billium_binding_digest];
+    }
+
+    private function invoiceRow(string $accountId, string $invoiceId): ?stdClass
+    {
+        return $this->db()->selectOne(
             <<<'SQL'
             SELECT *
               FROM billing.billium_ar_invoices
@@ -118,8 +136,6 @@ final readonly class PgInvoiceRepository implements InvoiceRepository
             [$invoiceId, $accountId],
             false,
         );
-
-        return $row === null ? null : $this->hydrateInvoice($row);
     }
 
     public function markIssued(string $accountId, string $invoiceId, string $binding, string $receipt): void

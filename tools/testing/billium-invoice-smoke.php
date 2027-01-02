@@ -35,6 +35,9 @@ $step = $argv[1] ?? '';
 if ($step === 'issue') {
     $ledger->issue($invoice);
     echo 'issued'.PHP_EOL;
+} elseif ($step === 'inspect') {
+    $view = $ledger->inspect($invoice->scope, $invoice->account, QuoteInvoiceFixture::row($invoice->quote), $invoice->binding);
+    echo json_encode($view, JSON_THROW_ON_ERROR).PHP_EOL;
 } elseif ($step === 'unpaid' || $step === 'unallocated') {
     $input = ['billingAccountRef' => $invoice->account, 'invoiceRef' => $invoice->id, 'contractVersion' => 'v1'];
     [, $reply] = $transport->post('/billium/v1/sellers/seller-a/receivable-queries', (new JcsCanonicalizer())->canonicalizeValue(
@@ -73,5 +76,5 @@ if ($step === 'issue') {
 } elseif ($step === 'settle') {
     echo $ledger->confirm($invoice, $operation).PHP_EOL;
 } else {
-    throw new InvalidArgumentException('Expected issue, unpaid, unallocated or settle.');
+    throw new InvalidArgumentException('Expected issue, inspect, unpaid, unallocated or settle.');
 }

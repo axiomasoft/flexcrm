@@ -9,12 +9,12 @@ use Illuminate\Console\Command;
 
 final class BilliumInvoiceCommand extends Command
 {
-    protected $signature = 'billing:billium-invoice {step : issue or settle}
-        {account} {invoice} {quoteHash} {intent}
+    protected $signature = 'billing:billium-invoice {step : issue, inspect or settle}
+        {account} {invoice} {quoteHash?} {intent?}
         {--base-revision= : Current assignment revision for the locked quote}
         {--payment-operation= : Provider operation reference, required only for settle}';
 
-    protected $description = 'Issue an approved amendment or verify and settle its existing Billium payment';
+    protected $description = 'Issue or inspect a Billium invoice, or settle a verified payment';
 
     public function handle(BilliumInvoiceWorkflow $workflow): int
     {
@@ -25,7 +25,15 @@ final class BilliumInvoiceCommand extends Command
         $hash = $this->argument('quoteHash');
         $intent = $this->argument('intent');
         $revision = $this->option('base-revision');
-        if (!is_string($account) || !is_string($invoice) || !is_string($hash) || !is_string($intent)
+        if (!is_string($account) || !is_string($invoice)) {
+            return self::INVALID;
+        }
+        if ($step === 'inspect' && $hash === null && $intent === null && $payment === null && $revision === null) {
+            $this->line(json_encode($workflow->inspect($account, $invoice), JSON_THROW_ON_ERROR));
+
+            return self::SUCCESS;
+        }
+        if (!is_string($hash) || !is_string($intent)
             || ($revision !== null && !is_string($revision))) {
             return self::INVALID;
         }

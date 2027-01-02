@@ -56,6 +56,14 @@ final readonly class BilliumInvoiceWorkflow
         });
     }
 
+    /** @return array{status:string,revision:int,openMinor:string,currency:string} */
+    public function inspect(string $accountId, string $invoiceId): array
+    {
+        [$row, $binding] = $this->transaction($accountId, fn () => $this->invoices->boundInvoice($accountId, $invoiceId));
+
+        return $this->ledger->inspect($this->scope, $this->accounts[$accountId]['billingAccountRef'], $row, $binding);
+    }
+
     public function settle(
         string $accountId, string $invoiceId, string $quoteHash, ?string $revision, string $intent, string $operation,
     ): void {

@@ -6,6 +6,7 @@ namespace FlexCrm\Modules\Billing\Tests\Support;
 
 use DateTimeImmutable;
 use Flex\Kernel\Identifiers\UuidV7;
+use FlexCrm\Modules\Billing\Domain\Contracts\InvoiceRepository;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteBreakdown;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteLine;
 use FlexCrm\Modules\Billing\Infrastructure\Persistence\PgInvoiceRepository;
@@ -16,6 +17,7 @@ use FlexCrm\Modules\Billing\Domain\ValueObjects\TariffQuoteRequest;
 use FlexCrm\Modules\Billing\Domain\ValueObjects\TaxRegime;
 use FlexCrm\Modules\Billing\Infrastructure\Vendors\Billium\QuoteInvoice;
 
+/** @phpstan-import-type InvoiceRecord from InvoiceRepository */
 final class QuoteInvoiceFixture
 {
     public const array SCOPE = ['sellerRef' => 'seller-a', 'installationRef' => 'inst-test', 'environment' => 'test'];
@@ -67,7 +69,14 @@ final class QuoteInvoiceFixture
             ]],
             softwareRegistryExempt: true, lockQuote: false,
         ));
-        $invoice = [
+
+        return new QuoteInvoice(self::row($quote), $quote, self::SCOPE, self::TENANT, 'account-1', 'buyer-1', $authority, $intent);
+    }
+
+    /** @return InvoiceRecord */
+    public static function row(TariffQuoteBreakdown $quote): array
+    {
+        return [
             'id' => '01940000-0000-7000-8000-000000000023', 'quote_id' => '01940000-0000-7000-8000-000000000022',
             'account_id' => $quote->accountId, 'environment' => 'test', 'seller_ref' => 'seller-a', 'slot_key' => 'plan:base',
             'status' => 'pending', 'buyer_kind' => 'b2b', 'payment_method' => 'bank_wire', 'assignment_revision_id' => null,
@@ -75,8 +84,22 @@ final class QuoteInvoiceFixture
             'lines_json' => [array_values($quote->lines)[0]->toCanonicalArray()], 'due_at' => null, 'voided_at' => null,
             'settled_at' => null, 'created_at' => '2026-12-01T00:00:00Z',
         ];
+    }
 
-        return new QuoteInvoice($invoice, $quote, self::SCOPE, self::TENANT, 'account-1', 'buyer-1', $authority, $intent);
+    /** @return array<string,mixed> */
+    public static function snapshot(QuoteInvoice $invoice): array
+    {
+        $money = static fn (string $minor): array => ['minor' => $minor, 'currency' => $invoice->currency];
+
+        return [
+            'billingAccountRef' => $invoice->account, 'invoiceRef' => $invoice->id, 'revision' => 2, 'status' => 'issued',
+            'snapshot' => ['quoteRef' => $invoice->quoteId, 'bindingDigest' => $invoice->binding],
+            'total' => $money($invoice->total), 'open' => $money($invoice->total),
+            'tax' => $money((string) $invoice->quote->totalVat->toInt()), 'subtotal' => $money((string) $invoice->quote->totalNet->toInt()),
+            'lines' => array_map(static fn (array $line): array => [
+                'obligationRef' => $line['obligationRef'], 'amount' => $money($line['minor']), 'tax' => $money($line['taxMinor']),
+            ], $invoice->lines),
+        ];
     }
 
     /** @return array<string,mixed> */

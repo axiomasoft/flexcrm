@@ -78,6 +78,9 @@ final class BilliumOperatorFixture
             $calls[] = $op;
             if ($op === 'readAllocationDistribution') {
                 $reply = ['schema' => 'billium.allocation_distribution.v1', 'result' => QuoteInvoiceFixture::view($invoice, $paid ? 'paid' : 'held')];
+            } elseif ($op === 'readInvoice') {
+                Assert::assertSame(['billingAccountRef' => $invoice->account, 'invoiceRef' => $invoice->id], $body['query']['input']);
+                $reply = ['schema' => 'ledger.invoice.v1', 'result' => QuoteInvoiceFixture::snapshot($invoice)];
             } else {
                 Assert::assertSame([$body['commandKey']], $request->header('Idempotency-Key'));
                 $input = $body['command']['input'];
@@ -102,6 +105,11 @@ final class BilliumOperatorFixture
         $args = ['account' => $account, 'invoice' => $invoice->id, 'quoteHash' => $invoice->quote->quoteJcsHash, 'intent' => $invoice->intent];
         $console = $app->make(Kernel::class);
         Assert::assertSame(0, $console->call('billing:billium-invoice', $args + ['step' => 'issue']), $console->output());
+        Assert::assertSame(0, $console->call('billing:billium-invoice', [
+            'step' => 'inspect', 'account' => $account, 'invoice' => $invoice->id,
+        ]));
+        Assert::assertSame($invoice->total, json_decode($console->output(), true, flags: JSON_THROW_ON_ERROR)['openMinor']);
+        self::assertProjection($fixture, $invoice, 'unpaid', 0);
         $workflow = $app->make(BilliumInvoiceWorkflow::class);
         $settle = static fn () => $workflow->settle($account, $invoice->id, $invoice->quote->quoteJcsHash, null, $invoice->intent, 'op-flexcrm');
         try {
@@ -120,7 +128,7 @@ final class BilliumOperatorFixture
             self::assertProjection($fixture, $invoice, 'settled', 2000000);
         }
         Assert::assertSame(['recordObligation', 'createInvoice', 'issueInvoice', 'declareSettlementIntent',
-            'readAllocationDistribution', 'readAllocationDistribution'], $calls);
+            'readInvoice', 'readAllocationDistribution', 'readAllocationDistribution'], $calls);
         fclose($seedFile);
         fclose($bindings);
     }
